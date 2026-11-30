@@ -121,6 +121,44 @@ class DocumentoOficialService
      */
     public function emitirAtaCompleta(int $turmaId, int $anoLetivo, string $periodoTipo, int $periodoNumero, ?int $usuarioId, ?array $configApp = null, bool $registrarEmissao = true): array
     {
+        $montado = $this->montarAtaCompleta($turmaId, $anoLetivo, $periodoTipo, $periodoNumero);
+        $payload = [
+            'turma' => $montado['turma'],
+            'periodo' => $montado['periodo'],
+            'linhas' => $montado['linhas'],
+            'resumo' => $montado['resumo'],
+            'unidade' => $montado['unidade'],
+            'tabela_html' => (new AtaCompletaTurmaService())->html($montado['contexto']),
+        ];
+        $payload['conselho_label'] = $this->ehEmissaoOficial('ata_completa', $payload) ? 'Homologado' : 'Preliminar';
+
+        return $this->emitirDocumento('ata_completa', $payload, $usuarioId, $configApp, null, $turmaId, $registrarEmissao);
+    }
+
+    /**
+     * @return array{nome:string,bytes:string}
+     */
+    public function planilhaAtaCompleta(int $turmaId, int $anoLetivo, string $periodoTipo, int $periodoNumero): array
+    {
+        $montado = $this->montarAtaCompleta($turmaId, $anoLetivo, $periodoTipo, $periodoNumero);
+        $turma = (string) ($montado['contexto']['turma_nome'] ?? 'turma');
+        $slug = strtolower((string) preg_replace('/[^a-z0-9]+/i', '-', $turma));
+        $slug = trim($slug, '-');
+        if ($slug === '') {
+            $slug = 'turma-' . $turmaId;
+        }
+
+        return [
+            'nome' => 'ata-conselho-' . $slug . '.xlsx',
+            'bytes' => (new AtaCompletaTurmaService())->xlsx($montado['contexto']),
+        ];
+    }
+
+    /**
+     * @return array{turma:array<string,mixed>,periodo:array<string,mixed>,linhas:list<array<string,mixed>>,resumo:array<string,mixed>,unidade:array<string,mixed>,contexto:array<string,mixed>}
+     */
+    private function montarAtaCompleta(int $turmaId, int $anoLetivo, string $periodoTipo, int $periodoNumero): array
+    {
         $preview = $this->homologacao->previewTurma($turmaId, $anoLetivo, $periodoTipo, $periodoNumero);
         $linhas = is_array($preview['linhas'] ?? null) ? $preview['linhas'] : [];
         if ($linhas === []) {
@@ -154,13 +192,14 @@ class DocumentoOficialService
         $recorte = $this->recorteMateriasDaAta($turmaId, (int) ($turma['serie_id'] ?? 0), (int) ($turma['ano_letivo'] ?? $anoLetivo));
         $linhas = AtaCompletaTurmaService::linhasSomenteMaterias($linhas, $recorte['permitidas'], $recorte['bloqueadas'], $cadastroMaterias);
         $componentes = AtaCompletaTurmaService::componentesDasLinhas($linhas);
-        $payload = [
+
+        return [
             'turma' => $turma,
             'periodo' => $periodo,
             'linhas' => $linhas,
-            'resumo' => $preview['resumo'] ?? [],
-            'unidade' => $unidade,
-            'tabela_html' => (new AtaCompletaTurmaService())->html([
+            'resumo' => is_array($preview['resumo'] ?? null) ? $preview['resumo'] : [],
+            'unidade' => is_array($unidade) ? $unidade : [],
+            'contexto' => [
                 'linhas' => $linhas,
                 'escola_nome' => (string) ($unidade['razao_social'] ?? $unidade['nome'] ?? (class_exists('LayoutHelper') ? LayoutHelper::getSystemTitle() : 'Escola')),
                 'escola_endereco' => (string) ($unidade['endereco_completo'] ?? $unidade['endereco'] ?? ''),
@@ -178,11 +217,8 @@ class DocumentoOficialService
                 'siglas_cadastro' => $this->siglasDasMaterias($componentes),
                 'glossario' => $this->glossarioDaAta($turma),
                 'embutido' => false,
-            ]),
+            ],
         ];
-        $payload['conselho_label'] = $this->ehEmissaoOficial('ata_completa', $payload) ? 'Homologado' : 'Preliminar';
-
-        return $this->emitirDocumento('ata_completa', $payload, $usuarioId, $configApp, null, $turmaId, $registrarEmissao);
     }
 
     /**

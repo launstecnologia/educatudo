@@ -31,6 +31,10 @@ ob_start();
    class="inline-flex items-center px-4 py-2.5 rounded-lg text-sm font-medium border border-gray-300 bg-white text-gray-700 hover:bg-gray-50">
     <i class="fa-solid fa-file-lines mr-2"></i> Ata do conselho
 </a>
+<a href="<?= URL ?>/admin/resultados-finais/turma/<?= $turmaId ?>/ata-conselho/excel?<?= htmlspecialchars($qs) ?>"
+   class="inline-flex items-center px-4 py-2.5 rounded-lg text-sm font-medium border border-gray-300 bg-white text-gray-700 hover:bg-gray-50">
+    <i class="fa-solid fa-file-excel mr-2"></i> Excel
+</a>
 <?php
 $page_header_actions = ob_get_clean();
 include __DIR__ . '/../../../../Views/admin/_partials/page_header_list.php';

@@ -276,6 +276,32 @@ class ResultadoFinalAdminController extends AdminBaseController
         }
     }
 
+    public function ataConselhoExcel($turmaId): void
+    {
+        if (!$this->enforceAdminPermissionKey('resultados_finais', 'visualizar', false)) {
+            return;
+        }
+        try {
+            $planilha = $this->documentos()->planilhaAtaCompleta(
+                (int) $turmaId,
+                (int) ($_GET['ano_letivo'] ?? date('Y')),
+                (string) ($_GET['periodo_tipo'] ?? 'ano'),
+                (int) ($_GET['periodo_numero'] ?? 0)
+            );
+            $this->abortarSaidaPdf();
+            $nome = $this->nomeArquivoPdf((string) ($planilha['nome'] ?? 'ata-conselho.xlsx'));
+            header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+            header('Content-Disposition: attachment; filename="' . $nome . '"');
+            header('Content-Length: ' . strlen((string) $planilha['bytes']));
+            echo $planilha['bytes'];
+            exit;
+        } catch (\Throwable $e) {
+            $this->abortarSaidaPdf();
+            $this->setFlashMessage($e->getMessage(), 'error');
+            $this->redirect($this->urlTurma((int) $turmaId));
+        }
+    }
+
     public function boletimPdf($alunoId): void
     {
         if (!$this->enforceAdminPermissionKey('resultados_finais', 'visualizar', false)) {

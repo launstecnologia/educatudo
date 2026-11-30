@@ -326,10 +326,10 @@ class ImpressaoLoteFechamentoService
             $escopo = 'serie-' . ($slugSerie !== '' ? $slugSerie : 'x') . '-' . substr(md5($serie), 0, 8);
         }
 
-        // v14 da ata: mais espaço entre a legenda e as assinaturas.
+        // v15 da ata: média anual abreviada como a coluna Média do boletim.
         $versao = match ($documento) {
             'resultado', 'historico', 'ficha' => 'v6',
-            'ata_completa' => 'v14',
+            'ata_completa' => 'v15',
             default => 'v2',
         };
         $arquivo = $documento . '_' . $versao . '.pdf';

@@ -105,6 +105,10 @@ else:
            class="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
             <i class="fa-solid fa-file-lines text-gray-400 w-4 text-center"></i> Ata do conselho
         </a>
+        <a href="<?= URL ?>/admin/resultados-finais/turma/<?= $tid ?>/ata-conselho/excel?<?= htmlspecialchars($qs) ?>"
+           class="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
+            <i class="fa-solid fa-file-excel text-gray-400 w-4 text-center"></i> Ata em Excel
+        </a>
         <?php if ($periodoEncerrado): ?>
         <a href="<?= URL ?>/admin/fechamento/impressao-lote?<?= htmlspecialchars($qs) ?>&amp;turma_id=<?= $tid ?>"
            class="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">

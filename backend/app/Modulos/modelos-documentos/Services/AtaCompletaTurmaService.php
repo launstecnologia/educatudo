@@ -1020,23 +1020,11 @@ class AtaCompletaTurmaService
             $aluno = is_array($linha['aluno'] ?? null) ? $linha['aluno'] : [];
             $situacao = strtolower(trim((string) ($linha['situacao'] ?? '')));
             $transferido = !empty($aluno['transferido']) || in_array($situacao, ['transferido', 'transferencia'], true);
-            $notas = $this->notasPorChave($linha);
             $html .= '<tr>'
                 . '<td class="nome">' . $this->e($aluno['nome'] ?? '') . '</td>'
                 . '<td class="num">' . $i . '</td>';
-            $minima = $linha['regra']['media_minima'] ?? null;
             foreach ($grupo as $comp) {
-                if ($transferido) {
-                    $texto = 'TR';
-                } else {
-                    $celula = $notas[$comp['chave']] ?? null;
-                    if (!is_array($celula) || self::notaAbaixoDaMedia($celula, $minima)) {
-                        $texto = '';
-                    } else {
-                        $texto = self::textoNota($celula);
-                    }
-                }
-                $html .= '<td class="nota">' . $this->e($texto) . '</td>';
+                $html .= '<td class="nota">' . $this->e($this->textoDaDisciplina($linha, $comp, $transferido)) . '</td>';
             }
             if ($comResultado) {
                 $codigo = self::codigoResultado($linha);
@@ -1049,6 +1037,197 @@ class AtaCompletaTurmaService
         }
 
         return $html . '</tbody></table>';
+    }
+
+    /**
+     * Mesma grade da ata, em planilha.
+     *
+     * @param array<string,mixed> $contexto
+     */
+    public function xlsx(array $contexto): string
+    {
+        $linhas = $this->linhasUnicas(is_array($contexto['linhas'] ?? null) ? $contexto['linhas'] : []);
+        $componentes = self::componentesDasLinhas($linhas);
+        $colunas = ['NOME DO ALUNO', 'Nº'];
+        foreach ($componentes as $comp) {
+            $colunas[] = self::rotuloDisciplina((string) ($comp['nome'] ?? ''));
+        }
+        $colunas[] = 'RESULTADO FINAL';
+        $dados = [];
+        $i = 0;
+        foreach ($linhas as $linha) {
+            $i++;
+            $aluno = is_array($linha['aluno'] ?? null) ? $linha['aluno'] : [];
+            $situacao = strtolower(trim((string) ($linha['situacao'] ?? '')));
+            $transferido = !empty($aluno['transferido']) || in_array($situacao, ['transferido', 'transferencia'], true);
+            $row = [(string) ($aluno['nome'] ?? ''), (string) $i];
+            foreach ($componentes as $comp) {
+                $row[] = $this->textoDaDisciplina($linha, $comp, $transferido);
+            }
+            $codigo = self::codigoResultado($linha);
+            $row[] = $codigo === '—' ? '' : $codigo;
+            $dados[] = $row;
+        }
+        $ident = [];
+        foreach (['ano_letivo', 'turno', 'etapa', 'turma_nome'] as $campo) {
+            $valor = trim((string) ($contexto[$campo] ?? ''));
+            if ($valor === '' || $valor === '—') {
+                continue;
+            }
+            $ident[] = in_array($campo, ['turno', 'etapa'], true) ? mb_strtoupper($valor) : $valor;
+        }
+
+        return $this->arquivoXlsx($ident, $colunas, $dados);
+    }
+
+    /**
+     * @param array<string,mixed> $linha
+     * @param array{chave?:string} $comp
+     */
+    private function textoDaDisciplina(array $linha, array $comp, bool $transferido): string
+    {
+        if ($transferido) {
+            return 'TR';
+        }
+        $notas = $this->notasPorChave($linha);
+        $celula = $notas[(string) ($comp['chave'] ?? '')] ?? null;
+        $minima = is_array($linha['regra'] ?? null) ? ($linha['regra']['media_minima'] ?? null) : null;
+        if (!is_array($celula) || self::notaAbaixoDaMedia($celula, $minima)) {
+            return '';
+        }
+
+        return self::textoNota($celula);
+    }
+
+    /**
+     * @param list<string> $ident
+     * @param list<string> $colunas
+     * @param list<list<string>> $dados
+     */
+    private function arquivoXlsx(array $ident, array $colunas, array $dados): string
+    {
+        if (!class_exists(\ZipArchive::class)) {
+            throw new \RuntimeException('Extensão ZipArchive indisponível no servidor.');
+        }
+        $caminho = tempnam(sys_get_temp_dir(), 'ataxlsx');
+        if ($caminho === false) {
+            throw new \RuntimeException('Não foi possível criar a planilha.');
+        }
+        $zip = new \ZipArchive();
+        if ($zip->open($caminho, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) !== true) {
+            throw new \RuntimeException('Não foi possível criar a planilha.');
+        }
+        $zip->addFromString('[Content_Types].xml', $this->xlsxTipos());
+        $zip->addFromString('_rels/.rels', $this->xlsxRelsRaiz());
+        $zip->addFromString('xl/workbook.xml', $this->xlsxWorkbook());
+        $zip->addFromString('xl/_rels/workbook.xml.rels', $this->xlsxRelsWorkbook());
+        $zip->addFromString('xl/worksheets/sheet1.xml', $this->xlsxPlanilha($ident, $colunas, $dados));
+        $zip->close();
+        $bin = file_get_contents($caminho);
+        unlink($caminho);
+        if (!is_string($bin) || $bin === '') {
+            throw new \RuntimeException('Não foi possível gravar a planilha.');
+        }
+
+        return $bin;
+    }
+
+    private function xlsxTipos(): string
+    {
+        return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+            . '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+            . '<Default Extension="xml" ContentType="application/xml"/>'
+            . '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+            . '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+            . '</Types>';
+    }
+
+    private function xlsxRelsRaiz(): string
+    {
+        return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
+            . '</Relationships>';
+    }
+
+    private function xlsxWorkbook(): string
+    {
+        return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+            . '<sheets><sheet name="Ata do conselho" sheetId="1" r:id="rId1"/></sheets></workbook>';
+    }
+
+    private function xlsxRelsWorkbook(): string
+    {
+        return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
+            . '</Relationships>';
+    }
+
+    /**
+     * @param list<string> $ident
+     * @param list<string> $colunas
+     * @param list<list<string>> $dados
+     */
+    private function xlsxPlanilha(array $ident, array $colunas, array $dados): string
+    {
+        $linhas = [
+            ['ATA CONSELHO FINAL - RENDIMENTO ESCOLAR'],
+            [implode(' · ', $ident)],
+            $colunas,
+        ];
+        foreach ($dados as $linha) {
+            $linhas[] = $linha;
+        }
+        $linhas[] = [];
+        $linhas[] = ['(P) PROMOVIDO - (R) RETIDO - (TR) TRANSFERIDO - (D) DESISTENTE - (PC) PROMOVIDO PELO CONSELHO'];
+        $linhas[] = [];
+        $linhas[] = ['DIRETOR DE ENSINO', '', 'SECRETÁRIA'];
+        $xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            . '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>'
+            . '<sheetViews><sheetView workbookViewId="0"><pane ySplit="3" topLeftCell="A4" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
+            . '<sheetFormatPr defaultRowHeight="15"/>'
+            . '<sheetData>';
+        foreach ($linhas as $i => $celulas) {
+            $xml .= $this->xlsxLinha($i + 1, $celulas);
+        }
+        $xml .= '</sheetData>'
+            . '<pageSetup orientation="landscape" paperSize="9" fitToWidth="1" fitToHeight="1"/>'
+            . '</worksheet>';
+
+        return $xml;
+    }
+
+    /**
+     * @param list<string> $celulas
+     */
+    private function xlsxLinha(int $numero, array $celulas): string
+    {
+        $xml = '<row r="' . $numero . '">';
+        foreach (array_values($celulas) as $i => $celula) {
+            $ref = $this->xlsxColuna($i) . $numero;
+            $xml .= '<c r="' . $ref . '" t="inlineStr"><is><t xml:space="preserve">'
+                . htmlspecialchars((string) $celula, ENT_XML1 | ENT_QUOTES, 'UTF-8')
+                . '</t></is></c>';
+        }
+
+        return $xml . '</row>';
+    }
+
+    private function xlsxColuna(int $indice): string
+    {
+        $indice++;
+        $letras = '';
+        while ($indice > 0) {
+            $indice--;
+            $letras = chr(65 + ($indice % 26)) . $letras;
+            $indice = intdiv($indice, 26);
+        }
+
+        return $letras;
     }
 
     /**

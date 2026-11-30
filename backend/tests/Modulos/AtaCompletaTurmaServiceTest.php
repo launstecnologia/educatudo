@@ -203,6 +203,51 @@ final class AtaCompletaTurmaServiceTest extends TestCase
         $this->assertSame('—', AtaCompletaTurmaService::codigoResultado($filtradas[0]));
     }
 
+    public function testMediaAnualAbreviaComoAColunaDoBoletim(): void
+    {
+        $svc = \App\Modulos\Fechamento\Services\ResultadoHomologacaoService::class;
+        $this->assertSame(6.0, $svc::abreviarParaMeioPonto(6.125));
+        $this->assertSame(6.0, $svc::abreviarParaMeioPonto(5.75));
+        $this->assertSame(6.0, $svc::abreviarParaMeioPonto(5.875));
+        $this->assertSame(6.5, $svc::abreviarParaMeioPonto(6.625));
+        $this->assertSame(8.0, $svc::abreviarParaMeioPonto(8.125));
+        $this->assertSame(8.0, $svc::abreviarParaMeioPonto(7.75));
+        $this->assertSame(7.0, $svc::abreviarParaMeioPonto(6.875));
+        $this->assertSame(6.5, $svc::abreviarParaMeioPonto(6.5));
+    }
+
+    public function testPlanilhaRepeteAGradeDaAta(): void
+    {
+        $linha = $this->linha(1, 'Ana Silva', 'aprovado', 'Aprovado', 8.4, null);
+        $linha['regra'] = ['media_minima' => 6];
+        $linha['componentes'][] = [
+            'materia_id' => 2,
+            'materia_nome' => 'Matemática',
+            'media_final' => 4.0,
+            'ordem' => 2,
+        ];
+        $bin = (new AtaCompletaTurmaService())->xlsx($this->contexto([$linha], 0));
+        $this->assertStringStartsWith('PK', $bin);
+        $tmp = tempnam(sys_get_temp_dir(), 'ataxlsx');
+        $this->assertNotFalse($tmp);
+        file_put_contents($tmp, $bin);
+        $zip = new \ZipArchive();
+        $this->assertTrue($zip->open($tmp) === true);
+        $xml = $zip->getFromName('xl/worksheets/sheet1.xml');
+        $zip->close();
+        unlink($tmp);
+        $this->assertIsString($xml);
+        $this->assertStringContainsString('ATA CONSELHO FINAL - RENDIMENTO ESCOLAR', $xml);
+        $this->assertStringContainsString('PORTUGUÊS', $xml);
+        $this->assertStringContainsString('MATEMÁTICA', $xml);
+        $this->assertStringContainsString('Ana Silva', $xml);
+        $this->assertStringContainsString('8,4', $xml);
+        $this->assertStringNotContainsString('4,0', $xml);
+        $this->assertStringContainsString('>P</t>', $xml);
+        $this->assertStringContainsString('DIRETOR DE ENSINO', $xml);
+        $this->assertStringContainsString('SECRETÁRIA', $xml);
+    }
+
     public function testAtaFicaNasMateriasDoBoletimOficial(): void
     {
         $linhas = [[

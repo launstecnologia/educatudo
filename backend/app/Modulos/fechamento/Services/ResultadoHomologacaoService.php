@@ -2,6 +2,7 @@
 
 namespace App\Modulos\Fechamento\Services;
 
+use App\Modulos\Boletim26Colag\Services\Boletim26ColagService;
 use App\Modulos\Diario\Models\ClassDiary;
 use App\Modulos\Presenca\Services\FrequencyService;
 use App\Core\Database;
@@ -1013,7 +1014,9 @@ class ResultadoHomologacaoService
             if ($alunoId <= 0 || $chave === '') {
                 continue;
             }
-            $mediaAnual = $medias !== [] ? round(array_sum($medias) / count($medias), 2) : null;
+            $mediaAnual = $medias !== []
+                ? self::abreviarMediaAnual(array_sum($medias) / count($medias))
+                : null;
             $recAno = ($mediaAnual !== null && $mediaAnual < 6.0) ? $rec : null;
             $porAluno[$alunoId][$chave] = [
                 'nome' => (string) ($primeiro['nome'] ?? 'Componente'),
@@ -1024,6 +1027,23 @@ class ResultadoHomologacaoService
             ];
         }
         return $porAluno;
+    }
+
+    /**
+     * Colag: a coluna Média do boletim abrevia para 0 ou 5 (6,125 → 6,0, 6,625 → 6,5).
+     */
+    public static function abreviarMediaAnual(float $media): float
+    {
+        if (!Boletim26ColagService::ativo()) {
+            return round($media, 2);
+        }
+
+        return self::abreviarParaMeioPonto($media);
+    }
+
+    public static function abreviarParaMeioPonto(float $media): float
+    {
+        return round($media * 2, 0, PHP_ROUND_HALF_UP) / 2;
     }
 
     /**
