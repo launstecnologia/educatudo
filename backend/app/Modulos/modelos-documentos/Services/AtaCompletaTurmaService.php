@@ -180,7 +180,10 @@ class AtaCompletaTurmaService
             if (!is_array($linha)) {
                 continue;
             }
-            $comps = is_array($linha['componentes'] ?? null) ? $linha['componentes'] : [];
+            $comps = self::ancorarLinhaDoBoletim(
+                is_array($linha['componentes'] ?? null) ? $linha['componentes'] : [],
+                $cadastro
+            );
             $minima = is_array($linha['regra'] ?? null) ? ($linha['regra']['media_minima'] ?? null) : null;
             $paisPresentes = [];
             foreach ($comps as $comp) {
@@ -189,7 +192,9 @@ class AtaCompletaTurmaService
                 }
                 $id = (int) ($comp['materia_id'] ?? 0);
                 $meta = $cadastro[$id] ?? null;
-                if ($id > 0 && is_array($meta) && (int) ($meta['pai_id'] ?? 0) === 0 && !self::tipoForaDaAta((string) ($meta['tipo'] ?? '')) && self::notaVisivel($comp, $minima)) {
+                $notaDaMae = self::notaVisivel($comp, $minima)
+                    || (!empty($comp['linha_boletim']) && self::textoNota($comp) !== '');
+                if ($id > 0 && is_array($meta) && (int) ($meta['pai_id'] ?? 0) === 0 && !self::tipoForaDaAta((string) ($meta['tipo'] ?? '')) && $notaDaMae) {
                     $paisPresentes[$id] = true;
                 }
             }
@@ -224,7 +229,12 @@ class AtaCompletaTurmaService
                 }
                 if (isset($vistos[$chave])) {
                     $idx = $vistos[$chave];
-                    if (!self::notaVisivel($mantidos[$idx], $minima) && self::notaVisivel($comp, $minima)) {
+                    $atual = $mantidos[$idx];
+                    $boletim = !empty($comp['linha_boletim']) && self::textoNota($comp) !== '';
+                    $atualBoletim = is_array($atual) && !empty($atual['linha_boletim']) && self::textoNota($atual) !== '';
+                    if ($boletim && !$atualBoletim) {
+                        $mantidos[$idx] = $comp;
+                    } elseif (!$atualBoletim && !self::notaVisivel($atual, $minima) && self::notaVisivel($comp, $minima)) {
                         $mantidos[$idx] = $comp;
                     }
                     continue;
@@ -245,15 +255,77 @@ class AtaCompletaTurmaService
     }
 
     /**
+     * A linha única do boletim (Língua Portuguesa) grava sem id de matéria.
+     * Aqui ela assume o id da mãe no cadastro, para a ata usar a mesma nota.
+     *
+     * @param list<array<string,mixed>> $comps
+     * @param array<int, array{tipo?:string,pai_id?:int,nome?:string}> $cadastro
+     * @return list<array<string,mixed>>
+     */
+    private static function ancorarLinhaDoBoletim(array $comps, array $cadastro): array
+    {
+        $paiPorNome = [];
+        foreach ($cadastro as $idCad => $meta) {
+            if (!is_array($meta) || (int) ($meta['pai_id'] ?? 0) > 0 || self::tipoForaDaAta((string) ($meta['tipo'] ?? ''))) {
+                continue;
+            }
+            $chave = self::chaveNome((string) ($meta['nome'] ?? ''));
+            if ($chave !== '') {
+                $paiPorNome[$chave] = (int) $idCad;
+            }
+        }
+        if (!isset($paiPorNome['portugues']) && isset($paiPorNome['lingua portuguesa'])) {
+            $paiPorNome['portugues'] = $paiPorNome['lingua portuguesa'];
+        }
+        if (!isset($paiPorNome['lingua portuguesa']) && isset($paiPorNome['portugues'])) {
+            $paiPorNome['lingua portuguesa'] = $paiPorNome['portugues'];
+        }
+        if ($paiPorNome === []) {
+            return $comps;
+        }
+        foreach ($comps as $i => $comp) {
+            if (!is_array($comp) || (int) ($comp['materia_id'] ?? 0) > 0) {
+                continue;
+            }
+            $nome = trim((string) ($comp['materia_nome'] ?? $comp['nome'] ?? ''));
+            $paiId = $paiPorNome[self::chaveNome($nome)] ?? 0;
+            if ($paiId <= 0) {
+                continue;
+            }
+            $comp['materia_id'] = $paiId;
+            $comp['materia_nome'] = (string) ($cadastro[$paiId]['nome'] ?? $nome);
+            $comp['linha_boletim'] = true;
+            $comps[$i] = $comp;
+        }
+
+        return $comps;
+    }
+
+    public static function chaveNome(string $nome): string
+    {
+        $nome = mb_strtolower(trim($nome));
+        $nome = strtr($nome, [
+            'á' => 'a', 'à' => 'a', 'ã' => 'a', 'â' => 'a',
+            'é' => 'e', 'ê' => 'e', 'í' => 'i',
+            'ó' => 'o', 'ô' => 'o', 'õ' => 'o',
+            'ú' => 'u', 'ü' => 'u', 'ç' => 'c',
+        ]);
+        $nome = preg_replace('/\s+/', ' ', $nome);
+
+        return is_string($nome) ? $nome : '';
+    }
+
+    /**
      * Quando o boletim oficial da turma lista as matérias, a ata fica nesse conjunto.
-     * Matéria do boletim complementar (itinerário) sai mesmo que também tenha nota.
+     * A linha única (sem id) entra pelo nome da mãe. Itinerário sai mesmo com nota.
      *
      * @param list<array<string,mixed>> $linhas
      * @param list<int> $permitidas
      * @param list<int> $bloqueadas
+     * @param array<int, array{tipo?:string,pai_id?:int,nome?:string}> $cadastro
      * @return list<array<string,mixed>>
      */
-    public static function linhasSomenteMaterias(array $linhas, array $permitidas, array $bloqueadas): array
+    public static function linhasSomenteMaterias(array $linhas, array $permitidas, array $bloqueadas, array $cadastro = []): array
     {
         $permitidasMapa = [];
         foreach ($permitidas as $id) {
@@ -272,6 +344,21 @@ class AtaCompletaTurmaService
         if ($permitidasMapa === [] && $bloqueadasMapa === []) {
             return $linhas;
         }
+        $aceitas = $permitidasMapa;
+        foreach (array_keys($permitidasMapa) as $id) {
+            $meta = $cadastro[$id] ?? null;
+            $pai = is_array($meta) ? (int) ($meta['pai_id'] ?? 0) : 0;
+            if ($pai > 0 && !isset($bloqueadasMapa[$pai])) {
+                $aceitas[$pai] = true;
+            }
+        }
+        $nomesAceitos = [];
+        foreach (array_keys($aceitas) as $id) {
+            $nome = self::chaveNome((string) (($cadastro[$id]['nome'] ?? '')));
+            if ($nome !== '') {
+                $nomesAceitos[$nome] = $id;
+            }
+        }
         $out = [];
         foreach ($linhas as $linha) {
             if (!is_array($linha)) {
@@ -287,7 +374,18 @@ class AtaCompletaTurmaService
                 if ($id > 0 && isset($bloqueadasMapa[$id])) {
                     continue;
                 }
-                if ($permitidasMapa !== [] && ($id <= 0 || !isset($permitidasMapa[$id]))) {
+                if ($id <= 0) {
+                    $chave = self::chaveNome((string) ($comp['materia_nome'] ?? $comp['nome'] ?? ''));
+                    $idNome = $nomesAceitos[$chave] ?? 0;
+                    if ($idNome <= 0) {
+                        continue;
+                    }
+                    $comp['materia_id'] = $idNome;
+                    $comp['linha_boletim'] = true;
+                    $mantidos[] = $comp;
+                    continue;
+                }
+                if ($permitidasMapa !== [] && !isset($aceitas[$id])) {
                     continue;
                 }
                 $mantidos[] = $comp;
@@ -406,20 +504,35 @@ class AtaCompletaTurmaService
     public static function passouDaMedia(array $linha): bool
     {
         $minima = is_array($linha['regra'] ?? null) ? ($linha['regra']['media_minima'] ?? null) : null;
-        if (!is_numeric($minima)) {
-            return false;
+        if (!is_numeric($minima) && is_numeric($linha['nota_minima'] ?? null)) {
+            $minima = $linha['nota_minima'];
         }
         $comps = is_array($linha['componentes'] ?? null) ? $linha['componentes'] : [];
         if ($comps === []) {
             return false;
         }
         foreach ($comps as $comp) {
-            if (!is_array($comp) || !self::notaVisivel($comp, $minima)) {
+            if (!is_array($comp) || !self::componenteAprovado($comp, $minima)) {
                 return false;
             }
         }
 
         return true;
+    }
+
+    /**
+     * Disciplina já aprovada no boletim, ou com nota na média quando a mínima existe.
+     *
+     * @param array<string,mixed> $comp
+     */
+    public static function componenteAprovado(array $comp, mixed $minima): bool
+    {
+        if (is_numeric($minima)) {
+            return self::notaVisivel($comp, $minima);
+        }
+        $situacao = strtolower(trim((string) ($comp['situacao'] ?? '')));
+
+        return in_array($situacao, ['aprovado', 'aprovado_recuperacao', 'aproveitamento', 'dispensado'], true);
     }
 
     /**
@@ -1073,12 +1186,12 @@ table.ata td.resultado { font-weight: bold; }
 table.ata svg { display: block; margin: 0 auto; }
 .legenda { text-align: center; font-size: 7.5pt; margin: 4px 0 0; }
 .aviso { font-size: 9pt; margin: 8px 0; }
-table.assinaturas { width: 100%; border-collapse: collapse; margin-top: 28px; page-break-inside: avoid; }
+table.assinaturas { width: 100%; border-collapse: collapse; margin-top: 56px; page-break-inside: avoid; }
 .compacta table.ata td, .compacta table.ata td.nome { font-size: 6.5pt; padding: 0 2px; line-height: 1.05; }
 .compacta table.ata th.ident { font-size: 8pt; padding: 2px 4px; }
-.compacta table.assinaturas { margin-top: 22px; }
-.compacta table.assinaturas td { padding-top: 16px; }
-table.assinaturas td { border: none; text-align: center; width: 50%; padding-top: 18px; }
+.compacta table.assinaturas { margin-top: 46px; }
+.compacta table.assinaturas td { padding-top: 28px; }
+table.assinaturas td { border: none; text-align: center; width: 50%; padding-top: 32px; }
 table.assinaturas span { display: inline-block; min-width: 220px; border-top: 1px solid #111; padding-top: 6px; font-size: 8pt; font-weight: bold; }
 </style>';
     }

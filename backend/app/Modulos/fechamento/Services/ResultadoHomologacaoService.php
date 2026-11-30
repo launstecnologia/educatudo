@@ -790,9 +790,12 @@ class ResultadoHomologacaoService
                 'id' => (int) ($regra['id'] ?? ($avaliado['regra_id'] ?? 0)),
                 'nome' => (string) ($regra['nome'] ?? ''),
                 'versao' => (int) ($regra['versao'] ?? ($avaliado['regra_versao'] ?? 0)),
-                'media_minima' => $regra['media_minima'] ?? null,
+                'media_minima' => is_numeric($regra['media_minima'] ?? null)
+                    ? (float) $regra['media_minima']
+                    : (is_numeric($notas['nota_minima'] ?? null) ? (float) $notas['nota_minima'] : null),
                 'frequencia_minima' => $regra['frequencia_minima'] ?? null,
             ],
+            'nota_minima' => is_numeric($notas['nota_minima'] ?? null) ? (float) $notas['nota_minima'] : null,
             'situacao' => $avaliado['situacao'],
             'rotulo' => $avaliado['rotulo'],
             'pendencias' => $pendencias,
@@ -1033,7 +1036,7 @@ class ResultadoHomologacaoService
         if (!is_array($decoded)) {
             return $out;
         }
-        foreach (['media_final', 'media_bim', 'media'] as $codigo) {
+        foreach (['media_final', 'resultado', 'media_bim', 'media'] as $codigo) {
             if (isset($decoded[$codigo]) && is_numeric($decoded[$codigo])) {
                 $out['media'] = (float) $decoded[$codigo];
                 break;

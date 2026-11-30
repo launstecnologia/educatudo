@@ -149,9 +149,10 @@ class DocumentoOficialService
             !empty($unidade['cnpj']) ? 'CNPJ ' . $unidade['cnpj'] : '',
             !empty($unidade['inep']) ? 'Código INEP ' . $unidade['inep'] : '',
         ]);
-        $linhas = AtaCompletaTurmaService::linhasDoAnoRegular($linhas, $this->cadastroDasMaterias());
+        $cadastroMaterias = $this->cadastroDasMaterias();
+        $linhas = AtaCompletaTurmaService::linhasDoAnoRegular($linhas, $cadastroMaterias);
         $recorte = $this->recorteMateriasDaAta($turmaId, (int) ($turma['serie_id'] ?? 0), (int) ($turma['ano_letivo'] ?? $anoLetivo));
-        $linhas = AtaCompletaTurmaService::linhasSomenteMaterias($linhas, $recorte['permitidas'], $recorte['bloqueadas']);
+        $linhas = AtaCompletaTurmaService::linhasSomenteMaterias($linhas, $recorte['permitidas'], $recorte['bloqueadas'], $cadastroMaterias);
         $componentes = AtaCompletaTurmaService::componentesDasLinhas($linhas);
         $payload = [
             'turma' => $turma,

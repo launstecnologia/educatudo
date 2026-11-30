@@ -130,6 +130,17 @@ final class AtaCompletaTurmaServiceTest extends TestCase
         $retido['regra'] = ['media_minima' => 6];
         $this->assertTrue(AtaCompletaTurmaService::passouDaMedia($retido));
         $this->assertSame('R', AtaCompletaTurmaService::codigoResultado($retido));
+
+        $semMinima = $this->linha(4, 'Davi', 'em_andamento', 'Em andamento', 8.0, null);
+        $semMinima['componentes'][0]['situacao'] = 'aprovado';
+        $semMinima['componentes'][] = [
+            'materia_id' => 2,
+            'materia_nome' => 'Matemática',
+            'media_final' => 7.4,
+            'situacao' => 'aprovado',
+            'ordem' => 2,
+        ];
+        $this->assertSame('P', AtaCompletaTurmaService::codigoResultado($semMinima));
     }
 
     public function testNomesDasDisciplinasSaemNoMesmoTamanho(): void
@@ -146,8 +157,50 @@ final class AtaCompletaTurmaServiceTest extends TestCase
         $this->assertCount(5, $imagens[0]);
         $this->assertCount(1, array_unique($imagens[1]));
         $this->assertCount(1, array_unique($imagens[2]));
-        $this->assertStringContainsString('margin-top: 22px', $html);
+        $this->assertStringContainsString('margin-top: 46px', $html);
         $this->assertStringNotContainsString('PRELIMINAR', $html);
+    }
+
+    public function testLinhaUnicaDePortuguesDoBoletimEntraNaAta(): void
+    {
+        $linhas = [[
+            'aluno' => ['id' => 1, 'nome' => 'Ana', 'ra' => '1'],
+            'situacao' => 'aprovado',
+            'rotulo' => 'Aprovado',
+            'regra' => ['media_minima' => 6],
+            'componentes' => [
+                ['materia_id' => null, 'materia_nome' => 'Língua Portuguesa', 'media_final' => 8.6, 'ordem' => 1],
+                ['materia_id' => 5, 'materia_nome' => 'Gramática', 'media_final' => 7.2, 'ordem' => 2],
+                ['materia_id' => 2, 'materia_nome' => 'Matemática', 'media_final' => 7.5, 'ordem' => 3],
+                ['materia_id' => 10, 'materia_nome' => 'Projeto de Vida', 'media_final' => 9, 'ordem' => 4],
+            ],
+        ]];
+        $cadastro = [
+            1 => ['tipo' => 'formacao_geral', 'pai_id' => 0, 'nome' => 'Língua Portuguesa'],
+            2 => ['tipo' => 'formacao_geral', 'pai_id' => 0, 'nome' => 'Matemática'],
+            5 => ['tipo' => 'formacao_geral', 'pai_id' => 1, 'nome' => 'Gramática'],
+            10 => ['tipo' => 'itinerario_formativo', 'pai_id' => 0, 'nome' => 'Projeto de Vida'],
+        ];
+        $filtradas = AtaCompletaTurmaService::linhasDoAnoRegular($linhas, $cadastro);
+        $filtradas = AtaCompletaTurmaService::linhasSomenteMaterias($filtradas, [5, 2], [10], $cadastro);
+        $html = (new AtaCompletaTurmaService())->html(['linhas' => $filtradas, 'ano_letivo' => '2026', 'turma_nome' => '1ªA']);
+
+        $this->assertStringContainsString('PORTUGUÊS', $html);
+        $this->assertStringContainsString('>8,6<', $html);
+        $this->assertStringContainsString('>7,5<', $html);
+        $this->assertStringNotContainsString('GRAMÁTICA', $html);
+        $this->assertStringNotContainsString('>7,2<', $html);
+        $this->assertStringNotContainsString('PROJETO DE VIDA', $html);
+
+        $linhas[0]['situacao'] = 'recuperacao';
+        $linhas[0]['componentes'][0]['media_final'] = 5.4;
+        $filtradas = AtaCompletaTurmaService::linhasDoAnoRegular($linhas, $cadastro);
+        $filtradas = AtaCompletaTurmaService::linhasSomenteMaterias($filtradas, [5, 2], [10], $cadastro);
+        $html = (new AtaCompletaTurmaService())->html(['linhas' => $filtradas, 'ano_letivo' => '2026', 'turma_nome' => '1ªA']);
+        $this->assertStringContainsString('PORTUGUÊS', $html);
+        $this->assertStringNotContainsString('>5,4<', $html);
+        $this->assertStringNotContainsString('>7,2<', $html);
+        $this->assertSame('—', AtaCompletaTurmaService::codigoResultado($filtradas[0]));
     }
 
     public function testAtaFicaNasMateriasDoBoletimOficial(): void
