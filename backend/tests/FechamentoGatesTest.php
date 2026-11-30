@@ -79,6 +79,17 @@ class FechamentoGatesTest extends TestCase
         $this->assertTrue(FechamentoGates::situacaoPermiteHomologar('transferido'));
     }
 
+    public function testIniciarFechamentoIgnoraChamadaPendente(): void
+    {
+        $erros = FechamentoGates::errosIniciarFechamento([
+            'total' => 10,
+            'chamadas_pendentes' => 821,
+            'pendencias' => 0,
+            'recuperacao' => 0,
+        ]);
+        $this->assertSame([], $erros);
+    }
+
     public function testMensagemAlunosEmRecuperacao(): void
     {
         $this->assertStringContainsString('aprovado ou reprovado', FechamentoGates::mensagemAlunosEmRecuperacao(1));

@@ -19,7 +19,12 @@ final class AtaCompletaTurmaServiceTest extends TestCase
     public function testTrintaECemAlunosQuebramPaginaENaoOmitemNinguem(): void
     {
         $svc = new AtaCompletaTurmaService();
-        foreach ([30, 50, 100] as $quantidade) {
+        $html30 = $svc->html($this->contexto($this->alunos(30), 2));
+        $this->assertSame(1, substr_count($html30, 'class="folha'));
+        $this->assertSame(30, substr_count($html30, 'td class="nome"'));
+        $this->assertStringContainsString('ATA CONSELHO FINAL - RENDIMENTO ESCOLAR', $html30);
+
+        foreach ([50, 100] as $quantidade) {
             $html = $svc->html($this->contexto($this->alunos($quantidade), 2));
             $this->assertGreaterThan(1, substr_count($html, 'class="folha'), (string) $quantidade);
             $this->assertSame($quantidade, substr_count($html, 'td class="nome"'), (string) $quantidade);
@@ -43,14 +48,13 @@ final class AtaCompletaTurmaServiceTest extends TestCase
 
         $this->assertSame(2, substr_count($html, 'class="folha'));
         $this->assertSame(2, substr_count($html, '>Ana 1<'));
-        $this->assertStringContainsString('>PORT<', $html);
+        $this->assertStringContainsString('PORTUGUÊS', $html);
         $this->assertStringContainsString('Página 1 de 2', $html);
         $this->assertStringContainsString('Página 2 de 2', $html);
-        $this->assertSame(5, substr_count($html, 'td class="freq"'));
-        $this->assertStringContainsString('Língua Portuguesa', $html);
+        $this->assertSame(5, substr_count($html, 'td class="resultado"'));
         $partes = explode('class="folha', $html);
-        $this->assertStringNotContainsString('class="freq"', $partes[1]);
-        $this->assertStringContainsString('class="freq"', $partes[2]);
+        $this->assertStringNotContainsString('RESULTADO FINAL', $partes[1]);
+        $this->assertStringContainsString('RESULTADO FINAL', $partes[2]);
     }
 
     public function testNotaConceitualNumericaETotaisSemContarDuasVezes(): void
@@ -76,6 +80,14 @@ final class AtaCompletaTurmaServiceTest extends TestCase
         $this->assertSame(1, $totais['cancelados']);
         $this->assertStringContainsString('>9,5<', $html);
         $this->assertStringContainsString('>B<', $html);
+        $this->assertStringContainsString('>P<', $html);
+        $this->assertStringContainsString('>PC<', $html);
+        $this->assertStringContainsString('>R<', $html);
+        $this->assertStringContainsString('>TR<', $html);
+        $this->assertStringContainsString('>D<', $html);
+        $this->assertStringContainsString('(P) PROMOVIDO', $html);
+        $this->assertStringContainsString('DIRETOR DE ENSINO', $html);
+        $this->assertStringContainsString('SECRETÁRIA ESCOLAR', $html);
         $this->assertStringNotContainsString('Ana duplicada', $html);
         $this->assertSame(1, substr_count($html, 'class="assinaturas"'));
     }
@@ -102,10 +114,10 @@ final class AtaCompletaTurmaServiceTest extends TestCase
             'glossario' => [['slug' => 'geografia', 'nome' => 'Geografia', 'sigla' => 'GEO']],
         ]);
 
-        $this->assertStringContainsString('>PORT<', $html);
-        $this->assertStringContainsString('>GEO<', $html);
-        $this->assertStringContainsString('>EF<', $html);
-        $this->assertStringContainsString('PORT — Língua Portuguesa', $html);
+        $this->assertStringContainsString('PORTUGUÊS', $html);
+        $this->assertStringContainsString('GEOGRAFIA', $html);
+        $this->assertStringContainsString('ED. FÍSICA', $html);
+        $this->assertStringContainsString('(PC) PROMOVIDO PELO CONSELHO', $html);
     }
 
     public function testEmbutidoNoLayoutSoEntregaAGrade(): void

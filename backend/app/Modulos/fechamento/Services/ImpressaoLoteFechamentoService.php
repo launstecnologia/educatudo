@@ -326,10 +326,10 @@ class ImpressaoLoteFechamentoService
             $escopo = 'serie-' . ($slugSerie !== '' ? $slugSerie : 'x') . '-' . substr(md5($serie), 0, 8);
         }
 
-        // v6: migration 2026_10_09 limpa emissões; chave nova evita reaproveitar PDF antigo no storage.
+        // v7 da ata: grade do conselho final (P, R, TR, D, PC), sem exigir presença.
         $versao = match ($documento) {
             'resultado', 'historico', 'ficha' => 'v6',
-            'ata_completa' => 'v6',
+            'ata_completa' => 'v7',
             default => 'v2',
         };
         $arquivo = $documento . '_' . $versao . '.pdf';

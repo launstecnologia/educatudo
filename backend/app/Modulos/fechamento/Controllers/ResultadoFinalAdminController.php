@@ -247,6 +247,35 @@ class ResultadoFinalAdminController extends AdminBaseController
         }
     }
 
+    public function ataConselhoPdf($turmaId): void
+    {
+        if (!$this->enforceAdminPermissionKey('resultados_finais', 'visualizar', false)) {
+            return;
+        }
+        try {
+            $this->prepararSaidaPdf();
+            $emitido = $this->documentos()->emitirAtaCompleta(
+                (int) $turmaId,
+                (int) ($_GET['ano_letivo'] ?? date('Y')),
+                (string) ($_GET['periodo_tipo'] ?? 'ano'),
+                (int) ($_GET['periodo_numero'] ?? 0),
+                (int) ($this->auth->getUser()['id'] ?? 0),
+                $this->config ?? null,
+                false
+            );
+            $this->outputPdf(
+                $emitido['html'],
+                'ata_conselho_turma_' . (int) $turmaId . '.pdf',
+                $emitido['orientacao'] !== '' ? $emitido['orientacao'] : 'landscape',
+                $emitido['papel'] ?? 'A4'
+            );
+        } catch (\Throwable $e) {
+            $this->abortarSaidaPdf();
+            $this->setFlashMessage($e->getMessage(), 'error');
+            $this->redirect($this->urlTurma((int) $turmaId));
+        }
+    }
+
     public function boletimPdf($alunoId): void
     {
         if (!$this->enforceAdminPermissionKey('resultados_finais', 'visualizar', false)) {

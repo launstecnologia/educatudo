@@ -126,15 +126,19 @@ class EstruturaDocumentosOficiais
     public static function ataCompleta(): array
     {
         $est = self::base('paisagem');
-        self::cabecalho($est, 'ATA DE RESULTADOS FINAIS — {{ano_letivo}}');
+        self::cabecalho($est, 'ATA CONSELHO FINAL - RENDIMENTO ESCOLAR');
         $est['body']['sections'] = [
             self::secaoHtml(
-                '<p style="text-align:center;font-size:9pt;margin:0 0 6px;">'
-                . '{{etapa}} · {{serie}} · Turma {{turma_nome}} · {{turno}} · {{organizacao}}</p>'
+                '<div style="font-size:9pt;font-weight:bold;line-height:1.35;margin:0 0 6px;">'
+                . '<div>{{ano_letivo}}</div>'
+                . '<div>{{turno}}</div>'
+                . '<div>{{etapa}}</div>'
+                . '<div>{{turma_nome}}</div>'
+                . '</div>'
             ),
             self::secaoBloco('tabela_coletiva'),
         ];
-        self::assinaturas($est);
+        self::assinaturas($est, 'DIRETOR DE ENSINO', 'SECRETÁRIA ESCOLAR', '{{diretor_nome}}', '{{secretario_nome}}');
         self::rodapeInstitucional($est);
         return $est;
     }
@@ -290,13 +294,15 @@ class EstruturaDocumentosOficiais
     private static function assinaturas(
         array &$est,
         string $cargoEsq = 'Secretário(a) Escolar',
-        string $cargoDir = 'Diretor(a) Escolar'
+        string $cargoDir = 'Diretor(a) Escolar',
+        string $nomeEsq = '{{secretario_nome}}',
+        string $nomeDir = '{{diretor_nome}}'
     ): void {
         $htmlEsq = '<p style="text-align:center;margin:28px 0 0;">________________________</p>'
-            . '<p style="text-align:center;margin:4px 0 0;font-weight:bold;">{{secretario_nome}}</p>'
+            . '<p style="text-align:center;margin:4px 0 0;font-weight:bold;">' . $nomeEsq . '</p>'
             . '<p style="text-align:center;margin:0;font-size:9pt;color:#4b5563;">' . $cargoEsq . '</p>';
         $htmlDir = '<p style="text-align:center;margin:28px 0 0;">________________________</p>'
-            . '<p style="text-align:center;margin:4px 0 0;font-weight:bold;">{{diretor_nome}}</p>'
+            . '<p style="text-align:center;margin:4px 0 0;font-weight:bold;">' . $nomeDir . '</p>'
             . '<p style="text-align:center;margin:0;font-size:9pt;color:#4b5563;">' . $cargoDir . '</p>';
         $ass = ModeloDocumentoService::secaoPadrao([50, 50], 'footer');
         $ass['columns'][0]['vAlign'] = 'bottom';

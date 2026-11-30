@@ -279,10 +279,9 @@ class FechamentoService
             return;
         }
 
-        $chamadas = (int) ($resumo['chamadas_pendentes'] ?? 0);
         $pendencias = (int) ($resumo['pendencias'] ?? 0);
         $destino = $status;
-        if ($total > 0 && $homologados >= $total && $recuperacao === 0 && $chamadas === 0 && $pendencias === 0) {
+        if ($total > 0 && $homologados >= $total && $recuperacao === 0 && $pendencias === 0) {
             $destino = FechamentoMaquinaEstados::HOMOLOGADO;
         } elseif ($recuperacao > 0 && $homologados > 0) {
             $destino = FechamentoMaquinaEstados::EM_RECUPERACAO;
@@ -377,9 +376,8 @@ class FechamentoService
         $total = (int) ($resumo['total'] ?? 0);
         $homologados = (int) ($resumo['homologados'] ?? 0);
         $recuperacao = (int) ($resumo['recuperacao'] ?? 0);
-        $chamadas = (int) ($resumo['chamadas_pendentes'] ?? 0);
         $pendencias = (int) ($resumo['pendencias'] ?? 0);
-        if ($turmaId <= 0 || $total <= 0 || $homologados < $total || $recuperacao > 0 || $chamadas > 0 || $pendencias > 0) {
+        if ($turmaId <= 0 || $total <= 0 || $homologados < $total || $recuperacao > 0 || $pendencias > 0) {
             return false;
         }
         $antes = $this->model->findVigente($turmaId, $anoLetivo, $periodoTipo, $periodoNumero);

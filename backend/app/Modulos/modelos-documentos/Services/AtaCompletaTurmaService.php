@@ -10,14 +10,14 @@ class AtaCompletaTurmaService
 {
     public const DISCIPLINAS_POR_FOLHA = 8;
 
-    public const ALUNOS_POR_FOLHA = 14;
+    public const ALUNOS_POR_FOLHA = 36;
 
-    public const ALUNOS_FOLHA_RESUMO = 10;
+    public const ALUNOS_FOLHA_RESUMO = 32;
 
-    public const ALUNOS_FOLHA_ASSINATURA = 8;
+    public const ALUNOS_FOLHA_ASSINATURA = 28;
 
-    /** Uma folha só, com resumo e assinaturas, cabe neste tanto de alunos. */
-    public const ALUNOS_FOLHA_UNICA = 6;
+    /** Uma folha só, com legenda e assinaturas, cabe neste tanto de alunos. */
+    public const ALUNOS_FOLHA_UNICA = 32;
 
     /**
      * @param array<string,mixed> $contexto
@@ -52,7 +52,6 @@ class AtaCompletaTurmaService
             $alunos = array_slice($linhas, $janela[0], $janela[1]);
             foreach ($grupos as $gi => $grupo) {
                 $folha++;
-                $primeira = $ji === 0 && $gi === 0;
                 $ultima = $ji === $ultimaJanela && $gi === $ultimoGrupo;
                 $partes[] = $this->folha(
                     $contexto,
@@ -61,7 +60,6 @@ class AtaCompletaTurmaService
                     $janela[0],
                     $folha,
                     $totalFolhas,
-                    $primeira,
                     $ultima,
                     $gi === $ultimoGrupo
                 );
@@ -249,6 +247,64 @@ class AtaCompletaTurmaService
             'aproveitamento' => 'Aprov.',
             default => '—',
         };
+    }
+
+    /**
+     * Código da coluna Resultado final: P, R, TR, D ou PC.
+     *
+     * @param array<string,mixed> $linha
+     */
+    public static function codigoResultado(array $linha): string
+    {
+        $aluno = is_array($linha['aluno'] ?? null) ? $linha['aluno'] : [];
+        $situacao = strtolower(trim((string) ($linha['situacao'] ?? '')));
+        if (!empty($aluno['transferido']) || in_array($situacao, ['transferido', 'transferencia'], true)) {
+            return 'TR';
+        }
+
+        return match ($situacao) {
+            'aprovado', 'aprovado_recuperacao', 'aproveitamento' => 'P',
+            'aprovado_conselho' => 'PC',
+            'reprovado_rendimento', 'reprovado_frequencia' => 'R',
+            'desistente', 'cancelado' => 'D',
+            default => '—',
+        };
+    }
+
+    public static function rotuloDisciplina(string $nome): string
+    {
+        $limpo = trim($nome);
+        if ($limpo === '') {
+            return '—';
+        }
+        $chave = mb_strtolower($limpo);
+        $mapa = [
+            'língua portuguesa' => 'PORTUGUÊS',
+            'lingua portuguesa' => 'PORTUGUÊS',
+            'português' => 'PORTUGUÊS',
+            'portugues' => 'PORTUGUÊS',
+            'matemática' => 'MATEMÁTICA',
+            'matematica' => 'MATEMÁTICA',
+            'ciências' => 'CIÊNCIAS',
+            'ciencias' => 'CIÊNCIAS',
+            'geografia' => 'GEOGRAFIA',
+            'história' => 'HISTÓRIA',
+            'historia' => 'HISTÓRIA',
+            'inglês' => 'INGLÊS',
+            'ingles' => 'INGLÊS',
+            'arte' => 'ARTE',
+            'educação artística' => 'ARTE',
+            'educacao artistica' => 'ARTE',
+            'educação física' => 'ED. FÍSICA',
+            'educacao fisica' => 'ED. FÍSICA',
+            'ed. física' => 'ED. FÍSICA',
+            'ed. fisica' => 'ED. FÍSICA',
+        ];
+        if (isset($mapa[$chave])) {
+            return $mapa[$chave];
+        }
+
+        return mb_strtoupper($limpo);
     }
 
     /**
@@ -466,19 +522,16 @@ class AtaCompletaTurmaService
         int $offset,
         int $numero,
         int $total,
-        bool $primeira,
         bool $ultima,
         bool $comResultado
     ): string {
         $classe = $ultima ? 'folha ultima' : 'folha';
         $html = '<section class="' . $classe . '">';
         $html .= $this->cabecalho($contexto, $numero, $total);
-        if ($primeira) {
-            $html .= $this->resumo($contexto);
-            $html .= $this->pendencias($contexto);
-        }
         $html .= $this->tabela($alunos, $grupo, $offset, $comResultado);
-        $html .= $this->legenda($grupo);
+        if ($ultima) {
+            $html .= $this->legenda($grupo);
+        }
         if ($ultima && empty($contexto['embutido'])) {
             $html .= $this->assinaturas($contexto);
         }
@@ -516,25 +569,23 @@ class AtaCompletaTurmaService
 
             return '<p class="meta">' . implode(' · ', $linha) . ' · Página ' . $numero . ' de ' . $total . '</p>';
         }
-        $meta = array_filter([
-            $this->par('Etapa', (string) ($contexto['etapa'] ?? '')),
-            $this->par('Série', (string) ($contexto['serie'] ?? '')),
-            $this->par('Turma', (string) ($contexto['turma_nome'] ?? '')),
-            $this->par('Turno', (string) ($contexto['turno'] ?? '')),
-            $this->par('Organização', (string) ($contexto['organizacao'] ?? '')),
-            $this->par('Encerramento', (string) ($contexto['encerramento'] ?? '')),
-        ]);
+        $ident = array_filter([
+            $ano !== '' ? $ano : date('Y'),
+            trim((string) ($contexto['turno'] ?? '')),
+            trim((string) ($contexto['etapa'] ?? '')),
+            trim((string) ($contexto['turma_nome'] ?? '')),
+        ], static fn ($v) => $v !== '' && $v !== '—');
+        $linhasIdent = '';
+        foreach ($ident as $item) {
+            $linhasIdent .= '<div>' . $this->e(mb_strtoupper((string) $item)) . '</div>';
+        }
 
         return '<header class="topo">'
             . '<table class="timbre"><tr>'
             . '<td class="logo"><!--LOGO--></td>'
-            . '<td>'
-            . '<div class="escola">' . $this->e($contexto['escola_nome'] ?? 'Escola') . '</div>'
-            . $this->linhaSub((string) ($contexto['escola_endereco'] ?? ''))
-            . $this->linhaSub((string) ($contexto['escola_docs'] ?? ''))
-            . '</td></tr></table>'
-            . '<h1>ATA DE RESULTADOS FINAIS — ANO LETIVO ' . $this->e($ano !== '' ? $ano : date('Y')) . '</h1>'
-            . '<p class="meta">' . implode(' · ', $meta) . '</p>'
+            . '<td><h1>ATA CONSELHO FINAL - RENDIMENTO ESCOLAR</h1></td>'
+            . '</tr></table>'
+            . '<div class="ident">' . $linhasIdent . '</div>'
             . '<p class="pagina">Página ' . $numero . ' de ' . $total . '</p>'
             . '</header>';
     }
@@ -549,105 +600,21 @@ class AtaCompletaTurmaService
         return $this->e($rotulo) . ': ' . $this->e($valor);
     }
 
-    private function linhaSub(string $texto): string
-    {
-        $texto = trim($texto);
-        if ($texto === '') {
-            return '';
-        }
-
-        return '<div class="sub">' . $this->e($texto) . '</div>';
-    }
-
-    /**
-     * @param array<string,mixed> $contexto
-     */
-    private function resumo(array $contexto): string
-    {
-        $linhas = is_array($contexto['linhas'] ?? null) ? $contexto['linhas'] : [];
-        $totais = $this->totais($linhas);
-        $itens = [
-            'Total de alunos' => $totais['total'],
-            'Aprovados' => $totais['aprovados'],
-            'Retidos' => $totais['retidos'],
-            'Transferidos' => $totais['transferidos'],
-        ];
-        if ($totais['recuperacao'] > 0) {
-            $itens['Em recuperação'] = $totais['recuperacao'];
-        }
-        if ($totais['progressao'] > 0) {
-            $itens['Progressão parcial'] = $totais['progressao'];
-        }
-        if ($totais['cancelados'] > 0) {
-            $itens['Cancelados ou desistentes'] = $totais['cancelados'];
-        }
-        if ($totais['outros'] > 0) {
-            $itens['Outras situações'] = $totais['outros'];
-        }
-        $html = '<table class="resumo"><tr><th>Indicador</th><th>Quantidade</th></tr>';
-        foreach ($itens as $rotulo => $qtd) {
-            $html .= '<tr><td>' . $this->e($rotulo) . '</td><td class="qtd">' . (int) $qtd . '</td></tr>';
-        }
-
-        return $html . '</table>';
-    }
-
-    /**
-     * @param array<string,mixed> $contexto
-     */
-    private function pendencias(array $contexto): string
-    {
-        $lista = [];
-        $linhas = is_array($contexto['linhas'] ?? null) ? $contexto['linhas'] : [];
-        foreach ($linhas as $linha) {
-            if (!is_array($linha)) {
-                continue;
-            }
-            $itens = is_array($linha['pendencias'] ?? null) ? $linha['pendencias'] : [];
-            $textos = [];
-            foreach ($itens as $item) {
-                $item = trim((string) $item);
-                if ($item !== '') {
-                    $textos[] = $item;
-                }
-            }
-            if ($textos === []) {
-                continue;
-            }
-            $nome = trim((string) ($linha['aluno']['nome'] ?? 'Aluno'));
-            $lista[] = ($nome !== '' ? $nome : 'Aluno') . ': ' . implode('; ', $textos);
-        }
-        if ($lista === []) {
-            return '';
-        }
-        $visiveis = array_slice($lista, 0, 12);
-        $html = '<div class="pendencias"><strong>Pendências antes da escrituração definitiva</strong><ul>';
-        foreach ($visiveis as $item) {
-            $html .= '<li>' . $this->e($item) . '</li>';
-        }
-        $resto = count($lista) - count($visiveis);
-        if ($resto > 0) {
-            $html .= '<li>e mais ' . $resto . ' aluno(s).</li>';
-        }
-
-        return $html . '</ul></div>';
-    }
-
     /**
      * @param list<array<string,mixed>> $alunos
      * @param list<array{chave:string,nome:string,sigla:string}> $grupo
      */
     private function tabela(array $alunos, array $grupo, int $offset, bool $comResultado): string
     {
-        $colspanAviso = 3 + count($grupo) + ($comResultado ? 2 : 0);
+        $colspanAviso = 2 + count($grupo) + ($comResultado ? 1 : 0);
         $html = '<table class="ata">' . $this->colgroup(count($grupo), $comResultado)
             . '<thead><tr>'
-            . '<th class="num">Nº</th><th class="ra">RA</th><th class="nome">Nome do aluno</th>';
+            . '<th class="nome">NOME DO ALUNO</th><th class="num">Nº</th>';
         foreach ($grupo as $comp) {
-            $html .= '<th class="disc">' . $this->e($comp['sigla']) . '</th>';
+            $html .= '<th class="disc"><span>' . $this->e(self::rotuloDisciplina((string) ($comp['nome'] ?? ''))) . '</span></th>';
         }
         if ($comResultado) {
-            $html .= '<th class="freq">Freq.</th><th class="resultado">Resultado</th>';
+            $html .= '<th class="resultado"><span>RESULTADO FINAL</span></th>';
         }
         $html .= '</tr></thead><tbody>';
         if ($grupo === [] && $alunos !== []) {
@@ -657,21 +624,23 @@ class AtaCompletaTurmaService
         foreach ($alunos as $linha) {
             $i++;
             $aluno = is_array($linha['aluno'] ?? null) ? $linha['aluno'] : [];
-            $ra = trim((string) ($aluno['ra'] ?? $aluno['codigo_aluno'] ?? ''));
+            $situacao = strtolower(trim((string) ($linha['situacao'] ?? '')));
+            $transferido = !empty($aluno['transferido']) || in_array($situacao, ['transferido', 'transferencia'], true);
             $notas = $this->notasPorChave($linha);
             $html .= '<tr>'
-                . '<td class="num">' . $i . '</td>'
-                . '<td class="ra">' . $this->e($ra !== '' ? $ra : '—') . '</td>'
-                . '<td class="nome">' . $this->e($aluno['nome'] ?? '') . '</td>';
+                . '<td class="nome">' . $this->e($aluno['nome'] ?? '') . '</td>'
+                . '<td class="num">' . $i . '</td>';
             foreach ($grupo as $comp) {
-                $celula = $notas[$comp['chave']] ?? null;
-                $html .= '<td class="nota">' . $this->e(is_array($celula) ? self::textoNota($celula) : '—') . '</td>';
+                if ($transferido) {
+                    $texto = 'TR';
+                } else {
+                    $celula = $notas[$comp['chave']] ?? null;
+                    $texto = is_array($celula) ? self::textoNota($celula) : '—';
+                }
+                $html .= '<td class="nota">' . $this->e($texto) . '</td>';
             }
             if ($comResultado) {
-                $freq = $linha['frequencia']['percentual'] ?? null;
-                $freqTxt = is_numeric($freq) ? number_format((float) $freq, 1, ',', '.') . '%' : '—';
-                $html .= '<td class="freq">' . $this->e($freqTxt) . '</td>'
-                    . '<td class="resultado">' . $this->e((string) ($linha['rotulo'] ?? '—')) . '</td>';
+                $html .= '<td class="resultado">' . $this->e(self::codigoResultado($linha)) . '</td>';
             }
             $html .= '</tr>';
         }
@@ -687,16 +656,15 @@ class AtaCompletaTurmaService
      */
     private function colgroup(int $disciplinas, bool $comResultado): string
     {
-        $cauda = $comResultado ? 20.0 : 0.0;
-        $resto = max(1.0, 100.0 - 38.0 - $cauda);
+        $cauda = $comResultado ? 8.0 : 0.0;
+        $resto = max(1.0, 100.0 - 32.0 - $cauda);
         $cada = $disciplinas > 0 ? $resto / $disciplinas : 0.0;
-        $pesos = [5.0, 11.0, 22.0];
+        $pesos = [28.0, 4.0];
         for ($i = 0; $i < $disciplinas; $i++) {
             $pesos[] = $cada;
         }
         if ($comResultado) {
             $pesos[] = 8.0;
-            $pesos[] = 12.0;
         }
         $soma = array_sum($pesos) ?: 1.0;
         $html = '<colgroup>';
@@ -736,15 +704,7 @@ class AtaCompletaTurmaService
      */
     private function legenda(array $grupo): string
     {
-        if ($grupo === []) {
-            return '';
-        }
-        $itens = [];
-        foreach ($grupo as $comp) {
-            $itens[] = $this->e($comp['sigla']) . ' — ' . $this->e($comp['nome']);
-        }
-
-        return '<p class="legenda">' . implode(' · ', $itens) . '</p>';
+        return '<p class="legenda">(P) PROMOVIDO - (R) RETIDO - (TR) TRANSFERIDO - (D) DESISTENTE - (PC) PROMOVIDO PELO CONSELHO</p>';
     }
 
     /**
@@ -765,8 +725,8 @@ class AtaCompletaTurmaService
         return '<div class="fecho">'
             . ($local !== '' ? '<p class="local">' . $this->e($local) . '</p>' : '')
             . '<table class="assinaturas"><tr>'
-            . '<td><span>' . $this->e($secretario) . '<br>Secretaria escolar</span></td>'
-            . '<td><span>' . $this->e($diretor) . '<br>Direção</span></td>'
+            . '<td><span>' . $this->e($diretor) . '<br>DIRETOR DE ENSINO</span></td>'
+            . '<td><span>' . $this->e($secretario) . '<br>SECRETÁRIA ESCOLAR</span></td>'
             . '</tr></table></div>';
     }
 
@@ -783,7 +743,8 @@ body { font-family: DejaVu Sans, sans-serif; color: #111; font-size: 9pt; }
 .logo img { max-height: 42px; max-width: 64px; }
 .escola { font-size: 11pt; font-weight: bold; text-align: center; }
 .sub, .meta, .pagina, .legenda { font-size: 8pt; color: #333; text-align: center; margin: 0; }
-h1 { font-size: 11pt; text-align: center; margin: 4px 0; }
+h1 { font-size: 12pt; text-align: center; margin: 0; letter-spacing: .02em; }
+.ident { font-size: 9pt; font-weight: bold; line-height: 1.35; margin: 4px 0 6px; }
 .pagina { margin: 2px 0 6px; }
 table.resumo { width: 220px; border-collapse: collapse; margin: 0 0 8px; font-size: 8pt; }
 table.resumo th, table.resumo td { border: 1px solid #d1d5db; padding: 2px 6px; }
@@ -792,14 +753,14 @@ table.resumo td.qtd { text-align: right; }
 .pendencias { border: 1px solid #fcd34d; background: #fffbeb; color: #92400e; font-size: 8pt; padding: 4px 8px; margin: 0 0 8px; }
 .pendencias ul { margin: 4px 0 0; padding-left: 16px; }
 table.ata { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 8pt; }
-table.ata th, table.ata td { border: 1px solid #d1d5db; padding: 2px 3px; vertical-align: middle; word-wrap: break-word; overflow-wrap: break-word; }
-table.ata th { background: #f3f4f6; font-size: 7.5pt; text-align: center; }
-table.ata td.nota, table.ata td.freq, table.ata td.num, table.ata td.ra, table.ata td.resultado { text-align: center; }
-table.ata td.nome, table.ata th.nome { text-align: left; }
+table.ata th, table.ata td { border: 1px solid #111; padding: 1px 2px; vertical-align: middle; }
+table.ata th { background: #fff; font-size: 7pt; text-align: center; font-weight: bold; }
+table.ata th.disc, table.ata th.resultado { height: 118px; vertical-align: bottom; padding: 2px 0 4px; }
+table.ata th.disc span, table.ata th.resultado span { display: inline-block; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; font-size: 7pt; line-height: 1; }
+table.ata td.nota, table.ata td.num, table.ata td.resultado { text-align: center; }
+table.ata td.nome, table.ata th.nome { text-align: left; padding-left: 4px; }
 table.ata th.num, table.ata td.num { width: 4%; }
-table.ata th.ra, table.ata td.ra { width: 11%; }
-table.ata th.freq, table.ata td.freq { width: 8%; }
-table.ata th.resultado, table.ata td.resultado { width: 14%; }
+table.ata th.resultado, table.ata td.resultado { width: 8%; font-weight: bold; }
 .legenda { text-align: left; margin: 4px 0 0; }
 .aviso { font-size: 9pt; margin: 8px 0; }
 .local { text-align: center; margin: 10px 0 0; font-size: 9pt; }

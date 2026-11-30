@@ -131,8 +131,7 @@ $fechConsultaPeriodoNumero = (int) ($periodo_numero ?? 0);
             html += '<section><h3 class="text-lg font-semibold text-gray-900 border-b border-gray-200 pb-2 mb-4">Emissão</h3>'
                 + '<p class="text-sm text-gray-500 mb-4">' + esc(aviso) + '</p>'
                 + '<div class="flex flex-wrap gap-2 mb-4">'
-                + '<a href="' + URL_BASE + '/admin/resultados-finais/turma/' + turmaId + '/ata?' + esc(qs) + '" class="inline-flex items-center px-4 py-2.5 rounded-lg text-sm font-medium border border-gray-300 bg-white text-gray-700 hover:bg-gray-50">Ata (prévia)</a>'
-                + '<a href="' + URL_BASE + '/admin/resultados-finais/turma/' + turmaId + '/ata/pdf?' + esc(qs) + '" target="_blank" rel="noopener" class="inline-flex items-center px-4 py-2.5 rounded-lg text-sm font-medium border border-gray-300 bg-white text-gray-700 hover:bg-gray-50">Ata PDF</a>'
+                + '<a href="' + URL_BASE + '/admin/resultados-finais/turma/' + turmaId + '/ata-conselho/pdf?' + esc(qs) + '" target="_blank" rel="noopener" class="inline-flex items-center px-4 py-2.5 rounded-lg text-sm font-medium border border-gray-300 bg-white text-gray-700 hover:bg-gray-50">Ata do conselho</a>'
                 + '</div>';
             const linhas = Array.isArray(data.linhas) ? data.linhas : [];
             if (linhas.length === 0) {

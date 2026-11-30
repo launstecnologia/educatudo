@@ -60,7 +60,7 @@ class FechamentoGates
     public static function mensagemChamadasPendentes(int $quantidade): string
     {
         $quantidade = max(0, $quantidade);
-        return 'Há ' . $quantidade . ' chamada(s) vencida(s) sem diário. A coordenação só homologa com o diário em dia.';
+        return 'Há ' . $quantidade . ' chamada(s) vencida(s) sem diário. A homologação não depende da presença.';
     }
 
     /**
@@ -95,7 +95,7 @@ class FechamentoGates
     }
 
     /**
-     * Conferir turma não inicia fechamento. Iniciar só com pauta sem pendência crítica.
+     * Conferir turma não inicia fechamento. Chamada vencida não impede: a presença fica de fora.
      *
      * @param array<string,mixed> $resumo
      * @return list<string>
@@ -104,14 +104,10 @@ class FechamentoGates
     {
         $erros = [];
         $total = (int) ($resumo['total'] ?? 0);
-        $chamadas = (int) ($resumo['chamadas_pendentes'] ?? 0);
         $pend = (int) ($resumo['pendencias'] ?? 0);
         $rec = (int) ($resumo['recuperacao'] ?? 0);
         if ($total <= 0) {
             $erros[] = 'Nenhum aluno nesta turma.';
-        }
-        if ($chamadas > 0) {
-            $erros[] = self::mensagemChamadasPendentes($chamadas);
         }
         if ($rec > 0) {
             $erros[] = self::mensagemAlunosEmRecuperacao($rec);

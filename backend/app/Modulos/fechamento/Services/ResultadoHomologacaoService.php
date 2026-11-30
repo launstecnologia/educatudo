@@ -136,7 +136,6 @@ class ResultadoHomologacaoService
 
         $pode = $resumo['pendencias'] === 0
             && $resumo['total'] > 0
-            && (int) $resumo['chamadas_pendentes'] === 0
             && (int) $resumo['recuperacao'] === 0;
 
         return [
@@ -183,13 +182,6 @@ class ResultadoHomologacaoService
         }
 
         $preview = $this->previewTurma($turmaId, $anoLetivo, $periodoTipo, $periodoNumero);
-        $chamadasPendentes = (int) ($preview['resumo']['chamadas_pendentes'] ?? 0);
-        if ($chamadasPendentes > 0) {
-            return [
-                'success' => false,
-                'error' => FechamentoGates::mensagemChamadasPendentes($chamadasPendentes),
-            ];
-        }
 
         $homologados = 0;
         $ignorados = 0;
@@ -230,7 +222,6 @@ class ResultadoHomologacaoService
                 ];
             }
             if ($jaHomologados >= $total && $emRec === 0
-                && (int) ($preview['resumo']['chamadas_pendentes'] ?? 0) === 0
                 && (int) ($preview['resumo']['pendencias'] ?? 0) === 0) {
                 $this->sincronizarFechamentoPeriodo($turmaId, $anoLetivo, $periodoTipo, $periodoNumero, $usuarioId);
                 if (!$this->periodoEstaTravado($turmaId, $anoLetivo, $periodoTipo, $periodoNumero)) {

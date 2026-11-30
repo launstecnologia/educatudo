@@ -12,13 +12,18 @@ $tabela = (string) ($vars['tabela_html'] ?? '');
 </head>
 <body>
     <?php $timbre_parte = 'cabecalho'; include __DIR__ . '/_timbre.php'; ?>
-    <h2>Ata de resultados finais — ano letivo <?= $vars['ano_letivo'] ?? '' ?></h2>
-    <p class="lead"><?= $vars['etapa'] ?? '' ?> · <?= $vars['serie'] ?? '' ?> · <?= $vars['turma_nome'] ?? '' ?> · <?= $vars['turno'] ?? '' ?></p>
+    <h2>ATA CONSELHO FINAL - RENDIMENTO ESCOLAR</h2>
+    <p class="lead" style="text-align:left;font-weight:bold;">
+        <?= $vars['ano_letivo'] ?? '' ?><br>
+        <?= $vars['turno'] ?? '' ?><br>
+        <?= $vars['etapa'] ?? '' ?><br>
+        <?= $vars['turma_nome'] ?? '' ?>
+    </p>
     <?= $tabela ?>
     <table class="assin">
         <tr>
-            <td><span><?= $vars['secretario_nome'] ?? 'Secretaria' ?><br>Secretaria escolar</span></td>
-            <td><span><?= $vars['diretor_nome'] ?? 'Direção' ?><br>Direção</span></td>
+            <td><span><?= $vars['diretor_nome'] ?? 'Direção' ?><br>DIRETOR DE ENSINO</span></td>
+            <td><span><?= $vars['secretario_nome'] ?? 'Secretaria' ?><br>SECRETÁRIA ESCOLAR</span></td>
         </tr>
     </table>
     <?php $timbre_parte = 'rodape'; include __DIR__ . '/_timbre.php'; ?>

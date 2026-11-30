@@ -26,9 +26,10 @@ $page_header_subtitle = ($periodo['label'] ?? 'Ano letivo') . ' / ' . $anoLetivo
 ob_start();
 ?>
 <a href="<?= URL ?>/admin/fechamento?<?= htmlspecialchars($qs) ?>" class="text-gray-600 hover:text-gray-900 text-sm">← Voltar</a>
-<a href="<?= URL ?>/admin/resultados-finais/turma/<?= $turmaId ?>/ata?<?= htmlspecialchars($qs) ?>"
+<a href="<?= URL ?>/admin/resultados-finais/turma/<?= $turmaId ?>/ata-conselho/pdf?<?= htmlspecialchars($qs) ?>"
+   target="_blank" rel="noopener"
    class="inline-flex items-center px-4 py-2.5 rounded-lg text-sm font-medium border border-gray-300 bg-white text-gray-700 hover:bg-gray-50">
-    <i class="fa-solid fa-file-lines mr-2"></i> Ata
+    <i class="fa-solid fa-file-lines mr-2"></i> Ata do conselho
 </a>
 <?php
 $page_header_actions = ob_get_clean();
@@ -292,20 +293,17 @@ $fechHomologarQs = http_build_query([
     </div>
     <?php if (!$travado): ?>
     <div class="px-6 py-4 border-t border-gray-100 flex flex-wrap items-center justify-between gap-3">
-        <p class="text-xs text-gray-500">Homologar grava o resultado oficial. Recuperação e exame final ficam de fora até o resultado ser definitivo.</p>
+        <p class="text-xs text-gray-500">Homologar grava o resultado oficial. Chamada pendente não impede. Recuperação e exame final ficam de fora até o resultado ser definitivo.</p>
         <?php
         $pendTurma = (int) ($resumo['pendencias'] ?? 0);
-        $chamadasTurma = (int) ($resumo['chamadas_pendentes'] ?? 0);
         $recTurma = (int) ($resumo['recuperacao'] ?? 0);
         $elegiveisTurma = (int) ($resumo['elegiveis'] ?? 0);
-        $podeHomologarTurma = !$travado && $chamadasTurma === 0 && $elegiveisTurma > 0;
-        $motivoHomologarTurma = $chamadasTurma > 0
-            ? \App\Modulos\Fechamento\Services\FechamentoGates::mensagemChamadasPendentes($chamadasTurma)
-            : ($recTurma > 0 && $elegiveisTurma === 0
-                ? \App\Modulos\Fechamento\Services\FechamentoGates::mensagemAlunosEmRecuperacao($recTurma)
-                : ($pendTurma > 0 && $elegiveisTurma === 0
-                    ? ('Há ' . $pendTurma . ' pendência(s) crítica(s). Resolva antes de homologar.')
-                    : 'Nenhum aluno elegível nesta turma.'));
+        $podeHomologarTurma = !$travado && $elegiveisTurma > 0;
+        $motivoHomologarTurma = ($recTurma > 0 && $elegiveisTurma === 0)
+            ? \App\Modulos\Fechamento\Services\FechamentoGates::mensagemAlunosEmRecuperacao($recTurma)
+            : (($pendTurma > 0 && $elegiveisTurma === 0)
+                ? ('Há ' . $pendTurma . ' pendência(s) crítica(s). Resolva antes de homologar.')
+                : 'Nenhum aluno elegível nesta turma.');
         ?>
         <?php if (!$travado && $podeHomologarTurma): ?>
         <div class="flex flex-wrap items-center gap-2">
