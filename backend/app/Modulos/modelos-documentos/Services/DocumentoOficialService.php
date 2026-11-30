@@ -329,13 +329,8 @@ class DocumentoOficialService
         }
 
         $html = (string) ($render['html'] ?? '');
-        if (!$oficial) {
-            $aviso = $tipo === 'ata_completa'
-                ? 'PRELIMINAR — SEM VALIDADE PARA ESCRITURAÇÃO DEFINITIVA'
-                : 'Rascunho — sem valor oficial';
-            $faixa = $tipo === 'ata_completa'
-                ? '<div style="border:1px dashed #b45309;background:#fffbeb;color:#92400e;padding:2px 8px;margin:0 0 3px;font-size:8pt;font-weight:700;text-align:center">' . $aviso . '</div>'
-                : '<div style="border:2px dashed #b45309;background:#fffbeb;color:#92400e;padding:8px 12px;margin-bottom:16px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;text-align:center">' . $aviso . '</div>';
+        if (!$oficial && $tipo !== 'ata_completa') {
+            $faixa = '<div style="border:2px dashed #b45309;background:#fffbeb;color:#92400e;padding:8px 12px;margin-bottom:16px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;text-align:center">Rascunho — sem valor oficial</div>';
             $comFaixa = preg_replace('/<body[^>]*>/i', '$0' . $faixa, $html, 1);
             $html = is_string($comFaixa) ? $comFaixa : $faixa . $html;
         }

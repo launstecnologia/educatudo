@@ -181,6 +181,7 @@ class AtaCompletaTurmaService
                 continue;
             }
             $comps = is_array($linha['componentes'] ?? null) ? $linha['componentes'] : [];
+            $minima = is_array($linha['regra'] ?? null) ? ($linha['regra']['media_minima'] ?? null) : null;
             $paisPresentes = [];
             foreach ($comps as $comp) {
                 if (!is_array($comp)) {
@@ -188,7 +189,7 @@ class AtaCompletaTurmaService
                 }
                 $id = (int) ($comp['materia_id'] ?? 0);
                 $meta = $cadastro[$id] ?? null;
-                if ($id > 0 && is_array($meta) && (int) ($meta['pai_id'] ?? 0) === 0 && !self::tipoForaDaAta((string) ($meta['tipo'] ?? '')) && self::textoNota($comp) !== '') {
+                if ($id > 0 && is_array($meta) && (int) ($meta['pai_id'] ?? 0) === 0 && !self::tipoForaDaAta((string) ($meta['tipo'] ?? '')) && self::notaVisivel($comp, $minima)) {
                     $paisPresentes[$id] = true;
                 }
             }
@@ -223,7 +224,7 @@ class AtaCompletaTurmaService
                 }
                 if (isset($vistos[$chave])) {
                     $idx = $vistos[$chave];
-                    if (self::textoNota($mantidos[$idx]) === '' && self::textoNota($comp) !== '') {
+                    if (!self::notaVisivel($mantidos[$idx], $minima) && self::notaVisivel($comp, $minima)) {
                         $mantidos[$idx] = $comp;
                     }
                     continue;
@@ -388,7 +389,42 @@ class AtaCompletaTurmaService
     }
 
     /**
+     * Nota que entra na ata: existe e já atingiu a média mínima.
+     *
+     * @param array<string,mixed> $comp
+     */
+    public static function notaVisivel(array $comp, mixed $minima): bool
+    {
+        return self::textoNota($comp) !== '' && !self::notaAbaixoDaMedia($comp, $minima);
+    }
+
+    /**
+     * Todas as disciplinas desta linha já passaram da média.
+     *
+     * @param array<string,mixed> $linha
+     */
+    public static function passouDaMedia(array $linha): bool
+    {
+        $minima = is_array($linha['regra'] ?? null) ? ($linha['regra']['media_minima'] ?? null) : null;
+        if (!is_numeric($minima)) {
+            return false;
+        }
+        $comps = is_array($linha['componentes'] ?? null) ? $linha['componentes'] : [];
+        if ($comps === []) {
+            return false;
+        }
+        foreach ($comps as $comp) {
+            if (!is_array($comp) || !self::notaVisivel($comp, $minima)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * Código da coluna Resultado final: P, R, TR, D ou PC.
+     * Quem já passou da média sai como P, mesmo com o conselho ainda aberto.
      *
      * @param array<string,mixed> $linha
      */
@@ -399,14 +435,20 @@ class AtaCompletaTurmaService
         if (!empty($aluno['transferido']) || in_array($situacao, ['transferido', 'transferencia'], true)) {
             return 'TR';
         }
+        if (in_array($situacao, ['desistente', 'cancelado'], true)) {
+            return 'D';
+        }
+        if ($situacao === 'aprovado_conselho') {
+            return 'PC';
+        }
+        if (in_array($situacao, ['reprovado_rendimento', 'reprovado_frequencia'], true)) {
+            return 'R';
+        }
+        if (self::passouDaMedia($linha) || in_array($situacao, ['aprovado', 'aprovado_recuperacao', 'aproveitamento'], true)) {
+            return 'P';
+        }
 
-        return match ($situacao) {
-            'aprovado', 'aprovado_recuperacao', 'aproveitamento' => 'P',
-            'aprovado_conselho' => 'PC',
-            'reprovado_rendimento', 'reprovado_frequencia' => 'R',
-            'desistente', 'cancelado' => 'D',
-            default => '—',
-        };
+        return '—';
     }
 
     public static function rotuloDisciplina(string $nome): string
@@ -762,55 +804,71 @@ class AtaCompletaTurmaService
         return '<div class="ident">' . $html . '</div>';
     }
 
-    private function textoVertical(string $texto): string
+    /**
+     * Todos os nomes saem no mesmo tamanho, alinhados embaixo. O texto curto
+     * não encolhe a caixa e o longo não vira outra fonte.
+     *
+     * @param list<string> $rotulos
+     * @return list<string>
+     */
+    private function imagensVerticais(array $rotulos): array
     {
-        $imagem = $this->pngVertical($texto);
-        if ($imagem === null) {
-            return '<span class="vert">' . $this->e($texto) . '</span>';
-        }
-
-        return $imagem . $this->e($texto) . '">';
-    }
-
-    private function pngVertical(string $texto): ?string
-    {
-        if ($texto === '' || !function_exists('imagecreatetruecolor') || !function_exists('imagettftext')) {
-            return null;
-        }
         $fonte = dirname(__DIR__, 4) . '/vendor/dompdf/dompdf/lib/fonts/DejaVuSans-Bold.ttf';
-        if (!is_file($fonte)) {
-            return null;
+        $tamanho = 10;
+        $pronto = function_exists('imagecreatetruecolor')
+            && function_exists('imagettftext')
+            && function_exists('imagerotate')
+            && is_file($fonte);
+        if (!$pronto) {
+            return array_map(fn (string $texto): string => '<span class="vert">' . $this->e($texto) . '</span>', $rotulos);
         }
-        $caixa = imagettfbbox(11, 0, $fonte, $texto);
-        if (!is_array($caixa)) {
-            return null;
-        }
-        $largura = max(1, (int) abs($caixa[2] - $caixa[0]) + 8);
-        $alturaTexto = max(1, (int) abs($caixa[7] - $caixa[1]) + 8);
-        $faixa = imagecreatetruecolor($largura, $alturaTexto);
-        if ($faixa === false) {
-            return null;
-        }
-        $branco = imagecolorallocate($faixa, 255, 255, 255);
-        $preto = imagecolorallocate($faixa, 17, 17, 17);
-        imagefill($faixa, 0, 0, $branco);
-        imagettftext($faixa, 11, 0, 4, $alturaTexto - 5, $preto, $fonte, $texto);
-        $giro = imagerotate($faixa, 90, $branco);
-        if ($giro === false) {
-            return null;
-        }
-        ob_start();
-        imagepng($giro);
-        $bin = ob_get_clean();
-        $larguraImg = imagesx($giro);
-        $alturaImg = imagesy($giro);
-        if (!is_string($bin) || $bin === '' || $larguraImg < 1 || $alturaImg < 1) {
-            return null;
-        }
-        $mostraLargura = 11;
-        $mostraAltura = max(36, (int) round($alturaImg * ($mostraLargura / $larguraImg)));
 
-        return '<img src="data:image/png;base64,' . base64_encode($bin) . '" width="' . $mostraLargura . '" height="' . $mostraAltura . '" alt="';
+        $maxLargura = 1;
+        $alturaFaixa = 1;
+        $medidas = [];
+        foreach ($rotulos as $texto) {
+            $caixa = imagettfbbox($tamanho, 0, $fonte, $texto === '' ? ' ' : $texto);
+            $largura = is_array($caixa) ? max(1, (int) abs($caixa[2] - $caixa[0])) : 1;
+            $altura = is_array($caixa) ? max(1, (int) abs($caixa[7] - $caixa[1])) : 1;
+            $medidas[] = [$largura, $altura];
+            $maxLargura = max($maxLargura, $largura);
+            $alturaFaixa = max($alturaFaixa, $altura);
+        }
+        $padX = 8;
+        $padY = 6;
+        $canvasW = $maxLargura + ($padX * 2);
+        $canvasH = $alturaFaixa + ($padY * 2);
+        $mostraLargura = 13;
+        $mostraAltura = max(36, (int) round($canvasW * ($mostraLargura / max(1, $canvasH))));
+        $htmls = [];
+        foreach ($rotulos as $i => $texto) {
+            $faixa = imagecreatetruecolor($canvasW, $canvasH);
+            if ($faixa === false) {
+                $htmls[] = '<span class="vert">' . $this->e($texto) . '</span>';
+                continue;
+            }
+            $branco = imagecolorallocate($faixa, 255, 255, 255);
+            $preto = imagecolorallocate($faixa, 17, 17, 17);
+            imagefill($faixa, 0, 0, $branco);
+            $baseline = $padY + $medidas[$i][1];
+            imagettftext($faixa, $tamanho, 0, $padX, $baseline, $preto, $fonte, $texto);
+            $giro = imagerotate($faixa, 90, $branco);
+            if ($giro === false) {
+                $htmls[] = '<span class="vert">' . $this->e($texto) . '</span>';
+                continue;
+            }
+            ob_start();
+            imagepng($giro);
+            $bin = ob_get_clean();
+            if (!is_string($bin) || $bin === '') {
+                $htmls[] = '<span class="vert">' . $this->e($texto) . '</span>';
+                continue;
+            }
+            $htmls[] = '<img src="data:image/png;base64,' . base64_encode($bin)
+                . '" width="' . $mostraLargura . '" height="' . $mostraAltura . '" alt="' . $this->e($texto) . '">';
+        }
+
+        return $htmls;
     }
 
     private function par(string $rotulo, string $valor): string
@@ -890,15 +948,16 @@ class AtaCompletaTurmaService
      */
     private function cabecaTabela(array $contexto, array $grupo, array $rotulos, bool $comResultado): string
     {
+        $imagens = $this->imagensVerticais($rotulos);
         if (!empty($contexto['embutido'])) {
             $html = '<thead><tr>'
                 . '<th class="nome">NOME DO ALUNO</th>'
                 . '<th class="num">Nº</th>';
             foreach ($grupo as $i => $comp) {
-                $html .= '<th class="disc">' . $this->textoVertical($rotulos[$i]) . '</th>';
+                $html .= '<th class="disc">' . $imagens[$i] . '</th>';
             }
             if ($comResultado) {
-                $html .= '<th class="resultado">' . $this->textoVertical('RESULTADO FINAL') . '</th>';
+                $html .= '<th class="resultado">' . $imagens[count($grupo)] . '</th>';
             }
 
             return $html . '</tr></thead>';
@@ -911,10 +970,10 @@ class AtaCompletaTurmaService
             . '</tr><tr>'
             . '<th colspan="2" class="ident">' . $this->identHtml($contexto) . '</th>';
         foreach ($grupo as $i => $comp) {
-            $html .= '<th class="disc" rowspan="2">' . $this->textoVertical($rotulos[$i]) . '</th>';
+            $html .= '<th class="disc" rowspan="2">' . $imagens[$i] . '</th>';
         }
         if ($comResultado) {
-            $html .= '<th class="resultado" rowspan="2">' . $this->textoVertical('RESULTADO FINAL') . '</th>';
+            $html .= '<th class="resultado" rowspan="2">' . $imagens[count($grupo)] . '</th>';
         }
         $html .= '</tr><tr>'
             . '<th class="nome">NOME DO ALUNO</th>'
@@ -1012,15 +1071,15 @@ table.ata td.nome { text-align: left; padding-left: 4px; font-size: 8pt; white-s
 table.ata td.nota, table.ata td.num, table.ata td.resultado { text-align: center; font-size: 8pt; }
 table.ata td.resultado { font-weight: bold; }
 table.ata svg { display: block; margin: 0 auto; }
-.legenda { text-align: center; font-size: 7.5pt; margin: 3px 0 0; }
+.legenda { text-align: center; font-size: 7.5pt; margin: 4px 0 0; }
 .aviso { font-size: 9pt; margin: 8px 0; }
-table.assinaturas { width: 100%; border-collapse: collapse; margin-top: 12px; page-break-inside: avoid; }
+table.assinaturas { width: 100%; border-collapse: collapse; margin-top: 28px; page-break-inside: avoid; }
 .compacta table.ata td, .compacta table.ata td.nome { font-size: 6.5pt; padding: 0 2px; line-height: 1.05; }
 .compacta table.ata th.ident { font-size: 8pt; padding: 2px 4px; }
-.compacta table.assinaturas { margin-top: 8px; }
-.compacta table.assinaturas td { padding-top: 6px; }
-table.assinaturas td { border: none; text-align: center; width: 50%; padding-top: 10px; }
-table.assinaturas span { display: inline-block; min-width: 200px; border-top: 1px solid #111; padding-top: 4px; font-size: 8pt; font-weight: bold; }
+.compacta table.assinaturas { margin-top: 22px; }
+.compacta table.assinaturas td { padding-top: 16px; }
+table.assinaturas td { border: none; text-align: center; width: 50%; padding-top: 18px; }
+table.assinaturas span { display: inline-block; min-width: 220px; border-top: 1px solid #111; padding-top: 6px; font-size: 8pt; font-weight: bold; }
 </style>';
     }
 
