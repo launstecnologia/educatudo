@@ -232,7 +232,10 @@ final class AtaCompletaTurmaServiceTest extends TestCase
             'media_final' => 4.0,
             'ordem' => 2,
         ];
-        $bin = (new AtaCompletaTurmaService())->xlsx($this->contexto([$linha], 0));
+        $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==');
+        $ctx = $this->contexto([$linha], 0);
+        $ctx['logo_html'] = '<img src="data:image/png;base64,' . base64_encode((string) $png) . '" alt="Logo">';
+        $bin = (new AtaCompletaTurmaService())->xlsx($ctx);
         $this->assertStringStartsWith('PK', $bin);
         $tmp = tempnam(sys_get_temp_dir(), 'ataxlsx');
         $this->assertNotFalse($tmp);
@@ -241,6 +244,7 @@ final class AtaCompletaTurmaServiceTest extends TestCase
         $this->assertTrue($zip->open($tmp) === true);
         $xml = $zip->getFromName('xl/worksheets/sheet1.xml');
         $estilos = $zip->getFromName('xl/styles.xml');
+        $logo = $zip->getFromName('xl/media/logo.png');
         $zip->close();
         unlink($tmp);
         $this->assertIsString($xml);
@@ -258,6 +262,8 @@ final class AtaCompletaTurmaServiceTest extends TestCase
         $this->assertStringContainsString('textRotation="90"', $estilos);
         $this->assertStringContainsString('mergeCell ref="C1:', $xml);
         $this->assertStringContainsString('NOME DO ALUNO', $xml);
+        $this->assertSame($png, $logo);
+        $this->assertStringContainsString('<drawing r:id="rId1"/>', $xml);
     }
 
     public function testAtaFicaNasMateriasDoBoletimOficial(): void

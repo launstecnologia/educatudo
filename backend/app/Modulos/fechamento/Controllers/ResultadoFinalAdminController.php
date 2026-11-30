@@ -286,7 +286,8 @@ class ResultadoFinalAdminController extends AdminBaseController
                 (int) $turmaId,
                 (int) ($_GET['ano_letivo'] ?? date('Y')),
                 (string) ($_GET['periodo_tipo'] ?? 'ano'),
-                (int) ($_GET['periodo_numero'] ?? 0)
+                (int) ($_GET['periodo_numero'] ?? 0),
+                $this->config ?? null
             );
             $this->abortarSaidaPdf();
             $nome = $this->nomeArquivoPdf((string) ($planilha['nome'] ?? 'ata-conselho.xlsx'));

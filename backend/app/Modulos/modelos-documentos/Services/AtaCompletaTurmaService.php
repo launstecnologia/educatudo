@@ -1077,7 +1077,55 @@ class AtaCompletaTurmaService
             $ident[] = in_array($campo, ['turno', 'etapa'], true) ? mb_strtoupper($valor) : $valor;
         }
 
-        return $this->arquivoXlsx($ident, $colunas, $dados);
+        return $this->arquivoXlsx($ident, $colunas, $dados, $this->logoDaAta($contexto));
+    }
+
+    /**
+     * A logo institucional chega como data-URI, igual à do PDF.
+     *
+     * @param array<string,mixed> $contexto
+     * @return array{bin:string,ext:string,largura:int,altura:int}|null
+     */
+    private function logoDaAta(array $contexto): ?array
+    {
+        $html = (string) ($contexto['logo_html'] ?? '');
+        if (!preg_match('#data:image/(png|jpeg|jpg|gif|webp);base64,([A-Za-z0-9+/=\s]+)#', $html, $m)) {
+            return null;
+        }
+        $bin = base64_decode(preg_replace('/\s+/', '', $m[2]) ?? '', true);
+        if (!is_string($bin) || $bin === '' || strlen($bin) > 2_000_000) {
+            return null;
+        }
+        if ($m[1] === 'webp' && function_exists('imagecreatefromstring')) {
+            $imagem = @imagecreatefromstring($bin);
+            if ($imagem === false) {
+                return null;
+            }
+            ob_start();
+            imagepng($imagem);
+            $png = ob_get_clean();
+            unset($imagem);
+            if (!is_string($png) || $png === '') {
+                return null;
+            }
+            $bin = $png;
+        }
+        $info = @getimagesizefromstring($bin);
+        if (!is_array($info) || (int) $info[0] < 1 || (int) $info[1] < 1) {
+            return null;
+        }
+        $mime = (string) ($info['mime'] ?? '');
+        $ext = ['image/png' => 'png', 'image/jpeg' => 'jpeg', 'image/gif' => 'gif'][$mime] ?? '';
+        if ($ext === '') {
+            return null;
+        }
+
+        return [
+            'bin' => $bin,
+            'ext' => $ext,
+            'largura' => (int) $info[0],
+            'altura' => (int) $info[1],
+        ];
     }
 
     /**
@@ -1103,8 +1151,9 @@ class AtaCompletaTurmaService
      * @param list<string> $ident
      * @param list<string> $colunas
      * @param list<list<string>> $dados
+     * @param array{bin:string,ext:string,largura:int,altura:int}|null $logo
      */
-    private function arquivoXlsx(array $ident, array $colunas, array $dados): string
+    private function arquivoXlsx(array $ident, array $colunas, array $dados, ?array $logo = null): string
     {
         if (!class_exists(\ZipArchive::class)) {
             throw new \RuntimeException('Extensão ZipArchive indisponível no servidor.');
@@ -1117,12 +1166,18 @@ class AtaCompletaTurmaService
         if ($zip->open($caminho, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) !== true) {
             throw new \RuntimeException('Não foi possível criar a planilha.');
         }
-        $zip->addFromString('[Content_Types].xml', $this->xlsxTipos());
+        $zip->addFromString('[Content_Types].xml', $this->xlsxTipos($logo));
         $zip->addFromString('_rels/.rels', $this->xlsxRelsRaiz());
         $zip->addFromString('xl/workbook.xml', $this->xlsxWorkbook());
         $zip->addFromString('xl/_rels/workbook.xml.rels', $this->xlsxRelsWorkbook());
         $zip->addFromString('xl/styles.xml', $this->xlsxEstilos());
-        $zip->addFromString('xl/worksheets/sheet1.xml', $this->xlsxPlanilha($ident, $colunas, $dados));
+        $zip->addFromString('xl/worksheets/sheet1.xml', $this->xlsxPlanilha($ident, $colunas, $dados, $logo));
+        if ($logo !== null) {
+            $zip->addFromString('xl/worksheets/_rels/sheet1.xml.rels', $this->xlsxRelsPlanilha());
+            $zip->addFromString('xl/drawings/drawing1.xml', $this->xlsxDesenho($logo));
+            $zip->addFromString('xl/drawings/_rels/drawing1.xml.rels', $this->xlsxRelsDesenho($logo['ext']));
+            $zip->addFromString('xl/media/logo.' . $logo['ext'], $logo['bin']);
+        }
         $zip->close();
         $bin = file_get_contents($caminho);
         unlink($caminho);
@@ -1133,15 +1188,28 @@ class AtaCompletaTurmaService
         return $bin;
     }
 
-    private function xlsxTipos(): string
+    /**
+     * @param array{ext:string}|null $logo
+     */
+    private function xlsxTipos(?array $logo): string
     {
+        $imagem = '';
+        $desenho = '';
+        if ($logo !== null) {
+            $tipo = ['png' => 'image/png', 'jpeg' => 'image/jpeg', 'gif' => 'image/gif'][$logo['ext']] ?? 'image/png';
+            $imagem = '<Default Extension="' . $logo['ext'] . '" ContentType="' . $tipo . '"/>';
+            $desenho = '<Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>';
+        }
+
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             . '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
             . '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
             . '<Default Extension="xml" ContentType="application/xml"/>'
+            . $imagem
             . '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
             . '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
             . '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+            . $desenho
             . '</Types>';
     }
 
@@ -1169,12 +1237,55 @@ class AtaCompletaTurmaService
             . '</Relationships>';
     }
 
+    private function xlsxRelsPlanilha(): string
+    {
+        return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/>'
+            . '</Relationships>';
+    }
+
+    /**
+     * @param array{largura:int,altura:int} $logo
+     */
+    private function xlsxDesenho(array $logo): string
+    {
+        $largura = max(1, $logo['largura']);
+        $altura = max(1, $logo['altura']);
+        $escala = min(160 / $largura, 52 / $altura, 1);
+        $cx = (int) round($largura * $escala * 9525);
+        $cy = (int) round($altura * $escala * 9525);
+
+        return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+            . '<xdr:oneCellAnchor>'
+            . '<xdr:from><xdr:col>0</xdr:col><xdr:colOff>40000</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>30000</xdr:rowOff></xdr:from>'
+            . '<xdr:ext cx="' . $cx . '" cy="' . $cy . '"/>'
+            . '<xdr:pic>'
+            . '<xdr:nvPicPr><xdr:cNvPr id="1" name="Logo"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr>'
+            . '<xdr:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>'
+            . '<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' . $cx . '" cy="' . $cy . '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr>'
+            . '</xdr:pic>'
+            . '<xdr:clientData/>'
+            . '</xdr:oneCellAnchor>'
+            . '</xdr:wsDr>';
+    }
+
+    private function xlsxRelsDesenho(string $ext): string
+    {
+        return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/logo.' . $ext . '"/>'
+            . '</Relationships>';
+    }
+
     /**
      * @param list<string> $ident
      * @param list<string> $colunas
      * @param list<list<string>> $dados
+     * @param array{bin:string,ext:string,largura:int,altura:int}|null $logo
      */
-    private function xlsxPlanilha(array $ident, array $colunas, array $dados): string
+    private function xlsxPlanilha(array $ident, array $colunas, array $dados, ?array $logo = null): string
     {
         $total = count($colunas);
         $ultima = $this->xlsxColuna(max(0, $total - 1));
@@ -1186,6 +1297,10 @@ class AtaCompletaTurmaService
         $linhaAssinatura = $linhaLegenda + 2;
 
         $cabeca = array_fill(0, $total, ['', 1]);
+        if ($logo !== null) {
+            $cabeca[0] = ['', 8];
+            $cabeca[1] = ['', 8];
+        }
         $cabeca[2] = ['ATA CONSELHO FINAL - RENDIMENTO ESCOLAR', 1];
         $faixa = array_fill(0, $total, ['', 3]);
         $faixa[0] = [$identTexto, 2];
@@ -1212,8 +1327,12 @@ class AtaCompletaTurmaService
         $merges[] = 'A' . $linhaAssinatura . ':' . $this->xlsxColuna($meio - 1) . $linhaAssinatura;
         $merges[] = $letraMeio . $linhaAssinatura . ':' . $ultima . $linhaAssinatura;
 
+        $xmlns = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"';
+        if ($logo !== null) {
+            $xmlns .= ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+        }
         $xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-            . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            . '<worksheet ' . $xmlns . '>'
             . '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>'
             . '<sheetViews><sheetView showGridLines="0" workbookViewId="0">'
             . '<pane ySplit="3" topLeftCell="A4" activePane="bottomLeft" state="frozen"/>'
@@ -1221,7 +1340,7 @@ class AtaCompletaTurmaService
             . '<sheetFormatPr defaultRowHeight="16"/>'
             . $this->xlsxLarguras($total)
             . '<sheetData>';
-        $xml .= $this->xlsxLinha(1, $cabeca, 26);
+        $xml .= $this->xlsxLinha(1, $cabeca, $logo !== null ? 48 : 26);
         $xml .= $this->xlsxLinha(2, $faixa, 78);
         $xml .= $this->xlsxLinha(3, $nomes, 18);
         foreach ($dados as $i => $linha) {
@@ -1246,6 +1365,7 @@ class AtaCompletaTurmaService
         $xml .= '</mergeCells>'
             . '<pageMargins left="0.4" right="0.4" top="0.4" bottom="0.4" header="0.2" footer="0.2"/>'
             . '<pageSetup orientation="landscape" paperSize="9" fitToWidth="1" fitToHeight="1"/>'
+            . ($logo !== null ? '<drawing r:id="rId1"/>' : '')
             . '</worksheet>';
 
         return $xml;
@@ -1292,7 +1412,7 @@ class AtaCompletaTurmaService
             . '<border>' . $topo . '</border>'
             . '</borders>'
             . '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-            . '<cellXfs count="8">'
+            . '<cellXfs count="9">'
             . '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
             . '<xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>'
             . '<xf numFmtId="0" fontId="2" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>'
@@ -1301,6 +1421,7 @@ class AtaCompletaTurmaService
             . '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>'
             . '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>'
             . '<xf numFmtId="0" fontId="3" fillId="0" borderId="2" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="bottom"/></xf>'
+            . '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>'
             . '</cellXfs>'
             . '</styleSheet>';
     }

@@ -138,10 +138,18 @@ class DocumentoOficialService
     /**
      * @return array{nome:string,bytes:string}
      */
-    public function planilhaAtaCompleta(int $turmaId, int $anoLetivo, string $periodoTipo, int $periodoNumero): array
+    public function planilhaAtaCompleta(int $turmaId, int $anoLetivo, string $periodoTipo, int $periodoNumero, ?array $configApp = null): array
     {
         $montado = $this->montarAtaCompleta($turmaId, $anoLetivo, $periodoTipo, $periodoNumero);
-        $turma = (string) ($montado['contexto']['turma_nome'] ?? 'turma');
+        $contexto = $montado['contexto'];
+        $unidade = is_array($montado['unidade'] ?? null) ? $montado['unidade'] : null;
+        try {
+            $contexto['logo_html'] = (new \App\Modulos\ModelosDocumentos\Services\ModeloDocumentoService($this->db))
+                ->logoHtmlInstitucional($unidade, $configApp);
+        } catch (\Throwable $e) {
+            $contexto['logo_html'] = '';
+        }
+        $turma = (string) ($contexto['turma_nome'] ?? 'turma');
         $slug = strtolower((string) preg_replace('/[^a-z0-9]+/i', '-', $turma));
         $slug = trim($slug, '-');
         if ($slug === '') {
@@ -150,7 +158,7 @@ class DocumentoOficialService
 
         return [
             'nome' => 'ata-conselho-' . $slug . '.xlsx',
-            'bytes' => (new AtaCompletaTurmaService())->xlsx($montado['contexto']),
+            'bytes' => (new AtaCompletaTurmaService())->xlsx($contexto),
         ];
     }
 
