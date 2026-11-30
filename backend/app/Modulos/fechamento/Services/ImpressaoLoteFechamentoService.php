@@ -326,10 +326,10 @@ class ImpressaoLoteFechamentoService
             $escopo = 'serie-' . ($slugSerie !== '' ? $slugSerie : 'x') . '-' . substr(md5($serie), 0, 8);
         }
 
-        // v10 da ata: só formação geral do ano, turma inteira numa folha.
+        // v11 da ata: só o boletim oficial da turma, assinaturas na mesma folha.
         $versao = match ($documento) {
             'resultado', 'historico', 'ficha' => 'v6',
-            'ata_completa' => 'v10',
+            'ata_completa' => 'v11',
             default => 'v2',
         };
         $arquivo = $documento . '_' . $versao . '.pdf';

@@ -858,6 +858,23 @@ class ResultadoHomologacaoService
     }
 
     /**
+     * Itinerário e extra ficam no boletim complementar. A ata usa o boletim oficial.
+     */
+    private function sqlSoBoletimOficial(): string
+    {
+        try {
+            $col = $this->db->fetch("SHOW COLUMNS FROM boletim_regras LIKE 'finalidade'");
+            if ($col) {
+                return " AND (r.finalidade IS NULL OR r.finalidade = '' OR r.finalidade = 'oficial')";
+            }
+        } catch (\Throwable $e) {
+            return '';
+        }
+
+        return '';
+    }
+
+    /**
      * @return array{componentes:list<array{id:?int,nome:string}>,por_aluno:array<int,array<string,array<string,mixed>>>,nota_minima:float}
      */
     private function notasDoBoletim(int $turmaId, int $anoLetivo, string $periodoTipo, int $periodoNumero): array
@@ -873,6 +890,7 @@ class ResultadoHomologacaoService
             $whereBim = ' AND r.bimestre = :bimestre';
             $params['bimestre'] = $periodoNumero;
         }
+        $whereOficial = $this->sqlSoBoletimOficial();
 
         $rows = $this->db->fetchAll(
             "SELECT g.aluno_id, g.materia_id, g.materia_nome, g.media_final, g.notas_json,
@@ -880,7 +898,7 @@ class ResultadoHomologacaoService
              FROM boletim_resultados_gerados g
              INNER JOIN boletim_regras r ON r.id = g.regra_id
              INNER JOIN alunos a ON a.id = g.aluno_id
-             WHERE g.preview = 0 AND g.vigente = 1 AND r.ano_letivo = :ano_regra {$whereBim}
+             WHERE g.preview = 0 AND g.vigente = 1 AND r.ano_letivo = :ano_regra {$whereBim} {$whereOficial}
                AND g.aluno_id IN (
                     SELECT m.aluno_id
                     FROM matricula m

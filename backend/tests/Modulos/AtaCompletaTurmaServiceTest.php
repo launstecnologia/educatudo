@@ -99,6 +99,32 @@ final class AtaCompletaTurmaServiceTest extends TestCase
         $this->assertStringNotContainsString('GRAMÁTICA', $html);
     }
 
+    public function testAtaFicaNasMateriasDoBoletimOficial(): void
+    {
+        $linhas = [[
+            'aluno' => ['id' => 1, 'nome' => 'Ana', 'ra' => '1'],
+            'situacao' => 'aprovado',
+            'rotulo' => 'Aprovado',
+            'componentes' => [
+                ['materia_id' => 1, 'materia_nome' => 'Língua Portuguesa', 'media_final' => 8.0, 'ordem' => 1],
+                ['materia_id' => 2, 'materia_nome' => 'Matemática', 'media_final' => 7.5, 'ordem' => 2],
+                ['materia_id' => 3, 'materia_nome' => 'Física', 'media_final' => 8.2, 'ordem' => 3],
+                ['materia_id' => 9, 'materia_nome' => 'Projeto de Vida', 'media_final' => 10, 'ordem' => 4],
+                ['materia_id' => 10, 'materia_nome' => 'Atualidades e Geopolítica', 'media_final' => 9, 'ordem' => 5],
+            ],
+        ]];
+        $filtradas = AtaCompletaTurmaService::linhasSomenteMaterias($linhas, [1, 2, 3, 9], [9, 10]);
+        $html = (new AtaCompletaTurmaService())->html(['linhas' => $filtradas, 'ano_letivo' => '2026', 'turma_nome' => '1ªA']);
+
+        $this->assertStringContainsString('PORTUGUÊS', $html);
+        $this->assertStringContainsString('MATEMÁTICA', $html);
+        $this->assertStringContainsString('FÍSICA', $html);
+        $this->assertStringNotContainsString('PROJETO DE VIDA', $html);
+        $this->assertStringNotContainsString('GEOPOLÍTICA', $html);
+        $this->assertStringContainsString('DIRETOR DE ENSINO', $html);
+        $this->assertSame(1, substr_count($html, 'class="folha'));
+    }
+
     public function testNotaConceitualNumericaETotaisSemContarDuasVezes(): void
     {
         $linhas = [

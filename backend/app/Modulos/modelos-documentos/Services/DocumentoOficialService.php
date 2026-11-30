@@ -150,6 +150,8 @@ class DocumentoOficialService
             !empty($unidade['inep']) ? 'Código INEP ' . $unidade['inep'] : '',
         ]);
         $linhas = AtaCompletaTurmaService::linhasDoAnoRegular($linhas, $this->cadastroDasMaterias());
+        $recorte = $this->recorteMateriasDaAta($turmaId, (int) ($turma['serie_id'] ?? 0), (int) ($turma['ano_letivo'] ?? $anoLetivo));
+        $linhas = AtaCompletaTurmaService::linhasSomenteMaterias($linhas, $recorte['permitidas'], $recorte['bloqueadas']);
         $componentes = AtaCompletaTurmaService::componentesDasLinhas($linhas);
         $payload = [
             'turma' => $turma,
@@ -331,8 +333,9 @@ class DocumentoOficialService
             $aviso = $tipo === 'ata_completa'
                 ? 'PRELIMINAR — SEM VALIDADE PARA ESCRITURAÇÃO DEFINITIVA'
                 : 'Rascunho — sem valor oficial';
-            $faixa = '<div style="border:2px dashed #b45309;background:#fffbeb;color:#92400e;padding:8px 12px;margin-bottom:16px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;text-align:center">'
-                . $aviso . '</div>';
+            $faixa = $tipo === 'ata_completa'
+                ? '<div style="border:1px dashed #b45309;background:#fffbeb;color:#92400e;padding:2px 8px;margin:0 0 3px;font-size:8pt;font-weight:700;text-align:center">' . $aviso . '</div>'
+                : '<div style="border:2px dashed #b45309;background:#fffbeb;color:#92400e;padding:8px 12px;margin-bottom:16px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;text-align:center">' . $aviso . '</div>';
             $comFaixa = preg_replace('/<body[^>]*>/i', '$0' . $faixa, $html, 1);
             $html = is_string($comFaixa) ? $comFaixa : $faixa . $html;
         }
@@ -1679,6 +1682,106 @@ class DocumentoOficialService
         $dt = \DateTime::createFromFormat('Y-m-d', $maisRecente);
 
         return $dt instanceof \DateTime ? $dt->format('d/m/Y') : '';
+    }
+
+    /**
+     * Matérias do boletim oficial da turma, e as do complementar para tirar o itinerário.
+     *
+     * @return array{permitidas:list<int>,bloqueadas:list<int>}
+     */
+    private function recorteMateriasDaAta(int $turmaId, int $serieId, int $ano): array
+    {
+        $vazio = ['permitidas' => [], 'bloqueadas' => []];
+        try {
+            if (!$this->db->fetch("SHOW TABLES LIKE 'boletins'")) {
+                return $vazio;
+            }
+            $rows = $this->db->fetchAll(
+                'SELECT nome, finalidade, ano_letivo, materias_ids, series_ids, turmas_ids
+                 FROM boletins
+                 WHERE ativo = 1'
+            ) ?: [];
+        } catch (\Throwable $e) {
+            return $vazio;
+        }
+
+        $oficial = null;
+        $oficialNota = 0;
+        $bloqueadas = [];
+        foreach ($rows as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $anoRow = (int) ($row['ano_letivo'] ?? 0);
+            if ($ano > 0 && $anoRow > 0 && $anoRow !== $ano) {
+                continue;
+            }
+            $turmas = $this->idsJson($row['turmas_ids'] ?? null);
+            $series = $this->idsJson($row['series_ids'] ?? null);
+            $nota = 0;
+            if ($turmas !== [] && in_array($turmaId, $turmas, true)) {
+                $nota = 3;
+            } elseif ($series !== [] && $serieId > 0 && in_array($serieId, $series, true)) {
+                $nota = 2;
+            } elseif ($turmas === [] && $series === []) {
+                $nota = 1;
+            }
+            if ($nota === 0) {
+                continue;
+            }
+            $materias = $this->idsJson($row['materias_ids'] ?? null);
+            $finalidade = (string) ($row['finalidade'] ?? 'oficial');
+            $nome = mb_strtolower((string) ($row['nome'] ?? ''));
+            $ehItinerario = $finalidade === 'complementar' || str_contains($nome, 'itiner');
+            if ($ehItinerario) {
+                foreach ($materias as $id) {
+                    $bloqueadas[$id] = $id;
+                }
+                continue;
+            }
+            if ($materias !== [] && $nota >= $oficialNota) {
+                $oficial = $materias;
+                $oficialNota = $nota;
+            }
+        }
+        $permitidas = [];
+        foreach ($oficial ?? [] as $id) {
+            if (!isset($bloqueadas[$id])) {
+                $permitidas[] = $id;
+            }
+        }
+
+        return [
+            'permitidas' => $permitidas,
+            'bloqueadas' => array_values($bloqueadas),
+        ];
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function idsJson(mixed $raw): array
+    {
+        if (is_string($raw)) {
+            $dec = json_decode($raw, true);
+            $raw = is_array($dec) ? $dec : [];
+        }
+        if (!is_array($raw)) {
+            return [];
+        }
+        $out = [];
+        foreach ($raw as $item) {
+            if (is_array($item)) {
+                $id = (int) ($item['id'] ?? $item['materia_id'] ?? 0);
+            } else {
+                $id = (int) $item;
+            }
+            if ($id > 0) {
+                $out[$id] = $id;
+            }
+        }
+
+        return array_values($out);
     }
 
     /**

@@ -244,6 +244,61 @@ class AtaCompletaTurmaService
     }
 
     /**
+     * Quando o boletim oficial da turma lista as matérias, a ata fica nesse conjunto.
+     * Matéria do boletim complementar (itinerário) sai mesmo que também tenha nota.
+     *
+     * @param list<array<string,mixed>> $linhas
+     * @param list<int> $permitidas
+     * @param list<int> $bloqueadas
+     * @return list<array<string,mixed>>
+     */
+    public static function linhasSomenteMaterias(array $linhas, array $permitidas, array $bloqueadas): array
+    {
+        $permitidasMapa = [];
+        foreach ($permitidas as $id) {
+            $id = (int) $id;
+            if ($id > 0) {
+                $permitidasMapa[$id] = true;
+            }
+        }
+        $bloqueadasMapa = [];
+        foreach ($bloqueadas as $id) {
+            $id = (int) $id;
+            if ($id > 0) {
+                $bloqueadasMapa[$id] = true;
+            }
+        }
+        if ($permitidasMapa === [] && $bloqueadasMapa === []) {
+            return $linhas;
+        }
+        $out = [];
+        foreach ($linhas as $linha) {
+            if (!is_array($linha)) {
+                continue;
+            }
+            $mantidos = [];
+            $comps = is_array($linha['componentes'] ?? null) ? $linha['componentes'] : [];
+            foreach ($comps as $comp) {
+                if (!is_array($comp)) {
+                    continue;
+                }
+                $id = (int) ($comp['materia_id'] ?? 0);
+                if ($id > 0 && isset($bloqueadasMapa[$id])) {
+                    continue;
+                }
+                if ($permitidasMapa !== [] && ($id <= 0 || !isset($permitidasMapa[$id]))) {
+                    continue;
+                }
+                $mantidos[] = $comp;
+            }
+            $linha['componentes'] = $mantidos;
+            $out[] = $linha;
+        }
+
+        return $out;
+    }
+
+    /**
      * @param list<array<string,mixed>> $linhas
      * @return list<array{chave:string,materia_id:int,nome:string,ordem:int}>
      */
@@ -622,7 +677,7 @@ class AtaCompletaTurmaService
         bool $comResultado
     ): string {
         $classe = $ultima ? 'folha ultima' : 'folha';
-        if (count($alunos) > 28) {
+        if (count($alunos) > 22) {
             $classe .= ' compacta';
         }
         $html = '<section class="' . $classe . '">';
@@ -752,7 +807,7 @@ class AtaCompletaTurmaService
         if (!is_string($bin) || $bin === '' || $larguraImg < 1 || $alturaImg < 1) {
             return null;
         }
-        $mostraLargura = 14;
+        $mostraLargura = 11;
         $mostraAltura = max(36, (int) round($alturaImg * ($mostraLargura / $larguraImg)));
 
         return '<img src="data:image/png;base64,' . base64_encode($bin) . '" width="' . $mostraLargura . '" height="' . $mostraAltura . '" alt="';
@@ -936,7 +991,7 @@ class AtaCompletaTurmaService
     private function css(): string
     {
         return '<style>
-@page { margin: 8mm 7mm 10mm 7mm; }
+@page { margin: 5mm 6mm 6mm 6mm; }
 body { font-family: DejaVu Sans, sans-serif; color: #111; font-size: 8pt; }
 .folha { page-break-after: always; }
 .folha.ultima { page-break-after: auto; }
@@ -959,11 +1014,12 @@ table.ata td.resultado { font-weight: bold; }
 table.ata svg { display: block; margin: 0 auto; }
 .legenda { text-align: center; font-size: 7.5pt; margin: 3px 0 0; }
 .aviso { font-size: 9pt; margin: 8px 0; }
-table.assinaturas { width: 100%; border-collapse: collapse; margin-top: 28px; }
+table.assinaturas { width: 100%; border-collapse: collapse; margin-top: 12px; page-break-inside: avoid; }
 .compacta table.ata td, .compacta table.ata td.nome { font-size: 6.5pt; padding: 0 2px; line-height: 1.05; }
-.compacta table.assinaturas { margin-top: 14px; }
-.compacta table.assinaturas td { padding-top: 12px; }
-table.assinaturas td { border: none; text-align: center; width: 50%; padding-top: 28px; }
+.compacta table.ata th.ident { font-size: 8pt; padding: 2px 4px; }
+.compacta table.assinaturas { margin-top: 8px; }
+.compacta table.assinaturas td { padding-top: 6px; }
+table.assinaturas td { border: none; text-align: center; width: 50%; padding-top: 10px; }
 table.assinaturas span { display: inline-block; min-width: 200px; border-top: 1px solid #111; padding-top: 4px; font-size: 8pt; font-weight: bold; }
 </style>';
     }
