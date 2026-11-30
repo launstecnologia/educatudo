@@ -1121,6 +1121,7 @@ class AtaCompletaTurmaService
         $zip->addFromString('_rels/.rels', $this->xlsxRelsRaiz());
         $zip->addFromString('xl/workbook.xml', $this->xlsxWorkbook());
         $zip->addFromString('xl/_rels/workbook.xml.rels', $this->xlsxRelsWorkbook());
+        $zip->addFromString('xl/styles.xml', $this->xlsxEstilos());
         $zip->addFromString('xl/worksheets/sheet1.xml', $this->xlsxPlanilha($ident, $colunas, $dados));
         $zip->close();
         $bin = file_get_contents($caminho);
@@ -1139,6 +1140,7 @@ class AtaCompletaTurmaService
             . '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
             . '<Default Extension="xml" ContentType="application/xml"/>'
             . '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+            . '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
             . '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
             . '</Types>';
     }
@@ -1163,6 +1165,7 @@ class AtaCompletaTurmaService
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
             . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
+            . '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
             . '</Relationships>';
     }
 
@@ -1173,44 +1176,151 @@ class AtaCompletaTurmaService
      */
     private function xlsxPlanilha(array $ident, array $colunas, array $dados): string
     {
-        $linhas = [
-            ['ATA CONSELHO FINAL - RENDIMENTO ESCOLAR'],
-            [implode(' · ', $ident)],
-            $colunas,
-        ];
-        foreach ($dados as $linha) {
-            $linhas[] = $linha;
+        $total = count($colunas);
+        $ultima = $this->xlsxColuna(max(0, $total - 1));
+        $meio = intdiv(max(1, $total), 2);
+        $letraMeio = $this->xlsxColuna($meio);
+        $identTexto = implode("\n", $ident);
+        $linhaAluno = 4;
+        $linhaLegenda = $linhaAluno + count($dados) + 1;
+        $linhaAssinatura = $linhaLegenda + 2;
+
+        $cabeca = array_fill(0, $total, ['', 1]);
+        $cabeca[2] = ['ATA CONSELHO FINAL - RENDIMENTO ESCOLAR', 1];
+        $faixa = array_fill(0, $total, ['', 3]);
+        $faixa[0] = [$identTexto, 2];
+        $nomes = array_fill(0, $total, ['', 3]);
+        $nomes[0] = ['NOME DO ALUNO', 4];
+        $nomes[1] = ['Nº', 4];
+        foreach ($colunas as $i => $rotulo) {
+            if ($i < 2) {
+                continue;
+            }
+            $faixa[$i] = [$rotulo, 3];
         }
-        $linhas[] = [];
-        $linhas[] = ['(P) PROMOVIDO - (R) RETIDO - (TR) TRANSFERIDO - (D) DESISTENTE - (PC) PROMOVIDO PELO CONSELHO'];
-        $linhas[] = [];
-        $linhas[] = ['DIRETOR DE ENSINO', '', 'SECRETÁRIA'];
+
+        $merges = [
+            'A1:B1',
+            'C1:' . $ultima,
+            'A2:B2',
+        ];
+        for ($i = 2; $i < $total; $i++) {
+            $letra = $this->xlsxColuna($i);
+            $merges[] = $letra . '2:' . $letra . '3';
+        }
+        $merges[] = 'A' . $linhaLegenda . ':' . $ultima . $linhaLegenda;
+        $merges[] = 'A' . $linhaAssinatura . ':' . $this->xlsxColuna($meio - 1) . $linhaAssinatura;
+        $merges[] = $letraMeio . $linhaAssinatura . ':' . $ultima . $linhaAssinatura;
+
         $xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
             . '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>'
-            . '<sheetViews><sheetView workbookViewId="0"><pane ySplit="3" topLeftCell="A4" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
-            . '<sheetFormatPr defaultRowHeight="15"/>'
+            . '<sheetViews><sheetView showGridLines="0" workbookViewId="0">'
+            . '<pane ySplit="3" topLeftCell="A4" activePane="bottomLeft" state="frozen"/>'
+            . '</sheetView></sheetViews>'
+            . '<sheetFormatPr defaultRowHeight="16"/>'
+            . $this->xlsxLarguras($total)
             . '<sheetData>';
-        foreach ($linhas as $i => $celulas) {
-            $xml .= $this->xlsxLinha($i + 1, $celulas);
+        $xml .= $this->xlsxLinha(1, $cabeca, 26);
+        $xml .= $this->xlsxLinha(2, $faixa, 78);
+        $xml .= $this->xlsxLinha(3, $nomes, 18);
+        foreach ($dados as $i => $linha) {
+            $celulas = [];
+            foreach (array_values($linha) as $c => $valor) {
+                $celulas[] = [(string) $valor, $c === 0 ? 5 : 6];
+            }
+            $xml .= $this->xlsxLinha($linhaAluno + $i, $celulas, 16);
         }
-        $xml .= '</sheetData>'
+        $legenda = array_fill(0, $total, ['', 0]);
+        $legenda[0] = ['(P) PROMOVIDO - (R) RETIDO - (TR) TRANSFERIDO - (D) DESISTENTE - (PC) PROMOVIDO PELO CONSELHO', 0];
+        $xml .= $this->xlsxLinha($linhaLegenda, $legenda, 20);
+        $xml .= $this->xlsxLinha($linhaLegenda + 1, array_fill(0, $total, ['', 0]), 28);
+        $assinaturas = array_fill(0, $total, ['', 0]);
+        $assinaturas[0] = ['DIRETOR DE ENSINO', 7];
+        $assinaturas[$meio] = ['SECRETÁRIA', 7];
+        $xml .= $this->xlsxLinha($linhaAssinatura, $assinaturas, 36);
+        $xml .= '</sheetData><mergeCells count="' . count($merges) . '">';
+        foreach ($merges as $ref) {
+            $xml .= '<mergeCell ref="' . $ref . '"/>';
+        }
+        $xml .= '</mergeCells>'
+            . '<pageMargins left="0.4" right="0.4" top="0.4" bottom="0.4" header="0.2" footer="0.2"/>'
             . '<pageSetup orientation="landscape" paperSize="9" fitToWidth="1" fitToHeight="1"/>'
             . '</worksheet>';
 
         return $xml;
     }
 
-    /**
-     * @param list<string> $celulas
-     */
-    private function xlsxLinha(int $numero, array $celulas): string
+    private function xlsxLarguras(int $total): string
     {
-        $xml = '<row r="' . $numero . '">';
+        if ($total < 1) {
+            return '';
+        }
+        $xml = '<cols>'
+            . '<col min="1" max="1" width="38" customWidth="1"/>'
+            . '<col min="2" max="2" width="6" customWidth="1"/>';
+        if ($total > 3) {
+            $xml .= '<col min="3" max="' . ($total - 1) . '" width="5" customWidth="1"/>';
+        }
+        if ($total >= 3) {
+            $xml .= '<col min="' . $total . '" max="' . $total . '" width="6" customWidth="1"/>';
+        }
+        return $xml . '</cols>';
+    }
+
+    private function xlsxEstilos(): string
+    {
+        $borda = '<left style="thin"/><right style="thin"/><top style="thin"/><bottom style="thin"/>';
+        $topo = '<left/><right/><top style="thin"/><bottom/>';
+
+        return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            . '<fonts count="4">'
+            . '<font><sz val="11"/><name val="Calibri"/></font>'
+            . '<font><b/><sz val="16"/><name val="Calibri"/></font>'
+            . '<font><b/><sz val="12"/><name val="Calibri"/></font>'
+            . '<font><b/><sz val="9"/><name val="Calibri"/></font>'
+            . '</fonts>'
+            . '<fills count="3">'
+            . '<fill><patternFill patternType="none"/></fill>'
+            . '<fill><patternFill patternType="gray125"/></fill>'
+            . '<fill><patternFill patternType="solid"><fgColor rgb="FFE5E7EB"/></patternFill></fill>'
+            . '</fills>'
+            . '<borders count="3">'
+            . '<border><left/><right/><top/><bottom/></border>'
+            . '<border>' . $borda . '</border>'
+            . '<border>' . $topo . '</border>'
+            . '</borders>'
+            . '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+            . '<cellXfs count="8">'
+            . '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+            . '<xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>'
+            . '<xf numFmtId="0" fontId="2" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>'
+            . '<xf numFmtId="0" fontId="3" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="bottom" textRotation="90"/></xf>'
+            . '<xf numFmtId="0" fontId="3" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>'
+            . '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>'
+            . '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>'
+            . '<xf numFmtId="0" fontId="3" fillId="0" borderId="2" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="bottom"/></xf>'
+            . '</cellXfs>'
+            . '</styleSheet>';
+    }
+
+    /**
+     * @param list<array{0:string,1:int}|string> $celulas
+     */
+    private function xlsxLinha(int $numero, array $celulas, float $altura = 0): string
+    {
+        $attrs = ' r="' . $numero . '"';
+        if ($altura > 0) {
+            $attrs .= ' ht="' . $altura . '" customHeight="1"';
+        }
+        $xml = '<row' . $attrs . '>';
         foreach (array_values($celulas) as $i => $celula) {
+            $valor = is_array($celula) ? (string) ($celula[0] ?? '') : (string) $celula;
+            $estilo = is_array($celula) ? (int) ($celula[1] ?? 0) : 0;
             $ref = $this->xlsxColuna($i) . $numero;
-            $xml .= '<c r="' . $ref . '" t="inlineStr"><is><t xml:space="preserve">'
-                . htmlspecialchars((string) $celula, ENT_XML1 | ENT_QUOTES, 'UTF-8')
+            $xml .= '<c r="' . $ref . '" s="' . $estilo . '" t="inlineStr"><is><t xml:space="preserve">'
+                . htmlspecialchars($valor, ENT_XML1 | ENT_QUOTES, 'UTF-8')
                 . '</t></is></c>';
         }
 

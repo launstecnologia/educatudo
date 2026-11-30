@@ -240,9 +240,11 @@ final class AtaCompletaTurmaServiceTest extends TestCase
         $zip = new \ZipArchive();
         $this->assertTrue($zip->open($tmp) === true);
         $xml = $zip->getFromName('xl/worksheets/sheet1.xml');
+        $estilos = $zip->getFromName('xl/styles.xml');
         $zip->close();
         unlink($tmp);
         $this->assertIsString($xml);
+        $this->assertIsString($estilos);
         $this->assertStringContainsString('ATA CONSELHO FINAL - RENDIMENTO ESCOLAR', $xml);
         $this->assertStringContainsString('PORTUGUÊS', $xml);
         $this->assertStringContainsString('MATEMÁTICA', $xml);
@@ -252,6 +254,10 @@ final class AtaCompletaTurmaServiceTest extends TestCase
         $this->assertStringContainsString('>P</t>', $xml);
         $this->assertStringContainsString('DIRETOR DE ENSINO', $xml);
         $this->assertStringContainsString('SECRETÁRIA', $xml);
+        $this->assertStringContainsString('width="38"', $xml);
+        $this->assertStringContainsString('textRotation="90"', $estilos);
+        $this->assertStringContainsString('mergeCell ref="C1:', $xml);
+        $this->assertStringContainsString('NOME DO ALUNO', $xml);
     }
 
     public function testAtaFicaNasMateriasDoBoletimOficial(): void
