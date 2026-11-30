@@ -3050,6 +3050,10 @@ class Boletim26ColagService
     }
 
     /**
+     * Quem leva cada matéria no PDF.
+     * ENAC não define o professor. Frente de português (Gramática, Literatura, Leitura)
+     * sai na mãe, Língua Portuguesa. Matéria fora do cadastro do professor não entra.
+     *
      * @return array<int, list<int>> materia_id => professor_ids
      */
     private function professoresPorMateriaNaTurma(int $turmaId, int $ano): array
@@ -3060,6 +3064,10 @@ class Boletim26ColagService
         $blocoIds = [];
         for ($bimestre = 1; $bimestre <= 4; $bimestre++) {
             foreach ($this->leitura->provasDoBimestre($turmaId, $bimestre, $ano) as $prova) {
+                $peca = $this->pecaDaProva($prova);
+                if (!in_array($peca, ['prova_bim', 'semanal', 'rec'], true)) {
+                    continue;
+                }
                 $id = (int) ($prova['id'] ?? 0);
                 if ($id > 0) {
                     $blocoIds[$id] = $id;
@@ -3078,12 +3086,181 @@ class Boletim26ColagService
             }
             $porMateria[$materiaId][$professorId] = $professorId;
         }
+        $frentes = $this->paisDasFrentesDePortugues();
+        foreach ($frentes as $filhaId => $paiId) {
+            foreach ($porMateria[$filhaId] ?? [] as $professorId) {
+                $porMateria[$paiId][$professorId] = $professorId;
+            }
+        }
+        $professorIds = [];
+        foreach ($porMateria as $ids) {
+            foreach ($ids as $professorId) {
+                $professorIds[(int) $professorId] = (int) $professorId;
+            }
+        }
+        $cadastro = $this->chavesMateriasDosProfessores(array_values($professorIds));
+        $nomePorId = $this->nomeMateriaPorId();
         $saida = [];
         foreach ($porMateria as $materiaId => $ids) {
-            $saida[(int) $materiaId] = array_values($ids);
+            $aceitos = [];
+            foreach ($ids as $professorId) {
+                if (!$this->professorEnsinaNoCadastro((int) $professorId, (int) $materiaId, $cadastro, $nomePorId, $frentes, $porMateria)) {
+                    continue;
+                }
+                $aceitos[] = (int) $professorId;
+            }
+            if ($aceitos !== []) {
+                $saida[(int) $materiaId] = $aceitos;
+            }
         }
 
         return $saida;
+    }
+
+    /**
+     * Gramática, Literatura e Leitura lançam na filha. No relatório a linha é a mãe.
+     *
+     * @return array<int, int> filha_id => pai_id
+     */
+    private function paisDasFrentesDePortugues(): array
+    {
+        $nomePorId = $this->nomeMateriaPorId();
+        $mapa = [];
+        foreach ($this->catalogoMaterias() as $materia) {
+            $id = (int) ($materia['id'] ?? 0);
+            $pai = (int) ($materia['pai_id'] ?? 0);
+            if ($id <= 0 || $pai <= 0) {
+                continue;
+            }
+            $paiNome = $nomePorId[$pai] ?? '';
+            if ($paiNome === '' || !$this->ehPortugues($paiNome)) {
+                continue;
+            }
+            if ($this->ehRedacao((string) ($materia['nome'] ?? ''))) {
+                continue;
+            }
+            $mapa[$id] = $pai;
+        }
+
+        return $mapa;
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function nomeMateriaPorId(): array
+    {
+        $mapa = [];
+        foreach ($this->catalogoMaterias() as $materia) {
+            $id = (int) ($materia['id'] ?? 0);
+            $nome = trim((string) ($materia['nome'] ?? ''));
+            if ($id > 0 && $nome !== '') {
+                $mapa[$id] = $nome;
+            }
+        }
+
+        return $mapa;
+    }
+
+    /**
+     * Cadastro do professor (não o vínculo solto de um evento).
+     * Lista vazia = sem filtro, para não apagar quem ainda não tem matéria no cadastro.
+     *
+     * @param list<int> $ids
+     * @return array<int, array<string, true>>
+     */
+    private function chavesMateriasDosProfessores(array $ids): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $ids), static fn (int $id): bool => $id > 0)));
+        if ($ids === []) {
+            return [];
+        }
+        $ph = implode(',', array_fill(0, count($ids), '?'));
+        try {
+            $rows = Database::getInstance()->fetchAll(
+                "SELECT id, materias FROM professores WHERE id IN ($ph)",
+                $ids
+            ) ?: [];
+        } catch (\Throwable $e) {
+            return [];
+        }
+        $saida = [];
+        foreach ($rows as $row) {
+            $id = (int) ($row['id'] ?? 0);
+            if ($id <= 0) {
+                continue;
+            }
+            $bruto = json_decode((string) ($row['materias'] ?? ''), true);
+            if (!is_array($bruto)) {
+                continue;
+            }
+            $chaves = [];
+            foreach ($bruto as $nome) {
+                $chave = $this->chave((string) $nome);
+                if ($chave !== '') {
+                    $chaves[$chave] = true;
+                }
+            }
+            if ($chaves !== []) {
+                $saida[$id] = $chaves;
+            }
+        }
+
+        return $saida;
+    }
+
+    /**
+     * Arte no ENAC ou num lançamento trocado não entra se o professor não leciona essa matéria.
+     * A frente (Literatura, Leitura, Gramática) vale como a mãe, Língua Portuguesa.
+     *
+     * @param array<int, array<string, true>> $cadastro
+     * @param array<int, string> $nomePorId
+     * @param array<int, int> $frentes
+     * @param array<int, array<int, int>> $porMateria
+     */
+    private function professorEnsinaNoCadastro(int $professorId, int $materiaId, array $cadastro, array $nomePorId, array $frentes, array $porMateria): bool
+    {
+        $chaves = $cadastro[$professorId] ?? null;
+        if ($chaves === null || $chaves === []) {
+            return true;
+        }
+        $nome = $nomePorId[$materiaId] ?? '';
+        if ($nome !== '' && $this->cadastroTemMateria($chaves, $nome)) {
+            return true;
+        }
+        foreach ($frentes as $filhaId => $paiId) {
+            if ((int) $paiId !== $materiaId) {
+                continue;
+            }
+            if (!isset($porMateria[$filhaId][$professorId])) {
+                continue;
+            }
+            $nomeFilha = $nomePorId[$filhaId] ?? '';
+            if ($nomeFilha !== '' && $this->cadastroTemMateria($chaves, $nomeFilha)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param array<string, true> $chaves
+     */
+    private function cadastroTemMateria(array $chaves, string $nome): bool
+    {
+        $chave = $this->chave($nome);
+        $ordem = $this->chaveOrdem($nome);
+        if ($chave !== '' && (isset($chaves[$chave]) || isset($chaves[$ordem]))) {
+            return true;
+        }
+        foreach (array_keys($chaves) as $cadastrada) {
+            if ($this->chaveOrdem($cadastrada) === $ordem && $ordem !== '') {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
