@@ -71,7 +71,7 @@ class ResultadoHomologacaoService
         $periodo = $this->resolverPeriodo($anoLetivo, $periodoTipo, $periodoNumero);
         $config = $this->model->getConfigFechamento();
         $alunos = $this->model->alunosDaTurma($turmaId, $anoLetivo);
-        $notas = $this->notasDoBoletim($turmaId, $anoLetivo, $periodoTipo, $periodoNumero);
+        $notas = $this->notasDoBoletim($turmaId, $anoLetivo, $periodoTipo, $periodoNumero, $somenteResumo);
         $freqs = $this->frequenciasPorAluno($turmaId, $periodo['inicio'], $periodo['fim']);
         $conselho = $this->conselhoDaTurma($turmaId, $anoLetivo, $periodoTipo, $periodoNumero);
         $homologados = $this->indexarPorAluno(
@@ -881,7 +881,7 @@ class ResultadoHomologacaoService
     /**
      * @return array{componentes:list<array{id:?int,nome:string}>,por_aluno:array<int,array<string,array<string,mixed>>>,nota_minima:float}
      */
-    private function notasDoBoletim(int $turmaId, int $anoLetivo, string $periodoTipo, int $periodoNumero): array
+    private function notasDoBoletim(int $turmaId, int $anoLetivo, string $periodoTipo, int $periodoNumero, bool $somenteResumo = false): array
     {
         $vazio = ['componentes' => [], 'por_aluno' => [], 'nota_minima' => 6.0];
         if (!$this->model->tabelaExiste('boletim_resultados_gerados') || !$this->model->tabelaExiste('boletim_regras')) {
@@ -979,7 +979,9 @@ class ResultadoHomologacaoService
 
         if ($agregarAno) {
             $porAluno = $this->agregarNotasAnuais($accAno);
-            if (Boletim26ColagService::ativo()) {
+            // O painel pede só o resumo de todas as turmas. O demonstrativo Colag
+            // é pesado e trava a lista; a ata e a turma pedem a média completa.
+            if (!$somenteResumo && Boletim26ColagService::ativo()) {
                 $porAluno = $this->aplicarMediasDoBoletimColag($porAluno, $turmaId, $anoLetivo);
             }
         }
