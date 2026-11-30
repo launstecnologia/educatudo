@@ -173,7 +173,7 @@ class DocumentoOficialService
                 'secretario_nome' => (string) ($unidade['secretario_nome'] ?? ''),
                 'siglas_cadastro' => $this->siglasDasMaterias($componentes),
                 'glossario' => $this->glossarioDaAta($turma),
-                'embutido' => true,
+                'embutido' => false,
             ]),
         ];
         $payload['conselho_label'] = $this->ehEmissaoOficial('ata_completa', $payload) ? 'Homologado' : 'Preliminar';
@@ -359,6 +359,13 @@ class DocumentoOficialService
         }
         if (str_contains((string) ($vars['tabela_html'] ?? ''), '<!--LOGO-->')) {
             $vars['tabela_html'] = str_replace('<!--LOGO-->', (string) ($vars['logo_html'] ?? ''), (string) $vars['tabela_html']);
+        }
+        if ($tipo === 'ata_completa') {
+            return [
+                'html' => (string) ($vars['tabela_html'] ?? ''),
+                'orientacao' => 'landscape',
+                'papel' => 'A4',
+            ];
         }
         $modelo = $this->buscarModelo($codigo);
         $layoutSalvo = is_array($modelo) && (new \App\Modulos\ModelosDocumentos\Services\ModeloDocumentoService($this->db))->modeloTemEstruturaVisual($modelo);

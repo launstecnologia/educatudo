@@ -10,7 +10,8 @@ final class AtaCompletaTurmaServiceTest extends TestCase
         $html = (new AtaCompletaTurmaService())->html($this->contexto($this->alunos(5), 3));
 
         $this->assertSame(1, substr_count($html, 'class="folha'));
-        $this->assertStringContainsString('Página 1 de 1', $html);
+        $this->assertStringNotContainsString('Página 1 de 1', $html);
+        $this->assertStringContainsString('ATA CONSELHO FINAL - RENDIMENTO ESCOLAR', $html);
         $this->assertSame(1, substr_count($html, 'class="assinaturas"'));
         $this->assertSame(1, substr_count($html, '>Ana 1<'));
         $this->assertStringNotContainsString('cada aluno ocupa uma página', $html);
@@ -87,7 +88,7 @@ final class AtaCompletaTurmaServiceTest extends TestCase
         $this->assertStringContainsString('>D<', $html);
         $this->assertStringContainsString('(P) PROMOVIDO', $html);
         $this->assertStringContainsString('DIRETOR DE ENSINO', $html);
-        $this->assertStringContainsString('SECRETÁRIA ESCOLAR', $html);
+        $this->assertStringContainsString('>SECRETÁRIA<', $html);
         $this->assertStringNotContainsString('Ana duplicada', $html);
         $this->assertSame(1, substr_count($html, 'class="assinaturas"'));
     }
@@ -118,6 +119,25 @@ final class AtaCompletaTurmaServiceTest extends TestCase
         $this->assertStringContainsString('GEOGRAFIA', $html);
         $this->assertStringContainsString('ED. FÍSICA', $html);
         $this->assertStringContainsString('(PC) PROMOVIDO PELO CONSELHO', $html);
+    }
+
+    public function testNotaAbaixoDaMediaFicaEmBranco(): void
+    {
+        $linha = $this->linha(1, 'Ana', 'reprovado_rendimento', 'Reprovado', 4.5, null);
+        $linha['regra'] = ['media_minima' => 7];
+        $linha['componentes'][] = [
+            'materia_id' => 2,
+            'materia_nome' => 'Matemática',
+            'media_final' => 8.5,
+            'ordem' => 2,
+        ];
+        $html = (new AtaCompletaTurmaService())->html($this->contexto([$linha], 0));
+
+        $this->assertTrue(AtaCompletaTurmaService::notaAbaixoDaMedia(['media_final' => 4.5], 7));
+        $this->assertFalse(AtaCompletaTurmaService::notaAbaixoDaMedia(['media_final' => 7.0], 7));
+        $this->assertStringNotContainsString('>4,5<', $html);
+        $this->assertStringContainsString('>8,5<', $html);
+        $this->assertStringContainsString('>R<', $html);
     }
 
     public function testEmbutidoNoLayoutSoEntregaAGrade(): void

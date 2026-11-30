@@ -8,7 +8,7 @@ namespace App\Modulos\ModelosDocumentos\Services;
  */
 class AtaCompletaTurmaService
 {
-    public const DISCIPLINAS_POR_FOLHA = 8;
+    public const DISCIPLINAS_POR_FOLHA = 11;
 
     public const ALUNOS_POR_FOLHA = 36;
 
@@ -33,7 +33,7 @@ class AtaCompletaTurmaService
         );
         $grupos = $this->gruposDeColunas($componentes, $siglas);
         if (!empty($contexto['embutido'])) {
-            return $this->htmlNoLayout($linhas, $grupos);
+            return $this->htmlNoLayout($contexto, $linhas, $grupos);
         }
         $janelas = self::janelas(count($linhas));
         $totalFolhas = max(1, count($janelas) * max(1, count($grupos)));
@@ -43,7 +43,7 @@ class AtaCompletaTurmaService
         if ($linhas === []) {
             $partes[] = $this->folhaVazia($contexto, 1, 1);
 
-            return implode('', $partes);
+            return $this->documento(implode('', $partes));
         }
 
         $ultimoGrupo = count($grupos) - 1;
@@ -66,16 +66,24 @@ class AtaCompletaTurmaService
             }
         }
 
-        return implode('', $partes);
+        return $this->documento(implode('', $partes));
+    }
+
+    private function documento(string $miolo): string
+    {
+        return '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>Ata conselho final</title></head><body>'
+            . $miolo
+            . '</body></html>';
     }
 
     /**
      * Só a grade. Cabeçalho, título, rodapé e assinaturas ficam no layout.
      *
+     * @param array<string,mixed> $contexto
      * @param list<array<string,mixed>> $linhas
      * @param list<list<array{chave:string,nome:string,sigla:string}>> $grupos
      */
-    private function htmlNoLayout(array $linhas, array $grupos): string
+    private function htmlNoLayout(array $contexto, array $linhas, array $grupos): string
     {
         if ($linhas === [] || $grupos === []) {
             return '<p class="aviso">Nenhuma matrícula válida nesta turma.</p>';
@@ -85,7 +93,7 @@ class AtaCompletaTurmaService
         foreach ($grupos as $gi => $grupo) {
             $quebra = $gi > 0 ? ' style="page-break-before:always;"' : '';
             $partes[] = '<div' . $quebra . '>'
-                . $this->tabela($linhas, $grupo, 0, $gi === $ultimo)
+                . $this->tabela($contexto, $linhas, $grupo, 0, $gi === $ultimo)
                 . $this->legenda($grupo)
                 . '</div>';
         }
@@ -245,8 +253,26 @@ class AtaCompletaTurmaService
         return match ($situacao) {
             'dispensado' => 'Disp.',
             'aproveitamento' => 'Aprov.',
-            default => '—',
+            default => '',
         };
+    }
+
+    /**
+     * Nota ainda abaixo da média fica em branco: recuperação e conselho não fecharam a disciplina.
+     *
+     * @param array<string,mixed> $comp
+     */
+    public static function notaAbaixoDaMedia(array $comp, mixed $minima): bool
+    {
+        if (!is_numeric($minima)) {
+            return false;
+        }
+        $media = $comp['media_final'] ?? $comp['media'] ?? null;
+        if (!is_numeric($media)) {
+            return false;
+        }
+
+        return round((float) $media, 1) < round((float) $minima, 1);
     }
 
     /**
@@ -528,7 +554,7 @@ class AtaCompletaTurmaService
         $classe = $ultima ? 'folha ultima' : 'folha';
         $html = '<section class="' . $classe . '">';
         $html .= $this->cabecalho($contexto, $numero, $total);
-        $html .= $this->tabela($alunos, $grupo, $offset, $comResultado);
+        $html .= $this->tabela($contexto, $alunos, $grupo, $offset, $comResultado);
         if ($ultima) {
             $html .= $this->legenda($grupo);
         }
@@ -569,25 +595,94 @@ class AtaCompletaTurmaService
 
             return '<p class="meta">' . implode(' · ', $linha) . ' · Página ' . $numero . ' de ' . $total . '</p>';
         }
-        $ident = array_filter([
-            $ano !== '' ? $ano : date('Y'),
-            trim((string) ($contexto['turno'] ?? '')),
-            trim((string) ($contexto['etapa'] ?? '')),
-            trim((string) ($contexto['turma_nome'] ?? '')),
-        ], static fn ($v) => $v !== '' && $v !== '—');
-        $linhasIdent = '';
-        foreach ($ident as $item) {
-            $linhasIdent .= '<div>' . $this->e(mb_strtoupper((string) $item)) . '</div>';
+        if ($total > 1) {
+            return '<p class="pagina">Página ' . $numero . ' de ' . $total . '</p>';
         }
 
-        return '<header class="topo">'
-            . '<table class="timbre"><tr>'
-            . '<td class="logo"><!--LOGO--></td>'
-            . '<td><h1>ATA CONSELHO FINAL - RENDIMENTO ESCOLAR</h1></td>'
-            . '</tr></table>'
-            . '<div class="ident">' . $linhasIdent . '</div>'
-            . '<p class="pagina">Página ' . $numero . ' de ' . $total . '</p>'
-            . '</header>';
+        return '';
+    }
+
+    /**
+     * Ano, turno, etapa e turma ficam na célula do nome, acima do rótulo.
+     *
+     * @param array<string,mixed> $contexto
+     */
+    private function identHtml(array $contexto): string
+    {
+        $ano = trim((string) ($contexto['ano_letivo'] ?? ''));
+        $turno = trim((string) ($contexto['turno'] ?? ''));
+        $etapa = trim((string) ($contexto['etapa'] ?? ''));
+        $turma = trim((string) ($contexto['turma_nome'] ?? ''));
+        $linhas = [];
+        if ($ano !== '' && $ano !== '—') {
+            $linhas[] = $ano;
+        }
+        if ($turno !== '' && $turno !== '—') {
+            $linhas[] = mb_strtoupper($turno);
+        }
+        if ($etapa !== '' && $etapa !== '—') {
+            $linhas[] = mb_strtoupper($etapa);
+        }
+        if ($turma !== '' && $turma !== '—') {
+            $linhas[] = $turma;
+        }
+        $html = '';
+        foreach ($linhas as $item) {
+            $html .= '<div>' . $this->e($item) . '</div>';
+        }
+
+        return '<div class="ident">' . $html . '</div>';
+    }
+
+    private function textoVertical(string $texto): string
+    {
+        $imagem = $this->pngVertical($texto);
+        if ($imagem === null) {
+            return '<span class="vert">' . $this->e($texto) . '</span>';
+        }
+
+        return $imagem . $this->e($texto) . '">';
+    }
+
+    private function pngVertical(string $texto): ?string
+    {
+        if ($texto === '' || !function_exists('imagecreatetruecolor') || !function_exists('imagettftext')) {
+            return null;
+        }
+        $fonte = dirname(__DIR__, 4) . '/vendor/dompdf/dompdf/lib/fonts/DejaVuSans-Bold.ttf';
+        if (!is_file($fonte)) {
+            return null;
+        }
+        $caixa = imagettfbbox(11, 0, $fonte, $texto);
+        if (!is_array($caixa)) {
+            return null;
+        }
+        $largura = max(1, (int) abs($caixa[2] - $caixa[0]) + 8);
+        $alturaTexto = max(1, (int) abs($caixa[7] - $caixa[1]) + 8);
+        $faixa = imagecreatetruecolor($largura, $alturaTexto);
+        if ($faixa === false) {
+            return null;
+        }
+        $branco = imagecolorallocate($faixa, 255, 255, 255);
+        $preto = imagecolorallocate($faixa, 17, 17, 17);
+        imagefill($faixa, 0, 0, $branco);
+        imagettftext($faixa, 11, 0, 4, $alturaTexto - 5, $preto, $fonte, $texto);
+        $giro = imagerotate($faixa, 90, $branco);
+        if ($giro === false) {
+            return null;
+        }
+        ob_start();
+        imagepng($giro);
+        $bin = ob_get_clean();
+        $larguraImg = imagesx($giro);
+        $alturaImg = imagesy($giro);
+        if (!is_string($bin) || $bin === '' || $larguraImg < 1 || $alturaImg < 1) {
+            return null;
+        }
+        $mostraLargura = 14;
+        $mostraAltura = max(36, (int) round($alturaImg * ($mostraLargura / $larguraImg)));
+
+        return '<img src="data:image/png;base64,' . base64_encode($bin) . '" width="' . $mostraLargura . '" height="' . $mostraAltura . '" alt="';
     }
 
     private function par(string $rotulo, string $valor): string
@@ -604,19 +699,19 @@ class AtaCompletaTurmaService
      * @param list<array<string,mixed>> $alunos
      * @param list<array{chave:string,nome:string,sigla:string}> $grupo
      */
-    private function tabela(array $alunos, array $grupo, int $offset, bool $comResultado): string
+    private function tabela(array $contexto, array $alunos, array $grupo, int $offset, bool $comResultado): string
     {
-        $colspanAviso = 2 + count($grupo) + ($comResultado ? 1 : 0);
-        $html = '<table class="ata">' . $this->colgroup(count($grupo), $comResultado)
-            . '<thead><tr>'
-            . '<th class="nome">NOME DO ALUNO</th><th class="num">Nº</th>';
+        $rotulos = [];
         foreach ($grupo as $comp) {
-            $html .= '<th class="disc"><span>' . $this->e(self::rotuloDisciplina((string) ($comp['nome'] ?? ''))) . '</span></th>';
+            $rotulos[] = self::rotuloDisciplina((string) ($comp['nome'] ?? ''));
         }
         if ($comResultado) {
-            $html .= '<th class="resultado"><span>RESULTADO FINAL</span></th>';
+            $rotulos[] = 'RESULTADO FINAL';
         }
-        $html .= '</tr></thead><tbody>';
+        $colspanAviso = 2 + count($grupo) + ($comResultado ? 1 : 0);
+        $html = '<table class="ata">' . $this->colgroup(count($grupo), $comResultado)
+            . $this->cabecaTabela($contexto, $grupo, $rotulos, $comResultado)
+            . '<tbody>';
         if ($grupo === [] && $alunos !== []) {
             $html .= '<tr><td colspan="' . $colspanAviso . '">Nenhum componente curricular consolidado para esta turma.</td></tr>';
         }
@@ -630,17 +725,23 @@ class AtaCompletaTurmaService
             $html .= '<tr>'
                 . '<td class="nome">' . $this->e($aluno['nome'] ?? '') . '</td>'
                 . '<td class="num">' . $i . '</td>';
+            $minima = $linha['regra']['media_minima'] ?? null;
             foreach ($grupo as $comp) {
                 if ($transferido) {
                     $texto = 'TR';
                 } else {
                     $celula = $notas[$comp['chave']] ?? null;
-                    $texto = is_array($celula) ? self::textoNota($celula) : '—';
+                    if (!is_array($celula) || self::notaAbaixoDaMedia($celula, $minima)) {
+                        $texto = '';
+                    } else {
+                        $texto = self::textoNota($celula);
+                    }
                 }
                 $html .= '<td class="nota">' . $this->e($texto) . '</td>';
             }
             if ($comResultado) {
-                $html .= '<td class="resultado">' . $this->e(self::codigoResultado($linha)) . '</td>';
+                $codigo = self::codigoResultado($linha);
+                $html .= '<td class="resultado">' . $this->e($codigo === '—' ? '' : $codigo) . '</td>';
             }
             $html .= '</tr>';
         }
@@ -652,19 +753,60 @@ class AtaCompletaTurmaService
     }
 
     /**
+     * Cabeçalho no formato da ata impressa: logo, título sobre as disciplinas,
+     * bloco cinza (ano, turno, etapa, turma) e nomes na vertical.
+     *
+     * @param array<string,mixed> $contexto
+     * @param list<array{chave:string,nome:string,sigla:string}> $grupo
+     * @param list<string> $rotulos
+     */
+    private function cabecaTabela(array $contexto, array $grupo, array $rotulos, bool $comResultado): string
+    {
+        if (!empty($contexto['embutido'])) {
+            $html = '<thead><tr>'
+                . '<th class="nome">NOME DO ALUNO</th>'
+                . '<th class="num">Nº</th>';
+            foreach ($grupo as $i => $comp) {
+                $html .= '<th class="disc">' . $this->textoVertical($rotulos[$i]) . '</th>';
+            }
+            if ($comResultado) {
+                $html .= '<th class="resultado">' . $this->textoVertical('RESULTADO FINAL') . '</th>';
+            }
+
+            return $html . '</tr></thead>';
+        }
+
+        $colunasNota = count($grupo) + ($comResultado ? 1 : 0);
+        $html = '<thead><tr class="linha-titulo">'
+            . '<th colspan="2" class="logo"><!--LOGO--></th>'
+            . '<th colspan="' . max(1, $colunasNota) . '" class="titulo">ATA CONSELHO FINAL - RENDIMENTO ESCOLAR</th>'
+            . '</tr><tr>'
+            . '<th colspan="2" class="ident">' . $this->identHtml($contexto) . '</th>';
+        foreach ($grupo as $i => $comp) {
+            $html .= '<th class="disc" rowspan="2">' . $this->textoVertical($rotulos[$i]) . '</th>';
+        }
+        if ($comResultado) {
+            $html .= '<th class="resultado" rowspan="2">' . $this->textoVertical('RESULTADO FINAL') . '</th>';
+        }
+        $html .= '</tr><tr>'
+            . '<th class="nome">NOME DO ALUNO</th>'
+            . '<th class="num">Nº</th>'
+            . '</tr></thead>';
+
+        return $html;
+    }
+
+    /**
      * Larguras iniciais. O editor substitui este colgroup quando o usuário arrasta as colunas.
      */
     private function colgroup(int $disciplinas, bool $comResultado): string
     {
-        $cauda = $comResultado ? 8.0 : 0.0;
-        $resto = max(1.0, 100.0 - 32.0 - $cauda);
-        $cada = $disciplinas > 0 ? $resto / $disciplinas : 0.0;
-        $pesos = [28.0, 4.0];
-        for ($i = 0; $i < $disciplinas; $i++) {
+        $estreitas = $disciplinas + ($comResultado ? 1 : 0);
+        $resto = max(1.0, 100.0 - 62.0);
+        $cada = $estreitas > 0 ? $resto / $estreitas : 0.0;
+        $pesos = [58.5, 3.5];
+        for ($i = 0; $i < $estreitas; $i++) {
             $pesos[] = $cada;
-        }
-        if ($comResultado) {
-            $pesos[] = 8.0;
         }
         $soma = array_sum($pesos) ?: 1.0;
         $html = '<colgroup>';
@@ -712,61 +854,41 @@ class AtaCompletaTurmaService
      */
     private function assinaturas(array $contexto): string
     {
-        $local = trim((string) ($contexto['cidade_data'] ?? ''));
-        $diretor = trim((string) ($contexto['diretor_nome'] ?? ''));
-        $secretario = trim((string) ($contexto['secretario_nome'] ?? ''));
-        if ($diretor === '') {
-            $diretor = 'Direção';
-        }
-        if ($secretario === '') {
-            $secretario = 'Secretaria';
-        }
-
-        return '<div class="fecho">'
-            . ($local !== '' ? '<p class="local">' . $this->e($local) . '</p>' : '')
-            . '<table class="assinaturas"><tr>'
-            . '<td><span>' . $this->e($diretor) . '<br>DIRETOR DE ENSINO</span></td>'
-            . '<td><span>' . $this->e($secretario) . '<br>SECRETÁRIA ESCOLAR</span></td>'
-            . '</tr></table></div>';
+        return '<table class="assinaturas"><tr>'
+            . '<td><span>DIRETOR DE ENSINO</span></td>'
+            . '<td><span>SECRETÁRIA</span></td>'
+            . '</tr></table>';
     }
 
     private function css(): string
     {
         return '<style>
-@page { margin: 8mm; }
-body { font-family: DejaVu Sans, sans-serif; color: #111; font-size: 9pt; }
+@page { margin: 8mm 7mm 10mm 7mm; }
+body { font-family: DejaVu Sans, sans-serif; color: #111; font-size: 8pt; }
 .folha { page-break-after: always; }
 .folha.ultima { page-break-after: auto; }
-.timbre { width: 100%; border-collapse: collapse; margin: 0 0 4px; }
-.timbre td { border: none; vertical-align: middle; padding: 0; }
-.logo { width: 70px; }
-.logo img { max-height: 42px; max-width: 64px; }
-.escola { font-size: 11pt; font-weight: bold; text-align: center; }
-.sub, .meta, .pagina, .legenda { font-size: 8pt; color: #333; text-align: center; margin: 0; }
-h1 { font-size: 12pt; text-align: center; margin: 0; letter-spacing: .02em; }
-.ident { font-size: 9pt; font-weight: bold; line-height: 1.35; margin: 4px 0 6px; }
-.pagina { margin: 2px 0 6px; }
-table.resumo { width: 220px; border-collapse: collapse; margin: 0 0 8px; font-size: 8pt; }
-table.resumo th, table.resumo td { border: 1px solid #d1d5db; padding: 2px 6px; }
-table.resumo th { background: #f3f4f6; text-align: left; }
-table.resumo td.qtd { text-align: right; }
-.pendencias { border: 1px solid #fcd34d; background: #fffbeb; color: #92400e; font-size: 8pt; padding: 4px 8px; margin: 0 0 8px; }
-.pendencias ul { margin: 4px 0 0; padding-left: 16px; }
-table.ata { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 8pt; }
-table.ata th, table.ata td { border: 1px solid #111; padding: 1px 2px; vertical-align: middle; }
-table.ata th { background: #fff; font-size: 7pt; text-align: center; font-weight: bold; }
-table.ata th.disc, table.ata th.resultado { height: 118px; vertical-align: bottom; padding: 2px 0 4px; }
-table.ata th.disc span, table.ata th.resultado span { display: inline-block; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; font-size: 7pt; line-height: 1; }
-table.ata td.nota, table.ata td.num, table.ata td.resultado { text-align: center; }
-table.ata td.nome, table.ata th.nome { text-align: left; padding-left: 4px; }
-table.ata th.num, table.ata td.num { width: 4%; }
-table.ata th.resultado, table.ata td.resultado { width: 8%; font-weight: bold; }
-.legenda { text-align: left; margin: 4px 0 0; }
+.pagina { font-size: 8pt; text-align: right; margin: 0 0 2px; }
+table.ata { width: 100%; border-collapse: collapse; table-layout: auto; font-size: 8pt; }
+table.ata th, table.ata td { border: 1px solid #111; padding: 1px 2px; }
+table.ata th { background: #fff; font-weight: bold; text-align: center; vertical-align: bottom; padding: 2px 1px; }
+table.ata th.logo { border: none; background: #fff; vertical-align: middle; text-align: left; padding: 0 8px 6px 0; }
+table.ata th.logo img { max-height: 52px; max-width: 160px; }
+table.ata th.titulo { font-size: 12pt; font-weight: bold; letter-spacing: .02em; text-align: center; vertical-align: middle; padding: 8px 4px; }
+table.ata th.ident { background: #d9d9d9; text-align: center; vertical-align: middle; font-size: 9pt; font-weight: bold; padding: 5px 4px; }
+table.ata th.ident .ident div { line-height: 1.35; white-space: nowrap; }
+table.ata th.nome { text-align: center; vertical-align: middle; font-size: 8pt; padding: 3px 4px; white-space: nowrap; }
+table.ata th.num { vertical-align: middle; font-size: 8pt; }
+table.ata th.disc, table.ata th.resultado { vertical-align: bottom; padding: 2px 0; }
+table.ata th img { display: block; margin: 0 auto; }
+table.ata td.nome { text-align: left; padding-left: 4px; font-size: 8pt; white-space: nowrap; }
+table.ata td.nota, table.ata td.num, table.ata td.resultado { text-align: center; font-size: 8pt; }
+table.ata td.resultado { font-weight: bold; }
+table.ata svg { display: block; margin: 0 auto; }
+.legenda { text-align: center; font-size: 7.5pt; margin: 3px 0 0; }
 .aviso { font-size: 9pt; margin: 8px 0; }
-.local { text-align: center; margin: 10px 0 0; font-size: 9pt; }
-table.assinaturas { width: 100%; border-collapse: collapse; margin-top: 8px; }
-table.assinaturas td { border: none; text-align: center; padding-top: 22px; width: 50%; }
-table.assinaturas span { display: block; border-top: 1px solid #333; margin: 0 24px; padding-top: 4px; font-size: 8pt; }
+table.assinaturas { width: 100%; border-collapse: collapse; margin-top: 36px; }
+table.assinaturas td { border: none; text-align: center; width: 50%; padding-top: 28px; }
+table.assinaturas span { display: inline-block; min-width: 200px; border-top: 1px solid #111; padding-top: 4px; font-size: 8pt; font-weight: bold; }
 </style>';
     }
 
