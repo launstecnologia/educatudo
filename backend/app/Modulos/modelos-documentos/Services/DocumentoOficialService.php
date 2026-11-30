@@ -149,6 +149,7 @@ class DocumentoOficialService
             !empty($unidade['cnpj']) ? 'CNPJ ' . $unidade['cnpj'] : '',
             !empty($unidade['inep']) ? 'Código INEP ' . $unidade['inep'] : '',
         ]);
+        $linhas = AtaCompletaTurmaService::linhasDoAnoRegular($linhas, $this->cadastroDasMaterias());
         $componentes = AtaCompletaTurmaService::componentesDasLinhas($linhas);
         $payload = [
             'turma' => $turma,
@@ -1678,6 +1679,39 @@ class DocumentoOficialService
         $dt = \DateTime::createFromFormat('Y-m-d', $maisRecente);
 
         return $dt instanceof \DateTime ? $dt->format('d/m/Y') : '';
+    }
+
+    /**
+     * @return array<int, array{tipo:string,pai_id:int,nome:string}>
+     */
+    private function cadastroDasMaterias(): array
+    {
+        try {
+            if (!$this->db->fetch("SHOW COLUMNS FROM `materias` LIKE 'tipo'")) {
+                return [];
+            }
+            $temPai = (bool) $this->db->fetch("SHOW COLUMNS FROM `materias` LIKE 'pai_id'");
+            $sql = $temPai
+                ? 'SELECT id, nome, tipo, pai_id FROM materias'
+                : 'SELECT id, nome, tipo, 0 AS pai_id FROM materias';
+            $rows = $this->db->fetchAll($sql) ?: [];
+            $out = [];
+            foreach ($rows as $row) {
+                $id = (int) ($row['id'] ?? 0);
+                if ($id <= 0) {
+                    continue;
+                }
+                $out[$id] = [
+                    'tipo' => (string) ($row['tipo'] ?? ''),
+                    'pai_id' => (int) ($row['pai_id'] ?? 0),
+                    'nome' => (string) ($row['nome'] ?? ''),
+                ];
+            }
+
+            return $out;
+        } catch (\Throwable $e) {
+            return [];
+        }
     }
 
     /**

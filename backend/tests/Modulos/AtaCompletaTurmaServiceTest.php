@@ -17,20 +17,15 @@ final class AtaCompletaTurmaServiceTest extends TestCase
         $this->assertStringNotContainsString('cada aluno ocupa uma página', $html);
     }
 
-    public function testTrintaECemAlunosQuebramPaginaENaoOmitemNinguem(): void
+    public function testTodosOsAlunosCabemNumaFolha(): void
     {
         $svc = new AtaCompletaTurmaService();
-        $html30 = $svc->html($this->contexto($this->alunos(30), 2));
-        $this->assertSame(1, substr_count($html30, 'class="folha'));
-        $this->assertSame(30, substr_count($html30, 'td class="nome"'));
-        $this->assertStringContainsString('ATA CONSELHO FINAL - RENDIMENTO ESCOLAR', $html30);
-
-        foreach ([50, 100] as $quantidade) {
+        foreach ([30, 50, 100] as $quantidade) {
             $html = $svc->html($this->contexto($this->alunos($quantidade), 2));
-            $this->assertGreaterThan(1, substr_count($html, 'class="folha'), (string) $quantidade);
+            $this->assertSame(1, substr_count($html, 'class="folha'), (string) $quantidade);
             $this->assertSame($quantidade, substr_count($html, 'td class="nome"'), (string) $quantidade);
             $this->assertSame(1, substr_count($html, 'class="assinaturas"'), (string) $quantidade);
-            $this->assertStringContainsString('Página 1 de', $html);
+            $this->assertStringNotContainsString('Página 1 de', $html);
         }
     }
 
@@ -47,15 +42,61 @@ final class AtaCompletaTurmaServiceTest extends TestCase
         }
         $html = (new AtaCompletaTurmaService())->html($this->contexto($linhas, 12));
 
-        $this->assertSame(2, substr_count($html, 'class="folha'));
-        $this->assertSame(2, substr_count($html, '>Ana 1<'));
+        $this->assertSame(1, substr_count($html, 'class="folha'));
+        $this->assertSame(1, substr_count($html, '>Ana 1<'));
         $this->assertStringContainsString('PORTUGUÊS', $html);
-        $this->assertStringContainsString('Página 1 de 2', $html);
-        $this->assertStringContainsString('Página 2 de 2', $html);
+        $this->assertStringContainsString('DISCIPLINA 12', $html);
+        $this->assertStringNotContainsString('Página ', $html);
         $this->assertSame(5, substr_count($html, 'td class="resultado"'));
-        $partes = explode('class="folha', $html);
-        $this->assertStringNotContainsString('RESULTADO FINAL', $partes[1]);
-        $this->assertStringContainsString('RESULTADO FINAL', $partes[2]);
+        $this->assertStringContainsString('RESULTADO FINAL', $html);
+    }
+
+    public function testItinerarioNaoEntraNaAtaDoAnoRegular(): void
+    {
+        $linhas = [[
+            'aluno' => ['id' => 1, 'nome' => 'Ana', 'ra' => '1'],
+            'situacao' => 'aprovado',
+            'rotulo' => 'Aprovado',
+            'frequencia' => ['percentual' => 90],
+            'regra' => ['media_minima' => 7],
+            'componentes' => [
+                ['materia_id' => 1, 'materia_nome' => 'Língua Portuguesa', 'media_final' => 8.0, 'ordem' => 1],
+                ['materia_id' => 2, 'materia_nome' => 'Matemática', 'media_final' => 7.5, 'ordem' => 2],
+                ['materia_id' => 3, 'materia_nome' => 'Física', 'media_final' => 8.2, 'ordem' => 3],
+                ['materia_id' => 4, 'materia_nome' => 'Arte', 'media_final' => 9.0, 'ordem' => 4],
+                ['materia_id' => 5, 'materia_nome' => 'Gramática', 'media_final' => 8.4, 'ordem' => 5],
+                ['materia_id' => 9, 'materia_nome' => 'Atualidades e Geopolítica', 'media_final' => 9.5, 'ordem' => 6],
+                ['materia_id' => 10, 'materia_nome' => 'Projeto de Vida', 'media_final' => 10, 'ordem' => 7],
+            ],
+        ]];
+        $cadastro = [
+            1 => ['tipo' => 'formacao_geral', 'pai_id' => 0, 'nome' => 'Língua Portuguesa'],
+            2 => ['tipo' => 'formacao_geral', 'pai_id' => 0, 'nome' => 'Matemática'],
+            3 => ['tipo' => 'formacao_geral', 'pai_id' => 0, 'nome' => 'Física'],
+            4 => ['tipo' => 'formacao_geral', 'pai_id' => 0, 'nome' => 'Arte'],
+            5 => ['tipo' => 'formacao_geral', 'pai_id' => 1, 'nome' => 'Gramática'],
+            9 => ['tipo' => 'itinerario_formativo', 'pai_id' => 0, 'nome' => 'Atualidades e Geopolítica'],
+            10 => ['tipo' => 'itinerario_formativo', 'pai_id' => 0, 'nome' => 'Projeto de Vida'],
+        ];
+        $filtradas = AtaCompletaTurmaService::linhasDoAnoRegular($linhas, $cadastro);
+        $html = (new AtaCompletaTurmaService())->html(['linhas' => $filtradas, 'ano_letivo' => '2026', 'turma_nome' => '1ªA']);
+
+        $this->assertStringContainsString('PORTUGUÊS', $html);
+        $this->assertStringContainsString('MATEMÁTICA', $html);
+        $this->assertStringContainsString('FÍSICA', $html);
+        $this->assertStringContainsString('ARTE', $html);
+        $this->assertStringNotContainsString('GEOPOLÍTICA', $html);
+        $this->assertStringNotContainsString('PROJETO DE VIDA', $html);
+        $this->assertStringNotContainsString('GRAMÁTICA', $html);
+        $this->assertStringContainsString('>8,0<', $html);
+        $this->assertSame(1, substr_count($html, 'class="folha'));
+
+        $linhas[0]['componentes'][0]['media_final'] = null;
+        $filtradas = AtaCompletaTurmaService::linhasDoAnoRegular($linhas, $cadastro);
+        $html = (new AtaCompletaTurmaService())->html(['linhas' => $filtradas, 'ano_letivo' => '2026', 'turma_nome' => '1ªA']);
+        $this->assertStringContainsString('PORTUGUÊS', $html);
+        $this->assertStringContainsString('>8,4<', $html);
+        $this->assertStringNotContainsString('GRAMÁTICA', $html);
     }
 
     public function testNotaConceitualNumericaETotaisSemContarDuasVezes(): void

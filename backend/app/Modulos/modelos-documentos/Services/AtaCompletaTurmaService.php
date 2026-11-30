@@ -8,16 +8,15 @@ namespace App\Modulos\ModelosDocumentos\Services;
  */
 class AtaCompletaTurmaService
 {
-    public const DISCIPLINAS_POR_FOLHA = 11;
+    public const DISCIPLINAS_POR_FOLHA = 24;
 
-    public const ALUNOS_POR_FOLHA = 36;
-
-    public const ALUNOS_FOLHA_RESUMO = 32;
-
-    public const ALUNOS_FOLHA_ASSINATURA = 28;
-
-    /** Uma folha só, com legenda e assinaturas, cabe neste tanto de alunos. */
-    public const ALUNOS_FOLHA_UNICA = 32;
+    /** Tipos que não entram na ata do ano regular. */
+    public const TIPOS_FORA_DA_ATA = [
+        'itinerario_formativo',
+        'eletiva',
+        'extracurricular',
+        'complementar',
+    ];
 
     /**
      * @param array<string,mixed> $contexto
@@ -159,31 +158,89 @@ class AtaCompletaTurmaService
         if ($total <= 0) {
             return [];
         }
-        if ($total <= self::ALUNOS_FOLHA_UNICA) {
-            return [[0, $total]];
+
+        return [[0, $total]];
+    }
+
+    /**
+     * Ata do conselho lista a formação geral do ano. Itinerário, eletiva e extra ficam de fora.
+     * Desdobramento (frente) some quando o componente pai já tem nota.
+     *
+     * @param list<array<string,mixed>> $linhas
+     * @param array<int, array{tipo?:string,pai_id?:int,nome?:string}> $cadastro
+     * @return list<array<string,mixed>>
+     */
+    public static function linhasDoAnoRegular(array $linhas, array $cadastro): array
+    {
+        if ($cadastro === []) {
+            return $linhas;
+        }
+        $out = [];
+        foreach ($linhas as $linha) {
+            if (!is_array($linha)) {
+                continue;
+            }
+            $comps = is_array($linha['componentes'] ?? null) ? $linha['componentes'] : [];
+            $paisPresentes = [];
+            foreach ($comps as $comp) {
+                if (!is_array($comp)) {
+                    continue;
+                }
+                $id = (int) ($comp['materia_id'] ?? 0);
+                $meta = $cadastro[$id] ?? null;
+                if ($id > 0 && is_array($meta) && (int) ($meta['pai_id'] ?? 0) === 0 && !self::tipoForaDaAta((string) ($meta['tipo'] ?? '')) && self::textoNota($comp) !== '') {
+                    $paisPresentes[$id] = true;
+                }
+            }
+            $mantidos = [];
+            $vistos = [];
+            foreach ($comps as $comp) {
+                if (!is_array($comp)) {
+                    continue;
+                }
+                $id = (int) ($comp['materia_id'] ?? 0);
+                $meta = $id > 0 && isset($cadastro[$id]) && is_array($cadastro[$id]) ? $cadastro[$id] : null;
+                if ($meta !== null && self::tipoForaDaAta((string) ($meta['tipo'] ?? ''))) {
+                    continue;
+                }
+                $paiId = $meta !== null ? (int) ($meta['pai_id'] ?? 0) : 0;
+                if ($paiId > 0) {
+                    $pai = isset($cadastro[$paiId]) && is_array($cadastro[$paiId]) ? $cadastro[$paiId] : null;
+                    if ($pai === null || self::tipoForaDaAta((string) ($pai['tipo'] ?? ''))) {
+                        continue;
+                    }
+                    if (!empty($paisPresentes[$paiId])) {
+                        continue;
+                    }
+                    $comp['materia_id'] = $paiId;
+                    $comp['materia_nome'] = (string) ($pai['nome'] ?? ($comp['materia_nome'] ?? ''));
+                    $id = $paiId;
+                }
+                $nome = trim((string) ($comp['materia_nome'] ?? $comp['nome'] ?? ''));
+                $chave = $id > 0 ? 'id:' . $id : 'nome:' . mb_strtolower($nome);
+                if ($chave === 'nome:') {
+                    continue;
+                }
+                if (isset($vistos[$chave])) {
+                    $idx = $vistos[$chave];
+                    if (self::textoNota($mantidos[$idx]) === '' && self::textoNota($comp) !== '') {
+                        $mantidos[$idx] = $comp;
+                    }
+                    continue;
+                }
+                $vistos[$chave] = count($mantidos);
+                $mantidos[] = $comp;
+            }
+            $linha['componentes'] = $mantidos;
+            $out[] = $linha;
         }
 
-        $ultima = min(self::ALUNOS_FOLHA_ASSINATURA, $total - 1);
-        $prefixo = $total - $ultima;
-        $primeira = min(self::ALUNOS_FOLHA_RESUMO, $prefixo);
-        if ($prefixo === $primeira && $primeira < 4 && $ultima > 4) {
-            $mover = min(4 - $primeira, $ultima - 1);
-            $primeira += $mover;
-            $ultima -= $mover;
-            $prefixo = $total - $ultima;
-        }
+        return $out;
+    }
 
-        $janelas = [[0, $primeira]];
-        $inicio = $primeira;
-        $limite = $total - $ultima;
-        while ($inicio < $limite) {
-            $qtd = min(self::ALUNOS_POR_FOLHA, $limite - $inicio);
-            $janelas[] = [$inicio, $qtd];
-            $inicio += $qtd;
-        }
-        $janelas[] = [$inicio, $total - $inicio];
-
-        return $janelas;
+    public static function tipoForaDaAta(string $tipo): bool
+    {
+        return in_array($tipo, self::TIPOS_FORA_DA_ATA, true);
     }
 
     /**
@@ -318,7 +375,20 @@ class AtaCompletaTurmaService
             'historia' => 'HISTÓRIA',
             'inglês' => 'INGLÊS',
             'ingles' => 'INGLÊS',
+            'língua inglesa' => 'INGLÊS',
+            'lingua inglesa' => 'INGLÊS',
+            'espanhol' => 'ESPANHOL',
+            'língua espanhola' => 'ESPANHOL',
+            'lingua espanhola' => 'ESPANHOL',
+            'física' => 'FÍSICA',
+            'fisica' => 'FÍSICA',
+            'química' => 'QUÍMICA',
+            'quimica' => 'QUÍMICA',
+            'biologia' => 'BIOLOGIA',
+            'filosofia' => 'FILOSOFIA',
+            'sociologia' => 'SOCIOLOGIA',
             'arte' => 'ARTE',
+            'artes' => 'ARTE',
             'educação artística' => 'ARTE',
             'educacao artistica' => 'ARTE',
             'educação física' => 'ED. FÍSICA',
@@ -552,6 +622,9 @@ class AtaCompletaTurmaService
         bool $comResultado
     ): string {
         $classe = $ultima ? 'folha ultima' : 'folha';
+        if (count($alunos) > 28) {
+            $classe .= ' compacta';
+        }
         $html = '<section class="' . $classe . '">';
         $html .= $this->cabecalho($contexto, $numero, $total);
         $html .= $this->tabela($contexto, $alunos, $grupo, $offset, $comResultado);
@@ -886,7 +959,10 @@ table.ata td.resultado { font-weight: bold; }
 table.ata svg { display: block; margin: 0 auto; }
 .legenda { text-align: center; font-size: 7.5pt; margin: 3px 0 0; }
 .aviso { font-size: 9pt; margin: 8px 0; }
-table.assinaturas { width: 100%; border-collapse: collapse; margin-top: 36px; }
+table.assinaturas { width: 100%; border-collapse: collapse; margin-top: 28px; }
+.compacta table.ata td, .compacta table.ata td.nome { font-size: 6.5pt; padding: 0 2px; line-height: 1.05; }
+.compacta table.assinaturas { margin-top: 14px; }
+.compacta table.assinaturas td { padding-top: 12px; }
 table.assinaturas td { border: none; text-align: center; width: 50%; padding-top: 28px; }
 table.assinaturas span { display: inline-block; min-width: 200px; border-top: 1px solid #111; padding-top: 4px; font-size: 8pt; font-weight: bold; }
 </style>';
