@@ -979,6 +979,9 @@ class ResultadoHomologacaoService
 
         if ($agregarAno) {
             $porAluno = $this->agregarNotasAnuais($accAno);
+            if (Boletim26ColagService::ativo()) {
+                $porAluno = $this->aplicarMediasDoBoletimColag($porAluno, $turmaId, $anoLetivo);
+            }
         }
 
         return ['componentes' => $componentes, 'por_aluno' => $porAluno, 'nota_minima' => $notaMinima];
@@ -1044,6 +1047,95 @@ class ResultadoHomologacaoService
     public static function abreviarParaMeioPonto(float $media): float
     {
         return round($media * 2, 0, PHP_ROUND_HALF_UP) / 2;
+    }
+
+    /**
+     * Média da coluna do boletim: média dos resultados bimestrais, abreviada para 0 ou 5.
+     *
+     * @param list<float|int|string|null> $notas
+     */
+    public static function mediaAnualDoBoletim(array $notas): ?float
+    {
+        $numeros = [];
+        foreach ($notas as $nota) {
+            if (is_numeric($nota)) {
+                $numeros[] = (float) $nota;
+            }
+        }
+        if ($numeros === []) {
+            return null;
+        }
+
+        return self::abreviarParaMeioPonto(array_sum($numeros) / count($numeros));
+    }
+
+    /**
+     * A coluna Média do detalhe do aluno vem do resultado Colag de cada bimestre.
+     * A média gravada no boletim gerado é outra conta e não pode ir para a ata.
+     *
+     * @param array<int, array<string, array<string,mixed>>> $porAluno
+     * @return array<int, array<string, array<string,mixed>>>
+     */
+    private function aplicarMediasDoBoletimColag(array $porAluno, int $turmaId, int $anoLetivo): array
+    {
+        if ($porAluno === [] || $turmaId <= 0) {
+            return $porAluno;
+        }
+        $colag = new Boletim26ColagService();
+        foreach ($porAluno as $alunoId => $comps) {
+            if (!is_array($comps) || $comps === []) {
+                continue;
+            }
+            $mapa = $colag->resultadosPorBimestre((int) $alunoId, $turmaId, $anoLetivo, true);
+            if ($mapa === []) {
+                continue;
+            }
+            foreach ($comps as $chave => $cel) {
+                if (!is_array($cel)) {
+                    continue;
+                }
+                $notas = [];
+                $mid = (int) ($cel['materia_id'] ?? 0);
+                $nome = (string) ($cel['nome'] ?? '');
+                $nomeColag = $this->nomeNoBoletimColag($nome);
+                for ($bimestre = 1; $bimestre <= 4; $bimestre++) {
+                    $nota = $colag->buscarResultado($mapa, $bimestre, 0, $nomeColag);
+                    if ($nota === null && $nomeColag !== $nome) {
+                        $nota = $colag->buscarResultado($mapa, $bimestre, 0, $nome);
+                    }
+                    if ($nota === null && $mid > 0) {
+                        $nota = $colag->buscarResultado($mapa, $bimestre, $mid, '');
+                    }
+                    if ($nota !== null) {
+                        $notas[] = $nota;
+                    }
+                }
+                $media = self::mediaAnualDoBoletim($notas);
+                $porAluno[$alunoId][$chave]['media'] = $media;
+                $porAluno[$alunoId][$chave]['recuperacao'] = null;
+                $porAluno[$alunoId][$chave]['media_antes_rec'] = null;
+            }
+        }
+
+        return $porAluno;
+    }
+
+    private function nomeNoBoletimColag(string $nome): string
+    {
+        $chave = mb_strtolower(trim($nome));
+        $chave = strtr($chave, [
+            'á' => 'a', 'à' => 'a', 'ã' => 'a', 'â' => 'a',
+            'é' => 'e', 'ê' => 'e', 'í' => 'i',
+            'ó' => 'o', 'ô' => 'o', 'õ' => 'o', 'ú' => 'u', 'ç' => 'c',
+        ]);
+        if ($chave === 'portugues' || str_contains($chave, 'lingua portuguesa')) {
+            return 'Língua Portuguesa';
+        }
+        if (in_array($chave, ['ed. fisica', 'ed fisica', 'educacao fisica'], true)) {
+            return 'Educação Física';
+        }
+
+        return $nome;
     }
 
     /**

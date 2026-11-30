@@ -214,6 +214,12 @@ final class AtaCompletaTurmaServiceTest extends TestCase
         $this->assertSame(8.0, $svc::abreviarParaMeioPonto(7.75));
         $this->assertSame(7.0, $svc::abreviarParaMeioPonto(6.875));
         $this->assertSame(6.5, $svc::abreviarParaMeioPonto(6.5));
+        $this->assertSame(6.0, $svc::mediaAnualDoBoletim([7.0, 7.5, 4.0, 6.0]));
+        $this->assertSame(6.5, $svc::mediaAnualDoBoletim([7.5, 6.0, 5.0, 7.5]));
+        $this->assertSame(6.0, $svc::mediaAnualDoBoletim([7.5, 6.5, 3.5, 5.5]));
+        $this->assertSame(7.0, $svc::mediaAnualDoBoletim([7.5, 7.0, 4.5, 8.5]));
+        $this->assertSame(8.0, $svc::mediaAnualDoBoletim([8.5, 9.5, 7.0, 7.5]));
+        $this->assertSame(6.5, $svc::mediaAnualDoBoletim([7.0, 7.5, 5.5, 6.5]));
     }
 
     public function testPlanilhaRepeteAGradeDaAta(): void

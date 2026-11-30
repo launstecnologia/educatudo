@@ -326,10 +326,10 @@ class ImpressaoLoteFechamentoService
             $escopo = 'serie-' . ($slugSerie !== '' ? $slugSerie : 'x') . '-' . substr(md5($serie), 0, 8);
         }
 
-        // v15 da ata: média anual abreviada como a coluna Média do boletim.
+        // v16 da ata: média anual sai do resultado Colag, igual à coluna Média do boletim.
         $versao = match ($documento) {
             'resultado', 'historico', 'ficha' => 'v6',
-            'ata_completa' => 'v15',
+            'ata_completa' => 'v16',
             default => 'v2',
         };
         $arquivo = $documento . '_' . $versao . '.pdf';
