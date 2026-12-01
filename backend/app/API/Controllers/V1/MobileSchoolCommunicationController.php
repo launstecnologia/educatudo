@@ -13,7 +13,6 @@ class MobileSchoolCommunicationController extends BaseController
 {
     private $db;
     private \ParentStudentAccessPolicy $policy;
-    private array $config;
 
     public function __construct()
     {
