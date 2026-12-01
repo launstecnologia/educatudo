@@ -911,10 +911,29 @@ foreach ($familiasTituloJs as $paiTitulo => $cfgTitulo) {
             sel.value = String(materiaId);
         }
     }
+    function idSelecionado(sel) {
+        if (!sel || sel.disabled) return '';
+        var direto = String(sel.value || '');
+        if (direto) return direto;
+        var indice = sel.selectedIndex;
+        if (indice > 0 && sel.options[indice] && sel.options[indice].value) {
+            sel.value = String(sel.options[indice].value);
+            return String(sel.options[indice].value);
+        }
+        return '';
+    }
+    function professoresParaSelecao(materiaId, professorId) {
+        var lista = professoresDaDisciplina(materiaId).slice();
+        if (professorId && !lista.some(function (p) { return String(p.id) === String(professorId); })) {
+            var extra = (catalogo.professores || []).filter(function (p) { return String(p.id) === String(professorId); })[0];
+            if (extra) lista.unshift(extra);
+        }
+        return lista;
+    }
     function preencherProfessores(sel, materiaId, professorId) {
         if (!sel) return;
         var vazio = professorOpcional() ? 'Nenhum (opcional)' : 'Selecione o professor';
-        sel.innerHTML = opcoes(professoresDaDisciplina(materiaId), professorId, vazio);
+        sel.innerHTML = opcoes(professoresParaSelecao(materiaId, professorId), professorId, vazio);
         if (professorId && Array.prototype.some.call(sel.options, function (o) { return String(o.value) === String(professorId); })) {
             sel.value = String(professorId);
         }
@@ -950,8 +969,8 @@ foreach ($familiasTituloJs as $paiTitulo => $cfgTitulo) {
         if (!campos || !titulo || !resumo) return;
         var mat = campos.querySelector('.js-mat');
         var prof = campos.querySelector('.js-prof');
-        var nomeMat = mat && mat.value ? ((mat.selectedOptions[0] || {}).textContent || '').trim() : '';
-        var nomeProf = prof && prof.value && !prof.disabled ? ((prof.selectedOptions[0] || {}).textContent || '').trim() : '';
+        var nomeMat = mat && idSelecionado(mat) ? ((mat.selectedOptions[0] || {}).textContent || '').trim() : '';
+        var nomeProf = prof && idSelecionado(prof) ? ((prof.selectedOptions[0] || {}).textContent || '').trim() : '';
         var turmas = Array.from(campos.querySelectorAll('.js-turma-par:checked')).map(function (el) {
             var nome = el.parentElement ? el.parentElement.querySelector('.font-medium') : null;
             return nome ? nome.textContent.trim() : '';
@@ -1253,7 +1272,7 @@ foreach ($familiasTituloJs as $paiTitulo => $cfgTitulo) {
                 + '<div class="grid grid-cols-1 gap-4 mb-4">'
                     + '<div class="js-campo-prof"><label class="block text-xs font-medium text-gray-500 mb-1.5">Professor <span class="js-req-prof text-red-500">*</span></label>'
                         + '<select name="' + prefixo + '[' + seqPar + '][professor_id]" class="js-prof w-full px-3 py-2 border border-gray-300 rounded-lg bg-white text-sm">'
-                        + opcoes(professoresDaDisciplina(dados.materia_id), dados.professor_id, 'Selecione o professor') + '</select></div>'
+                        + opcoes(professoresParaSelecao(dados.materia_id, dados.professor_id), dados.professor_id, 'Selecione o professor') + '</select></div>'
                     + '<div class="js-campo-disc"><label class="block text-xs font-medium text-gray-500 mb-1.5">Disciplina <span class="text-red-500">*</span></label>'
                         + '<select name="' + prefixo + '[' + seqPar + '][materia_id]" class="js-mat w-full px-3 py-2 border border-gray-300 rounded-lg bg-white text-sm">'
                         + opcoes(materiasDoProfessor(dados.professor_id), dados.materia_id, 'Selecione a disciplina') + '</select></div>'
@@ -1271,13 +1290,13 @@ foreach ($familiasTituloJs as $paiTitulo => $cfgTitulo) {
         card.querySelector('.js-prof').addEventListener('change', function () {
             var campos = this.closest('.js-par-campos');
             var sel = campos ? campos.querySelector('.js-mat') : null;
-            preencherMaterias(sel, this.value, sel ? sel.value : '');
+            preencherMaterias(sel, idSelecionado(this), sel ? idSelecionado(sel) : '');
             pintarResumoPar(card);
         });
         card.querySelector('.js-mat').addEventListener('change', function () {
             var campos = this.closest('.js-par-campos');
             var sel = campos ? campos.querySelector('.js-prof') : null;
-            preencherProfessores(sel, this.value, sel ? sel.value : '');
+            preencherProfessores(sel, idSelecionado(this), sel ? idSelecionado(sel) : '');
             pintarResumoPar(card);
             organizarFamiliasPares(row);
         });
@@ -1299,6 +1318,10 @@ foreach ($familiasTituloJs as $paiTitulo => $cfgTitulo) {
             campos.querySelectorAll('.js-turma-par').forEach(function (el) { el.checked = true; });
         });
         row.querySelector('.js-pares').appendChild(card);
+        var selProfInserido = card.querySelector('.js-prof');
+        var selMatInserido = card.querySelector('.js-mat');
+        if (selProfInserido && dados.professor_id) selProfInserido.value = String(dados.professor_id);
+        if (selMatInserido && dados.materia_id) selMatInserido.value = String(dados.materia_id);
         atualizarParesUi();
         pintarResumoPar(card);
         organizarFamiliasPares(row);
@@ -1310,8 +1333,8 @@ foreach ($familiasTituloJs as $paiTitulo => $cfgTitulo) {
             var campos = camposDoPar(card);
             if (!campos) return {};
             return {
-                professor_id: (campos.querySelector('.js-prof') || {}).value || '',
-                materia_id: (campos.querySelector('.js-mat') || {}).value || '',
+                professor_id: idSelecionado(campos.querySelector('.js-prof')),
+                materia_id: idSelecionado(campos.querySelector('.js-mat')),
                 turmas: Array.from(campos.querySelectorAll('.js-turma-par:checked')).map(function (el) { return el.value; }),
                 qtd: (campos.querySelector('.js-qtd') || {}).value || '5'
             };
@@ -2408,9 +2431,11 @@ foreach ($familiasTituloJs as $paiTitulo => $cfgTitulo) {
         for (var c = 0; c < cards.length; c++) {
             var campos = camposDoPar(cards[c]);
             if (!campos) return 'Selecione a disciplina em ' + rotulo + '.';
-            var prof = (campos.querySelector('.js-prof') || {}).value || '';
-            var mat = (campos.querySelector('.js-mat') || {}).value || '';
-            if (!professorOpcional() && !prof) return 'Selecione o professor em ' + rotulo + '.';
+            var prof = idSelecionado(campos.querySelector('.js-prof'));
+            var mat = idSelecionado(campos.querySelector('.js-mat'));
+            var tituloCard = ((cards[c].querySelector('.js-par-titulo') || {}).textContent || '').trim();
+            var onde = tituloCard && tituloCard.indexOf('Disciplina ') !== 0 ? tituloCard : rotulo;
+            if (!professorOpcional() && !prof) return 'Selecione o professor de ' + onde + '.';
             if (!mat) return 'Selecione a disciplina em ' + rotulo + '.';
             if (exigeQuestoes()) {
                 var qtd = parseInt((campos.querySelector('.js-qtd') || {}).value || '0', 10);
@@ -2559,6 +2584,7 @@ foreach ($familiasTituloJs as $paiTitulo => $cfgTitulo) {
                 adicionarPar(box, par, false);
             });
             disciplinasAutoChave = chaveDisciplinas(lerPares(box));
+            liberarErroDisciplinaSeResolvido();
             return;
         }
         aplicarDisciplinasDaMatriz();
@@ -2597,8 +2623,16 @@ foreach ($familiasTituloJs as $paiTitulo => $cfgTitulo) {
                     }, false);
                 });
                 disciplinasAutoChave = chaveDisciplinas(lerPares(box));
+                liberarErroDisciplinaSeResolvido();
             })
             .catch(function () {});
+    }
+    function liberarErroDisciplinaSeResolvido() {
+        if (erroPasso !== 2) return;
+        if (validar(2)) return;
+        erroPasso = 0;
+        mostrarErro('');
+        render();
     }
     function chaveDisciplinas(pares) {
         return (pares || []).map(function (par) {
@@ -2864,8 +2898,8 @@ foreach ($familiasTituloJs as $paiTitulo => $cfgTitulo) {
             var prof = campos.querySelector('.js-prof');
             if (campoProf) campoProf.classList.toggle('hidden', esconderProf);
             var mat = campos.querySelector('.js-mat');
-            var professorId = prof && !esconderProf ? prof.value : '';
-            var materiaId = mat ? mat.value : '';
+            var professorId = prof && !esconderProf ? idSelecionado(prof) : '';
+            var materiaId = mat ? idSelecionado(mat) : '';
             if (prof) {
                 prof.disabled = esconderProf;
                 if (esconderProf) prof.value = '';
