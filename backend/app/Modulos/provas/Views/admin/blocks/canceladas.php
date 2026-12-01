@@ -86,6 +86,7 @@ $csrfToken = (string) ($csrf_token ?? '');
                         <div class="flex flex-wrap gap-2">
                         <?php if ($qtdRespostas > 0): ?>
                         <form method="post" action="<?= URL ?>/admin/provas/validar-tentativa/<?= (int)$row['prova_id'] ?>/<?= (int)$row['aluno_id'] ?>" class="inline form-validar-nota">
+                            <input type="hidden" name="_token" value="<?= htmlspecialchars($csrfToken) ?>">
                             <input type="hidden" name="return_url" value="/admin/provas/blocos/<?= (int)$bloco['id'] ?>/canceladas">
                             <input type="hidden" name="senha_coordenador" value="">
                             <button type="button"
@@ -103,6 +104,7 @@ $csrfToken = (string) ($csrf_token ?? '');
                             $msgLiberar = 'Liberar nova tentativa para ' . $nomeAluno . '? As respostas atuais serão apagadas e o aluno precisará refazer a prova.';
                         ?>
                         <form method="post" action="<?= URL ?>/admin/provas/liberar-tentativa/<?= (int)$row['prova_id'] ?>/<?= (int)$row['aluno_id'] ?>" class="inline" data-csp-confirm="<?= htmlspecialchars($msgLiberar, ENT_QUOTES, 'UTF-8') ?>">
+                            <input type="hidden" name="_token" value="<?= htmlspecialchars($csrfToken) ?>">
                             <input type="hidden" name="return_url" value="/admin/provas/blocos/<?= (int)$bloco['id'] ?>/canceladas">
                             <button type="submit" class="bg-amber-600 hover:bg-amber-700 text-white px-3 py-1.5 rounded text-sm font-medium cursor-pointer">
                                 Liberar nova tentativa

@@ -212,6 +212,7 @@ if (!class_exists('LayoutHelper')) {
                                 </a>
                             <?php elseif ($realizacao['status'] === 'cancelada'): ?>
                                 <form method="post" action="<?= URL ?>/professor/provas/liberar-tentativa/<?= (int)$prova['id'] ?>/<?= (int)$realizacao['aluno_id'] ?>" class="inline" data-csp-confirm="Liberar nova tentativa para este aluno? Ele poderá realizar a prova novamente.">
+                                    <input type="hidden" name="_token" value="<?= htmlspecialchars((string) ($csrf_token ?? ($_SESSION['csrf_token'] ?? '')), ENT_QUOTES, 'UTF-8') ?>">
                                     <button type="submit" class="text-amber-700 hover:text-amber-900 font-medium">Liberar nova tentativa</button>
                                 </form>
                             <?php endif; ?>
