@@ -90,14 +90,15 @@ class ListaChamadaService
              INNER JOIN alunos a ON a.id = c.aluno_id
              WHERE c.turma_id = :t AND c.ano_letivo_id = :a
                AND a.ativo = 1
+               AND {$this->sqlExcluiAlunoTeste('a')}
              ORDER BY c.numero_chamada ASC",
             ['t' => $turmaId, 'a' => $anoLetivoId]
         ) ?: [];
     }
 
     /**
-     * Tira da numeração quem está inativo. Não renumera os demais:
-     * o número de quem continua ativo segue o ano letivo.
+     * Tira da numeração quem está inativo e o aluno de teste.
+     * Não renumera os demais: o número de quem continua segue o ano letivo.
      */
     public function removerInativos(int $turmaId, int $anoLetivoId): void
     {
@@ -109,6 +110,13 @@ class ListaChamadaService
              INNER JOIN alunos a ON a.id = c.aluno_id
              WHERE c.turma_id = :t AND c.ano_letivo_id = :a
                AND (a.ativo = 0 OR a.ativo IS NULL)',
+            ['t' => $turmaId, 'a' => $anoLetivoId]
+        );
+        $this->db->query(
+            "DELETE c FROM alunos_turma_chamada c
+             INNER JOIN alunos a ON a.id = c.aluno_id
+             WHERE c.turma_id = :t AND c.ano_letivo_id = :a
+               AND {$this->sqlCondicaoAlunoTeste('a')}",
             ['t' => $turmaId, 'a' => $anoLetivoId]
         );
     }
@@ -159,6 +167,7 @@ class ListaChamadaService
                     AND m.data_saida IS NULL
                  WHERE (a.turma_id = :tid_where OR m.id IS NOT NULL)
                    AND a.ativo = 1
+                   AND {$this->sqlExcluiAlunoTeste('a')}
                  GROUP BY a.id
                  ORDER BY nome ASC",
                 ['tid_mat' => $turmaId, 'tid_where' => $turmaId]
@@ -168,6 +177,7 @@ class ListaChamadaService
                 "SELECT a.id AS aluno_id, NULL AS data_entrada
                  FROM alunos a
                  WHERE a.turma_id = :tid AND a.ativo = 1
+                   AND {$this->sqlExcluiAlunoTeste('a')}
                  ORDER BY COALESCE(NULLIF(TRIM(a.nome_social), ''), a.nome) ASC",
                 ['tid' => $turmaId]
             ) ?: [];
@@ -200,7 +210,7 @@ class ListaChamadaService
             return;
         }
 
-        if (!$this->alunoEstaAtivo($alunoId)) {
+        if (!$this->alunoEstaAtivo($alunoId) || $this->alunoEhDeTeste($alunoId)) {
             return;
         }
 
@@ -293,6 +303,9 @@ class ListaChamadaService
         if (!$this->alunoEstaAtivo($alunoId)) {
             throw new \InvalidArgumentException('Aluno inativo não entra na lista de chamada.');
         }
+        if ($this->alunoEhDeTeste($alunoId)) {
+            throw new \InvalidArgumentException('Aluno de teste não entra na lista de chamada.');
+        }
 
         $this->removerInativos($turmaId, $anoLetivoId);
 
@@ -376,7 +389,8 @@ class ListaChamadaService
              FROM alunos_turma_chamada c
              INNER JOIN alunos a ON a.id = c.aluno_id
              WHERE c.turma_id = :t AND c.ano_letivo_id = :a
-               AND a.ativo = 1",
+               AND a.ativo = 1
+               AND {$this->sqlExcluiAlunoTeste('a')}",
             ['t' => $turmaId, 'a' => $anoLetivoId]
         ) ?: [];
 
@@ -454,6 +468,74 @@ class ListaChamadaService
         $row = $this->db->fetch('SELECT ativo FROM alunos WHERE id = :id', ['id' => $alunoId]);
 
         return $row && (int) ($row['ativo'] ?? 0) === 1;
+    }
+
+    /** Aluno fixo de teste (RA c001), matriculado em todas as turmas. Não entra na chamada. */
+    private function alunoEhDeTeste(int $alunoId): bool
+    {
+        if ($alunoId <= 0) {
+            return false;
+        }
+        $cols = ['nome'];
+        foreach (['ra', 'codigo_aluno', 'email', 'nome_social'] as $col) {
+            if ($this->alunoTemColuna($col)) {
+                $cols[] = $col;
+            }
+        }
+        $row = $this->db->fetch(
+            'SELECT ' . implode(', ', $cols) . ' FROM alunos WHERE id = :id',
+            ['id' => $alunoId]
+        );
+        if (!$row) {
+            return false;
+        }
+        $ra = strtoupper(trim((string) ($row['ra'] ?? $row['codigo_aluno'] ?? '')));
+        $codigo = strtoupper(trim((string) ($row['codigo_aluno'] ?? '')));
+        if ($ra === 'C001' || $codigo === 'C001') {
+            return true;
+        }
+        if (strtolower(trim((string) ($row['email'] ?? ''))) === 'joao.silva@escola.com') {
+            return true;
+        }
+        $nome = $this->normalizarNomeTeste((string) ($row['nome'] ?? ''));
+        $social = $this->normalizarNomeTeste((string) ($row['nome_social'] ?? ''));
+
+        return $nome === 'JOAO SILVA TESTE GERAL' || $social === 'JOAO SILVA TESTE GERAL';
+    }
+
+    private function normalizarNomeTeste(string $nome): string
+    {
+        $nome = mb_strtoupper(trim($nome), 'UTF-8');
+        $de = ['Á', 'À', 'Ã', 'Â', 'É', 'Ê', 'Í', 'Ó', 'Õ', 'Ô', 'Ú', 'Ç'];
+        $para = ['A', 'A', 'A', 'A', 'E', 'E', 'I', 'O', 'O', 'O', 'U', 'C'];
+
+        return str_replace($de, $para, $nome);
+    }
+
+    /** Fragmento SQL: verdadeiro quando o aluno é o de teste. */
+    private function sqlCondicaoAlunoTeste(string $alias): string
+    {
+        $partes = [];
+        if ($this->alunoTemColuna('ra')) {
+            $partes[] = "UPPER(TRIM({$alias}.ra)) = 'C001'";
+        }
+        if ($this->alunoTemColuna('codigo_aluno')) {
+            $partes[] = "UPPER(TRIM({$alias}.codigo_aluno)) = 'C001'";
+        }
+        if ($this->alunoTemColuna('email')) {
+            $partes[] = "LOWER(TRIM({$alias}.email)) = 'joao.silva@escola.com'";
+        }
+        $partes[] = "UPPER(TRIM({$alias}.nome)) IN ('JOÃO SILVA TESTE GERAL', 'JOAO SILVA TESTE GERAL')";
+        if ($this->alunoTemColuna('nome_social')) {
+            $partes[] = "UPPER(TRIM({$alias}.nome_social)) IN ('JOÃO SILVA TESTE GERAL', 'JOAO SILVA TESTE GERAL')";
+        }
+
+        return '(' . implode(' OR ', $partes) . ')';
+    }
+
+    private function sqlExcluiAlunoTeste(string $alias): string
+    {
+        return 'NOT ' . $this->sqlCondicaoAlunoTeste($alias);
     }
 
     /**
@@ -603,6 +685,7 @@ class ListaChamadaService
              INNER JOIN alunos a ON a.id = c.aluno_id
              WHERE c.turma_id = :t AND c.ano_letivo_id = :a
                AND a.ativo = 1
+               AND {$this->sqlExcluiAlunoTeste('a')}
              ORDER BY c.numero_chamada ASC",
             ['t' => $turmaId, 'a' => $anoLetivoId]
         ) ?: [];

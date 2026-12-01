@@ -239,7 +239,7 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
         <div class="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
             <div>
                 <h3 class="text-lg font-semibold text-gray-900">Alunos</h3>
-                <p class="text-xs text-gray-500 mt-0.5">Inativo não aparece e não recebe número.</p>
+                <p class="text-xs text-gray-500 mt-0.5">Inativo e o aluno de teste não aparecem e não recebem número.</p>
             </div>
             <span class="text-sm text-gray-500"><?= count($alunos) ?> na lista</span>
         </div>

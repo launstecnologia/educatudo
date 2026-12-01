@@ -546,6 +546,8 @@ class RelatorioCompletoService
             'SELECT c.aluno_id, c.numero_chamada, c.entrada_tardia, c.marcado_tr, c.data_entrada_turma, t.nome AS turma, al.ano
              FROM alunos_turma_chamada c
              INNER JOIN alunos a_ch ON a_ch.id = c.aluno_id AND a_ch.ativo = 1
+               AND UPPER(TRIM(a_ch.nome)) NOT IN (\'JOÃO SILVA TESTE GERAL\', \'JOAO SILVA TESTE GERAL\')
+               AND UPPER(TRIM(COALESCE(a_ch.ra, \'\'))) <> \'C001\'
              LEFT JOIN turmas t ON t.id = c.turma_id
              LEFT JOIN ano_letivo al ON al.id = c.ano_letivo_id
              WHERE ' . $in . $extra . '
