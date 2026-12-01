@@ -474,7 +474,46 @@ class MobileSchoolCommunicationController extends BaseController
         return $cache[$coluna];
     }
 
-    private function student($raw): array { $id=filter_var($raw,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]); if($id===false||!$this->policy->canAccess($this->parentId(),(int)$id))$this->fail('student_not_found','Aluno não encontrado.',404); $row=$this->db->fetch('SELECT a.id,a.nome,a.turma_id,t.serie_id,COALESCE(t.curso_novo_id,t.curso_id) curso_id FROM alunos a LEFT JOIN turmas t ON t.id=a.turma_id WHERE a.id=:id',['id'=>(int)$id]); if(!$row)$this->fail('student_not_found','Aluno não encontrado.',404); return $row; }
+    private function student($raw): array
+    {
+        $id = filter_var($raw, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($id === false || !$this->policy->canAccess($this->parentId(), (int) $id)) {
+            $this->fail('student_not_found', 'Aluno não encontrado.', 404);
+        }
+        $row = $this->db->fetch(
+            'SELECT id, nome, turma_id FROM alunos WHERE id = :id LIMIT 1',
+            ['id' => (int) $id]
+        );
+        if (!$row) {
+            $this->fail('student_not_found', 'Aluno não encontrado.', 404);
+        }
+        $row['serie_id'] = 0;
+        $row['curso_id'] = 0;
+        $turmaId = (int) ($row['turma_id'] ?? 0);
+        if ($turmaId <= 0) {
+            return $row;
+        }
+        try {
+            $turma = $this->db->fetch(
+                'SELECT serie_id, COALESCE(curso_novo_id, curso_id) AS curso_id FROM turmas WHERE id = :id LIMIT 1',
+                ['id' => $turmaId]
+            );
+        } catch (\Throwable $e) {
+            try {
+                $turma = $this->db->fetch(
+                    'SELECT serie_id FROM turmas WHERE id = :id LIMIT 1',
+                    ['id' => $turmaId]
+                );
+            } catch (\Throwable $e2) {
+                return $row;
+            }
+        }
+        if (is_array($turma)) {
+            $row['serie_id'] = (int) ($turma['serie_id'] ?? 0);
+            $row['curso_id'] = (int) ($turma['curso_id'] ?? 0);
+        }
+        return $row;
+    }
     private function communicationFor(array $student,$raw): array { $row=$this->db->fetch("SELECT c.*,rd.lido_em FROM school_communications c LEFT JOIN school_communication_reads rd ON rd.communication_id=c.id AND rd.responsavel_id=:parent AND rd.aluno_id=:read_student WHERE c.id=:id AND c.status='publicado' AND (c.publico='todos' OR (c.publico='turmas' AND EXISTS(SELECT 1 FROM school_communication_classes cc WHERE cc.communication_id=c.id AND cc.turma_id=:class_id)) OR (c.publico='alunos' AND EXISTS(SELECT 1 FROM school_communication_students cs WHERE cs.communication_id=c.id AND cs.aluno_id=:student_id)) OR (c.publico='series' AND EXISTS(SELECT 1 FROM school_communication_series ss WHERE ss.communication_id=c.id AND ss.serie_id=:serie_id)) OR (c.publico='cursos' AND EXISTS(SELECT 1 FROM school_communication_cursos cu WHERE cu.communication_id=c.id AND cu.curso_id=:curso_id)))",['parent'=>$this->parentId(),'read_student'=>$student['id'],'id'=>(int)$raw,'class_id'=>$student['turma_id'],'student_id'=>$student['id'],'serie_id'=>(int)($student['serie_id']??0),'curso_id'=>(int)($student['curso_id']??0)]); if(!$row)$this->fail('communication_not_found','Comunicação não encontrada.',404); return $row; }
     private function eventFor(array $student,$raw): array { $row=$this->db->fetch("SELECT e.id FROM school_calendar_events e WHERE e.id=:id AND e.status IN('publicado','cancelado') AND (e.publico='todos' OR (e.publico='turmas' AND EXISTS(SELECT 1 FROM school_calendar_event_classes ec WHERE ec.event_id=e.id AND ec.turma_id=:class_id)) OR (e.publico='alunos' AND EXISTS(SELECT 1 FROM school_calendar_event_students es WHERE es.event_id=e.id AND es.aluno_id=:student_id)))",['id'=>(int)$raw,'class_id'=>$student['turma_id'],'student_id'=>$student['id']]); if(!$row)$this->fail('event_not_found','Evento não encontrado.',404); return $row; }
     private function communication(array $r,bool $full): array { return ['id'=>(int)$r['id'],'title'=>$r['titulo'],'content'=>$full?$r['conteudo']:mb_substr(strip_tags($r['conteudo']),0,220),'video_url'=>$r['video_url']??null,'priority'=>$r['prioridade'],'allow_replies'=>!empty($r['permite_resposta']),'audience'=>$r['publico'],'is_read'=>$r['lido_em']!==null,'read_at'=>$this->iso($r['lido_em']),'published_at'=>$this->iso($r['published_at']),'expires_at'=>$this->iso($r['expires_at']),'reply_count'=>(int)($r['reply_count']??0)]; }
