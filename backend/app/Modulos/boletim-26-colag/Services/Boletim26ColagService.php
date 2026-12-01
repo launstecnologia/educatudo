@@ -153,6 +153,9 @@ class Boletim26ColagService
             $turmaId = 0;
         }
         $itinerario = $turma !== null && $this->ehItinerario($turma);
+        if ($itinerario) {
+            $somenteComObs = false;
+        }
         $turmasOficiais = array_values(array_filter(
             $turmasSerie,
             fn (array $item): bool => !$this->ehItinerario($item)
@@ -256,6 +259,60 @@ class Boletim26ColagService
                 : ($abrir ? $this->situacaoHomologacao($filtroHomologacao, $relatorios) : ['estado' => 'fechado']),
             'linhas_planilha' => ($abrir && $montarRelatorios) ? $this->linhasDaPlanilha($relatorios) : [],
         ];
+    }
+
+    /**
+     * Boletins das turmas de itinerário da mesma série das turmas oficiais.
+     *
+     * @param list<int> $turmaIds
+     * @return list<array<string,mixed>>
+     */
+    public function relatoriosItinerario(array $turmaIds, int $ano): array
+    {
+        $pedidas = [];
+        foreach ($turmaIds as $turmaId) {
+            $turmaId = (int) $turmaId;
+            if ($turmaId > 0) {
+                $pedidas[$turmaId] = true;
+            }
+        }
+        if ($pedidas === []) {
+            return [];
+        }
+        $ano = ($ano >= 2000 && $ano <= 2100) ? $ano : (int) date('Y');
+        $series = [];
+        $turmas = $this->turmasMedio();
+        foreach ($turmas as $turma) {
+            $id = (int) ($turma['id'] ?? 0);
+            if ($id <= 0 || !isset($pedidas[$id]) || $this->ehItinerario($turma)) {
+                continue;
+            }
+            $serie = (int) ($turma['ano_serie'] ?? 0);
+            if ($serie > 0) {
+                $series[$serie] = true;
+            }
+        }
+        if ($series === []) {
+            return [];
+        }
+        $relatorios = [];
+        foreach ($turmas as $turma) {
+            $id = (int) ($turma['id'] ?? 0);
+            if ($id <= 0 || isset($pedidas[$id]) || !$this->ehItinerario($turma)) {
+                continue;
+            }
+            if (!isset($series[(int) ($turma['ano_serie'] ?? 0)])) {
+                continue;
+            }
+            $painel = $this->montarPainel($id, 0, $ano, 0, 0, null, true, 'resultado', true, [1, 2, 3, 4], null, false);
+            foreach (is_array($painel['relatorios'] ?? null) ? $painel['relatorios'] : [] as $relatorio) {
+                if (is_array($relatorio)) {
+                    $relatorios[] = $relatorio;
+                }
+            }
+        }
+
+        return $relatorios;
     }
 
     /**

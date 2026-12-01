@@ -37,6 +37,8 @@ class PacoteSerieColagService
         $ano = ($ano >= 2000 && $ano <= 2100) ? $ano : (int) date('Y');
         $limiar = max(0.0, min(10.0, $limiar));
         $relatorios = [];
+        $relatoriosIt = [];
+        $idsOficiais = [];
         foreach ($turmaIds as $turmaId) {
             // serieFiltro=0: só a turma pedida (evita expandir a série se a turma não estiver no EM Colag)
             $painel = $this->colag->montarPainel(
@@ -55,16 +57,28 @@ class PacoteSerieColagService
             if ((int) ($painel['turma_id'] ?? 0) !== $turmaId) {
                 continue;
             }
+            $itinerario = !empty($painel['itinerario']);
+            if (!$itinerario) {
+                $idsOficiais[] = $turmaId;
+            }
             foreach (is_array($painel['relatorios'] ?? null) ? $painel['relatorios'] : [] as $relatorio) {
+                if ($itinerario) {
+                    $relatoriosIt[] = $relatorio;
+                    continue;
+                }
                 $relatorios[] = $relatorio;
             }
         }
         if ($relatorios === []) {
             throw new \RuntimeException('Sem alunos/notas Colag para o filtro atual.');
         }
+        foreach ($this->colag->relatoriosItinerario($idsOficiais, $ano) as $relatorio) {
+            $relatoriosIt[] = $relatorio;
+        }
 
         $dados = $this->montarDados($relatorios, $limiar);
-        $xml = $this->montarWorkbook($dados, $rotuloSerie !== '' ? $rotuloSerie : 'Série', $ano, $limiar);
+        $dadosIt = $this->montarDados($relatoriosIt, $limiar);
+        $xml = $this->montarWorkbook($dados, $dadosIt, $rotuloSerie !== '' ? $rotuloSerie : 'Série', $ano, $limiar);
         $slug = preg_replace('/[^A-Za-z0-9_-]+/', '-', @iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $rotuloSerie) ?: $rotuloSerie) ?: 'serie';
         $slug = trim((string) $slug, '-_') ?: 'serie';
 
@@ -202,7 +216,7 @@ class PacoteSerieColagService
     /**
      * @param array<string,mixed> $dados
      */
-    private function montarWorkbook(array $dados, string $rotuloSerie, int $ano, float $limiar): string
+    private function montarWorkbook(array $dados, array $dadosIt, string $rotuloSerie, int $ano, float $limiar): string
     {
         $this->abasUsadas = [
             'LISTA' => true,
@@ -229,12 +243,12 @@ class PacoteSerieColagService
         foreach ($dados['materias'] as $materia) {
             $xml .= $this->abaMateria($dados, $rotuloSerie, $materia);
         }
-        $xml .= $this->abaIt($dados, $rotuloSerie);
+        $xml .= $this->abaIt($dadosIt, $rotuloSerie);
         $xml .= $this->abaRec($dados, $rotuloSerie);
         $xml .= $this->abaFormulario($dados, $rotuloSerie, $ano, 'F-RECUP', 'RECUPERAÇÃO', true);
         $xml .= $this->abaFormulario($dados, $rotuloSerie, $ano, 'F-MENÇÃO', 'M. FINAL', false);
         $xml .= $this->abaFinal($dados, $rotuloSerie, $ano);
-        $xml .= $this->abaFinalIt($dados, $rotuloSerie, $ano);
+        $xml .= $this->abaFinalIt($dadosIt, $rotuloSerie, $ano);
         $xml .= $this->abaFichas($dados, $rotuloSerie, $limiar);
         $xml .= '</Workbook>';
 
@@ -374,13 +388,44 @@ class PacoteSerieColagService
     {
         $xml = '<Worksheet ss:Name="IT"><Table>';
         $xml .= '<Column ss:Width="280"/>';
-        for ($i = 0; $i < 7; $i++) {
-            $xml .= '<Column ss:Width="52"/>';
+        for ($i = 0; $i < 6; $i++) {
+            $xml .= '<Column ss:Width="70"/>';
         }
-        $xml .= $this->row(['RELATÓRIO GERAL DAS MÉDIAS BIMESTRAIS — ' . $rotuloSerie], 'Titulo');
-        $xml .= $this->row(['REDAÇÃO - IT', '1º BIM', '2º BIM', '3º BIM', '4º BIM', 'MÉDIA', 'REC', 'MÉDIA FINAL'], 'Cabeca');
-        foreach ($dados['alunos'] as $aluno) {
-            $xml .= $this->row([(string) $aluno['nome'], '—', '—', '—', '—', '—', '', '—'], 'Cel', 0);
+        $xml .= $this->row(['RELATÓRIO GERAL DAS MÉDIAS BIMESTRAIS — ITINERÁRIO — ' . $rotuloSerie], 'Titulo');
+        $materias = is_array($dados['materias'] ?? null) ? $dados['materias'] : [];
+        if ($materias === []) {
+            $xml .= $this->row(['Sem componentes de itinerário nesta série.'], 'Cel');
+            $xml .= '</Table></Worksheet>';
+
+            return $xml;
+        }
+        $primeiro = true;
+        foreach ($materias as $materia) {
+            if (!$primeiro) {
+                $xml .= $this->row([''], 'Cel');
+            }
+            $primeiro = false;
+            $xml .= $this->row([
+                mb_strtoupper((string) $materia, 'UTF-8'),
+                '1º BIM', '2º BIM', '3º BIM', '4º BIM', 'MÉDIA', 'MÉDIA ARRED',
+            ], 'Cabeca', 0);
+            foreach ($dados['alunos'] as $aluno) {
+                $nome = (string) $aluno['nome'];
+                $info = $dados['anuais'][$materia][$nome] ?? null;
+                if (!is_array($info)) {
+                    continue;
+                }
+                $bims = is_array($info['bims'] ?? null) ? $info['bims'] : [];
+                $xml .= $this->row([
+                    $nome,
+                    isset($bims[1]) && is_numeric($bims[1]) ? $this->fmt((float) $bims[1]) : '',
+                    isset($bims[2]) && is_numeric($bims[2]) ? $this->fmt((float) $bims[2]) : '',
+                    isset($bims[3]) && is_numeric($bims[3]) ? $this->fmt((float) $bims[3]) : '',
+                    isset($bims[4]) && is_numeric($bims[4]) ? $this->fmt((float) $bims[4]) : '',
+                    $this->fmt((float) $info['media']),
+                    $this->fmt((float) $info['arred']),
+                ], 'Cel', 0);
+            }
         }
         $xml .= '</Table></Worksheet>';
 
@@ -503,24 +548,42 @@ class PacoteSerieColagService
      */
     private function abaFinalIt(array $dados, string $rotuloSerie, int $ano): string
     {
+        $materias = is_array($dados['materias'] ?? null) ? $dados['materias'] : [];
         $xml = '<Worksheet ss:Name="FINAL - IT"><Table>';
         $xml .= '<Column ss:Width="280"/><Column ss:Width="40"/>';
-        for ($i = 0; $i < 8; $i++) {
-            $xml .= '<Column ss:Width="70"/>';
+        foreach ($materias as $_) {
+            $xml .= '<Column ss:Width="120"/>';
         }
+        $xml .= '<Column ss:Width="80"/>';
         $xml .= $this->row(['ATA CONSELHO FINAL - ITINERÁRIO'], 'Titulo');
         $xml .= $this->row([(string) $ano, $rotuloSerie], 'TituloAzul');
-        $xml .= $this->row([
-            'NOME DO ALUNO', 'Nº',
-            'REDAÇÃO - IT', 'LINGUAGENS - IT', 'INGLÊS - IT', 'MATEMÁTICA - IT',
-            'PROJETO DE VIDA - IT', 'GEOPOLÍTICA - IT', 'CIÊNCIAS - IT', 'HUMANIDADES - IT',
-        ], 'Cabeca');
+        if ($materias === []) {
+            $xml .= $this->row(['Sem componentes de itinerário nesta série.'], 'Cel');
+            $xml .= '</Table></Worksheet>';
+
+            return $xml;
+        }
+        $cabeca = array_merge(['NOME DO ALUNO', 'Nº'], $materias, ['RESULTADO FINAL']);
+        $xml .= $this->row($cabeca, 'Cabeca');
         $n = 1;
         foreach ($dados['alunos'] as $aluno) {
-            $celulas = [(string) $aluno['nome'], (string) $n];
-            for ($i = 0; $i < 8; $i++) {
-                $celulas[] = '—';
+            $nome = (string) $aluno['nome'];
+            $celulas = [$nome, (string) $n];
+            $temNota = false;
+            $todasApro = true;
+            foreach ($materias as $materia) {
+                $info = $dados['anuais'][$materia][$nome] ?? null;
+                if (!is_array($info)) {
+                    $celulas[] = '';
+                    continue;
+                }
+                $temNota = true;
+                $celulas[] = $this->fmt((float) $info['arred']);
+                if (empty($info['aprovado'])) {
+                    $todasApro = false;
+                }
             }
+            $celulas[] = $temNota ? ($todasApro ? 'P' : 'R') : '';
             $xml .= $this->row($celulas, 'Cel', 0);
             $n++;
         }

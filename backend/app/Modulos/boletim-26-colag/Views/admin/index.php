@@ -330,9 +330,9 @@ $rotuloSerie = static function (int $serie): string {
                 <input type="text" id="boletim_nota_minima" name="nota_minima" inputmode="decimal" value="<?= htmlspecialchars($notaMinimaTexto, ENT_QUOTES, 'UTF-8') ?>" placeholder="Ex.: 6,5" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
                 <span class="mt-1 block text-xs text-gray-500">Deixe vazio para ver todas. O cálculo da linha continua visível.</span>
             </div>
-            <div>
+            <div class="<?= $itinerario ? 'hidden' : '' ?>">
                 <label class="flex items-start gap-2 text-sm text-gray-700">
-                    <input type="checkbox" name="somente_com_obs" value="1" class="mt-1 rounded border-gray-300 text-blue-600 focus:ring-blue-500" <?= $somenteComObs ? 'checked' : '' ?>>
+                    <input type="checkbox" name="somente_com_obs" value="1" class="mt-1 rounded border-gray-300 text-blue-600 focus:ring-blue-500" <?= $somenteComObs && !$itinerario ? 'checked' : '' ?>>
                     <span>
                         <span class="font-medium">Só alunos com observação</span>
                         <span class="block text-xs text-gray-500 mt-0.5">Puxa quem tem texto salvo na observação do boletim.</span>

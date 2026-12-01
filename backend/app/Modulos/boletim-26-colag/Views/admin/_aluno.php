@@ -308,7 +308,7 @@ usort($ordemBoletim, static function (string $a, string $b) use ($chaveOrdemAlfa
             </tbody>
         </table>
     </div>
-    <?php if ($alunoPainelId > 0): ?>
+    <?php if ($alunoPainelId > 0 && !$relatorioItinerario): ?>
     <?php
     $obsBoletim = '';
     try {

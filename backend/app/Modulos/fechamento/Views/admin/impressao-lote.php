@@ -308,7 +308,7 @@ include __DIR__ . '/../../../../Views/admin/_partials/flash_message.php';
                     <i class="fa-solid fa-file-excel mr-2"></i> Baixar pacote Excel (Colag)
                 </button>
                 <?php endif; ?>
-                <p class="text-xs text-gray-500 max-w-xs">Planilha completa da série (médias, recuperação e atas) — só Colag.</p>
+                <p class="text-xs text-gray-500 max-w-xs">Planilha completa da série (médias, recuperação e atas, inclusive a do itinerário) — só Colag.</p>
             </div>
             <?php endif; ?>
         </div>
