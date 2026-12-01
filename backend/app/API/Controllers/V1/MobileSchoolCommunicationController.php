@@ -230,12 +230,17 @@ class MobileSchoolCommunicationController extends BaseController
             return;
         }
         $from=$this->date($_GET['de'] ?? $_GET['from'] ?? '',date('Y-m-01',strtotime('-1 month'))); $to=$this->date($_GET['ate'] ?? $_GET['to'] ?? '',date('Y-m-t',strtotime('+6 months')));
-        $rows=$this->db->fetchAll(
-            "SELECT e.*,r.lido_em FROM school_calendar_events e LEFT JOIN school_calendar_event_reads r ON r.event_id=e.id AND r.responsavel_id=:parent AND r.aluno_id=:read_student
-             WHERE e.status IN('publicado','cancelado') AND DATE(e.inicio_em) BETWEEN :date_from AND :date_to
-               AND (e.publico='todos' OR (e.publico='turmas' AND EXISTS(SELECT 1 FROM school_calendar_event_classes ec WHERE ec.event_id=e.id AND ec.turma_id=:class_id)) OR (e.publico='alunos' AND EXISTS(SELECT 1 FROM school_calendar_event_students es WHERE es.event_id=e.id AND es.aluno_id=:student_id))) ORDER BY e.inicio_em",
-            ['parent'=>$this->parentId(),'read_student'=>$student['id'],'date_from'=>$from,'date_to'=>$to,'class_id'=>$student['turma_id'],'student_id'=>$student['id']]
-        );
+        try {
+            $rows=$this->db->fetchAll(
+                "SELECT e.*,r.lido_em FROM school_calendar_events e LEFT JOIN school_calendar_event_reads r ON r.event_id=e.id AND r.responsavel_id=:parent AND r.aluno_id=:read_student
+                 WHERE e.status IN('publicado','cancelado') AND DATE(e.inicio_em) BETWEEN :date_from AND :date_to
+                   AND (e.publico='todos' OR (e.publico='turmas' AND EXISTS(SELECT 1 FROM school_calendar_event_classes ec WHERE ec.event_id=e.id AND ec.turma_id=:class_id)) OR (e.publico='alunos' AND EXISTS(SELECT 1 FROM school_calendar_event_students es WHERE es.event_id=e.id AND es.aluno_id=:student_id))) ORDER BY e.inicio_em",
+                ['parent'=>$this->parentId(),'read_student'=>$student['id'],'date_from'=>$from,'date_to'=>$to,'class_id'=>$student['turma_id'],'student_id'=>$student['id']]
+            );
+        } catch (\Throwable $e) {
+            $this->json($this->letivoParaPais($student, (int) date('Y')));
+            return;
+        }
         $data=array_map(fn($e)=>['id'=>(int)$e['id'],'title'=>$e['titulo'],'description'=>$e['descricao'],'category'=>$e['categoria'],'priority'=>$e['prioridade'],'location'=>$e['local'],'starts_at'=>$this->iso($e['inicio_em']),'ends_at'=>$this->iso($e['fim_em']),'all_day'=>!empty($e['dia_inteiro']),'status'=>$e['status'],'is_read'=>$e['lido_em']!==null,'read_at'=>$this->iso($e['lido_em'])],$rows);
         $this->json(['data'=>$data,'meta'=>['count'=>count($data),'from'=>$from,'to'=>$to]]);
     }
