@@ -2041,6 +2041,13 @@ function abrirMathAlt(btn) {
     if (ed && typeof MathEditor !== 'undefined') MathEditor.abrir(ed);
 }
 
+document.addEventListener('mousedown', function (e) {
+    var btn = e.target && e.target.closest ? e.target.closest('.alt-tb-eq') : null;
+    if (!btn) return;
+    e.preventDefault();
+    abrirMathAlt(btn);
+}, true);
+
 function adicionarOpcao() {
     if (opcoesCount >= 5) {
         alert('Máximo de 5 alternativas permitidas (A, B, C, D, E)');
@@ -3013,14 +3020,12 @@ function renderBancoQuestoes(payload) {
             const id = String(q.id || '');
             const checked = bqSelecionadas.has(id) ? 'checked' : '';
             const enunciadoTexto = ((q.enunciado_html || q.enunciado || '') + '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
-            if (checked) {
-                bqSelecionadasMeta[id] = {
-                    id: id,
-                    materia: String(q.materia || ''),
-                    tipo: String(q.tipo || ''),
-                    enunciado: enunciadoTexto
-                };
-            }
+            bqSelecionadasMeta[id] = {
+                id: id,
+                materia: String(q.materia || ''),
+                tipo: String(q.tipo || ''),
+                enunciado: enunciadoTexto
+            };
             const materia = q.materia ? `<span class="text-xs px-2 py-1 rounded bg-blue-50 text-blue-700">${escapeHtml(String(q.materia))}</span>` : '';
             const dif = q.dificuldade ? `<span class="text-xs px-2 py-1 rounded bg-amber-50 text-amber-700">${escapeHtml(String(q.dificuldade))}</span>` : '';
             const tipo = q.tipo ? `<span class="text-xs px-2 py-1 rounded bg-gray-100 text-gray-700">${escapeHtml(String(q.tipo))}</span>` : '';
@@ -3029,7 +3034,7 @@ function renderBancoQuestoes(payload) {
             return `
                 <label class="block border border-gray-200 rounded-lg p-3 hover:border-indigo-300 cursor-pointer">
                     <div class="flex items-start gap-3">
-                        <input type="checkbox" data-bq-id="${escapeHtml(id)}" ${checked} onchange="toggleSelecionadaBancoQuestoes(this)">
+                        <input type="checkbox" data-bq-id="${escapeHtml(id)}" ${checked}>
                         <div class="min-w-0 w-full">
                             <div class="flex flex-wrap gap-2 mb-2">
                                 <span class="text-xs px-2 py-1 rounded bg-indigo-50 text-indigo-700">ID ${escapeHtml(id)}</span>
@@ -3063,12 +3068,15 @@ function toggleSelecionadaBancoQuestoes(el) {
     const id = String(el.getAttribute('data-bq-id') || '').trim();
     if (!id) return;
     if (el.checked) bqSelecionadas.add(id);
-    else {
-        bqSelecionadas.delete(id);
-        delete bqSelecionadasMeta[id];
-    }
+    else bqSelecionadas.delete(id);
     atualizarTotalSelecionadasBancoQuestoes();
 }
+
+document.addEventListener('change', function (e) {
+    var el = e.target;
+    if (!el || !el.matches || !el.matches('input[data-bq-id]')) return;
+    toggleSelecionadaBancoQuestoes(el);
+});
 
 function atualizarTotalSelecionadasBancoQuestoes() {
     const el = document.getElementById('bq-selecionadas');
@@ -3106,7 +3114,6 @@ function removerSelecionadaBancoQuestoes(id) {
     const key = String(id || '').trim();
     if (!key) return;
     bqSelecionadas.delete(key);
-    delete bqSelecionadasMeta[key];
     const checks = document.querySelectorAll('input[data-bq-id]');
     checks.forEach((el) => {
         if (String(el.getAttribute('data-bq-id') || '') === key) {
