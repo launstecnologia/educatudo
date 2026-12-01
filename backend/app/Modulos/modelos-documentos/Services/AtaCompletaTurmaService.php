@@ -479,12 +479,12 @@ class AtaCompletaTurmaService
         foreach (['conceito', 'nota_texto', 'media_texto'] as $campo) {
             $texto = trim((string) ($comp[$campo] ?? ''));
             if ($texto !== '') {
-                return $texto;
+                return self::notaColagNaAta($texto);
             }
         }
         $media = $comp['media_final'] ?? $comp['media'] ?? null;
         if (is_numeric($media)) {
-            return number_format((float) $media, 1, ',', '.');
+            return self::notaColagNaAta(number_format((float) $media, 1, ',', '.'));
         }
         $situacao = (string) ($comp['situacao'] ?? '');
 
@@ -493,6 +493,26 @@ class AtaCompletaTurmaService
             'aproveitamento' => 'Aprov.',
             default => '',
         };
+    }
+
+    /**
+     * No Colag, a ata do consolidado mostra 7,0 no lugar de 6,5. O boletim não usa isto.
+     */
+    private static function notaColagNaAta(string $texto): string
+    {
+        if (!\App\Modulos\Boletim26Colag\Services\Boletim26ColagService::ativo()) {
+            return $texto;
+        }
+        $numero = str_replace(',', '.', $texto);
+        if (!is_numeric($numero)) {
+            return $texto;
+        }
+        $ajustada = \App\Modulos\Boletim26Colag\Services\Boletim26ColagService::notaExibidaNaAta((float) $numero);
+        if (abs($ajustada - (float) $numero) < 0.001) {
+            return $texto;
+        }
+
+        return number_format($ajustada, 1, ',', '.');
     }
 
     /**

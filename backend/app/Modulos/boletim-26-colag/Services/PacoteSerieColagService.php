@@ -529,7 +529,7 @@ class PacoteSerieColagService
                     $todasApro = false;
                     continue;
                 }
-                $celulas[] = $this->fmt((float) $info['arred']);
+                $celulas[] = $this->fmtAta((float) $info['arred']);
                 if (empty($info['aprovado'])) {
                     $todasApro = false;
                 }
@@ -578,7 +578,7 @@ class PacoteSerieColagService
                     continue;
                 }
                 $temNota = true;
-                $celulas[] = $this->fmt((float) $info['arred']);
+                $celulas[] = $this->fmtAta((float) $info['arred']);
                 if (empty($info['aprovado'])) {
                     $todasApro = false;
                 }
@@ -759,6 +759,11 @@ class PacoteSerieColagService
     private function fmt(float $valor): string
     {
         return number_format($valor, 1, ',', '');
+    }
+
+    private function fmtAta(float $valor): string
+    {
+        return $this->fmt(Boletim26ColagService::notaExibidaNaAta($valor));
     }
 
     private function txt(string $valor): string

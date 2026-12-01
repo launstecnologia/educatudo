@@ -120,6 +120,18 @@ class Boletim26ColagService
     }
 
     /**
+     * Na ata do consolidado final, 6,5 aparece como 7,0. O boletim permanece 6,5.
+     */
+    public static function notaExibidaNaAta(float $nota): float
+    {
+        if (abs($nota - 6.5) < 0.001) {
+            return 7.0;
+        }
+
+        return $nota;
+    }
+
+    /**
      * @return array<string,mixed>
      */
     public function montarPainel(int $turmaId, int $alunoId, int $ano, int $serieFiltro = 0, int $bimestreFiltro = 0, ?float $notaMinima = null, bool $abrir = false, string $notaCampo = 'resultado', bool $montarRelatorios = true, array $bimestresLista = [], ?string $jornadaAte = null, bool $somenteComObs = false): array

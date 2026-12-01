@@ -1176,7 +1176,15 @@ class DocumentoOficialService
         }
         $esc = static fn ($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
         $fmt = static function ($v): string {
-            return is_numeric($v) ? number_format((float) $v, 1, ',', '.') : '—';
+            if (!is_numeric($v)) {
+                return '—';
+            }
+            $nota = (float) $v;
+            if (\App\Modulos\Boletim26Colag\Services\Boletim26ColagService::ativo()) {
+                $nota = \App\Modulos\Boletim26Colag\Services\Boletim26ColagService::notaExibidaNaAta($nota);
+            }
+
+            return number_format($nota, 1, ',', '.');
         };
         $html = '<table class="dados"><tr>'
             . '<td class="label">Componente Curricular</td>'
