@@ -40,7 +40,9 @@ class TranscricaoQuestaoArquivoService
         }
 
         $recortesPdf = $mime === 'application/pdf' ? $this->recortarFigurasDoPdf($caminho, $usuarioId, $paginasJson) : ['recortes' => [], 'ancoras' => []];
-        $extraidas = $this->atribuirGabarito($texto, $this->estruturar($texto, count($figuras) + count($recortesPdf['recortes'])));
+        $extraidas = $this->estruturar($texto, count($figuras) + count($recortesPdf['recortes']));
+        $extraidas = $this->completarEnunciados($texto, $extraidas);
+        $extraidas = $this->atribuirGabarito($texto, $extraidas);
         $lista = [];
         foreach ($extraidas as $indiceQuestao => $questao) {
             $numero = $indiceQuestao + 1;
@@ -933,10 +935,12 @@ class TranscricaoQuestaoArquivoService
     private function estruturar(string $texto, int $quantidadeFiguras): array
     {
         $systemPrompt = 'Você extrai TODAS as questões de uma prova, na ordem, a partir do texto. '
-            . 'Se houver gabarito, folha do professor ou resposta indicada, marque a alternativa correta. Não invente gabarito quando ele não estiver no texto. '
-            . 'A página de gabarito não é uma questão nova. '
-            . 'Devolva somente JSON: {"questoes":[{"enunciado":"texto puro sem alternativas","tipo":"multipla_escolha|verdadeiro_falso|dissertativa","valor":2,"gabarito":"B","explicacao":"resolução curta ou vazio","figura":0,"tem_figura":false,"alternativas":[{"texto":"..."}]}]}. '
-            . 'gabarito é só a letra A, B, C, D ou E, ou string vazia quando o arquivo não trouxer a resposta. O texto da alternativa é só o conteúdo, sem a letra A), B), C), D) ou E). figura é o número da figura do arquivo (1 a ' . $quantidadeFiguras . ') que pertence à questão, ou 0. '
+            . 'O enunciado é o texto integral que vem antes das alternativas: contexto, parágrafos, dados, citações e o comando final. '
+            . 'Copie esse texto na ordem, sem resumir e sem deixar só a última frase. Separe os parágrafos com uma linha em branco. '
+            . 'Não inclua as alternativas no enunciado. A página de gabarito não é uma questão nova. '
+            . 'Neste passo o gabarito fica sempre vazio: não resolva a questão e não marque a alternativa correta. '
+            . 'Devolva somente JSON: {"questoes":[{"enunciado":"parágrafos completos do contexto e o comando","tipo":"multipla_escolha|verdadeiro_falso|dissertativa","valor":2,"gabarito":"","explicacao":"","figura":0,"tem_figura":false,"alternativas":[{"texto":"..."}]}]}. '
+            . 'O texto da alternativa é só o conteúdo, sem a letra A), B), C), D) ou E). figura é o número da figura do arquivo (1 a ' . $quantidadeFiguras . ') que pertence à questão, ou 0. '
             . 'No máximo 40 questões.';
         $trecho = $this->trechoParaModelo($texto);
             $openai = new OpenAIService();
@@ -1012,7 +1016,6 @@ class TranscricaoQuestaoArquivoService
         if (!in_array($tipo, ['multipla_escolha', 'verdadeiro_falso', 'dissertativa'], true)) {
             $tipo = 'multipla_escolha';
         }
-        $letraGabarito = $this->letraDoGabarito((string) ($questao['gabarito'] ?? ''));
         $alternativas = [];
         foreach ((array) ($questao['alternativas'] ?? []) as $alternativa) {
             $textoAlt = $this->textoSemLetraDaAlternativa(trim((string) (is_array($alternativa) ? ($alternativa['texto'] ?? '') : $alternativa)));
@@ -1020,11 +1023,9 @@ class TranscricaoQuestaoArquivoService
                 continue;
             }
             $ordem = count($alternativas);
-            $letraAlt = chr(65 + $ordem);
-            $correta = $letraGabarito !== '' && $letraAlt === $letraGabarito;
             $alternativas[] = [
                 'texto' => $textoAlt,
-                'correta' => $correta ? 1 : 0,
+                'correta' => 0,
                 'ordem' => $ordem,
             ];
             if (count($alternativas) >= 5) {
@@ -1045,6 +1046,217 @@ class TranscricaoQuestaoArquivoService
             'figura' => max(0, (int) ($questao['figura'] ?? 0)),
             'tem_figura' => !empty($questao['tem_figura']),
         ];
+    }
+
+    /**
+     * O modelo às vezes devolve só o comando final. O enunciado volta a ser o texto
+     * lido no arquivo, do início até a primeira alternativa.
+     *
+     * @param list<array{enunciado:string,alternativas:list<array{texto:string}>}> $questoes
+     * @return list<array{enunciado:string,alternativas:list<array{texto:string}>}>
+     */
+    private function completarEnunciados(string $texto, array $questoes): array
+    {
+        if ($questoes === []) {
+            return $questoes;
+        }
+        $blocos = $this->enunciadosAntesDasAlternativas($texto);
+        if (count($questoes) === 1 && $blocos === []) {
+            $recuperado = $this->enunciadoPeloTextoDaAlternativa($texto, $questoes[0]['alternativas']);
+            if ($recuperado !== '') {
+                $blocos = [$recuperado];
+            }
+        }
+        foreach ($questoes as $indice => $questao) {
+            $bloco = $this->blocoDoEnunciado($blocos, (string) $questao['enunciado'], $indice, count($questoes));
+            if ($bloco === null) {
+                continue;
+            }
+            $escolhido = $this->enunciadoMaisCompleto((string) $questao['enunciado'], $bloco);
+            if ($escolhido !== '') {
+                $questoes[$indice]['enunciado'] = $escolhido;
+            }
+        }
+
+        return $questoes;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function enunciadosAntesDasAlternativas(string $texto): array
+    {
+        $texto = str_replace(["\r\n", "\r"], "\n", $texto);
+        $linhas = explode("\n", $texto);
+        $blocos = [];
+        $buffer = [];
+        $emAlternativas = false;
+        $quantidade = 0;
+        $ultimaLetra = '';
+        $linhaEmBranco = false;
+
+        foreach ($linhas as $linha) {
+            $letra = $this->letraInicialDeAlternativa($linha);
+            if ($letra !== '') {
+                $novoGrupo = !$emAlternativas || ($letra === 'a' && $quantidade >= 2);
+                if ($novoGrupo) {
+                    $bloco = trim(implode("\n", $buffer));
+                    if ($this->blocoPareceEnunciado($bloco)) {
+                        $blocos[] = $bloco;
+                    }
+                    $buffer = [];
+                    $quantidade = 0;
+                }
+                $emAlternativas = true;
+                $quantidade++;
+                $ultimaLetra = $letra;
+                $linhaEmBranco = false;
+                continue;
+            }
+
+            $trim = trim($linha);
+            if ($emAlternativas) {
+                if ($trim === '') {
+                    $linhaEmBranco = true;
+                    continue;
+                }
+                $proximaQuestao = $quantidade >= 2 && (
+                    preg_match('/^(?:quest[aã]o\s*)?\d{1,3}\s*[).\-:]/iu', $trim) === 1
+                    || ($linhaEmBranco && preg_match('/^\p{Lu}/u', $trim) === 1 && $ultimaLetra >= 'c')
+                );
+                $linhaEmBranco = false;
+                if ($proximaQuestao) {
+                    $emAlternativas = false;
+                    $quantidade = 0;
+                    $ultimaLetra = '';
+                    $buffer = [$trim];
+                }
+                continue;
+            }
+
+            $linhaEmBranco = $trim === '';
+            $buffer[] = rtrim($linha);
+        }
+
+        return $blocos;
+    }
+
+    private function letraInicialDeAlternativa(string $linha): string
+    {
+        if (preg_match('/^\s*(?:alternativa\s+)?[(\[]?\s*([a-e])\s*[)\].:\-]\s+\S/iu', $linha, $marca) !== 1) {
+            return '';
+        }
+
+        return mb_strtolower($marca[1]);
+    }
+
+    private function blocoPareceEnunciado(string $bloco): bool
+    {
+        return mb_strlen($this->compactar($bloco)) >= 15;
+    }
+
+    /**
+     * @param list<string> $blocos
+     */
+    private function blocoDoEnunciado(array $blocos, string $enunciado, int $indice, int $total): ?string
+    {
+        if ($blocos === []) {
+            return null;
+        }
+        if ($total === 1 && count($blocos) === 1) {
+            return $blocos[0];
+        }
+        $composto = $this->compactar($enunciado);
+        $final = mb_substr($composto, -50);
+        $melhor = null;
+        foreach ($blocos as $bloco) {
+            $compostoBloco = $this->compactar($bloco);
+            if ($composto !== '' && mb_strpos($compostoBloco, $composto) !== false) {
+                return $bloco;
+            }
+            if (mb_strlen($final) >= 20 && mb_strpos($compostoBloco, $final) !== false) {
+                $melhor = $bloco;
+            }
+        }
+        if ($melhor !== null) {
+            return $melhor;
+        }
+
+        return $total === count($blocos) ? ($blocos[$indice] ?? null) : null;
+    }
+
+    private function enunciadoMaisCompleto(string $modelo, string $original): string
+    {
+        $original = trim((string) (preg_replace('/^(?:quest[aã]o\s*)?\d{1,3}\s*[).\-:]\s*/iu', '', trim($original)) ?? ''));
+        if ($original === '') {
+            return '';
+        }
+        $compostoOriginal = $this->compactar($original);
+        $compostoModelo = $this->compactar($modelo);
+        if (mb_strlen($compostoOriginal) <= mb_strlen($compostoModelo) + 40) {
+            return '';
+        }
+        if ($compostoModelo !== '' && mb_strpos($compostoOriginal, $compostoModelo) === false) {
+            $final = mb_substr($compostoModelo, -60);
+            if (mb_strlen($final) < 20 || mb_strpos($compostoOriginal, $final) === false) {
+                return '';
+            }
+        }
+
+        return $original;
+    }
+
+    /**
+     * @param list<array{texto:string}> $alternativas
+     */
+    private function enunciadoPeloTextoDaAlternativa(string $texto, array $alternativas): string
+    {
+        $mapa = $this->mapaCompacto($texto);
+        $menor = null;
+        foreach ($alternativas as $alternativa) {
+            $amostra = $this->compactar(mb_substr((string) ($alternativa['texto'] ?? ''), 0, 42));
+            if (mb_strlen($amostra) < 18) {
+                continue;
+            }
+            $posicao = mb_strpos($mapa['texto'], $amostra);
+            if ($posicao !== false && ($menor === null || $posicao < $menor)) {
+                $menor = $posicao;
+            }
+        }
+        if ($menor === null || $menor < 30 || !isset($mapa['origens'][$menor])) {
+            return '';
+        }
+        $antes = trim(mb_substr($texto, 0, $mapa['origens'][$menor]));
+        $antes = trim((string) (preg_replace('/\s*[(\[]?\s*[a-e]\s*[)\].:\-]\s*$/iu', '', $antes) ?? ''));
+
+        return $antes;
+    }
+
+    /**
+     * @return array{texto:string,origens:array<int,int>}
+     */
+    private function mapaCompacto(string $texto): array
+    {
+        $compacto = '';
+        $origens = [];
+        $comprimento = mb_strlen($texto);
+        $espaco = false;
+        for ($i = 0; $i < $comprimento; $i++) {
+            $caractere = mb_substr($texto, $i, 1);
+            if (preg_match('/\s/u', $caractere) === 1) {
+                if ($compacto !== '' && !$espaco) {
+                    $origens[mb_strlen($compacto)] = $i;
+                    $compacto .= ' ';
+                    $espaco = true;
+                }
+                continue;
+            }
+            $origens[mb_strlen($compacto)] = $i;
+            $compacto .= mb_strtolower($caractere);
+            $espaco = false;
+        }
+
+        return ['texto' => rtrim($compacto), 'origens' => $origens];
     }
 
     /**
