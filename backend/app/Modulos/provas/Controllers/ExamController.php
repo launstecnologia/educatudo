@@ -8079,8 +8079,8 @@ class ExamController extends BaseController
             if (empty($ids)) throw new \Exception('Selecione ao menos uma questão');
 
             $creditosService = new \App\Services\CreditosService();
-            // Banco de Questões da Prova deve consumir no módulo de Prova (1 crédito conforme precificação).
-            $moduloCredito = 'gerar_exercicio_ia_professor';
+            // Importar do banco não gera questão com IA. Sem cobrança de TudiCoins por enquanto.
+            $moduloCredito = null;
             $ordemBase = count($this->provaModel->getQuestoes((int)$id));
             $inseridos = 0;
             $falhas = [];
