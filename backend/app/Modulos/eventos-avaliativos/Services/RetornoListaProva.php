@@ -63,6 +63,58 @@ class RetornoListaProva
         return URL . '/admin/eventos-avaliativos';
     }
 
+    /**
+     * Trilha canônica do fluxo: Acadêmico → Regras de nota → Chaveamento → Eventos avaliativos → página.
+     *
+     * @return list<array{rotulo:string,url?:string}>
+     */
+    public static function trilhaParaBloco(int $blocoId, string $tituloPagina): array
+    {
+        $relEventos = self::caminhoRelativo(self::endereco($blocoId));
+        $query = [];
+        $qs = parse_url($relEventos, PHP_URL_QUERY);
+        if (is_string($qs) && $qs !== '') {
+            parse_str($qs, $query);
+        }
+        $ano = (int) ($query['ano'] ?? 0);
+        $regra = (int) ($query['regra'] ?? 0);
+        $urlChaveamento = '/admin/eventos-avaliativos';
+        if ($ano >= 2000 && $ano <= 2100) {
+            $urlChaveamento .= '?ano=' . $ano;
+            if ($regra > 0) {
+                $urlChaveamento .= '&regra=' . $regra;
+            }
+        }
+        $titulo = trim($tituloPagina);
+        if ($titulo === '') {
+            $titulo = 'Evento';
+        }
+
+        return [
+            ['rotulo' => 'Acadêmico', 'url' => '/admin/academico'],
+            ['rotulo' => 'Regras de nota', 'url' => '/admin/eventos-avaliativos'],
+            ['rotulo' => 'Chaveamento', 'url' => $urlChaveamento],
+            ['rotulo' => 'Eventos avaliativos', 'url' => $relEventos],
+            ['rotulo' => $titulo],
+        ];
+    }
+
+    private static function caminhoRelativo(string $urlAbsoluta): string
+    {
+        $base = rtrim((string) URL, '/');
+        if ($base !== '' && str_starts_with($urlAbsoluta, $base)) {
+            $rel = substr($urlAbsoluta, strlen($base));
+            if (is_string($rel) && $rel !== '' && str_starts_with($rel, '/')) {
+                return $rel;
+            }
+        }
+        if (str_starts_with($urlAbsoluta, '/')) {
+            return $urlAbsoluta;
+        }
+
+        return '/admin/eventos-avaliativos';
+    }
+
     private static function montarUrlEventos(int $ano, int $periodo, int $regra = 0): string
     {
         $url = '/admin/eventos-avaliativos';

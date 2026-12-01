@@ -729,6 +729,137 @@ class EventoAvaliativo
     }
 
     /**
+     * @param list<int|string> $idsOrdenados
+     * @return array{success:bool,error?:string}
+     */
+    public function reordenarEventos(int $ano, int $bimestre, array $idsOrdenados): array
+    {
+        if (!$this->temColunaOrdem()) {
+            return ['success' => false, 'error' => 'Rode a migration de ordem dos eventos avaliativos.'];
+        }
+        if ($ano <= 0 || $bimestre <= 0) {
+            return ['success' => false, 'error' => 'Ano ou período inválido.'];
+        }
+
+        $ids = [];
+        foreach ($idsOrdenados as $valor) {
+            $id = (int) $valor;
+            if ($id <= 0 || in_array($id, $ids, true)) {
+                return ['success' => false, 'error' => 'Lista de IDs inválida.'];
+            }
+            $ids[] = $id;
+        }
+        if ($ids === []) {
+            return ['success' => false, 'error' => 'Informe a ordem dos eventos.'];
+        }
+
+        $linhas = $this->db->fetchAll(
+            'SELECT id FROM eventos_avaliativos
+              WHERE deleted_at IS NULL AND ano_letivo = :ano AND bimestre = :bimestre',
+            ['ano' => $ano, 'bimestre' => $bimestre]
+        ) ?: [];
+        $idsBanco = [];
+        foreach ($linhas as $linha) {
+            $idsBanco[] = (int) ($linha['id'] ?? 0);
+        }
+        $recebidos = $ids;
+        sort($idsBanco);
+        sort($recebidos);
+        if ($idsBanco === [] || $idsBanco !== $recebidos) {
+            return [
+                'success' => false,
+                'error' => 'A lista não confere com os eventos do período. Atualize a página e tente de novo.',
+            ];
+        }
+
+        return $this->aplicarOrdemSequencial('eventos_avaliativos', $ids);
+    }
+
+    /**
+     * @param list<int|string> $blocoIdsOrdenados
+     * @return array{success:bool,error?:string}
+     */
+    public function reordenarSubeventos(int $eventoId, array $blocoIdsOrdenados): array
+    {
+        if (!$this->temColunaOrdemBloco()) {
+            return ['success' => false, 'error' => 'Rode a migration de ordem dos eventos avaliativos.'];
+        }
+        if ($eventoId <= 0) {
+            return ['success' => false, 'error' => 'Evento inválido.'];
+        }
+        if ($this->findById($eventoId) === null) {
+            return ['success' => false, 'error' => 'Evento não encontrado.'];
+        }
+
+        $ids = [];
+        foreach ($blocoIdsOrdenados as $valor) {
+            $id = (int) $valor;
+            if ($id <= 0 || in_array($id, $ids, true)) {
+                return ['success' => false, 'error' => 'Lista de IDs inválida.'];
+            }
+            $ids[] = $id;
+        }
+        if ($ids === []) {
+            return ['success' => false, 'error' => 'Informe a ordem dos subeventos.'];
+        }
+
+        $linhas = $this->db->fetchAll(
+            'SELECT id FROM provas_blocos
+              WHERE deleted_at IS NULL AND evento_avaliativo_id = :evento',
+            ['evento' => $eventoId]
+        ) ?: [];
+        $idsBanco = [];
+        foreach ($linhas as $linha) {
+            $idsBanco[] = (int) ($linha['id'] ?? 0);
+        }
+        $recebidos = $ids;
+        sort($idsBanco);
+        sort($recebidos);
+        if ($idsBanco === [] || $idsBanco !== $recebidos) {
+            return [
+                'success' => false,
+                'error' => 'A lista não confere com os subeventos do evento. Atualize a página e tente de novo.',
+            ];
+        }
+
+        return $this->aplicarOrdemSequencial('provas_blocos', $ids);
+    }
+
+    /**
+     * @param list<int> $ids
+     * @return array{success:bool,error?:string}
+     */
+    private function aplicarOrdemSequencial(string $tabela, array $ids): array
+    {
+        $tabelasOk = ['eventos_avaliativos' => true, 'provas_blocos' => true];
+        if (!isset($tabelasOk[$tabela])) {
+            return ['success' => false, 'error' => 'Não foi possível salvar a ordem.'];
+        }
+
+        try {
+            $this->db->beginTransaction();
+            $posicao = 1;
+            foreach ($ids as $itemId) {
+                if ($itemId <= 0) {
+                    continue;
+                }
+                $this->db->query(
+                    'UPDATE `' . $tabela . '` SET ordem = :ordem WHERE id = :id',
+                    ['ordem' => $posicao, 'id' => $itemId]
+                );
+                $posicao++;
+            }
+            $this->db->commit();
+            return ['success' => true];
+        } catch (\Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollback();
+            }
+            return ['success' => false, 'error' => 'Não foi possível salvar a ordem.'];
+        }
+    }
+
+    /**
      * @return array{success:bool,error?:string}
      */
     public function moverEvento(int $id, string $direcao): array

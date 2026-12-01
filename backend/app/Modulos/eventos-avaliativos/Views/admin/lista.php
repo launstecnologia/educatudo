@@ -9,9 +9,13 @@ $cursoFiltro = (int) ($curso_filtro ?? 0);
 $cursoNome = trim((string) ($curso_nome ?? ''));
 $filtrosAtivos = (int) ($filtros_ativos ?? 0);
 
-$page_header_title = 'Eventos Avaliativos';
-$page_header_subtitle = 'Escolha a regra de nota para abrir os períodos e as recuperações.';
+$page_header_title = 'Regras de nota';
+$page_header_subtitle = 'Escolha a regra para abrir o chaveamento dos períodos e recuperações.';
 $page_header_icon = 'fa-solid fa-clipboard-list';
+$trilhaItens = \App\Helpers\TrilhaAdmin::montar('/admin/eventos-avaliativos', 'Regras de nota', [
+    ['rotulo' => 'Acadêmico', 'url' => '/admin/academico'],
+    ['rotulo' => 'Regras de nota'],
+]);
 ob_start();
 ?>
 <button type="button" data-csp-click="openFilterDrawer"
@@ -39,7 +43,7 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
         <table class="min-w-full divide-y divide-gray-200">
             <thead class="bg-gray-50">
                 <tr>
-                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Regras de Nota</th>
+                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Regras de nota</th>
                     <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Etapa/Ciclo/Curso</th>
                     <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Ano</th>
                     <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Ações</th>

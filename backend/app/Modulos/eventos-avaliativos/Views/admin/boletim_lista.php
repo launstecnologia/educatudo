@@ -5,6 +5,7 @@ $itens = is_array($itens ?? null) ? $itens : [];
 $schemaPronto = !empty($schema_pronto);
 $podeAlterar = !empty($pode_alterar);
 $podeExcluir = !empty($pode_excluir);
+$podeDev = !empty($pode_dev);
 $csrf_token = (string) ($csrf_token ?? '');
 $anoNovo = $ano > 0 ? $ano : ((int) ($anos[0] ?? date('Y')));
 
@@ -25,18 +26,20 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
         <p class="text-sm text-gray-600 mt-1">Cadastre o boletim e monte o quadro: do zero, pelos Demonstrativos ou pelo print Santa Maria.</p>
     </div>
     <div class="flex flex-wrap items-center gap-2">
-        <?php if ($podeAlterar): ?>
-        <a href="<?= URL ?>/admin/boletins/importar-modelo"
-           class="inline-flex items-center px-4 py-2.5 border border-indigo-200 rounded-lg text-sm font-semibold text-indigo-800 bg-indigo-50 hover:bg-indigo-100 transition-colors">
-            <i class="fa-solid fa-wand-magic-sparkles mr-2" aria-hidden="true"></i>
-            Importar modelo (IA)
-        </a>
+        <?php if ($podeDev): ?>
+        <?php
+        $ui_btn_variant = 'complementar';
+        $ui_btn_label = 'Log';
+        $ui_btn_icon = 'fa-solid fa-clock-rotate-left';
+        $ui_btn_onclick = 'abrirTrilhaBoletins()';
+        include \App\Core\ViewPaths::adminPartial('ui/btn.php');
+        ?>
         <?php endif; ?>
         <?php if ($schemaPronto && $podeAlterar): ?>
         <a href="<?= URL ?>/admin/eventos-avaliativos/boletim/novo?ano=<?= (int) $anoNovo ?>&do_zero=1"
            class="btn-primary-custom inline-flex items-center px-4 py-2.5 rounded-lg text-sm font-semibold transition-colors shadow-sm hover:opacity-90">
             <i class="fa-solid fa-plus mr-2" aria-hidden="true"></i>
-            Novo boletim (do zero)
+            Novo boletim
         </a>
         <?php endif; ?>
     </div>
@@ -120,6 +123,14 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                             Montar quadro
                         </a>
                         <?php endif; ?>
+                        <?php if ($podeDev): ?>
+                        <button type="button"
+                                class="flex items-center gap-2 w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
+                                onclick="abrirTrilhaBoletins()">
+                            <i class="fa-solid fa-clock-rotate-left text-gray-400 w-4 text-center shrink-0" aria-hidden="true"></i>
+                            Histórico
+                        </button>
+                        <?php endif; ?>
                         <?php if ($podeExcluir && $schemaPronto): ?>
                         <div class="border-t border-gray-100 my-1"></div>
                         <form method="POST" action="<?= URL ?>/admin/eventos-avaliativos/boletim/<?= $id ?>/excluir" data-csp-confirm="Excluir este boletim?">
@@ -143,3 +154,12 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
         </table>
     </div>
 </div>
+<?php if ($podeDev): ?>
+<?php
+$trilha_log_id = 'trilhaBoletins';
+$trilha_log_titulo = 'Log de boletins';
+$trilha_log_url = URL . '/admin/eventos-avaliativos/boletim/logs';
+$trilha_log_vazio = 'Nenhum cadastro, alteração ou exclusão de boletim registrado.';
+include \App\Core\ViewPaths::adminPartial('ui/trilha_log.php');
+?>
+<?php endif; ?>

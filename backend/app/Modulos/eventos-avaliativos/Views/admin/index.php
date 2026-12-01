@@ -5,6 +5,7 @@ $csrf_token = (string) ($csrf_token ?? '');
 $podeCadastrar = !empty($pode_cadastrar);
 $podeAlterar = !empty($pode_alterar);
 $podeExcluir = !empty($pode_excluir);
+$podeOrdenar = !empty($pode_ordenar);
 $ano = (int) ($ano ?? date('Y'));
 $periodoNum = (int) ($periodo_num ?? 0);
 $periodoRotulo = (string) ($periodo_rotulo ?? '');
@@ -21,10 +22,15 @@ $urlLista = URL . '/admin/eventos-avaliativos';
 
 $totalEventos = count($itens);
 $totalSubeventos = 0;
+$temListaAninhada = false;
 $turmasUnicas = [];
 foreach ($itens as $rowContagem) {
     $subsContagem = is_array($rowContagem['subeventos'] ?? null) ? $rowContagem['subeventos'] : [];
-    $totalSubeventos += $subsContagem !== [] ? count($subsContagem) : (int) ($rowContagem['total_subeventos'] ?? 0);
+    $nSubsContagem = $subsContagem !== [] ? count($subsContagem) : (int) ($rowContagem['total_subeventos'] ?? 0);
+    $totalSubeventos += $nSubsContagem;
+    if ($nSubsContagem !== 1) {
+        $temListaAninhada = true;
+    }
     $nomesTurma = trim((string) ($rowContagem['turmas_nomes'] ?? ''));
     if ($nomesTurma === '') {
         continue;
@@ -38,14 +44,16 @@ foreach ($itens as $rowContagem) {
 }
 $totalTurmas = count($turmasUnicas);
 
-$page_header_title = 'Eventos Avaliativos';
+$page_header_title = $periodoRotulo !== '' ? 'Eventos avaliativos — ' . $periodoRotulo : 'Eventos avaliativos';
 $page_header_subtitle = 'Gerencie os eventos avaliativos do período letivo.';
 $page_header_icon = 'fa-solid fa-clipboard-list';
-$page_header_actions = '<a href="' . htmlspecialchars($urlPeriodos, ENT_QUOTES, 'UTF-8') . '" class="inline-flex items-center px-4 py-2.5 rounded-lg text-sm font-medium text-gray-700 bg-white border border-gray-300 hover:bg-gray-50"><i class="fa-solid fa-arrow-left mr-2"></i>Períodos</a>';
-$trilhaItens = \App\Helpers\TrilhaAdmin::montar('', 'Chaveamento', [
+$page_header_actions = '<a href="' . htmlspecialchars($urlPeriodos, ENT_QUOTES, 'UTF-8') . '" class="inline-flex items-center px-4 py-2.5 rounded-lg text-sm font-medium text-gray-700 bg-white border border-gray-300 hover:bg-gray-50"><i class="fa-solid fa-arrow-left mr-2"></i>Chaveamento</a>';
+$urlChaveamentoRel = '/admin/eventos-avaliativos?ano=' . $ano . ($regraId > 0 ? '&regra=' . $regraId : '');
+$trilhaItens = \App\Helpers\TrilhaAdmin::montar('/admin/eventos-avaliativos', 'Eventos avaliativos', [
     ['rotulo' => 'Acadêmico', 'url' => '/admin/academico'],
-    ['rotulo' => 'Eventos Avaliativos', 'url' => '/admin/eventos-avaliativos'],
-    ['rotulo' => 'Chaveamento'],
+    ['rotulo' => 'Regras de nota', 'url' => '/admin/eventos-avaliativos'],
+    ['rotulo' => 'Chaveamento', 'url' => $urlChaveamentoRel],
+    ['rotulo' => 'Eventos avaliativos'],
 ]);
 include \App\Core\ViewPaths::adminPartial('page_header_list.php');
 include \App\Core\ViewPaths::adminPartial('flash_message.php');
@@ -145,7 +153,7 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
         <h3 class="text-base font-semibold text-gray-900">Lista de Eventos</h3>
         <p id="eventos-contagem" class="text-sm text-gray-500"><?= $totalEventos === 1 ? '1 resultado encontrado.' : $totalEventos . ' resultados encontrados.' ?></p>
     </div>
-    <?php if ($itens !== []): ?>
+    <?php if ($itens !== [] && $temListaAninhada): ?>
     <div class="flex items-center gap-2">
         <button type="button" id="eventos-expandir" class="inline-flex items-center rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">
             <i class="fa-solid fa-chevron-down mr-2 text-xs text-gray-400" aria-hidden="true"></i>
@@ -159,13 +167,25 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
     <?php endif; ?>
 </div>
 
+<?php if ($podeAlterar && !$podeOrdenar && $itens !== []): ?>
+<div class="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+    Para arrastar e mudar a ordem, rode a migration <code class="text-xs">2026_11_12_ordem_eventos_avaliativos.sql</code> no painel Master.
+</div>
+<?php endif; ?>
+
 <?php if ($itens === []): ?>
 <div class="rounded-xl border border-gray-200 bg-white px-6 py-12 text-center text-gray-500 shadow-sm">
     <i class="fa-solid fa-clipboard-list mb-4 text-4xl text-gray-300" aria-hidden="true"></i>
     <p class="font-medium text-gray-700">Nenhum evento avaliativo</p>
 </div>
 <?php else: ?>
-<div id="eventos-lista" class="space-y-4">
+<div id="eventos-lista"
+     class="space-y-4"
+     data-url-reordenar="<?= URL ?>/admin/eventos-avaliativos/reordenar"
+     data-ano="<?= $ano ?>"
+     data-periodo="<?= $periodoNum ?>"
+     data-regra="<?= $regraId ?>"
+     data-pode-ordenar="<?= $podeOrdenar ? '1' : '0' ?>">
     <?php foreach ($itens as $indiceEvento => $row): ?>
     <?php
         $eventoId = (int) ($row['id'] ?? 0);
@@ -184,33 +204,35 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
             $busca .= ' ' . mb_strtolower(trim((string) ($subBusca['titulo'] ?? '')));
         }
         $rotuloSub = $totalSub === 1 ? '1 Subevento' : $totalSub . ' Subeventos';
+        $unico = count($subeventos) === 1;
+        $urlDetalhes = '';
+        if ($unico) {
+            $subUnico = $subeventos[0];
+            $blocoUnico = (int) ($subUnico['id'] ?? 0);
+            if ($blocoUnico > 0) {
+                $formatoUnico = (string) ($subUnico['formato_evento'] ?? '');
+                $qsEventosCard = 'de=eventos&ano=' . $ano . '&periodo=' . $periodoNum . ($regraId > 0 ? '&regra=' . $regraId : '');
+                $caminhoUnico = ($formatoUnico === 'online_questoes' || $formatoUnico === 'prova_impressa')
+                    ? 'gerenciar'
+                    : 'lancar-notas-coordenacao';
+                $urlDetalhes = URL . '/admin/provas/blocos/' . $blocoUnico . '/' . $caminhoUnico . '?' . $qsEventosCard;
+            }
+        }
     ?>
-    <article id="evento-<?= $eventoId ?>" data-evento-card data-busca="<?= htmlspecialchars($busca, ENT_QUOTES, 'UTF-8') ?>"
+    <article id="evento-<?= $eventoId ?>"
+             data-evento-card
+             data-evento-id="<?= $eventoId ?>"
+             data-busca="<?= htmlspecialchars($busca, ENT_QUOTES, 'UTF-8') ?>"
              class="overflow-hidden rounded-xl border bg-white shadow-sm <?= $rascunho ? 'border-amber-300' : 'border-gray-200' ?>">
         <div class="flex flex-wrap items-center gap-4 px-4 py-4 sm:px-5">
-            <?php if ($podeAlterar): ?>
-            <div class="flex shrink-0 flex-col gap-1" data-mover-grupo="evento">
-                <button type="button"
-                        data-mover="evento"
-                        data-direcao="cima"
-                        data-url="<?= URL ?>/admin/eventos-avaliativos/<?= $eventoId ?>/mover"
-                        class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-gray-200 text-gray-500 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
-                        <?= $indiceEvento === 0 ? 'disabled' : '' ?>
-                        title="Mover evento para cima"
-                        aria-label="Mover evento para cima">
-                    <i class="fa-solid fa-chevron-up text-xs" aria-hidden="true"></i>
-                </button>
-                <button type="button"
-                        data-mover="evento"
-                        data-direcao="baixo"
-                        data-url="<?= URL ?>/admin/eventos-avaliativos/<?= $eventoId ?>/mover"
-                        class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-gray-200 text-gray-500 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
-                        <?= $indiceEvento >= count($itens) - 1 ? 'disabled' : '' ?>
-                        title="Mover evento para baixo"
-                        aria-label="Mover evento para baixo">
-                    <i class="fa-solid fa-chevron-down text-xs" aria-hidden="true"></i>
-                </button>
-            </div>
+            <?php if ($podeAlterar && $podeOrdenar): ?>
+            <button type="button"
+                    data-drag-handle="evento"
+                    class="inline-flex h-10 w-8 shrink-0 cursor-grab items-center justify-center rounded-lg border border-gray-200 text-gray-400 hover:bg-gray-50 hover:text-gray-600 active:cursor-grabbing"
+                    title="Arrastar para reordenar"
+                    aria-label="Arrastar evento para reordenar">
+                <i class="fa-solid fa-grip-vertical" aria-hidden="true"></i>
+            </button>
             <?php endif; ?>
             <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl <?= $tom['caixa'] ?>">
                 <i class="fa-solid fa-clipboard-list" aria-hidden="true"></i>
@@ -232,11 +254,18 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                 <p class="text-xs text-gray-400"><i class="fa-solid fa-user-group mr-1" aria-hidden="true"></i>Turmas</p>
                 <p class="mt-0.5"><?= $turmasNomes !== '' ? htmlspecialchars($turmasNomes) : '—' ?></p>
             </div>
+            <?php if (!$unico): ?>
             <span class="inline-flex items-center rounded-full bg-slate-100 px-3 py-1 text-sm font-medium text-slate-700"><?= htmlspecialchars($rotuloSub) ?></span>
             <button type="button" data-evento-toggle class="inline-flex h-9 w-9 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-50" aria-expanded="true" aria-label="Mostrar subeventos">
                 <i class="fa-solid fa-chevron-down text-sm" data-evento-seta aria-hidden="true"></i>
             </button>
+            <?php endif; ?>
             <?php ob_start(); ?>
+            <?php if ($unico && $urlDetalhes !== ''): ?>
+            <a href="<?= htmlspecialchars($urlDetalhes, ENT_QUOTES, 'UTF-8') ?>" class="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
+                <i class="fa-solid fa-arrow-up-right-from-square w-4 text-center text-gray-400"></i> Detalhes
+            </a>
+            <?php endif; ?>
             <?php if ($podeAlterar): ?>
             <a href="<?= $urlEditar ?>" class="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
                 <i class="fa-solid fa-pen w-4 text-center text-gray-400"></i> Editar
@@ -267,6 +296,7 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
             <?php endif; ?>
         </div>
 
+        <?php if (!$unico): ?>
         <div data-evento-corpo class="border-t border-gray-100 px-4 py-4 sm:px-5">
             <div class="mb-3">
                 <p class="text-sm font-semibold text-gray-800">Subeventos (<?= $totalSub ?>)</p>
@@ -286,7 +316,9 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                             <th class="px-4 py-3 text-right text-xs font-medium uppercase tracking-wider text-gray-500">Ações</th>
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-gray-200 bg-white">
+                    <tbody class="divide-y divide-gray-200 bg-white"
+                           data-subeventos-lista
+                           data-url-reordenar="<?= URL ?>/admin/eventos-avaliativos/<?= $eventoId ?>/subeventos/reordenar">
                         <?php foreach ($subeventos as $indiceSub => $sub): ?>
                         <?php
                             $blocoId = (int) ($sub['id'] ?? 0);
@@ -310,31 +342,17 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                                 $turmasSub = $turmasNomes;
                             }
                         ?>
-                        <tr class="hover:bg-gray-50">
+                        <tr class="hover:bg-gray-50" data-subevento-row data-bloco-id="<?= $blocoId ?>">
                             <td class="whitespace-nowrap px-4 py-3">
-                                <?php if ($podeAlterar): ?>
-                                <div class="inline-flex items-center gap-1" data-mover-grupo="subevento">
-                                    <button type="button"
-                                            data-mover="subevento"
-                                            data-direcao="cima"
-                                            data-url="<?= URL ?>/admin/eventos-avaliativos/<?= $eventoId ?>/subeventos/<?= $blocoId ?>/mover"
-                                            class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-gray-200 text-gray-500 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
-                                            <?= $indiceSub === 0 ? 'disabled' : '' ?>
-                                            title="Mover subevento para cima"
-                                            aria-label="Mover subevento para cima">
-                                        <i class="fa-solid fa-chevron-up text-[10px]" aria-hidden="true"></i>
-                                    </button>
-                                    <button type="button"
-                                            data-mover="subevento"
-                                            data-direcao="baixo"
-                                            data-url="<?= URL ?>/admin/eventos-avaliativos/<?= $eventoId ?>/subeventos/<?= $blocoId ?>/mover"
-                                            class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-gray-200 text-gray-500 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
-                                            <?= $indiceSub >= count($subeventos) - 1 ? 'disabled' : '' ?>
-                                            title="Mover subevento para baixo"
-                                            aria-label="Mover subevento para baixo">
-                                        <i class="fa-solid fa-chevron-down text-[10px]" aria-hidden="true"></i>
-                                    </button>
-                                </div>
+                                <?php if ($podeAlterar && $podeOrdenar): ?>
+                                <button type="button"
+                                        data-drag-handle="subevento"
+                                        data-bloco-id="<?= $blocoId ?>"
+                                        class="inline-flex h-7 w-7 cursor-grab items-center justify-center rounded-md border border-gray-200 text-gray-400 hover:bg-gray-50 hover:text-gray-600 active:cursor-grabbing"
+                                        title="Arrastar para reordenar"
+                                        aria-label="Arrastar subevento para reordenar">
+                                    <i class="fa-solid fa-grip-vertical text-[11px]" aria-hidden="true"></i>
+                                </button>
                                 <?php else: ?>
                                 <span class="text-sm text-gray-400">—</span>
                                 <?php endif; ?>
@@ -352,7 +370,7 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                             <td class="px-4 py-3 text-right">
                                 <?php ob_start(); ?>
                                 <a href="<?= $urlNota ?>" class="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
-                                    <i class="fa-solid fa-pen-to-square w-4 text-center text-gray-400"></i> <?= $online || $impressa ? 'Gerenciar prova' : 'Lançar notas' ?>
+                                    <i class="fa-solid fa-arrow-up-right-from-square w-4 text-center text-gray-400"></i> Detalhes
                                 </a>
                                 <?php if ($impressa): ?>
                                 <a href="<?= URL ?>/admin/provas/blocos/<?= $blocoId ?>/imprimir?<?= $qsEventos ?>" class="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
@@ -362,9 +380,6 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                                     <i class="fa-solid fa-barcode w-4 text-center text-gray-400"></i> Ler gabarito
                                 </a>
                                 <?php endif; ?>
-                                <a href="<?= URL ?>/admin/provas/blocos/<?= $blocoId ?>/resultados?<?= $qsEventos ?>" class="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
-                                    <i class="fa-solid fa-chart-column w-4 text-center text-gray-400"></i> Ver resultado
-                                </a>
                                 <?php if ($podeExcluir): ?>
                                 <?php
                                     $avisoExcluirSub = $totalSub === 1
@@ -390,6 +405,7 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
             </div>
             <?php endif; ?>
         </div>
+        <?php endif; ?>
     </article>
     <?php endforeach; ?>
 </div>
@@ -407,7 +423,7 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
 
             <!-- Exclusão simples -->
             <div id="excluirEventoSimples" class="hidden">
-                <p class="mb-4 text-sm text-gray-600">Excluir este evento? Ele deixa de aparecer na lista.</p>
+                <p class="mb-4 text-sm text-gray-600">O evento deixa de aparecer para todos. O cadastro não é apagado: fica desativado.</p>
             </div>
 
             <!-- Exclusão com vínculos (confirmação forte) -->
@@ -419,14 +435,15 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                     </p>
                     <ul id="excluirEventoResumo" class="mt-2 list-inside list-disc space-y-0.5"></ul>
                 </div>
-                <p class="mb-4 text-sm text-gray-600">O evento some da lista (fica desabilitado), mas as notas e o histórico não são apagados.</p>
+                <p class="mb-4 text-sm text-gray-600">O evento some da visão de todos (fica desativado), mas as notas e o histórico não são apagados.</p>
                 <label for="excluirEventoTexto" class="mb-1 block text-sm font-medium text-gray-700">Digite <span class="font-bold">EXCLUIR</span> (em maiúsculas)</label>
                 <input type="text" id="excluirEventoTexto" autocomplete="off" placeholder="EXCLUIR"
                        class="mb-4 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
-                <label for="excluirEventoSenha" class="mb-1 block text-sm font-medium text-gray-700">Senha de acesso</label>
-                <input type="password" id="excluirEventoSenha" autocomplete="current-password" placeholder="Sua senha"
-                       class="mb-4 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
             </div>
+
+            <label for="excluirEventoSenha" class="mb-1 block text-sm font-medium text-gray-700">Senha de acesso</label>
+            <input type="password" id="excluirEventoSenha" autocomplete="current-password" placeholder="Sua senha"
+                   class="mb-4 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
 
             <p id="excluirEventoErro" class="mb-3 hidden text-sm text-red-600"></p>
 
@@ -485,7 +502,7 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
         btnConfirmar.textContent = forte ? 'Excluir mesmo assim' : 'Excluir';
         btnConfirmar.disabled = false;
         modal.classList.remove('hidden');
-        if (forte) elTexto.focus(); else btnConfirmar.focus();
+        if (forte) elTexto.focus(); else elSenha.focus();
     }
 
     function campoOculto(form, nome, valor) {
@@ -550,25 +567,24 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
 
     function confirmar() {
         if (!formAtual) return;
+        if (elSenha.value === '') {
+            mostrarErro('Informe sua senha de acesso.');
+            elSenha.focus();
+            return;
+        }
         if (modoForte) {
             if (elTexto.value !== 'EXCLUIR') {
                 mostrarErro('Digite EXCLUIR em maiúsculas para confirmar.');
                 elTexto.focus();
                 return;
             }
-            if (elSenha.value === '') {
-                mostrarErro('Informe sua senha de acesso.');
-                elSenha.focus();
-                return;
-            }
             campoOculto(formAtual, 'forcar_exclusao', '1');
             campoOculto(formAtual, 'confirmacao_texto', elTexto.value);
-            campoOculto(formAtual, 'senha_confirmacao', elSenha.value);
         } else {
             removerCampo(formAtual, 'forcar_exclusao');
             removerCampo(formAtual, 'confirmacao_texto');
-            removerCampo(formAtual, 'senha_confirmacao');
         }
+        campoOculto(formAtual, 'senha_confirmacao', elSenha.value);
         btnConfirmar.disabled = true;
         formAtual.submit();
     }
@@ -587,7 +603,34 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
 <div id="eventos-ordem-toast" class="pointer-events-none fixed bottom-4 right-4 z-50 hidden rounded-lg bg-slate-900 px-3 py-2 text-sm text-white shadow-lg" role="status" aria-live="polite"></div>
 <?php endif; ?>
 
-<script>
+<?php if ($podeAlterar && $podeOrdenar && $itens !== []): ?>
+<style>
+    .evento-sortable-ghost {
+        opacity: 0.45;
+        background: #eef2ff !important;
+        border-color: #a5b4fc !important;
+    }
+    .evento-sortable-chosen {
+        box-shadow: 0 10px 28px rgba(15, 23, 42, 0.16);
+        cursor: grabbing !important;
+    }
+    .evento-sortable-drag {
+        opacity: 1 !important;
+        background: #fff !important;
+        box-shadow: 0 16px 36px rgba(15, 23, 42, 0.2);
+        transform: rotate(0.4deg);
+    }
+    tr.evento-sortable-ghost td {
+        background: #eef2ff !important;
+    }
+    tr.evento-sortable-chosen td {
+        background: #fff !important;
+    }
+</style>
+<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
+<?php endif; ?>
+
+<script <?= $csp_nonce_attr ?? \App\Core\CspPolitica::attrNonce() ?>>
 (function () {
     var campo = document.getElementById('eventos-busca');
     var lista = document.getElementById('eventos-lista');
@@ -596,10 +639,10 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
     if (!lista) return;
 
     var csrf = <?= json_encode($csrf_token, JSON_UNESCAPED_UNICODE) ?>;
-    var regraId = <?= (int) $regraId ?>;
     var salvando = false;
     var toast = document.getElementById('eventos-ordem-toast');
     var toastTimer = null;
+    var podeOrdenar = lista.getAttribute('data-pode-ordenar') === '1';
 
     function cards() {
         return Array.prototype.slice.call(lista.querySelectorAll('[data-evento-card]'));
@@ -626,45 +669,38 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
         toastTimer = setTimeout(function () { toast.classList.add('hidden'); }, erro ? 3500 : 1600);
     }
 
-    function atualizarBotoesEvento() {
-        var itens = cards();
-        itens.forEach(function (card, i) {
-            var cima = card.querySelector('[data-mover="evento"][data-direcao="cima"]');
-            var baixo = card.querySelector('[data-mover="evento"][data-direcao="baixo"]');
-            if (cima) cima.disabled = i === 0;
-            if (baixo) baixo.disabled = i >= itens.length - 1;
-        });
-    }
-
     function atualizarRefsSub(card) {
-        var eventoId = String(card.id || '').replace(/^evento-/, '');
-        var linhas = Array.prototype.slice.call(card.querySelectorAll('tbody tr'));
+        var eventoId = String(card.getAttribute('data-evento-id') || card.id || '').replace(/^evento-/, '');
+        var linhas = Array.prototype.slice.call(card.querySelectorAll('[data-subevento-row]'));
         linhas.forEach(function (tr, i) {
             var ref = tr.querySelector('[data-sub-ref]');
             if (ref) ref.textContent = eventoId + '.' + (i + 1);
-            var cima = tr.querySelector('[data-mover="subevento"][data-direcao="cima"]');
-            var baixo = tr.querySelector('[data-mover="subevento"][data-direcao="baixo"]');
-            if (cima) cima.disabled = i === 0;
-            if (baixo) baixo.disabled = i >= linhas.length - 1;
         });
     }
 
-    function trocarNos(atual, vizinho, paraCima) {
-        var pai = atual.parentNode;
-        if (!pai || !vizinho) return false;
-        if (paraCima) {
-            pai.insertBefore(atual, vizinho);
-        } else {
-            pai.insertBefore(vizinho, atual);
-        }
-        return true;
+    function idsEventos() {
+        return cards().map(function (card) {
+            return parseInt(card.getAttribute('data-evento-id') || '0', 10);
+        }).filter(function (id) { return id > 0; });
     }
 
-    function salvarOrdem(url, direcao) {
+    function idsSubeventos(tbody) {
+        return Array.prototype.slice.call(tbody.querySelectorAll('[data-subevento-row]')).map(function (tr) {
+            return parseInt(tr.getAttribute('data-bloco-id') || '0', 10);
+        }).filter(function (id) { return id > 0; });
+    }
+
+    function postOrdem(url, extras) {
         var body = new FormData();
         body.append('_token', csrf);
-        body.append('regra', String(regraId));
-        body.append('direcao', direcao);
+        Object.keys(extras || {}).forEach(function (chave) {
+            var valor = extras[chave];
+            if (Array.isArray(valor)) {
+                valor.forEach(function (item) { body.append(chave + '[]', String(item)); });
+            } else {
+                body.append(chave, String(valor));
+            }
+        });
         return fetch(url, {
             method: 'POST',
             headers: {
@@ -683,65 +719,102 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
         });
     }
 
-    lista.addEventListener('click', function (evento) {
-        var botaoMover = evento.target.closest('[data-mover]');
-        if (botaoMover && lista.contains(botaoMover)) {
-            evento.preventDefault();
-            if (salvando || botaoMover.disabled) return;
+    function restaurarPorIndice(el, pai, indiceAntigo) {
+        if (!el || !pai) return;
+        var irmaos = Array.prototype.filter.call(pai.children, function (filho) {
+            return filho !== el;
+        });
+        if (indiceAntigo >= irmaos.length) {
+            pai.appendChild(el);
+        } else {
+            pai.insertBefore(el, irmaos[indiceAntigo]);
+        }
+    }
 
-            var tipo = botaoMover.getAttribute('data-mover');
-            var direcao = botaoMover.getAttribute('data-direcao');
-            var url = botaoMover.getAttribute('data-url');
-            var paraCima = direcao === 'cima';
-            if (!url || (direcao !== 'cima' && direcao !== 'baixo')) return;
-
-            var atual = null;
-            var vizinho = null;
-            var card = null;
-
-            if (tipo === 'evento') {
-                atual = botaoMover.closest('[data-evento-card]');
-                if (!atual) return;
-                vizinho = paraCima ? atual.previousElementSibling : atual.nextElementSibling;
-                while (vizinho && !vizinho.hasAttribute('data-evento-card')) {
-                    vizinho = paraCima ? vizinho.previousElementSibling : vizinho.nextElementSibling;
-                }
-            } else {
-                atual = botaoMover.closest('tr');
-                card = botaoMover.closest('[data-evento-card]');
-                if (!atual || !card) return;
-                vizinho = paraCima ? atual.previousElementSibling : atual.nextElementSibling;
-            }
-
-            if (!atual || !vizinho) return;
-            if (!trocarNos(atual, vizinho, paraCima)) return;
-
-            if (tipo === 'evento') {
-                atualizarBotoesEvento();
-            } else {
-                atualizarRefsSub(card);
-            }
-
-            salvando = true;
-            lista.setAttribute('aria-busy', 'true');
-            salvarOrdem(url, direcao).then(function () {
-                mostrarToast('Ordem salva');
-            }).catch(function (err) {
-                // Desfaz a troca visual se o servidor falhar
-                trocarNos(atual, vizinho, !paraCima);
-                if (tipo === 'evento') {
-                    atualizarBotoesEvento();
-                } else if (card) {
-                    atualizarRefsSub(card);
-                }
-                mostrarToast(err && err.message ? err.message : 'Não foi possível salvar a ordem.', true);
-            }).finally(function () {
-                salvando = false;
-                lista.removeAttribute('aria-busy');
-            });
+    function salvarOrdemEventos(el, paiAntes, indiceAntigo) {
+        if (salvando) {
+            restaurarPorIndice(el, paiAntes, indiceAntigo);
             return;
         }
+        salvando = true;
+        lista.setAttribute('aria-busy', 'true');
+        postOrdem(lista.getAttribute('data-url-reordenar'), {
+            ano: lista.getAttribute('data-ano') || '0',
+            periodo: lista.getAttribute('data-periodo') || '0',
+            regra: lista.getAttribute('data-regra') || '0',
+            ids: idsEventos()
+        }).then(function () {
+            mostrarToast('Ordem salva');
+        }).catch(function (err) {
+            restaurarPorIndice(el, paiAntes, indiceAntigo);
+            mostrarToast(err && err.message ? err.message : 'Não foi possível salvar a ordem.', true);
+        }).finally(function () {
+            salvando = false;
+            lista.removeAttribute('aria-busy');
+        });
+    }
 
+    function salvarOrdemSubeventos(tbody, el, paiAntes, indiceAntigo) {
+        var card = el ? el.closest('[data-evento-card]') : null;
+        if (card) atualizarRefsSub(card);
+        if (salvando) {
+            restaurarPorIndice(el, paiAntes, indiceAntigo);
+            if (card) atualizarRefsSub(card);
+            return;
+        }
+        salvando = true;
+        lista.setAttribute('aria-busy', 'true');
+        postOrdem(tbody.getAttribute('data-url-reordenar') || '', {
+            ids: idsSubeventos(tbody)
+        }).then(function () {
+            mostrarToast('Ordem salva');
+        }).catch(function (err) {
+            restaurarPorIndice(el, paiAntes, indiceAntigo);
+            if (card) atualizarRefsSub(card);
+            mostrarToast(err && err.message ? err.message : 'Não foi possível salvar a ordem.', true);
+        }).finally(function () {
+            salvando = false;
+            lista.removeAttribute('aria-busy');
+        });
+    }
+
+    if (podeOrdenar && typeof Sortable !== 'undefined') {
+        Sortable.create(lista, {
+            animation: 180,
+            handle: '[data-drag-handle="evento"]',
+            draggable: '[data-evento-card]',
+            ghostClass: 'evento-sortable-ghost',
+            chosenClass: 'evento-sortable-chosen',
+            dragClass: 'evento-sortable-drag',
+            forceFallback: true,
+            fallbackOnBody: true,
+            fallbackTolerance: 3,
+            onEnd: function (evt) {
+                if (evt.oldIndex === evt.newIndex) return;
+                salvarOrdemEventos(evt.item, evt.from, evt.oldIndex);
+            }
+        });
+
+        Array.prototype.forEach.call(lista.querySelectorAll('[data-subeventos-lista]'), function (tbody) {
+            Sortable.create(tbody, {
+                animation: 160,
+                handle: '[data-drag-handle="subevento"]',
+                draggable: '[data-subevento-row]',
+                ghostClass: 'evento-sortable-ghost',
+                chosenClass: 'evento-sortable-chosen',
+                dragClass: 'evento-sortable-drag',
+                forceFallback: true,
+                fallbackOnBody: true,
+                fallbackTolerance: 3,
+                onEnd: function (evt) {
+                    if (evt.oldIndex === evt.newIndex) return;
+                    salvarOrdemSubeventos(tbody, evt.item, evt.from, evt.oldIndex);
+                }
+            });
+        });
+    }
+
+    lista.addEventListener('click', function (evento) {
         var botao = evento.target.closest('[data-evento-toggle]');
         if (!botao || !lista.contains(botao)) return;
         var cardToggle = botao.closest('[data-evento-card]');

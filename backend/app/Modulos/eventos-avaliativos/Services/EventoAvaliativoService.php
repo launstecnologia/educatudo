@@ -51,13 +51,37 @@ class EventoAvaliativoService
         return $this->model->moverSubevento($eventoId, $blocoId, $direcao);
     }
 
+    /**
+     * @param list<int|string> $idsOrdenados
+     * @return array{success:bool,error?:string}
+     */
+    public function reordenarEventos(int $ano, int $bimestre, array $idsOrdenados): array
+    {
+        return $this->model->reordenarEventos($ano, $bimestre, $idsOrdenados);
+    }
+
+    /**
+     * @param list<int|string> $blocoIdsOrdenados
+     * @return array{success:bool,error?:string}
+     */
+    public function reordenarSubeventos(int $eventoId, array $blocoIdsOrdenados): array
+    {
+        return $this->model->reordenarSubeventos($eventoId, $blocoIdsOrdenados);
+    }
+
     public function moduloAtivo(): bool
     {
         return \App\Core\LayoutHelper::isModuleEnabled('eventos_avaliativos');
     }
 
     /**
-     * @return array{professores:list<array<string,mixed>>,materias:list<array<string,mixed>>,turmas:list<array<string,mixed>>,periodo:array<string,mixed>}
+     * @return array{
+     *   professores:list<array<string,mixed>>,
+     *   materias:list<array<string,mixed>>,
+     *   turmas:list<array<string,mixed>>,
+     *   periodo:array<string,mixed>,
+     *   pares_sugeridos:list<array{materia_id:int,professor_id:int,turmas:list<string>}>
+     * }
      */
     public function catalogoFormulario(int $ano, int $regraId = 0, array $manterTurmaIds = []): array
     {
@@ -113,7 +137,117 @@ class EventoAvaliativoService
             'materias' => $materias,
             'turmas' => $turmas,
             'periodo' => PeriodoLetivo::doAno($ano > 0 ? $ano : (int) date('Y')),
+            'pares_sugeridos' => $this->paresSugeridosDaGrade($turmas, $materias, $professores),
         ];
+    }
+
+    /**
+     * Pares disciplina+professor+turmas a partir da grade horária já publicada.
+     * Agrupa por matéria e professor; turmas do escopo em que o vínculo existe.
+     *
+     * @param list<array<string,mixed>> $turmas
+     * @param list<array<string,mixed>> $materias
+     * @param list<array<string,mixed>> $professores
+     * @return list<array{materia_id:int,professor_id:int,turmas:list<string>}>
+     */
+    private function paresSugeridosDaGrade(array $turmas, array $materias, array $professores): array
+    {
+        if ($turmas === [] || !$this->db->tableExists('grade_horaria')) {
+            return [];
+        }
+
+        $turmaOk = [];
+        foreach ($turmas as $turma) {
+            $id = (int) ($turma['id'] ?? 0);
+            if ($id > 0) {
+                $turmaOk[$id] = true;
+            }
+        }
+        if ($turmaOk === []) {
+            return [];
+        }
+
+        $materiaOk = [];
+        foreach ($materias as $materia) {
+            $id = (int) ($materia['id'] ?? 0);
+            if ($id > 0) {
+                $materiaOk[$id] = true;
+            }
+        }
+        $professorOk = [];
+        foreach ($professores as $professor) {
+            $id = (int) ($professor['id'] ?? 0);
+            if ($id > 0) {
+                $professorOk[$id] = true;
+            }
+        }
+        if ($materiaOk === [] || $professorOk === []) {
+            return [];
+        }
+
+        $marcadores = [];
+        $params = [];
+        $i = 0;
+        foreach (array_keys($turmaOk) as $turmaId) {
+            $chave = 'gt_' . $i;
+            $marcadores[] = ':' . $chave;
+            $params[$chave] = (int) $turmaId;
+            $i++;
+        }
+
+        try {
+            $rows = $this->db->fetchAll(
+                'SELECT DISTINCT g.turma_id, g.materia_id, g.professor_id
+                 FROM grade_horaria g
+                 INNER JOIN professores p ON p.id = g.professor_id AND p.ativo = 1
+                 WHERE g.turma_id IN (' . implode(', ', $marcadores) . ')
+                   AND g.materia_id > 0
+                   AND g.professor_id > 0
+                 ORDER BY g.materia_id ASC, g.professor_id ASC, g.turma_id ASC',
+                $params
+            ) ?: [];
+        } catch (Throwable $e) {
+            error_log('EventoAvaliativoService::paresSugeridosDaGrade: ' . $e->getMessage());
+            return [];
+        }
+
+        $grupos = [];
+        foreach ($rows as $row) {
+            $turmaId = (int) ($row['turma_id'] ?? 0);
+            $materiaId = (int) ($row['materia_id'] ?? 0);
+            $professorId = (int) ($row['professor_id'] ?? 0);
+            if ($turmaId <= 0 || empty($turmaOk[$turmaId])) {
+                continue;
+            }
+            if ($materiaId <= 0 || empty($materiaOk[$materiaId])) {
+                continue;
+            }
+            if ($professorId <= 0 || empty($professorOk[$professorId])) {
+                continue;
+            }
+            $chave = $materiaId . ':' . $professorId;
+            if (!isset($grupos[$chave])) {
+                $grupos[$chave] = [
+                    'materia_id' => $materiaId,
+                    'professor_id' => $professorId,
+                    'turmas' => [],
+                ];
+            }
+            $grupos[$chave]['turmas'][(string) $turmaId] = true;
+        }
+
+        $saida = [];
+        foreach ($grupos as $grupo) {
+            $turmaIds = array_keys($grupo['turmas']);
+            sort($turmaIds, SORT_NUMERIC);
+            $saida[] = [
+                'materia_id' => (int) $grupo['materia_id'],
+                'professor_id' => (int) $grupo['professor_id'],
+                'turmas' => array_values($turmaIds),
+            ];
+        }
+
+        return $saida;
     }
 
     /**
@@ -631,10 +765,24 @@ class EventoAvaliativoService
         return $this->apagarEvento($evento, $usuarioId);
     }
 
+    public function exclusaoDoSubeventoEncerra(int $eventoId, int $blocoId): bool
+    {
+        if ($eventoId <= 0 || $blocoId <= 0) {
+            return false;
+        }
+        foreach ($this->model->listarSubeventos($eventoId) as $sub) {
+            if ((int) ($sub['id'] ?? 0) !== $blocoId) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     /**
-     * @return array{success:bool,error?:string,evento_encerrado?:bool}
+     * @return array{success:bool,error?:string,evento_encerrado?:bool,precisa_confirmacao?:bool}
      */
-    public function excluirSubevento(int $eventoId, int $blocoId, int $usuarioId): array
+    public function excluirSubevento(int $eventoId, int $blocoId, int $usuarioId, bool $confirmarEncerramento = false, bool $forcar = false): array
     {
         $evento = $this->model->findById($eventoId);
         if ($evento === null) {
@@ -652,6 +800,21 @@ class EventoAvaliativoService
             return ['success' => false, 'error' => 'Não é possível excluir "' . $titulo . '" porque já tem nota lançada.'];
         }
 
+        $encerra = $this->exclusaoDoSubeventoEncerra($eventoId, $blocoId);
+        if ($encerra && !$confirmarEncerramento) {
+            return ['success' => false, 'error' => 'Informe sua senha para confirmar a exclusão.'];
+        }
+        if ($encerra && !$forcar) {
+            $consulta = $this->consultarVinculos($eventoId);
+            if (!empty($consulta['exige_confirmacao_forte'])) {
+                return [
+                    'success' => false,
+                    'precisa_confirmacao' => true,
+                    'error' => 'Este evento tem vínculos (notas, calendário ou convocações). Confirme a exclusão digitando EXCLUIR e sua senha.',
+                ];
+            }
+        }
+
         try {
             (new ExamBlock())->delete($blocoId, $usuarioId);
         } catch (Throwable $e) {
@@ -659,7 +822,7 @@ class EventoAvaliativoService
             return ['success' => false, 'error' => 'Não foi possível excluir o subevento.'];
         }
 
-        if ($this->model->listarSubeventos($eventoId) !== []) {
+        if (!$encerra || $this->model->listarSubeventos($eventoId) !== []) {
             return ['success' => true];
         }
 

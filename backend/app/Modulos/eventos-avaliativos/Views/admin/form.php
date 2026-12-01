@@ -51,6 +51,20 @@ $turmasMarcadas = [];
 foreach (($edicao['turmas'] ?? []) as $turmaMarcada) {
     $turmasMarcadas[(int) $turmaMarcada] = true;
 }
+$paresSugeridos = is_array($pares_sugeridos ?? null) ? $pares_sugeridos : [];
+if (!$editando && $turmasMarcadas === []) {
+    foreach ($paresSugeridos as $parSugerido) {
+        if (!is_array($parSugerido)) {
+            continue;
+        }
+        foreach ((array) ($parSugerido['turmas'] ?? []) as $turmaSugerida) {
+            $turmaSugerida = (int) $turmaSugerida;
+            if ($turmaSugerida > 0) {
+                $turmasMarcadas[$turmaSugerida] = true;
+            }
+        }
+    }
+}
 
 $catalogoJs = [
     'professores' => array_map(static function (array $professor): array {
@@ -77,6 +91,13 @@ $catalogoJs = [
             'serie_id' => (int) ($turma['serie_id'] ?? 0),
         ];
     }, $turmas),
+    'pares_sugeridos' => array_values(array_map(static function (array $par): array {
+        return [
+            'materia_id' => (int) ($par['materia_id'] ?? 0),
+            'professor_id' => (int) ($par['professor_id'] ?? 0),
+            'turmas' => array_values(array_map('strval', (array) ($par['turmas'] ?? []))),
+        ];
+    }, array_filter($paresSugeridos, static fn ($par): bool => is_array($par)))),
     'familias' => [],
 ];
 
@@ -107,7 +128,7 @@ foreach ($turmas as $turmaEnsino) {
 ksort($gruposEnsino, SORT_NATURAL | SORT_FLAG_CASE);
 $umSoEnsino = count($gruposEnsino) <= 1;
 $ensinoEdicao = '';
-if ($editando) {
+if ($editando || $turmasMarcadas !== []) {
     foreach ($gruposEnsino as $rotuloEnsino => $listaEnsino) {
         foreach ($listaEnsino as $turmaEnsinoMarcada) {
             if (isset($turmasMarcadas[(int) ($turmaEnsinoMarcada['id'] ?? 0)])) {
@@ -116,7 +137,7 @@ if ($editando) {
             }
         }
     }
-    if (is_array($edicao)) {
+    if ($editando && is_array($edicao)) {
         $edicao['ensino'] = $ensinoEdicao;
     }
 }
@@ -246,7 +267,9 @@ foreach ($familiasTituloJs as $paiTitulo => $cfgTitulo) {
                     <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal-600 text-sm font-semibold text-white">2</span>
                     <div>
                         <p class="text-sm font-semibold text-gray-900">Turmas <span class="text-red-500">*</span></p>
-                        <p class="text-sm text-gray-500 mt-0.5">Escolha o ensino e marque as turmas deste evento.</p>
+                        <p class="text-sm text-gray-500 mt-0.5"><?= !$editando && $paresSugeridos !== []
+                            ? 'Pré-preenchidas pela grade horária. Desmarque o que não quiser neste evento.'
+                            : 'Escolha o ensino e marque as turmas deste evento.' ?></p>
                     </div>
                 </div>
                 <div class="p-5">
@@ -2042,7 +2065,7 @@ foreach ($familiasTituloJs as $paiTitulo => $cfgTitulo) {
             if (card.querySelector('.js-par-campos')) pintarResumoPar(card);
         });
         atualizarAgendas();
-        aplicarDisciplinasDaMatriz();
+        aplicarParesSugeridos(false);
     }
     function nomesDoPar(par, materias, materiaIds, professores) {
         var mat = (catalogo.materias || []).filter(function (m) { return String(m.id) === String(par.materia_id); })[0];
@@ -2503,6 +2526,43 @@ foreach ($familiasTituloJs as $paiTitulo => $cfgTitulo) {
     function paresSemMateria(pares) {
         return !pares.length || pares.every(function (par) { return !par.materia_id; });
     }
+    function limparParesBox(box) {
+        fecharDisciplina();
+        var listaPares = box.querySelector('.js-pares');
+        if (listaPares) listaPares.innerHTML = '';
+        box.setAttribute('data-par', '0');
+    }
+    function aplicarParesSugeridos(forcar) {
+        var box = document.getElementById('pares-padrao');
+        if (!box) return;
+        var atuais = lerPares(box);
+        if (!forcar && !paresSemMateria(atuais)) return;
+        var turmasIds = turmasEvento().map(function (t) { return String(t.id); });
+        if (!turmasIds.length) return;
+        var mapaTurmas = {};
+        turmasIds.forEach(function (id) { mapaTurmas[id] = true; });
+        var sugestoes = Array.isArray(catalogo.pares_sugeridos) ? catalogo.pares_sugeridos : [];
+        var filtrados = [];
+        sugestoes.forEach(function (sug) {
+            if (!sug || !sug.materia_id) return;
+            var turmasPar = (sug.turmas || []).map(String).filter(function (id) { return !!mapaTurmas[id]; });
+            if (!turmasPar.length) return;
+            filtrados.push({
+                materia_id: sug.materia_id,
+                professor_id: sug.professor_id || '',
+                turmas: turmasPar
+            });
+        });
+        if (filtrados.length) {
+            limparParesBox(box);
+            filtrados.forEach(function (par) {
+                adicionarPar(box, par, false);
+            });
+            disciplinasAutoChave = chaveDisciplinas(lerPares(box));
+            return;
+        }
+        aplicarDisciplinasDaMatriz();
+    }
     function aplicarDisciplinasDaMatriz() {
         var box = document.getElementById('pares-padrao');
         if (!box) return;
@@ -2527,10 +2587,7 @@ foreach ($familiasTituloJs as $paiTitulo => $cfgTitulo) {
                     return mat && idsCatalogo[String(mat.id)];
                 });
                 if (!materiasOk.length) return;
-                fecharDisciplina();
-                var listaPares = box.querySelector('.js-pares');
-                if (listaPares) listaPares.innerHTML = '';
-                box.setAttribute('data-par', '0');
+                limparParesBox(box);
                 materiasOk.forEach(function (mat) {
                     var profsDaMat = professoresDaDisciplina(mat.id);
                     adicionarPar(box, {
@@ -2750,7 +2807,6 @@ foreach ($familiasTituloJs as $paiTitulo => $cfgTitulo) {
     if (edicao && edicao.id) {
         aplicarEdicao(edicao);
     } else {
-        adicionarPar(document.getElementById('pares-padrao'), {});
         gerar(1);
     }
 
@@ -2928,6 +2984,13 @@ foreach ($familiasTituloJs as $paiTitulo => $cfgTitulo) {
     if (edicao && edicao.id) {
         filtrarTurmasEnsino();
         remarcarTurmas(edicao.turmas || []);
+    } else {
+        filtrarTurmasEnsino();
+        if ((catalogo.pares_sugeridos || []).length && turmasEvento().length) {
+            aplicarParesSugeridos(true);
+        } else {
+            adicionarPar(document.getElementById('pares-padrao'), {});
+        }
     }
 })();
 </script>

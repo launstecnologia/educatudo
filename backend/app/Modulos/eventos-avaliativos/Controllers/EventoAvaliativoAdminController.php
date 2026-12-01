@@ -12,6 +12,7 @@ use App\Modulos\RegrasAcademicas\Models\RecuperacaoConfig;
 use App\Modulos\RegrasAcademicas\Models\RegraAcademica;
 use App\Modulos\RegrasAcademicas\Services\TipoNotaRegraService;
 use App\Painel\Admin\Controllers\AdminBaseController;
+use App\Painel\Admin\Services\TrilhaCadastroService;
 
 if (!class_exists(__NAMESPACE__ . '\\EventoAvaliativoAdminController', false)) {
 class EventoAvaliativoAdminController extends AdminBaseController
@@ -57,7 +58,8 @@ class EventoAvaliativoAdminController extends AdminBaseController
                 $regraId = 0;
             }
         }
-        $tituloRegra = $regraNome !== '' ? 'Eventos Avaliativos - ' . $regraNome : 'Eventos Avaliativos';
+        $tituloRegra = $regraNome !== '' ? 'Chaveamento — ' . $regraNome : 'Chaveamento';
+        $tituloEventos = 'Eventos avaliativos';
 
         $recuperacao = new RecuperacaoConfig();
         $periodoEspecial = $recuperacao->codigoAceito($ano, $periodoNum, $regraId);
@@ -117,11 +119,15 @@ class EventoAvaliativoAdminController extends AdminBaseController
             }
         }
         $origemDup = $this->service->periodoOrigemDuplicacao($ano, $periodoNum, $regraId);
+        $tituloLista = $rotulo !== '' ? $tituloEventos . ' — ' . $rotulo : $tituloEventos;
         $this->viewWithLayout('admin', 'admin/eventos-avaliativos/index', $this->dados([
-            'title' => $tituloRegra . ' - EducaTudo',
+            'title' => $tituloLista . ' - EducaTudo',
             'regra_id' => $regraId,
             'itens' => $pronto ? $this->service->model()->listar($ano, $periodoNum) : [],
             'schema_pronto' => $pronto,
+            'pode_ordenar' => $pronto
+                && $this->service->model()->temColunaOrdem()
+                && $this->service->model()->temColunaOrdemBloco(),
             'pode_cadastrar' => $this->permitido('cadastrar', true),
             'pode_alterar' => $this->permitido('alterar', true),
             'pode_excluir' => $this->permitido('excluir', true),
@@ -264,6 +270,7 @@ class EventoAvaliativoAdminController extends AdminBaseController
             'materias' => $catalogo['materias'],
             'turmas' => $catalogo['turmas'],
             'periodo' => $catalogo['periodo'],
+            'pares_sugeridos' => $catalogo['pares_sugeridos'] ?? [],
             'ano_letivo' => $ano,
             'anos' => $this->anosDoCadastro(),
             'bimestre_selecionado' => $periodoNum,
@@ -642,6 +649,97 @@ class EventoAvaliativoAdminController extends AdminBaseController
         $this->redirect($voltar . '#evento-' . $id);
     }
 
+    public function reordenar(): void
+    {
+        if (!$this->permitido('alterar', true)) {
+            $this->json(['ok' => false, 'erro' => 'Sem permissão.'], 403);
+            return;
+        }
+        if (!$this->service->model()->tabelasProntas()) {
+            $this->json(['ok' => false, 'erro' => 'Módulo ainda não está pronto nesta escola.'], 422);
+            return;
+        }
+        if (!$this->verifyCsrfToken($_POST['_token'] ?? '')) {
+            $this->json(['ok' => false, 'erro' => 'Token inválido. Tente novamente.'], 419);
+            return;
+        }
+
+        $ano = (int) ($_POST['ano'] ?? 0);
+        $bimestre = (int) ($_POST['bimestre'] ?? $_POST['periodo'] ?? 0);
+        $ids = $this->extrairIdsOrdenadosDoPost();
+        if ($ids === null) {
+            $this->json(['ok' => false, 'erro' => 'Informe a ordem dos eventos.'], 422);
+            return;
+        }
+
+        $res = $this->service->reordenarEventos($ano, $bimestre, $ids);
+        if (empty($res['success'])) {
+            $this->json(['ok' => false, 'erro' => (string) ($res['error'] ?? 'Não foi possível salvar a ordem.')], 422);
+            return;
+        }
+        $this->json(['ok' => true]);
+    }
+
+    public function reordenarSubeventos($id): void
+    {
+        if (!$this->permitido('alterar', true)) {
+            $this->json(['ok' => false, 'erro' => 'Sem permissão.'], 403);
+            return;
+        }
+        if (!$this->service->model()->tabelasProntas()) {
+            $this->json(['ok' => false, 'erro' => 'Módulo ainda não está pronto nesta escola.'], 422);
+            return;
+        }
+        if (!$this->verifyCsrfToken($_POST['_token'] ?? '')) {
+            $this->json(['ok' => false, 'erro' => 'Token inválido. Tente novamente.'], 419);
+            return;
+        }
+
+        $eventoId = (int) $id;
+        $ids = $this->extrairIdsOrdenadosDoPost();
+        if ($ids === null) {
+            $this->json(['ok' => false, 'erro' => 'Informe a ordem dos subeventos.'], 422);
+            return;
+        }
+
+        $res = $this->service->reordenarSubeventos($eventoId, $ids);
+        if (empty($res['success'])) {
+            $this->json(['ok' => false, 'erro' => (string) ($res['error'] ?? 'Não foi possível salvar a ordem.')], 422);
+            return;
+        }
+        $this->json(['ok' => true]);
+    }
+
+    /**
+     * @return list<int>|null
+     */
+    private function extrairIdsOrdenadosDoPost(): ?array
+    {
+        $brutos = $_POST['ids'] ?? null;
+        if ($brutos === null || $brutos === '') {
+            return null;
+        }
+        if (is_string($brutos)) {
+            $decodificado = json_decode($brutos, true);
+            if (!is_array($decodificado)) {
+                return null;
+            }
+            $brutos = $decodificado;
+        }
+        if (!is_array($brutos) || $brutos === []) {
+            return null;
+        }
+        $ids = [];
+        foreach ($brutos as $valor) {
+            $id = (int) $valor;
+            if ($id <= 0) {
+                return null;
+            }
+            $ids[] = $id;
+        }
+        return $ids;
+    }
+
     private function pedidoAjaxMover(): bool
     {
         if ($this->isAjaxRequest()) {
@@ -667,26 +765,23 @@ class EventoAvaliativoAdminController extends AdminBaseController
             return;
         }
         $user = $this->auth->getUser() ?? [];
+        $senha = (string) ($_POST['senha_confirmacao'] ?? '');
+        unset($_POST['senha_confirmacao']);
+        if ($senha === '' || !$this->senhaConfereUsuarioLogado($senha)) {
+            $this->setFlashMessage($senha === '' ? 'Informe sua senha para confirmar a exclusão.' : 'Senha incorreta.', 'error');
+            $this->redirect($voltar);
+            return;
+        }
         $forcar = false;
         $pediuConfirmacao = !empty($_POST['forcar_exclusao']) || array_key_exists('confirmacao_texto', $_POST);
         if ($pediuConfirmacao) {
             $texto = (string) ($_POST['confirmacao_texto'] ?? '');
             if ($texto !== 'EXCLUIR') {
-                unset($_POST['senha_confirmacao']);
                 $this->setFlashMessage('Digite EXCLUIR (em maiúsculas) para confirmar a exclusão.', 'error');
                 $this->redirect($voltar);
                 return;
             }
-            $senha = (string) ($_POST['senha_confirmacao'] ?? '');
-            unset($_POST['senha_confirmacao']);
-            if ($senha === '' || !$this->senhaConfereUsuarioLogado($senha)) {
-                $this->setFlashMessage($senha === '' ? 'Informe sua senha para confirmar a exclusão.' : 'Senha incorreta.', 'error');
-                $this->redirect($voltar);
-                return;
-            }
             $forcar = true;
-        } else {
-            unset($_POST['senha_confirmacao']);
         }
         $res = $this->service->excluir($id, (int) ($user['id'] ?? 0), $forcar);
         if (empty($res['success'])) {
@@ -719,7 +814,27 @@ class EventoAvaliativoAdminController extends AdminBaseController
             return;
         }
         $user = $this->auth->getUser() ?? [];
-        $res = $this->service->excluirSubevento($id, $blocoId, (int) ($user['id'] ?? 0));
+        $senha = (string) ($_POST['senha_confirmacao'] ?? '');
+        unset($_POST['senha_confirmacao']);
+        $encerraEvento = $this->service->exclusaoDoSubeventoEncerra($id, $blocoId);
+        $forcar = false;
+        if ($encerraEvento) {
+            if ($senha === '' || !$this->senhaConfereUsuarioLogado($senha)) {
+                $this->setFlashMessage($senha === '' ? 'Informe sua senha para confirmar a exclusão.' : 'Senha incorreta.', 'error');
+                $this->redirect($voltar);
+                return;
+            }
+            $consulta = $this->service->consultarVinculos($id);
+            if (!empty($consulta['exige_confirmacao_forte'])) {
+                if ((string) ($_POST['confirmacao_texto'] ?? '') !== 'EXCLUIR') {
+                    $this->setFlashMessage('Digite EXCLUIR (em maiúsculas) para confirmar a exclusão.', 'error');
+                    $this->redirect($voltar);
+                    return;
+                }
+                $forcar = true;
+            }
+        }
+        $res = $this->service->excluirSubevento($id, $blocoId, (int) ($user['id'] ?? 0), $encerraEvento, $forcar);
         if (empty($res['success'])) {
             $this->setFlashMessage((string) ($res['error'] ?? 'Não foi possível excluir o subevento.'), 'error');
             $this->redirect($voltar);
@@ -744,6 +859,7 @@ class EventoAvaliativoAdminController extends AdminBaseController
             : $this->anoNoCadastro((int) $anoRaw);
         $layout = new BoletimLayout();
         $flash = $this->getFlashMessage();
+        $usuario = $this->auth->getUser();
         $this->viewWithLayout('admin', 'admin/eventos-avaliativos/boletim_lista', $this->dados([
             'title' => 'Boletim - EducaTudo',
             'current_page' => 'boletim-layout',
@@ -753,9 +869,28 @@ class EventoAvaliativoAdminController extends AdminBaseController
             'schema_pronto' => $layout->identidadePronta(),
             'pode_alterar' => $this->boletimPermitido('alterar', true),
             'pode_excluir' => $this->boletimPermitido('excluir', true),
+            'pode_dev' => is_array($usuario) && (string) ($usuario['perfil_admin'] ?? '') === 'dev',
             'flash_status' => ($flash['type'] ?? '') === 'error' ? 'error' : (($flash['message'] ?? '') !== '' ? 'success' : ''),
             'flash_message' => (string) ($flash['message'] ?? ''),
         ]));
+    }
+
+    public function logsBoletim(): void
+    {
+        $user = $this->auth->getUser();
+        if (!$user || ($user['perfil_admin'] ?? '') !== 'dev') {
+            $this->json(['error' => 'Sem permissão.'], 403);
+            return;
+        }
+
+        try {
+            $logs = (new TrilhaCadastroService($this->db))->listar('boletins');
+        } catch (\Throwable $e) {
+            $this->json(['error' => 'Não foi possível ler os logs de boletim.'], 500);
+            return;
+        }
+
+        $this->json(['success' => true, 'logs' => $logs]);
     }
 
     public function novoBoletim(): void
@@ -1346,7 +1481,7 @@ class EventoAvaliativoAdminController extends AdminBaseController
             $filtrosAtivos++;
         }
         $this->viewWithLayout('admin', 'admin/eventos-avaliativos/lista', $this->dados([
-            'title' => 'Eventos Avaliativos - EducaTudo',
+            'title' => 'Regras de nota - EducaTudo',
             'itens' => $itens,
             'schema_pronto' => $regras->schemaPronto(),
             'ano_padrao' => $anoAtual,
