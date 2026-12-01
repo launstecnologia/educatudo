@@ -316,6 +316,171 @@ class Boletim26ColagService
     }
 
     /**
+     * Ata do itinerário da turma: a turma extra usa o próprio boletim;
+     * a turma regular reúne os itinerários dos alunos dela, na mesma série.
+     *
+     * @return array<string,mixed>
+     */
+    public function contextoAtaItinerario(int $turmaId, int $ano): array
+    {
+        if (!self::ativo()) {
+            throw new \RuntimeException('Ata do itinerário disponível apenas no Colag.');
+        }
+        $ano = ($ano >= 2000 && $ano <= 2100) ? $ano : (int) date('Y');
+        $turma = null;
+        foreach ($this->turmasMedio() as $item) {
+            if ((int) ($item['id'] ?? 0) === $turmaId) {
+                $turma = $item;
+                break;
+            }
+        }
+        if ($turma === null) {
+            throw new \RuntimeException('Turma não encontrada no ensino médio.');
+        }
+        if ($this->ehItinerario($turma)) {
+            $painel = $this->montarPainel($turmaId, 0, $ano, 0, 0, null, true, 'resultado', true, [1, 2, 3, 4], null, false);
+            $relatorios = is_array($painel['relatorios'] ?? null) ? $painel['relatorios'] : [];
+        } else {
+            $ids = [];
+            foreach ($this->alunosDaTurma($turmaId) as $aluno) {
+                $id = (int) ($aluno['id'] ?? 0);
+                if ($id > 0) {
+                    $ids[$id] = true;
+                }
+            }
+            $relatorios = [];
+            foreach ($this->relatoriosItinerario([$turmaId], $ano) as $relatorio) {
+                $alunoId = (int) ($relatorio['aluno']['id'] ?? 0);
+                if ($alunoId > 0 && isset($ids[$alunoId])) {
+                    $relatorios[] = $relatorio;
+                }
+            }
+        }
+        $linhas = $this->linhasAtaItinerario($relatorios);
+        if ($linhas === []) {
+            throw new \RuntimeException('Não há notas de itinerário para esta turma.');
+        }
+        $serie = (int) ($turma['ano_serie'] ?? 0);
+        $etapa = match ($serie) {
+            1 => '1ª Série EM',
+            2 => '2ª Série EM',
+            3 => '3ª Série EM',
+            default => 'Ensino Médio',
+        };
+
+        return [
+            'linhas' => $linhas,
+            'ano_letivo' => (string) $ano,
+            'etapa' => $etapa,
+            'turma_nome' => (string) ($turma['nome'] ?? ''),
+            'turno' => trim((string) ($turma['turno'] ?? '')),
+            'titulo_ata' => 'ATA CONSELHO FINAL - ITINERÁRIO',
+            'embutido' => false,
+            'siglas_cadastro' => [],
+            'glossario' => [],
+        ];
+    }
+
+    /**
+     * Uma linha por aluno, com a média arredondada de cada componente do itinerário.
+     * Sem média mínima: a nota baixa continua visível na ata.
+     *
+     * @param list<array<string,mixed>> $relatorios
+     * @return list<array<string,mixed>>
+     */
+    private function linhasAtaItinerario(array $relatorios): array
+    {
+        $limiar = 6.5;
+        $porAluno = [];
+        foreach ($relatorios as $relatorio) {
+            if (!is_array($relatorio)) {
+                continue;
+            }
+            $aluno = is_array($relatorio['aluno'] ?? null) ? $relatorio['aluno'] : [];
+            $id = (int) ($aluno['id'] ?? 0);
+            $nome = trim((string) ($aluno['nome'] ?? ''));
+            if ($id <= 0 || $nome === '') {
+                continue;
+            }
+            $status = strtoupper((string) ($aluno['status'] ?? ''));
+            if (!isset($porAluno[$id])) {
+                $porAluno[$id] = [
+                    'nome' => $nome,
+                    'transferido' => str_contains($status, 'TRANSFER'),
+                    'materias' => [],
+                ];
+            }
+            foreach ($this->resultadosBimestraisDoRelatorio($relatorio) as $materia => $info) {
+                $bims = is_array($info['bimestres'] ?? null) ? $info['bimestres'] : [];
+                if ($bims === []) {
+                    continue;
+                }
+                $materiaId = (int) ($info['materia_id'] ?? 0);
+                if (!isset($porAluno[$id]['materias'][$materia])) {
+                    $porAluno[$id]['materias'][$materia] = [
+                        'materia_id' => $materiaId,
+                        'bimestres' => [],
+                    ];
+                } elseif ((int) $porAluno[$id]['materias'][$materia]['materia_id'] <= 0 && $materiaId > 0) {
+                    $porAluno[$id]['materias'][$materia]['materia_id'] = $materiaId;
+                }
+                foreach ($bims as $bimestre => $nota) {
+                    if (is_numeric($nota)) {
+                        $porAluno[$id]['materias'][$materia]['bimestres'][(int) $bimestre] = (float) $nota;
+                    }
+                }
+            }
+        }
+
+        $linhas = [];
+        foreach ($porAluno as $aluno) {
+            $componentes = [];
+            $reprovado = false;
+            foreach ($aluno['materias'] as $nome => $materia) {
+                $valores = [];
+                foreach ($materia['bimestres'] as $nota) {
+                    if (is_numeric($nota)) {
+                        $valores[] = (float) $nota;
+                    }
+                }
+                if ($valores === []) {
+                    continue;
+                }
+                $arred = $this->meio(array_sum($valores) / count($valores));
+                $aprovado = $arred >= $limiar;
+                if (!$aprovado) {
+                    $reprovado = true;
+                }
+                $componentes[] = [
+                    'materia_id' => (int) $materia['materia_id'],
+                    'materia_nome' => (string) $nome,
+                    'media_final' => $arred,
+                    'situacao' => $aprovado ? 'aprovado' : 'reprovado_rendimento',
+                ];
+            }
+            if ($componentes === []) {
+                continue;
+            }
+            $linhas[] = [
+                'aluno' => [
+                    'nome' => $aluno['nome'],
+                    'transferido' => $aluno['transferido'],
+                ],
+                'situacao' => $aluno['transferido']
+                    ? 'transferido'
+                    : ($reprovado ? 'reprovado_rendimento' : 'aprovado'),
+                'componentes' => $componentes,
+            ];
+        }
+        usort($linhas, static fn (array $a, array $b): int => strcasecmp(
+            (string) ($a['aluno']['nome'] ?? ''),
+            (string) ($b['aluno']['nome'] ?? '')
+        ));
+
+        return $linhas;
+    }
+
+    /**
      * @param list<int> $alunoIds
      * @return array<int, true>
      */
@@ -1266,6 +1431,7 @@ class Boletim26ColagService
                 'id' => $id,
                 'nome' => trim((string) ($row['nome'] ?? '')),
                 'ra' => trim((string) ($row['ra'] ?? $row['matricula'] ?? '')),
+                'status' => (string) ($row['status'] ?? ''),
             ];
         }
 

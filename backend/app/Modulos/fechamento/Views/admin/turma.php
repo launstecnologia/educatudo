@@ -35,6 +35,17 @@ ob_start();
    class="inline-flex items-center px-4 py-2.5 rounded-lg text-sm font-medium border border-gray-300 bg-white text-gray-700 hover:bg-gray-50">
     <i class="fa-solid fa-file-excel mr-2"></i> Excel
 </a>
+<?php if (\App\Modulos\Boletim26Colag\Services\Boletim26ColagService::ativo()): ?>
+<a href="<?= URL ?>/admin/resultados-finais/turma/<?= $turmaId ?>/ata-itinerario/pdf?<?= htmlspecialchars($qs) ?>"
+   target="_blank" rel="noopener"
+   class="inline-flex items-center px-4 py-2.5 rounded-lg text-sm font-medium border border-gray-300 bg-white text-gray-700 hover:bg-gray-50">
+    <i class="fa-solid fa-file-lines mr-2"></i> Ata do itinerário
+</a>
+<a href="<?= URL ?>/admin/resultados-finais/turma/<?= $turmaId ?>/ata-itinerario/excel?<?= htmlspecialchars($qs) ?>"
+   class="inline-flex items-center px-4 py-2.5 rounded-lg text-sm font-medium border border-gray-300 bg-white text-gray-700 hover:bg-gray-50">
+    <i class="fa-solid fa-file-excel mr-2"></i> Itinerário em Excel
+</a>
+<?php endif; ?>
 <?php
 $page_header_actions = ob_get_clean();
 include __DIR__ . '/../../../../Views/admin/_partials/page_header_list.php';

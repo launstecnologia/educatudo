@@ -6,6 +6,7 @@ $periodoTipo = (string) ($periodo_tipo ?? 'ano');
 $periodoNumero = (int) ($periodo_numero ?? 0);
 $podeAlterar = !empty($pode_alterar);
 $csrfToken = (string) ($csrf_token ?? '');
+$colagAtivo = \App\Modulos\Boletim26Colag\Services\Boletim26ColagService::ativo();
 
 $statusBadge = static function (string $status): string {
     return match (\App\Modulos\Fechamento\Services\FechamentoMaquinaEstados::normalizar($status)) {
@@ -109,6 +110,17 @@ else:
            class="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
             <i class="fa-solid fa-file-excel text-gray-400 w-4 text-center"></i> Ata em Excel
         </a>
+        <?php if ($colagAtivo): ?>
+        <a href="<?= URL ?>/admin/resultados-finais/turma/<?= $tid ?>/ata-itinerario/pdf?<?= htmlspecialchars($qs) ?>"
+           target="_blank" rel="noopener"
+           class="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
+            <i class="fa-solid fa-file-lines text-gray-400 w-4 text-center"></i> Ata do itinerário
+        </a>
+        <a href="<?= URL ?>/admin/resultados-finais/turma/<?= $tid ?>/ata-itinerario/excel?<?= htmlspecialchars($qs) ?>"
+           class="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
+            <i class="fa-solid fa-file-excel text-gray-400 w-4 text-center"></i> Ata do itinerário em Excel
+        </a>
+        <?php endif; ?>
         <?php if ($periodoEncerrado): ?>
         <a href="<?= URL ?>/admin/fechamento/impressao-lote?<?= htmlspecialchars($qs) ?>&amp;turma_id=<?= $tid ?>"
            class="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">

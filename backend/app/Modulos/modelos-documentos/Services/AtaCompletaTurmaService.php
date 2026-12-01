@@ -1077,7 +1077,17 @@ class AtaCompletaTurmaService
             $ident[] = in_array($campo, ['turno', 'etapa'], true) ? mb_strtoupper($valor) : $valor;
         }
 
-        return $this->arquivoXlsx($ident, $colunas, $dados, $this->logoDaAta($contexto));
+        return $this->arquivoXlsx($ident, $colunas, $dados, $this->logoDaAta($contexto), $this->tituloAta($contexto));
+    }
+
+    /**
+     * @param array<string,mixed> $contexto
+     */
+    private function tituloAta(array $contexto): string
+    {
+        $titulo = trim((string) ($contexto['titulo_ata'] ?? ''));
+
+        return $titulo !== '' ? $titulo : 'ATA CONSELHO FINAL - RENDIMENTO ESCOLAR';
     }
 
     /**
@@ -1153,7 +1163,7 @@ class AtaCompletaTurmaService
      * @param list<list<string>> $dados
      * @param array{bin:string,ext:string,largura:int,altura:int}|null $logo
      */
-    private function arquivoXlsx(array $ident, array $colunas, array $dados, ?array $logo = null): string
+    private function arquivoXlsx(array $ident, array $colunas, array $dados, ?array $logo = null, string $titulo = 'ATA CONSELHO FINAL - RENDIMENTO ESCOLAR'): string
     {
         if (!class_exists(\ZipArchive::class)) {
             throw new \RuntimeException('Extensão ZipArchive indisponível no servidor.');
@@ -1171,7 +1181,7 @@ class AtaCompletaTurmaService
         $zip->addFromString('xl/workbook.xml', $this->xlsxWorkbook());
         $zip->addFromString('xl/_rels/workbook.xml.rels', $this->xlsxRelsWorkbook());
         $zip->addFromString('xl/styles.xml', $this->xlsxEstilos());
-        $zip->addFromString('xl/worksheets/sheet1.xml', $this->xlsxPlanilha($ident, $colunas, $dados, $logo));
+        $zip->addFromString('xl/worksheets/sheet1.xml', $this->xlsxPlanilha($ident, $colunas, $dados, $logo, $titulo));
         if ($logo !== null) {
             $zip->addFromString('xl/worksheets/_rels/sheet1.xml.rels', $this->xlsxRelsPlanilha());
             $zip->addFromString('xl/drawings/drawing1.xml', $this->xlsxDesenho($logo));
@@ -1285,7 +1295,7 @@ class AtaCompletaTurmaService
      * @param list<list<string>> $dados
      * @param array{bin:string,ext:string,largura:int,altura:int}|null $logo
      */
-    private function xlsxPlanilha(array $ident, array $colunas, array $dados, ?array $logo = null): string
+    private function xlsxPlanilha(array $ident, array $colunas, array $dados, ?array $logo = null, string $titulo = 'ATA CONSELHO FINAL - RENDIMENTO ESCOLAR'): string
     {
         $total = count($colunas);
         $ultima = $this->xlsxColuna(max(0, $total - 1));
@@ -1301,7 +1311,7 @@ class AtaCompletaTurmaService
             $cabeca[0] = ['', 8];
             $cabeca[1] = ['', 8];
         }
-        $cabeca[2] = ['ATA CONSELHO FINAL - RENDIMENTO ESCOLAR', 1];
+        $cabeca[2] = [$titulo, 1];
         $faixa = array_fill(0, $total, ['', 3]);
         $faixa[0] = [$identTexto, 2];
         $nomes = array_fill(0, $total, ['', 3]);
@@ -1489,7 +1499,7 @@ class AtaCompletaTurmaService
         $colunasNota = count($grupo) + ($comResultado ? 1 : 0);
         $html = '<thead><tr class="linha-titulo">'
             . '<th colspan="2" class="logo"><!--LOGO--></th>'
-            . '<th colspan="' . max(1, $colunasNota) . '" class="titulo">ATA CONSELHO FINAL - RENDIMENTO ESCOLAR</th>'
+            . '<th colspan="' . max(1, $colunasNota) . '" class="titulo">' . $this->e($this->tituloAta($contexto)) . '</th>'
             . '</tr><tr>'
             . '<th colspan="2" class="ident">' . $this->identHtml($contexto) . '</th>';
         foreach ($grupo as $i => $comp) {

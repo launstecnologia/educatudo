@@ -303,6 +303,71 @@ class ResultadoFinalAdminController extends AdminBaseController
         }
     }
 
+    public function ataItinerarioPdf($turmaId): void
+    {
+        if (!$this->enforceAdminPermissionKey('resultados_finais', 'visualizar', false)) {
+            return;
+        }
+        try {
+            $this->prepararSaidaPdf();
+            $contexto = $this->contextoAtaItinerario((int) $turmaId);
+            $html = (new \App\Modulos\ModelosDocumentos\Services\AtaCompletaTurmaService())->html($contexto);
+            $html = str_replace('<!--LOGO-->', (string) ($contexto['logo_html'] ?? ''), $html);
+            $this->outputPdf($html, 'ata_itinerario_turma_' . (int) $turmaId . '.pdf', 'landscape', 'A4');
+        } catch (\Throwable $e) {
+            $this->abortarSaidaPdf();
+            $this->setFlashMessage($e->getMessage(), 'error');
+            $this->redirect($this->urlTurma((int) $turmaId));
+        }
+    }
+
+    public function ataItinerarioExcel($turmaId): void
+    {
+        if (!$this->enforceAdminPermissionKey('resultados_finais', 'visualizar', false)) {
+            return;
+        }
+        try {
+            $contexto = $this->contextoAtaItinerario((int) $turmaId);
+            $bytes = (new \App\Modulos\ModelosDocumentos\Services\AtaCompletaTurmaService())->xlsx($contexto);
+            $turma = (string) ($contexto['turma_nome'] ?? 'turma');
+            $slug = strtolower((string) preg_replace('/[^a-z0-9]+/i', '-', $turma));
+            $slug = trim($slug, '-');
+            if ($slug === '') {
+                $slug = 'turma-' . (int) $turmaId;
+            }
+            $this->abortarSaidaPdf();
+            $nome = $this->nomeArquivoPdf('ata-itinerario-' . $slug . '.xlsx');
+            header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+            header('Content-Disposition: attachment; filename="' . $nome . '"');
+            header('Content-Length: ' . strlen($bytes));
+            echo $bytes;
+            exit;
+        } catch (\Throwable $e) {
+            $this->abortarSaidaPdf();
+            $this->setFlashMessage($e->getMessage(), 'error');
+            $this->redirect($this->urlTurma((int) $turmaId));
+        }
+    }
+
+    /**
+     * @return array<string,mixed>
+     */
+    private function contextoAtaItinerario(int $turmaId): array
+    {
+        $contexto = (new \App\Modulos\Boletim26Colag\Services\Boletim26ColagService())->contextoAtaItinerario(
+            $turmaId,
+            (int) ($_GET['ano_letivo'] ?? date('Y'))
+        );
+        try {
+            $contexto['logo_html'] = (new \App\Modulos\ModelosDocumentos\Services\ModeloDocumentoService($this->db))
+                ->logoHtmlInstitucional(null, $this->config ?? null);
+        } catch (\Throwable $e) {
+            $contexto['logo_html'] = '';
+        }
+
+        return $contexto;
+    }
+
     public function boletimPdf($alunoId): void
     {
         if (!$this->enforceAdminPermissionKey('resultados_finais', 'visualizar', false)) {
