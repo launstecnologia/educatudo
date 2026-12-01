@@ -18,6 +18,7 @@
     <div id="exam-secure-root">
         <?= $content ?? '' ?>
     </div>
+    <?= \App\Core\CspPolitica::tagDelegacaoEventos() ?>
     <?php if (!empty($additional_js)): ?><?= $additional_js ?><?php endif; ?>
     <script>window.EDUCATUDO_URL = <?= json_encode(defined('URL') ? URL : '') ?>;</script>
     <script src="<?= (defined('URL') ? URL : '') ?>/public/static/js/student-presence.js?v=20250608b"></script>

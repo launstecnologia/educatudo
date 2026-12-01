@@ -976,19 +976,37 @@ function aplicarBloqueiosSeguranca() {
         return (window._trocandoMateriaAte && Date.now() < window._trocandoMateriaAte)
             || (window._abrindoMateriaAte && Date.now() < window._abrindoMateriaAte);
     }
+    var saidasEmbed = 0;
     document.addEventListener('keydown', function(e) {
-        if (e.key === 'Escape' || e.key === 'F11') {
+        if (e.key !== 'Escape' && e.key !== 'F11') return;
+        if (e.repeat) return;
+        if (trocaDeMateriaEmAndamento() || window._finalizandoProva || window._provaCancelada) {
+            return;
+        }
+        saidasEmbed++;
+        var motivoTecla = e.key === 'Escape' ? 'tecla_esc' : 'tecla_f11';
+        if (typeof registrarMotivoSaidaSeguro === 'function') {
+            registrarMotivoSaidaSeguro(motivoTecla);
+        }
+        registrarLogProvaEvento('tentativa_sair_tela_cheia', 'Tecla ' + e.key + ' durante prova em modo seguro/embed. Tentativa ' + saidasEmbed + '.');
+        if (saidasEmbed < 2) {
             e.preventDefault();
             e.stopImmediatePropagation();
-            if (trocaDeMateriaEmAndamento() || window._finalizandoProva || window._provaCancelada) {
-                return false;
-            }
-            if (typeof registrarMotivoSaidaSeguro === 'function') {
-                registrarMotivoSaidaSeguro(e.key === 'Escape' ? 'tecla_esc' : 'tecla_f11');
-            }
-            registrarLogProvaEvento('tentativa_sair_tela_cheia', 'Tecla ' + e.key + ' durante prova em modo seguro/embed.');
-            mostrarModal('Atenção', 'Para sair da prova, finalize todas as matérias e use o botão "Sair do modo prova" na tela principal.');
+            mostrarModal('Atenção', 'Esta é a primeira tentativa de sair. Se você sair de novo, a prova será cancelada.');
+            return;
         }
+        window._provaCancelada = true;
+        if (typeof cancelarBlocoModoSeguroNoServidor === 'function') {
+            cancelarBlocoModoSeguroNoServidor('segunda_saida_tela_cheia');
+        }
+        try {
+            if (window.parent && typeof window.parent.registrarSegundaSaidaModoSeguro === 'function') {
+                window.parent.registrarSegundaSaidaModoSeguro(motivoTecla);
+            } else if (window.parent) {
+                window.parent.postMessage({ tipo: 'segunda_saida_modo_seguro', motivo: motivoTecla }, '*');
+            }
+        } catch (err) {}
+        e.stopImmediatePropagation();
     }, true);
     <?php endif; ?>
     // Bloquear TODO o teclado exceto em campos de resposta e botões permitidos (navegação/finalizar)

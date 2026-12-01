@@ -203,6 +203,8 @@ if ($bloco && !empty($bloco['data_prova']) && !empty($bloco['hora_fim'])) {
         try {
             var iframeProva = document.getElementById('iframe-prova');
             if (iframeProva && iframeProva.contentWindow) {
+                iframeProva.contentWindow._provaCancelada = true;
+                iframeProva.contentWindow._finalizandoProva = true;
                 iframeProva.contentWindow.postMessage({ tipo: 'prova_cancelada_bloco' }, '*');
             }
         } catch (e) {}
@@ -342,21 +344,51 @@ if ($bloco && !empty($bloco['data_prova']) && !empty($bloco['hora_fim'])) {
         }, 1000);
     }
 
-    function mostrarModalCancelarProva() {
-        var motivo = motivoSaidaRecente('segunda_saida_tela_cheia');
+    function urlCancelamentoProva() {
+        return '<?= URL ?>/aluno/provas?cancelar_bloco=' + blocoIdCancelar;
+    }
+
+    function irParaMinhasProvasCancelada() {
+        permitirSair = true;
         cancelamentoIniciado = true;
+        window.location.replace(urlCancelamentoProva());
+    }
+
+    window.registrarSegundaSaidaModoSeguro = function(motivo) {
+        registrarAcaoSeguranca(motivo || 'segunda_saida_tela_cheia');
+        saiuFullscreenContagem = 2;
+        if (cancelamentoIniciado) {
+            irParaMinhasProvasCancelada();
+            return;
+        }
+        mostrarModalCancelarProva();
+    };
+
+    function mostrarModalCancelarProva() {
+        if (timerPrimeiraSaida) {
+            clearInterval(timerPrimeiraSaida);
+            timerPrimeiraSaida = null;
+        }
+        var motivo = motivoSaidaRecente('segunda_saida_tela_cheia');
+        permitirSair = true;
+        cancelamentoIniciado = true;
+        esconderOverlayTelaCheia();
         fecharIframeProva();
         cancelarBlocoSeguroAgora(motivo);
         var el = document.getElementById('modal-aviso');
-        if (!el) return;
+        if (!el) {
+            irParaMinhasProvasCancelada();
+            return;
+        }
         document.getElementById('modal-aviso-titulo').textContent = 'Prova cancelada';
         document.getElementById('modal-aviso-msg').textContent = 'Sua prova foi cancelada por saída do modo seguro. Apenas o coordenador pode liberar nova tentativa. Você será redirecionado para Minhas Provas.';
-        document.getElementById('modal-aviso-ok').textContent = 'OK';
+        var ok = document.getElementById('modal-aviso-ok');
+        ok.textContent = 'OK';
         el.style.display = 'flex';
+        el.style.zIndex = '2147483646';
         el.classList.remove('hidden');
-        document.getElementById('modal-aviso-ok').onclick = function() {
-            permitirSair = true;
-            window.location.href = '<?= URL ?>/aluno/provas?cancelar_bloco=' + blocoIdCancelar;
+        ok.onclick = function() {
+            irParaMinhasProvasCancelada();
         };
     }
 
@@ -654,6 +686,17 @@ if ($bloco && !empty($bloco['data_prova']) && !empty($bloco['hora_fim'])) {
         document.addEventListener('fullscreenchange', tratarSaidaFullscreen);
         document.addEventListener('webkitfullscreenchange', tratarSaidaFullscreen);
 
+        document.addEventListener('keydown', function(e) {
+            if (!modoSeguroAtivo || permitirSair) return;
+            if (e.key !== 'Escape' && e.key !== 'F11') return;
+            if (e.repeat) return;
+            if (estaEmFullscreen()) return;
+            if (!entrouFullscreenUmaVez && saiuFullscreenContagem < 1) return;
+            if (saiuFullscreenContagem < 1 && !cancelamentoIniciado) return;
+            registrarAcaoSeguranca(e.key === 'Escape' ? 'tecla_esc' : 'tecla_f11');
+            window.registrarSegundaSaidaModoSeguro(e.key === 'Escape' ? 'tecla_esc' : 'tecla_f11');
+        }, true);
+
         document.addEventListener('click', function(e) {
             var a = e.target && e.target.closest('a');
             if (a && a.classList && a.classList.contains('link-saida-permitida')) {
@@ -724,6 +767,12 @@ if ($bloco && !empty($bloco['data_prova']) && !empty($bloco['hora_fim'])) {
             if (!e.data || !e.data.tipo) return;
             if (e.data.tipo === 'acao_seguranca' && e.data.motivo) {
                 registrarAcaoSeguranca(e.data.motivo);
+                return;
+            }
+            if (e.data.tipo === 'segunda_saida_modo_seguro') {
+                if (typeof window.registrarSegundaSaidaModoSeguro === 'function') {
+                    window.registrarSegundaSaidaModoSeguro(e.data.motivo || 'segunda_saida_tela_cheia');
+                }
                 return;
             }
             if (e.data.tipo === 'finalizando_materia') {
