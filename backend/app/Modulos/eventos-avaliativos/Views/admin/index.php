@@ -87,7 +87,8 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
     </form>
     <div class="relative min-w-0 flex-1">
         <i class="fa-solid fa-magnifying-glass pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" aria-hidden="true"></i>
-        <input type="search" id="eventos-busca" placeholder="Buscar por nome, referência ou sigla..."
+        <input type="text" id="eventos-busca" name="busca_evento" autocomplete="off" autocorrect="off" spellcheck="false"
+               placeholder="Buscar por nome, referência ou sigla..."
                class="w-full rounded-lg border border-gray-300 bg-white py-2.5 pl-10 pr-3 text-sm text-gray-800 placeholder:text-gray-400">
     </div>
     <div class="flex flex-wrap items-center gap-2">
@@ -783,6 +784,8 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
             animation: 180,
             handle: '[data-drag-handle="evento"]',
             draggable: '[data-evento-card]',
+            filter: 'a, button, input, select, textarea, label, [data-dropdown]',
+            preventOnFilter: false,
             ghostClass: 'evento-sortable-ghost',
             chosenClass: 'evento-sortable-chosen',
             dragClass: 'evento-sortable-drag',
@@ -800,6 +803,8 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                 animation: 160,
                 handle: '[data-drag-handle="subevento"]',
                 draggable: '[data-subevento-row]',
+                filter: 'a, button, input, select, textarea, label, [data-dropdown]',
+                preventOnFilter: false,
                 ghostClass: 'evento-sortable-ghost',
                 chosenClass: 'evento-sortable-chosen',
                 dragClass: 'evento-sortable-drag',
@@ -833,7 +838,7 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
     if (recolher) recolher.addEventListener('click', function () { definirAbertos(false); });
 
     if (!campo) return;
-    campo.addEventListener('input', function () {
+    function filtrarEventos() {
         var termo = campo.value.trim().toLowerCase();
         var visiveis = 0;
         cards().forEach(function (card) {
@@ -846,6 +851,14 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
             contagem.textContent = visiveis === 1 ? '1 resultado encontrado.' : visiveis + ' resultados encontrados.';
         }
         if (vazio) vazio.classList.toggle('hidden', visiveis > 0);
+    }
+    campo.addEventListener('input', function () {
+        if (document.activeElement !== campo) {
+            campo.value = '';
+            filtrarEventos();
+            return;
+        }
+        filtrarEventos();
     });
 })();
 </script>

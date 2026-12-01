@@ -36,6 +36,14 @@ $GLOBALS['__row_actions_dropdown_js_done'] = true;
         menu.style.top = top + 'px';
     }
 
+    var ignorarScrollAte = 0;
+
+    document.addEventListener('mousedown', function (e) {
+        if (e.target.closest('[data-dropdown-toggle]')) {
+            e.stopPropagation();
+        }
+    }, true);
+
     document.addEventListener('click', function (e) {
         var toggle = e.target.closest('[data-dropdown-toggle]');
         if (toggle) {
@@ -44,7 +52,10 @@ $GLOBALS['__row_actions_dropdown_js_done'] = true;
             if (!menu) return;
             var wasHidden = menu.classList.contains('hidden');
             closeAllMenus();
-            if (wasHidden) positionMenu(toggle, menu);
+            if (wasHidden) {
+                positionMenu(toggle, menu);
+                ignorarScrollAte = Date.now() + 400;
+            }
             e.stopPropagation();
             return;
         }
@@ -69,6 +80,9 @@ $GLOBALS['__row_actions_dropdown_js_done'] = true;
     });
     window.addEventListener('scroll', function () {
         if (document.documentElement.getAttribute('data-native-file-picker') === '1') {
+            return;
+        }
+        if (Date.now() < ignorarScrollAte) {
             return;
         }
         closeAllMenus();
