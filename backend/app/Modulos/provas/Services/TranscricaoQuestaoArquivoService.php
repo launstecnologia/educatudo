@@ -1191,19 +1191,120 @@ class TranscricaoQuestaoArquivoService
         if ($original === '') {
             return '';
         }
-        $compostoOriginal = $this->compactar($original);
+        $formatado = $this->preservarParagrafos($original);
+        $compostoOriginal = $this->compactar($formatado);
         $compostoModelo = $this->compactar($modelo);
-        if (mb_strlen($compostoOriginal) <= mb_strlen($compostoModelo) + 40) {
+        $conteudoConfere = $compostoModelo === '' || mb_strpos($compostoOriginal, $compostoModelo) !== false;
+        if (!$conteudoConfere) {
+            $final = mb_substr($compostoModelo, -60);
+            $conteudoConfere = mb_strlen($final) >= 20 && mb_strpos($compostoOriginal, $final) !== false;
+        }
+        if (!$conteudoConfere) {
             return '';
         }
-        if ($compostoModelo !== '' && mb_strpos($compostoOriginal, $compostoModelo) === false) {
-            $final = mb_substr($compostoModelo, -60);
-            if (mb_strlen($final) < 20 || mb_strpos($compostoOriginal, $final) === false) {
-                return '';
-            }
+        $maisLongo = mb_strlen($compostoOriginal) > mb_strlen($compostoModelo) + 40;
+        $maisEspacado = substr_count($formatado, "\n") > substr_count($modelo, "\n");
+        if (!$maisLongo && !$maisEspacado) {
+            return '';
         }
 
-        return $original;
+        return $formatado;
+    }
+
+    /**
+     * Junta a quebra de linha da imagem e mantém uma linha em branco entre parágrafos.
+     */
+    private function preservarParagrafos(string $texto): string
+    {
+        $texto = trim(str_replace(["\r\n", "\r"], "\n", $texto));
+        if ($texto === '') {
+            return '';
+        }
+        $partes = preg_split("/\n\s*\n/u", $texto) ?: [];
+        if (count($partes) >= 2) {
+            $paragrafos = [];
+            foreach ($partes as $parte) {
+                $junto = $this->juntarLinhasDoParagrafo($parte);
+                if ($junto !== '') {
+                    $paragrafos[] = $junto;
+                }
+            }
+
+            return implode("\n\n", $paragrafos);
+        }
+
+        return $this->reconstruirParagrafos($texto);
+    }
+
+    private function juntarLinhasDoParagrafo(string $parte): string
+    {
+        $linhas = [];
+        foreach (explode("\n", $parte) as $linha) {
+            $linha = trim($linha);
+            if ($linha !== '') {
+                $linhas[] = $linha;
+            }
+        }
+        $atual = '';
+        foreach ($linhas as $linha) {
+            if ($atual === '') {
+                $atual = $linha;
+                continue;
+            }
+            if (str_ends_with($atual, '-')) {
+                $atual = mb_substr($atual, 0, -1) . $linha;
+                continue;
+            }
+            $atual .= ' ' . $linha;
+        }
+
+        return $atual;
+    }
+
+    private function reconstruirParagrafos(string $texto): string
+    {
+        $linhas = [];
+        foreach (explode("\n", $texto) as $linha) {
+            $linha = trim($linha);
+            if ($linha !== '') {
+                $linhas[] = $linha;
+            }
+        }
+        if (count($linhas) <= 1) {
+            return trim($texto);
+        }
+        $paragrafos = [];
+        $atual = '';
+        foreach ($linhas as $linha) {
+            if ($atual === '') {
+                $atual = $linha;
+                continue;
+            }
+            if (str_ends_with($atual, '-')) {
+                $atual = mb_substr($atual, 0, -1) . $linha;
+                continue;
+            }
+            if ($this->fechaParagrafo($atual) && preg_match('/^\p{Lu}/u', $linha) === 1) {
+                $paragrafos[] = $atual;
+                $atual = $linha;
+                continue;
+            }
+            $atual .= ' ' . $linha;
+        }
+        if ($atual !== '') {
+            $paragrafos[] = $atual;
+        }
+
+        return implode("\n\n", $paragrafos);
+    }
+
+    private function fechaParagrafo(string $linha): bool
+    {
+        if (preg_match('/(?:^|\s)(?:dr|dra|sr|sra|prof|profa|etc|av|p[aá]g)\.$/iu', $linha) === 1) {
+            return false;
+        }
+
+        return preg_match('/[.!?:]["\'”’)]*$/u', $linha) === 1;
     }
 
     /**
@@ -1559,7 +1660,8 @@ class TranscricaoQuestaoArquivoService
      */
     private function montarEnunciado(string $texto, array $urls): string
     {
-        $html = nl2br(htmlspecialchars($texto, ENT_QUOTES, 'UTF-8'));
+        $texto = $this->preservarParagrafos($texto);
+        $html = nl2br(htmlspecialchars($texto, ENT_QUOTES, 'UTF-8'), false);
         foreach ($urls as $url) {
             $segura = htmlspecialchars($url, ENT_QUOTES, 'UTF-8');
             $html .= '<p><img src="' . $segura . '" data-uploaded="1" alt="" style="max-width:100%;height:auto;"></p>';
