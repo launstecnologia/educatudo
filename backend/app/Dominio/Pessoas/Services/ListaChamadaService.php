@@ -517,17 +517,17 @@ class ListaChamadaService
     {
         $partes = [];
         if ($this->alunoTemColuna('ra')) {
-            $partes[] = "UPPER(TRIM({$alias}.ra)) = 'C001'";
+            $partes[] = "COALESCE(UPPER(TRIM({$alias}.ra)), '') = 'C001'";
         }
         if ($this->alunoTemColuna('codigo_aluno')) {
-            $partes[] = "UPPER(TRIM({$alias}.codigo_aluno)) = 'C001'";
+            $partes[] = "COALESCE(UPPER(TRIM({$alias}.codigo_aluno)), '') = 'C001'";
         }
         if ($this->alunoTemColuna('email')) {
-            $partes[] = "LOWER(TRIM({$alias}.email)) = 'joao.silva@escola.com'";
+            $partes[] = "COALESCE(LOWER(TRIM({$alias}.email)), '') = 'joao.silva@escola.com'";
         }
-        $partes[] = "UPPER(TRIM({$alias}.nome)) IN ('JOÃO SILVA TESTE GERAL', 'JOAO SILVA TESTE GERAL')";
+        $partes[] = "COALESCE(UPPER(TRIM({$alias}.nome)), '') IN ('JOÃO SILVA TESTE GERAL', 'JOAO SILVA TESTE GERAL')";
         if ($this->alunoTemColuna('nome_social')) {
-            $partes[] = "UPPER(TRIM({$alias}.nome_social)) IN ('JOÃO SILVA TESTE GERAL', 'JOAO SILVA TESTE GERAL')";
+            $partes[] = "COALESCE(UPPER(TRIM({$alias}.nome_social)), '') IN ('JOÃO SILVA TESTE GERAL', 'JOAO SILVA TESTE GERAL')";
         }
 
         return '(' . implode(' OR ', $partes) . ')';
