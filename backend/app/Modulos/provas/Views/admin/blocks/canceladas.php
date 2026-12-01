@@ -41,9 +41,13 @@ $csrfToken = (string) ($csrf_token ?? '');
     <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
         <h3 class="text-lg font-semibold text-gray-900">Provas canceladas que precisam de liberação</h3>
         <?php if ($totalCanceladas > 0): ?>
+        <?php
+            $rotuloProvas = $totalCanceladas === 1 ? 'prova' : 'provas';
+            $msgLiberarTodos = 'Liberar nova tentativa para todos desta lista (' . $totalCanceladas . ' ' . $rotuloProvas . ')? As respostas atuais serão apagadas e cada aluno precisará refazer a prova.';
+        ?>
         <form method="post"
               action="<?= URL ?>/admin/provas/blocos/<?= (int)$bloco['id'] ?>/liberar-tentativas"
-              data-csp-confirm="Liberar nova tentativa para todos desta lista (&lt;?= (int)$totalCanceladas ?&gt; prova&lt;?= $totalCanceladas === 1 ? &#039;&#039; : &#039;s&#039; ?&gt;)? As respostas atuais serão apagadas e cada aluno precisará refazer a prova.">
+              data-csp-confirm="<?= htmlspecialchars($msgLiberarTodos, ENT_QUOTES, 'UTF-8') ?>">
             <input type="hidden" name="_token" value="<?= htmlspecialchars($csrfToken) ?>">
             <button type="submit"
                     class="inline-flex items-center gap-2 bg-amber-600 hover:bg-amber-700 text-white px-4 py-2 rounded-lg text-sm font-medium">
@@ -91,7 +95,14 @@ $csrfToken = (string) ($csrf_token ?? '');
                             </button>
                         </form>
                         <?php endif; ?>
-                        <form method="post" action="<?= URL ?>/admin/provas/liberar-tentativa/<?= (int)$row['prova_id'] ?>/<?= (int)$row['aluno_id'] ?>" class="inline" data-csp-confirm="Liberar nova tentativa para &lt;?= htmlspecialchars(addslashes($row[&#039;aluno_nome&#039;] ?? &#039;&#039;)) ?&gt;? As respostas atuais serão apagadas e o aluno precisará refazer a prova.">
+                        <?php
+                            $nomeAluno = trim((string) ($row['aluno_nome'] ?? ''));
+                            if ($nomeAluno === '') {
+                                $nomeAluno = 'este aluno';
+                            }
+                            $msgLiberar = 'Liberar nova tentativa para ' . $nomeAluno . '? As respostas atuais serão apagadas e o aluno precisará refazer a prova.';
+                        ?>
+                        <form method="post" action="<?= URL ?>/admin/provas/liberar-tentativa/<?= (int)$row['prova_id'] ?>/<?= (int)$row['aluno_id'] ?>" class="inline" data-csp-confirm="<?= htmlspecialchars($msgLiberar, ENT_QUOTES, 'UTF-8') ?>">
                             <input type="hidden" name="return_url" value="/admin/provas/blocos/<?= (int)$bloco['id'] ?>/canceladas">
                             <button type="submit" class="bg-amber-600 hover:bg-amber-700 text-white px-3 py-1.5 rounded text-sm font-medium cursor-pointer">
                                 Liberar nova tentativa
