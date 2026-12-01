@@ -100,10 +100,10 @@ $page_header_actions = ob_get_clean();
     <?php endforeach; ?>
 </div>
 
-<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
             <!-- Turma Info Card -->
-            <div class="lg:col-span-2">
-                <div class="bg-white rounded-xl shadow-sm border border-gray-200">
+            <div class="lg:col-span-2 h-full">
+                <div class="bg-white rounded-xl shadow-sm border border-gray-200 h-full">
                     <div class="px-6 py-4 border-b border-gray-200">
                         <h3 class="text-lg font-semibold text-gray-900">Informações da turma</h3>
                     </div>
@@ -167,6 +167,47 @@ $page_header_actions = ob_get_clean();
                         </div>
                     </div>
                 </div>
+            </div>
+
+            <div class="h-full">
+                <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 h-full flex flex-col">
+                    <h3 class="text-lg font-semibold text-gray-900 mb-4">Ações rápidas</h3>
+                    <div class="space-y-3">
+                        <?php if ($matriculas_schema_ready): ?>
+                        <button type="button" data-csp-click="abrirModalVincularAluno"
+                                class="btn-primary-custom w-full inline-flex items-center justify-center px-4 py-2.5 rounded-lg text-sm font-semibold hover:opacity-90">
+                            <i class="fa-solid fa-user-plus mr-2"></i>
+                            Vincular aluno
+                        </button>
+                        <?php endif; ?>
+                        <?php if ($cursoExtra): ?>
+                        <a href="<?= URL ?>/admin/turmas/<?= $turmaId ?>/export-alunos-csv"
+                           class="w-full inline-flex items-center justify-center px-4 py-2.5 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 transition-colors">
+                            <i class="fa-solid fa-file-csv mr-2 text-gray-500"></i>
+                            Exportar alunos (CSV)
+                        </a>
+                        <?php endif; ?>
+                        <?php if ($cursoId > 0): ?>
+                        <a href="<?= URL ?>/admin/curso/<?= $cursoId ?>/importar-alunos?turma_id=<?= $turmaId ?>"
+                           class="w-full inline-flex items-center justify-center px-4 py-2.5 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 transition-colors">
+                            <i class="fa-solid fa-file-import mr-2 text-gray-500"></i>
+                            Importar / vincular (CSV)
+                        </a>
+                        <?php endif; ?>
+                        <button type="button" data-csp-click="toggleStatus" data-csp-arg="<?= $turma['id'] ?? 0 ?>, <?= ($turma['ativo'] ?? 0) ? 'false' : 'true' ?>"
+                                class="w-full inline-flex items-center justify-center px-4 py-2.5 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 transition-colors">
+                            <i class="fa-solid fa-power-off mr-2 text-gray-500"></i>
+                            <?= ($turma['ativo'] ?? 0) ? 'Desativar' : 'Ativar' ?>
+                        </button>
+                        <button type="button" data-csp-click="deleteTurma" data-csp-arg="<?= $turma['id'] ?? 0 ?>"
+                                class="w-full inline-flex items-center justify-center px-4 py-2.5 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors text-sm font-medium">
+                            <i class="fa-solid fa-trash-can mr-2"></i>
+                            Excluir turma
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
 
                 <!-- Alunos da Turma -->
                 <div class="mt-6 bg-white rounded-xl shadow-sm border border-gray-200">
@@ -305,47 +346,6 @@ $page_header_actions = ob_get_clean();
                         <?php endif; ?>
                     </div>
                 </div>
-            </div>
-
-            <div class="space-y-6">
-                <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-                    <h3 class="text-lg font-semibold text-gray-900 mb-4">Ações rápidas</h3>
-                    <div class="space-y-3">
-                        <?php if ($matriculas_schema_ready): ?>
-                        <button type="button" data-csp-click="abrirModalVincularAluno"
-                                class="btn-primary-custom w-full inline-flex items-center justify-center px-4 py-2.5 rounded-lg text-sm font-semibold hover:opacity-90">
-                            <i class="fa-solid fa-user-plus mr-2"></i>
-                            Vincular aluno
-                        </button>
-                        <?php endif; ?>
-                        <?php if ($cursoExtra): ?>
-                        <a href="<?= URL ?>/admin/turmas/<?= $turmaId ?>/export-alunos-csv"
-                           class="w-full inline-flex items-center justify-center px-4 py-2.5 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 transition-colors">
-                            <i class="fa-solid fa-file-csv mr-2 text-gray-500"></i>
-                            Exportar alunos (CSV)
-                        </a>
-                        <?php endif; ?>
-                        <?php if ($cursoId > 0): ?>
-                        <a href="<?= URL ?>/admin/curso/<?= $cursoId ?>/importar-alunos?turma_id=<?= $turmaId ?>"
-                           class="w-full inline-flex items-center justify-center px-4 py-2.5 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 transition-colors">
-                            <i class="fa-solid fa-file-import mr-2 text-gray-500"></i>
-                            Importar / vincular (CSV)
-                        </a>
-                        <?php endif; ?>
-                        <button type="button" data-csp-click="toggleStatus" data-csp-arg="<?= $turma['id'] ?? 0 ?>, <?= ($turma['ativo'] ?? 0) ? 'false' : 'true' ?>"
-                                class="w-full inline-flex items-center justify-center px-4 py-2.5 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 transition-colors">
-                            <i class="fa-solid fa-power-off mr-2 text-gray-500"></i>
-                            <?= ($turma['ativo'] ?? 0) ? 'Desativar' : 'Ativar' ?>
-                        </button>
-                        <button type="button" data-csp-click="deleteTurma" data-csp-arg="<?= $turma['id'] ?? 0 ?>"
-                                class="w-full inline-flex items-center justify-center px-4 py-2.5 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors text-sm font-medium">
-                            <i class="fa-solid fa-trash-can mr-2"></i>
-                            Excluir turma
-                        </button>
-                    </div>
-                </div>
-            </div>
-        </div>
 
 <?php if ($matriculas_schema_ready): ?>
 <div id="modalVincularAluno" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
