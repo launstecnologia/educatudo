@@ -68,6 +68,33 @@ class AtaCompletaTurmaService
         return $this->documento(implode('', $partes));
     }
 
+    /**
+     * Uma ata em seguida da outra. Cada contexto é um itinerário.
+     *
+     * @param list<array<string,mixed>> $contextos
+     */
+    public function htmlLista(array $contextos): string
+    {
+        $contextos = array_values(array_filter($contextos, 'is_array'));
+        if (count($contextos) <= 1) {
+            return $this->html($contextos[0] ?? ['linhas' => []]);
+        }
+        $ultimo = count($contextos) - 1;
+        $secoes = [];
+        foreach ($contextos as $i => $contexto) {
+            $html = $this->html($contexto);
+            $html = preg_replace('/^.*?<body>/s', '', $html) ?? $html;
+            $html = preg_replace('/<\/body>.*$/s', '', $html) ?? $html;
+            $html = preg_replace('/<style\b[^>]*>.*?<\/style>/s', '', $html) ?? $html;
+            if ($i < $ultimo) {
+                $html = str_replace('folha ultima', 'folha', $html);
+            }
+            $secoes[] = $html;
+        }
+
+        return $this->documento($this->css() . implode('', $secoes));
+    }
+
     private function documento(string $miolo): string
     {
         return '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>Ata conselho final</title></head><body>'
@@ -1078,6 +1105,139 @@ class AtaCompletaTurmaService
         }
 
         return $this->arquivoXlsx($ident, $colunas, $dados, $this->logoDaAta($contexto), $this->tituloAta($contexto));
+    }
+
+    /**
+     * Uma aba por itinerário.
+     *
+     * @param list<array<string,mixed>> $contextos
+     */
+    public function xlsxLista(array $contextos): string
+    {
+        $contextos = array_values(array_filter($contextos, 'is_array'));
+        if (count($contextos) <= 1) {
+            return $this->xlsx($contextos[0] ?? ['linhas' => []]);
+        }
+        $folhas = [];
+        $nomes = [];
+        $usadas = [];
+        foreach ($contextos as $contexto) {
+            $linhas = $this->linhasUnicas(is_array($contexto['linhas'] ?? null) ? $contexto['linhas'] : []);
+            $componentes = self::componentesDasLinhas($linhas);
+            $colunas = ['NOME DO ALUNO', 'Nº'];
+            foreach ($componentes as $comp) {
+                $colunas[] = self::rotuloDisciplina((string) ($comp['nome'] ?? ''));
+            }
+            $colunas[] = 'RESULTADO FINAL';
+            $dados = [];
+            $i = 0;
+            foreach ($linhas as $linha) {
+                $i++;
+                $aluno = is_array($linha['aluno'] ?? null) ? $linha['aluno'] : [];
+                $situacao = strtolower(trim((string) ($linha['situacao'] ?? '')));
+                $transferido = !empty($aluno['transferido']) || in_array($situacao, ['transferido', 'transferencia'], true);
+                $row = [(string) ($aluno['nome'] ?? ''), (string) $i];
+                foreach ($componentes as $comp) {
+                    $row[] = $this->textoDaDisciplina($linha, $comp, $transferido);
+                }
+                $codigo = self::codigoResultado($linha);
+                $row[] = $codigo === '—' ? '' : $codigo;
+                $dados[] = $row;
+            }
+            $ident = [];
+            foreach (['ano_letivo', 'turno', 'etapa', 'turma_nome'] as $campo) {
+                $valor = trim((string) ($contexto[$campo] ?? ''));
+                if ($valor === '' || $valor === '—') {
+                    continue;
+                }
+                $ident[] = in_array($campo, ['turno', 'etapa'], true) ? mb_strtoupper($valor) : $valor;
+            }
+            $folhas[] = $this->xlsxPlanilha($ident, $colunas, $dados, null, $this->tituloAta($contexto));
+            $nomes[] = $this->nomeAbaAta((string) ($contexto['turma_nome'] ?? 'Itinerário'), $usadas);
+        }
+
+        return $this->arquivoXlsxVarias($folhas, $nomes);
+    }
+
+    /**
+     * @param array<string, true> $usadas
+     */
+    private function nomeAbaAta(string $nome, array &$usadas): string
+    {
+        $base = preg_replace('/[\\\\\/\?\*\[\]:]/', ' ', $nome) ?? $nome;
+        $base = trim(preg_replace('/\s+/', ' ', $base) ?? $base);
+        if ($base === '') {
+            $base = 'Itinerário';
+        }
+        $base = function_exists('mb_substr') ? mb_substr($base, 0, 31, 'UTF-8') : substr($base, 0, 31);
+        $aba = $base;
+        $n = 2;
+        while (isset($usadas[$aba])) {
+            $sufixo = ' ' . $n;
+            $limite = 31 - strlen($sufixo);
+            $aba = (function_exists('mb_substr') ? mb_substr($base, 0, max(1, $limite), 'UTF-8') : substr($base, 0, max(1, $limite))) . $sufixo;
+            $n++;
+        }
+        $usadas[$aba] = true;
+
+        return $aba;
+    }
+
+    /**
+     * @param list<string> $folhas
+     * @param list<string> $nomes
+     */
+    private function arquivoXlsxVarias(array $folhas, array $nomes): string
+    {
+        if (!class_exists(\ZipArchive::class)) {
+            throw new \RuntimeException('Extensão ZipArchive indisponível no servidor.');
+        }
+        $caminho = tempnam(sys_get_temp_dir(), 'ataxlsx');
+        if ($caminho === false) {
+            throw new \RuntimeException('Não foi possível criar a planilha.');
+        }
+        $zip = new \ZipArchive();
+        if ($zip->open($caminho, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) !== true) {
+            throw new \RuntimeException('Não foi possível criar a planilha.');
+        }
+        $sheets = '';
+        $rels = '';
+        $tipos = '';
+        foreach ($folhas as $i => $xml) {
+            $n = $i + 1;
+            $nome = htmlspecialchars($nomes[$i] ?? ('Itinerário ' . $n), ENT_XML1 | ENT_QUOTES, 'UTF-8');
+            $zip->addFromString('xl/worksheets/sheet' . $n . '.xml', $xml);
+            $sheets .= '<sheet name="' . $nome . '" sheetId="' . $n . '" r:id="rId' . $n . '"/>';
+            $rels .= '<Relationship Id="rId' . $n . '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' . $n . '.xml"/>';
+            $tipos .= '<Override PartName="/xl/worksheets/sheet' . $n . '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>';
+        }
+        $estiloId = count($folhas) + 1;
+        $rels .= '<Relationship Id="rId' . $estiloId . '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>';
+        $zip->addFromString('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+            . '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+            . '<Default Extension="xml" ContentType="application/xml"/>'
+            . '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+            . '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
+            . $tipos
+            . '</Types>');
+        $zip->addFromString('_rels/.rels', $this->xlsxRelsRaiz());
+        $zip->addFromString('xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+            . '<sheets>' . $sheets . '</sheets></workbook>');
+        $zip->addFromString('xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            . $rels
+            . '</Relationships>');
+        $zip->addFromString('xl/styles.xml', $this->xlsxEstilos());
+        $zip->close();
+        $bin = file_get_contents($caminho);
+        unlink($caminho);
+        if (!is_string($bin) || $bin === '') {
+            throw new \RuntimeException('Não foi possível gravar a planilha.');
+        }
+
+        return $bin;
     }
 
     /**

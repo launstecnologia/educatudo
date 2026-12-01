@@ -536,6 +536,83 @@ class Boletim26ColagLeitura
     }
 
     /**
+     * Alunos e disciplinas do evento avaliativo ligado a esta turma de itinerário.
+     * null quando o evento não tem lista: vale a matrícula na turma.
+     *
+     * @return array{alunos:array<int,true>,materias:array<int,array<int,true>>}|null
+     */
+    public function convocacaoDoItinerario(int $turmaId, int $ano): ?array
+    {
+        if ($turmaId <= 0 || !$this->tabelaExiste('eventos_avaliativos_alunos') || !$this->tabelaExiste('provas_blocos')) {
+            return null;
+        }
+        if (!$this->colunaExiste('provas_blocos', 'evento_avaliativo_id') || !$this->colunaExiste('provas_blocos', 'formato_evento')) {
+            return null;
+        }
+        $ano = ($ano >= 2000 && $ano <= 2100) ? $ano : (int) date('Y');
+        $ors = [];
+        $params = ['ano' => $ano, 'ano_data' => $ano, 'turma' => $turmaId];
+        if ($this->tabelaExiste('provas_blocos_turmas')) {
+            $ors[] = 'EXISTS (SELECT 1 FROM provas_blocos_turmas pbt WHERE pbt.bloco_id = pb.id AND pbt.turma_id = :turma)';
+        }
+        if ($this->tabelaExiste('provas_blocos_professores') && $this->tabelaExiste('provas_blocos_professores_turmas')) {
+            $ors[] = 'EXISTS (
+                SELECT 1 FROM provas_blocos_professores pbp
+                INNER JOIN provas_blocos_professores_turmas pbpt ON pbpt.bloco_professor_id = pbp.id
+                WHERE pbp.bloco_id = pb.id AND pbpt.turma_id = :turma_prof
+            )';
+            $params['turma_prof'] = $turmaId;
+        }
+        if ($this->colunaExiste('provas_blocos', 'turma_id')) {
+            $ors[] = 'pb.turma_id = :turma_col';
+            $params['turma_col'] = $turmaId;
+        }
+        if ($ors === []) {
+            return null;
+        }
+        $anoSql = '1 = 1';
+        if ($this->colunaExiste('provas_blocos', 'ano_letivo')) {
+            $anoSql = '(pb.ano_letivo IS NULL OR pb.ano_letivo = 0 OR pb.ano_letivo = :ano OR YEAR(pb.data_prova) = :ano_data)';
+        } else {
+            unset($params['ano']);
+            $anoSql = '(pb.data_prova IS NULL OR YEAR(pb.data_prova) = :ano_data)';
+        }
+        $materia = $this->colunaExiste('eventos_avaliativos_alunos', 'materia_id') ? 'a.materia_id' : '0 AS materia_id';
+        try {
+            $rows = $this->db->fetchAll(
+                "SELECT DISTINCT a.aluno_id, {$materia}
+                   FROM eventos_avaliativos_alunos a
+                   INNER JOIN provas_blocos pb ON pb.evento_avaliativo_id = a.evento_id AND pb.deleted_at IS NULL
+                  WHERE pb.formato_evento = 'lancamento_nota'
+                    AND {$anoSql}
+                    AND (" . implode(' OR ', $ors) . ')',
+                $params
+            ) ?: [];
+        } catch (\Throwable $e) {
+            return null;
+        }
+        if ($rows === []) {
+            return null;
+        }
+        $alunos = [];
+        $materias = [];
+        foreach ($rows as $row) {
+            $alunoId = (int) ($row['aluno_id'] ?? 0);
+            if ($alunoId <= 0) {
+                continue;
+            }
+            $alunos[$alunoId] = true;
+            $materiaId = (int) ($row['materia_id'] ?? 0);
+            $materias[$alunoId][$materiaId > 0 ? $materiaId : 0] = true;
+        }
+        if ($alunos === []) {
+            return null;
+        }
+
+        return ['alunos' => $alunos, 'materias' => $materias];
+    }
+
+    /**
      * @param list<int> $ids
      * @return list<int>
      */

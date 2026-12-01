@@ -32,6 +32,9 @@ class Boletim26ColagService
     /** @var array<int, array<int, string>> */
     private array $materiasItinerarioCache = [];
 
+    /** @var array<string, array{alunos:array<int,true>,materias:array<int,array<int,true>>}|null> */
+    private array $convocacaoItinerarioCache = [];
+
     /** @var list<array<string,mixed>>|null */
     private ?array $listaEventosFaltas = null;
 
@@ -182,6 +185,18 @@ class Boletim26ColagService
         if ($somenteComObs && $alunoId > 0 && $aluno === null) {
             $alunos = [];
         }
+        if ($itinerario && $turma !== null) {
+            $convocacao = $this->convocacaoDoItinerario((int) $turma['id'], $ano);
+            if ($convocacao !== null) {
+                $alunos = array_values(array_filter(
+                    $alunos,
+                    static fn (array $item): bool => isset($convocacao['alunos'][(int) ($item['id'] ?? 0)])
+                ));
+                if ($aluno !== null && !isset($convocacao['alunos'][(int) ($aluno['id'] ?? 0)])) {
+                    $aluno = null;
+                }
+            }
+        }
         $notaCampo = $this->campoNotaMinima($notaCampo);
         $bimestres = $listaBimestres !== [] ? $listaBimestres : ($bimestreFiltro > 0 ? [$bimestreFiltro] : [1, 2, 3, 4]);
         $bimestreFiltro = count($bimestres) === 1 ? $bimestres[0] : 0;
@@ -319,9 +334,11 @@ class Boletim26ColagService
      * Ata do itinerário da turma: a turma extra usa o próprio boletim;
      * a turma regular reúne os itinerários dos alunos dela, na mesma série.
      *
-     * @return array<string,mixed>
+     * Uma ata por itinerário (Estudos Científicos e Humanidades não se misturam).
+     *
+     * @return list<array<string,mixed>>
      */
-    public function contextoAtaItinerario(int $turmaId, int $ano): array
+    public function contextosAtaItinerario(int $turmaId, int $ano): array
     {
         if (!self::ativo()) {
             throw new \RuntimeException('Ata do itinerário disponível apenas no Colag.');
@@ -356,9 +373,20 @@ class Boletim26ColagService
                 }
             }
         }
-        $linhas = $this->linhasAtaItinerario($relatorios);
-        if ($linhas === []) {
-            throw new \RuntimeException('Não há notas de itinerário para esta turma.');
+        $grupos = [];
+        foreach ($relatorios as $relatorio) {
+            if (!is_array($relatorio)) {
+                continue;
+            }
+            $extra = is_array($relatorio['turma'] ?? null) ? $relatorio['turma'] : [];
+            $extraId = (int) ($extra['id'] ?? 0);
+            if ($extraId <= 0) {
+                continue;
+            }
+            if (!isset($grupos[$extraId])) {
+                $grupos[$extraId] = ['turma' => $extra, 'relatorios' => []];
+            }
+            $grupos[$extraId]['relatorios'][] = $relatorio;
         }
         $serie = (int) ($turma['ano_serie'] ?? 0);
         $etapa = match ($serie) {
@@ -367,18 +395,34 @@ class Boletim26ColagService
             3 => '3ª Série EM',
             default => 'Ensino Médio',
         };
+        $nomeBase = trim((string) ($turma['nome'] ?? ''));
+        $contextos = [];
+        foreach ($grupos as $grupo) {
+            $linhas = $this->linhasAtaItinerario($grupo['relatorios']);
+            if ($linhas === []) {
+                continue;
+            }
+            $nomeExtra = trim((string) ($grupo['turma']['nome'] ?? ''));
+            $rotulo = $nomeExtra !== '' && strcasecmp($nomeExtra, $nomeBase) !== 0
+                ? trim($nomeBase . ' — ' . $nomeExtra)
+                : ($nomeExtra !== '' ? $nomeExtra : $nomeBase);
+            $contextos[] = [
+                'linhas' => $linhas,
+                'ano_letivo' => (string) $ano,
+                'etapa' => $etapa,
+                'turma_nome' => $rotulo,
+                'turno' => trim((string) ($turma['turno'] ?? '')),
+                'titulo_ata' => 'ATA CONSELHO FINAL - ITINERÁRIO',
+                'embutido' => false,
+                'siglas_cadastro' => [],
+                'glossario' => [],
+            ];
+        }
+        if ($contextos === []) {
+            throw new \RuntimeException('Não há notas de itinerário para esta turma.');
+        }
 
-        return [
-            'linhas' => $linhas,
-            'ano_letivo' => (string) $ano,
-            'etapa' => $etapa,
-            'turma_nome' => (string) ($turma['nome'] ?? ''),
-            'turno' => trim((string) ($turma['turno'] ?? '')),
-            'titulo_ata' => 'ATA CONSELHO FINAL - ITINERÁRIO',
-            'embutido' => false,
-            'siglas_cadastro' => [],
-            'glossario' => [],
-        ];
+        return $contextos;
     }
 
     /**
@@ -1186,11 +1230,14 @@ class Boletim26ColagService
     {
         $turmaId = (int) ($turma['id'] ?? 0);
         $materias = $this->materiasDoItinerario($turmaId);
-        $blocosDaTurma = [];
+        $blocosLancamento = [];
         foreach ($this->leitura->provasDoBimestre($turmaId, $bimestre, $ano) as $prova) {
+            if (strtolower(trim((string) ($prova['formato_evento'] ?? ''))) !== 'lancamento_nota') {
+                continue;
+            }
             $blocoId = (int) ($prova['id'] ?? 0);
             if ($blocoId > 0) {
-                $blocosDaTurma[$blocoId] = true;
+                $blocosLancamento[$blocoId] = true;
             }
         }
         $notasPorMateria = [];
@@ -1198,22 +1245,14 @@ class Boletim26ColagService
             $materiaId = (int) ($nota['materia_id'] ?? 0);
             $notaTurma = (int) ($nota['turma_id'] ?? 0);
             $blocoId = (int) ($nota['bloco_id'] ?? 0);
-            if ($materiaId <= 0) {
+            $formato = strtolower(trim((string) ($nota['formato_evento'] ?? '')));
+            if ($materiaId <= 0 || $formato !== 'lancamento_nota' || !isset($blocosLancamento[$blocoId])) {
                 continue;
             }
             if ($notaTurma > 0 && $notaTurma !== $turmaId) {
                 continue;
             }
-            if ($notaTurma === 0 && !isset($blocosDaTurma[$blocoId])) {
-                continue;
-            }
-            if (!isset($materias[$materiaId]) && $notaTurma === $turmaId) {
-                $nomeExtra = $this->nomeMateriaPorId()[$materiaId] ?? '';
-                if ($nomeExtra !== '') {
-                    $materias[$materiaId] = $nomeExtra;
-                }
-            }
-            if (!isset($materias[$materiaId])) {
+            if (!isset($materias[$materiaId]) || !$this->materiaDoAlunoNoItinerario($turmaId, $alunoId, $materiaId, $ano)) {
                 continue;
             }
             $notasPorMateria[$materiaId][] = $nota;
@@ -1221,6 +1260,9 @@ class Boletim26ColagService
         $faltas = $this->faltasPorMateria($alunoId, $turmaId, $ano, $bimestre);
         $linhas = [];
         foreach ($materias as $materiaId => $nome) {
+            if (!$this->materiaDoAlunoNoItinerario($turmaId, $alunoId, (int) $materiaId, $ano)) {
+                continue;
+            }
             $nota = $this->notaDoItinerario($notasPorMateria[$materiaId] ?? []);
             $linhas[] = [
                 'materia_id' => (int) $materiaId,
@@ -1313,6 +1355,44 @@ class Boletim26ColagService
         }
 
         return $this->materiasItinerarioCache[$turmaId] = $mapa;
+    }
+
+    /**
+     * Lista do evento avaliativo deste itinerário, ou null se o evento não restringe.
+     *
+     * @return array{alunos:array<int,true>,materias:array<int,array<int,true>>}|null
+     */
+    private function convocacaoDoItinerario(int $turmaId, int $ano): ?array
+    {
+        $chave = $turmaId . ':' . $ano;
+        if (array_key_exists($chave, $this->convocacaoItinerarioCache)) {
+            return $this->convocacaoItinerarioCache[$chave];
+        }
+
+        return $this->convocacaoItinerarioCache[$chave] = $this->leitura->convocacaoDoItinerario($turmaId, $ano);
+    }
+
+    private function materiaDoAlunoNoItinerario(int $turmaId, int $alunoId, int $materiaId, int $ano): bool
+    {
+        $convocacao = $this->convocacaoDoItinerario($turmaId, $ano);
+        if ($convocacao === null) {
+            return true;
+        }
+        $materias = $convocacao['materias'][$alunoId] ?? [];
+        if ($materias === []) {
+            return false;
+        }
+        if (isset($materias[0]) || ($materiaId > 0 && isset($materias[$materiaId]))) {
+            return true;
+        }
+        $daTurma = $this->materiasDoItinerario($turmaId);
+        foreach (array_keys($materias) as $id) {
+            if (isset($daTurma[(int) $id])) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

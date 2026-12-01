@@ -310,9 +310,9 @@ class ResultadoFinalAdminController extends AdminBaseController
         }
         try {
             $this->prepararSaidaPdf();
-            $contexto = $this->contextoAtaItinerario((int) $turmaId);
-            $html = (new \App\Modulos\ModelosDocumentos\Services\AtaCompletaTurmaService())->html($contexto);
-            $html = str_replace('<!--LOGO-->', (string) ($contexto['logo_html'] ?? ''), $html);
+            $contextos = $this->contextosAtaItinerario((int) $turmaId);
+            $html = (new \App\Modulos\ModelosDocumentos\Services\AtaCompletaTurmaService())->htmlLista($contextos);
+            $html = str_replace('<!--LOGO-->', (string) ($contextos[0]['logo_html'] ?? ''), $html);
             $this->outputPdf($html, 'ata_itinerario_turma_' . (int) $turmaId . '.pdf', 'landscape', 'A4');
         } catch (\Throwable $e) {
             $this->abortarSaidaPdf();
@@ -327,9 +327,9 @@ class ResultadoFinalAdminController extends AdminBaseController
             return;
         }
         try {
-            $contexto = $this->contextoAtaItinerario((int) $turmaId);
-            $bytes = (new \App\Modulos\ModelosDocumentos\Services\AtaCompletaTurmaService())->xlsx($contexto);
-            $turma = (string) ($contexto['turma_nome'] ?? 'turma');
+            $contextos = $this->contextosAtaItinerario((int) $turmaId);
+            $bytes = (new \App\Modulos\ModelosDocumentos\Services\AtaCompletaTurmaService())->xlsxLista($contextos);
+            $turma = (string) ($contextos[0]['turma_nome'] ?? 'turma');
             $slug = strtolower((string) preg_replace('/[^a-z0-9]+/i', '-', $turma));
             $slug = trim($slug, '-');
             if ($slug === '') {
@@ -350,22 +350,26 @@ class ResultadoFinalAdminController extends AdminBaseController
     }
 
     /**
-     * @return array<string,mixed>
+     * @return list<array<string,mixed>>
      */
-    private function contextoAtaItinerario(int $turmaId): array
+    private function contextosAtaItinerario(int $turmaId): array
     {
-        $contexto = (new \App\Modulos\Boletim26Colag\Services\Boletim26ColagService())->contextoAtaItinerario(
+        $contextos = (new \App\Modulos\Boletim26Colag\Services\Boletim26ColagService())->contextosAtaItinerario(
             $turmaId,
             (int) ($_GET['ano_letivo'] ?? date('Y'))
         );
+        $logo = '';
         try {
-            $contexto['logo_html'] = (new \App\Modulos\ModelosDocumentos\Services\ModeloDocumentoService($this->db))
+            $logo = (new \App\Modulos\ModelosDocumentos\Services\ModeloDocumentoService($this->db))
                 ->logoHtmlInstitucional(null, $this->config ?? null);
         } catch (\Throwable $e) {
-            $contexto['logo_html'] = '';
+            $logo = '';
+        }
+        foreach ($contextos as $i => $contexto) {
+            $contextos[$i]['logo_html'] = $logo;
         }
 
-        return $contexto;
+        return $contextos;
     }
 
     public function boletimPdf($alunoId): void
