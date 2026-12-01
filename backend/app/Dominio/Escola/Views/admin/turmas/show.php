@@ -13,8 +13,18 @@ $turmaId = (int)($turma['id'] ?? 0);
 $vagas_resumo = $vagas_resumo ?? null;
 $fila_espera = $fila_espera ?? [];
 $totalAlunos = (int) ($turma['total_alunos'] ?? count($alunos));
-$alunosAtivos = count(array_filter($alunos, static fn ($a) => !empty($a['ativo'])));
-$alunosInativos = count(array_filter($alunos, static fn ($a) => empty($a['ativo'])));
+$alunosAtivos = 0;
+$alunosInativos = 0;
+foreach ($alunos as $alunoResumo) {
+    if (!empty($alunoResumo['transferido'])) {
+        continue;
+    }
+    if (!empty($alunoResumo['ativo'])) {
+        $alunosAtivos++;
+    } else {
+        $alunosInativos++;
+    }
+}
 $vagasLabel = 'Ilimitado';
 if (is_array($vagas_resumo) && empty($vagas_resumo['ilimitado'])) {
     $vagasLabel = (int) ($vagas_resumo['ocupadas'] ?? 0) . '/' . (int) ($vagas_resumo['vagas'] ?? 0);
@@ -193,41 +203,52 @@ $page_header_actions = ob_get_clean();
                                     <tbody class="bg-white divide-y divide-gray-200">
                                         <?php foreach ($alunos as $aluno): ?>
                                         <?php
-                                        $nomeAluno = (string) ($aluno['nome_exibicao'] ?? $aluno['nome'] ?? '');
-                                        $iniciais = strtoupper(mb_substr($nomeAluno !== '' ? $nomeAluno : '?', 0, 2));
+                                        $transferido = !empty($aluno['transferido']);
+                                        $nomeBase = (string) ($aluno['nome_exibicao'] ?? $aluno['nome'] ?? '');
+                                        $nomeAluno = \App\Helpers\AlunoLancamentoNotaHelper::rotuloNomeComTransferencia($nomeBase, $transferido);
+                                        $iniciais = strtoupper(mb_substr($nomeBase !== '' ? $nomeBase : '?', 0, 2));
+                                        $corTexto = $transferido ? 'text-gray-400' : 'text-gray-900';
                                         ?>
-                                        <tr class="hover:bg-gray-50">
+                                        <tr class="<?= $transferido ? 'bg-gray-100 text-gray-400' : 'hover:bg-gray-50' ?>">
                                             <td class="px-6 py-4 whitespace-nowrap">
                                                 <div class="flex items-center">
                                                     <div class="flex-shrink-0 h-10 w-10">
-                                                        <div class="h-10 w-10 rounded-full bg-slate-100 flex items-center justify-center">
-                                                            <span class="text-sm font-medium text-slate-600"><?= htmlspecialchars($iniciais) ?></span>
+                                                        <div class="h-10 w-10 rounded-full <?= $transferido ? 'bg-gray-200' : 'bg-slate-100' ?> flex items-center justify-center">
+                                                            <span class="text-sm font-medium <?= $transferido ? 'text-gray-400' : 'text-slate-600' ?>"><?= htmlspecialchars($iniciais) ?></span>
                                                         </div>
                                                     </div>
                                                     <div class="ml-4">
-                                                        <div class="text-sm font-medium text-gray-900"><?= htmlspecialchars($nomeAluno) ?></div>
+                                                        <div class="text-sm font-medium <?= $corTexto ?>"><?= htmlspecialchars($nomeAluno) ?></div>
                                                     </div>
                                                 </div>
                                             </td>
-                                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                                            <td class="px-6 py-4 whitespace-nowrap text-sm <?= $corTexto ?>">
                                                 <?= htmlspecialchars($aluno['codigo_aluno'] ?? '') ?>
                                             </td>
-                                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                                            <td class="px-6 py-4 whitespace-nowrap text-sm <?= $corTexto ?>">
                                                 <?= htmlspecialchars($aluno['ra'] ?? '') ?>
                                             </td>
-                                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                                            <td class="px-6 py-4 whitespace-nowrap text-sm <?= $corTexto ?>">
                                                 <?= htmlspecialchars($aluno['email'] ?? '') ?>
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap">
                                                 <?php $vinculo = $aluno['vinculo_tipo'] ?? 'principal'; ?>
+                                                <?php if ($transferido): ?>
+                                                <span class="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-gray-200 text-gray-500">Transferido</span>
+                                                <?php else: ?>
                                                 <span class="inline-flex px-2 py-1 text-xs font-semibold rounded-full <?= $vinculo === 'principal' ? 'bg-blue-100 text-blue-800' : 'bg-indigo-100 text-indigo-800' ?>">
                                                     <?= $vinculo === 'principal' ? 'Principal' : 'Matriculado' ?>
                                                 </span>
+                                                <?php endif; ?>
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap">
+                                                <?php if ($transferido): ?>
+                                                <span class="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-gray-200 text-gray-500">TR</span>
+                                                <?php else: ?>
                                                 <span class="inline-flex px-2 py-1 text-xs font-semibold rounded-full <?= ($aluno['ativo'] ?? 0) ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800' ?>">
                                                     <?= ($aluno['ativo'] ?? 0) ? 'Ativo' : 'Inativo' ?>
                                                 </span>
+                                                <?php endif; ?>
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">
                                                 <a href="<?= URL ?>/admin/students/<?= $aluno['id'] ?? '' ?>"

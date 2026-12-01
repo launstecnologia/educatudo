@@ -596,9 +596,9 @@ class ClassController extends BaseController
 
         $hasMatricula = $this->turmaModel->supportsMatricula();
         $turmaResolver = new \App\Services\AlunoTurmaResolver();
-        $alunos = $turmaResolver->listarAlunosPorTurma($turmaId);
+        $alunos = $this->alunosVisiveisNaTurma($turmaResolver, $turmaId);
         
-        $turma['total_alunos'] = $turmaResolver->contarAlunosPorTurma($turmaId);
+        $turma['total_alunos'] = count($alunos);
 
         $vagasResumo = null;
         $filaEspera = [];
@@ -1013,6 +1013,45 @@ class ClassController extends BaseController
     }
 
     /**
+     * Na ficha da turma, inativo sem transferência e cadastro de teste ficam de fora.
+     * Transferido entra com a marca para a tela prefixar TR.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function alunosVisiveisNaTurma(\App\Services\AlunoTurmaResolver $resolver, int $turmaId): array
+    {
+        $porId = [];
+        foreach ($resolver->listarAlunosPorTurma($turmaId) as $aluno) {
+            $id = (int) ($aluno['id'] ?? 0);
+            if ($id > 0) {
+                $porId[$id] = $aluno;
+            }
+        }
+        foreach ($resolver->listarTransferidosPorTurma($turmaId) as $aluno) {
+            $id = (int) ($aluno['id'] ?? 0);
+            if ($id <= 0) {
+                continue;
+            }
+            if (!isset($porId[$id])) {
+                $porId[$id] = $aluno;
+            }
+            $porId[$id]['transferido'] = 1;
+            $porId[$id]['matricula_status'] = 'transferido';
+            $porId[$id]['vinculo_tipo'] = 'transferido';
+        }
+
+        $lista = \App\Helpers\AlunoLancamentoNotaHelper::filtrarAlunosExibicao(array_values($porId));
+        usort($lista, static function (array $a, array $b): int {
+            $nomeA = (string) ($a['nome_exibicao'] ?? $a['nome'] ?? '');
+            $nomeB = (string) ($b['nome_exibicao'] ?? $b['nome'] ?? '');
+
+            return strcasecmp($nomeA, $nomeB);
+        });
+
+        return $lista;
+    }
+
+    /**
      * Exporta alunos da turma (nome, RA, vínculo) em CSV.
      */
     public function exportarAlunosCsv($id)
@@ -1025,7 +1064,7 @@ class ClassController extends BaseController
         }
 
         $resolver = new \App\Services\AlunoTurmaResolver();
-        $alunos = $resolver->listarAlunosPorTurma($turmaId);
+        $alunos = $this->alunosVisiveisNaTurma($resolver, $turmaId);
 
         $slug = preg_replace('/[^a-zA-Z0-9_-]+/', '_', (string) ($turma['nome'] ?? 'turma'));
         header('Content-Type: text/csv; charset=utf-8');
@@ -1038,9 +1077,17 @@ class ClassController extends BaseController
         fprintf($out, chr(0xEF) . chr(0xBB) . chr(0xBF));
         fputcsv($out, ['nome', 'codigo_aluno', 'ra', 'vinculo_tipo', 'ativo'], ';');
         foreach ($alunos as $a) {
-            $vinculo = ($a['vinculo_tipo'] ?? 'principal') === 'principal' ? 'Principal' : 'Matriculado';
-            fputcsv($out, [
+            if (!empty($a['transferido'])) {
+                $vinculo = 'Transferido';
+            } else {
+                $vinculo = ($a['vinculo_tipo'] ?? 'principal') === 'principal' ? 'Principal' : 'Matriculado';
+            }
+            $nomeCsv = \App\Helpers\AlunoLancamentoNotaHelper::rotuloNomeComTransferencia(
                 StudentFormHelper::nomeExibicao($a),
+                !empty($a['transferido'])
+            );
+            fputcsv($out, [
+                $nomeCsv,
                 (string) ($a['codigo_aluno'] ?? ''),
                 (string) ($a['ra'] ?? ''),
                 $vinculo,

@@ -168,6 +168,38 @@ class AlunoTurmaResolver
         return $this->enriquecerAlunosParaListagem($rows);
     }
 
+    /**
+     * Quem saiu desta turma por transferência e não tem matrícula ativa nela.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function listarTransferidosPorTurma(int $turmaId): array
+    {
+        if ($turmaId <= 0 || !$this->supportsMatricula()) {
+            return [];
+        }
+
+        $orderBy = $this->sqlOrdemNomeAluno();
+        $rows = $this->db->fetchAll(
+            "SELECT DISTINCT a.*, 'transferido' AS vinculo_tipo, 1 AS transferido
+             FROM alunos a
+             INNER JOIN matricula m ON m.aluno_id = a.id
+                AND m.turma_id = :tid
+                AND m.status = 'transferido'
+             WHERE NOT EXISTS (
+                 SELECT 1 FROM matricula ma
+                 WHERE ma.aluno_id = a.id
+                   AND ma.turma_id = :tid_ativa
+                   AND ma.status = 'ativa'
+                   AND ma.data_saida IS NULL
+             )
+             ORDER BY {$orderBy}",
+            ['tid' => $turmaId, 'tid_ativa' => $turmaId]
+        ) ?: [];
+
+        return $this->enriquecerAlunosParaListagem($rows);
+    }
+
     public function contarAlunosPorTurma(int $turmaId): int
     {
         if ($turmaId <= 0) {
