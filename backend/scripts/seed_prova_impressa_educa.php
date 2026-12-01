@@ -19,6 +19,8 @@ require_once $basePath . '/config/app.php';
 
 use App\Core\Database;
 use App\Modulos\EventosAvaliativos\Services\EventoAvaliativoService;
+use App\Modulos\LeitorGabarito\Services\LeitorGabaritoService;
+use App\Modulos\Provas\Services\LayoutProvaImpressaService;
 
 const TENANT_DB = 'educatudo_educa';
 const ANO = 2026;
@@ -206,12 +208,19 @@ if ((string) ($bloco['formato_evento'] ?? '') !== 'prova_impressa') {
 }
 
 $prova = $db->fetch(
-    'SELECT p.id, p.status
+    "SELECT p.id, p.status, p.materia_id
        FROM provas p
        INNER JOIN provas_blocos_vinculo v ON v.prova_id = p.id
-      WHERE v.bloco_id = :bloco AND p.materia_id = :materia AND p.deleted_at IS NULL
-      LIMIT 1',
-    ['bloco' => $blocoId, 'materia' => $materiaId]
+       LEFT JOIN materias m ON m.id = p.materia_id
+      WHERE v.bloco_id = :bloco
+        AND p.deleted_at IS NULL
+        AND (
+            p.materia_id = :materia
+            OR LOWER(TRIM(COALESCE(m.nome, ''))) = LOWER(TRIM(:materia_nome))
+        )
+      ORDER BY p.id ASC
+      LIMIT 1",
+    ['bloco' => $blocoId, 'materia' => $materiaId, 'materia_nome' => $materiaNome]
 );
 $provaId = (int) ($prova['id'] ?? 0);
 if ($provaId > 0) {
@@ -307,13 +316,21 @@ if (is_array($materiaHistoria)) {
 }
 if ($professorHistoria > 0 && is_array($materiaHistoria)) {
     $materiaHistoriaId = (int) $materiaHistoria['id'];
+    $nomeHistoria = trim((string) ($materiaHistoria['nome'] ?? 'História'));
     $jaHistoria = $db->fetch(
-        'SELECT p.id
+        "SELECT p.id
            FROM provas p
            INNER JOIN provas_blocos_vinculo v ON v.prova_id = p.id
-          WHERE v.bloco_id = :bloco AND p.materia_id = :materia AND p.deleted_at IS NULL
-          LIMIT 1',
-        ['bloco' => $blocoId, 'materia' => $materiaHistoriaId]
+           LEFT JOIN materias m ON m.id = p.materia_id
+          WHERE v.bloco_id = :bloco
+            AND p.deleted_at IS NULL
+            AND (
+                p.materia_id = :materia
+                OR LOWER(TRIM(COALESCE(m.nome, ''))) = LOWER(TRIM(:materia_nome))
+            )
+          ORDER BY p.id ASC
+          LIMIT 1",
+        ['bloco' => $blocoId, 'materia' => $materiaHistoriaId, 'materia_nome' => $nomeHistoria]
     );
     if (is_array($jaHistoria)) {
         println('História já vinculada (#' . (int) $jaHistoria['id'] . ').');
@@ -408,7 +425,96 @@ if ($professorHistoria > 0 && is_array($materiaHistoria)) {
     }
 }
 
+// Aprova provas do bloco para a coordenação imprimir.
+$db->query(
+    "UPDATE provas p
+        INNER JOIN provas_blocos_vinculo v ON v.prova_id = p.id
+        SET p.status = 'aprovada', p.liberada = 0
+      WHERE v.bloco_id = :bloco
+        AND p.deleted_at IS NULL
+        AND (p.status IS NULL OR p.status IN ('enviada', 'aguardando_aprovacao', 'rascunho', 'aprovada'))",
+    ['bloco' => $blocoId]
+);
+println('Provas do bloco marcadas como aprovadas.');
+
+// Diagramação: grava layout completo com todas as questões incluídas.
+$layoutService = new LayoutProvaImpressaService();
+if (!$layoutService->colunaPronta()) {
+    fail('Falta a migration 2026_11_03_layout_prova_impressa.sql no tenant.');
+}
+$pacote = $layoutService->carregar($blocoId);
+if ($pacote === null) {
+    fail('Não foi possível carregar o layout do bloco #' . $blocoId . '.');
+}
+$postLayout = [
+    'mostrar_logo' => '1',
+    'mostrar_nome_escola' => '1',
+    'mostrar_data' => '1',
+    'mostrar_horario' => '1',
+    'campo_nome' => '1',
+    'campo_turma' => '1',
+    'campo_numero' => '1',
+    'mostrar_professor' => '1',
+    'quebrar_disciplina' => '1',
+    'numero_pagina' => '1',
+    'titulo' => (string) (($pacote['layout']['titulo'] ?? '') !== '' ? $pacote['layout']['titulo'] : 'Prova impressa'),
+    'subtitulo' => 'Avaliação impressa — seed Educa',
+    'instrucoes' => 'Leia com atenção. Marque apenas uma alternativa por questão no gabarito.',
+    'rodape' => 'Colégio Educa · Prova impressa',
+    'altura_logo' => 56,
+    'posicao_logo' => 'centro',
+    'altura_imagem' => 180,
+    'tamanho_fonte' => 12,
+    'margem' => 14,
+    'espaco_questao' => 12,
+    'espaco_alternativa' => 4,
+    'materias' => [],
+];
+foreach (($pacote['materias'] ?? []) as $materiaLayout) {
+    $provaLayoutId = (int) ($materiaLayout['prova_id'] ?? 0);
+    if ($provaLayoutId <= 0) {
+        continue;
+    }
+    $ordem = [];
+    foreach (($materiaLayout['questoes'] ?? []) as $questaoLayout) {
+        $qid = (int) ($questaoLayout['id'] ?? 0);
+        if ($qid > 0) {
+            $ordem[] = $qid;
+        }
+    }
+    $postLayout['materias'][$provaLayoutId] = [
+        'ordem' => $ordem,
+        'incluir' => $ordem,
+        'quebra' => [],
+        'imagem' => [],
+    ];
+}
+$layoutService->salvar($blocoId, $postLayout);
+println('Layout/diagramação gravado no bloco #' . $blocoId . '.');
+
+// Gabaritos: gera folhas ópticas do bloco para a turma.
+$leitor = new LeitorGabaritoService();
+try {
+    $resultadoFolhas = $leitor->gerarFolhasDoBloco($blocoId, $turmaId);
+    println(sprintf(
+        'Gabaritos gerados: %d nova(s), %d atualizada(s).',
+        (int) ($resultadoFolhas['novas'] ?? 0),
+        (int) ($resultadoFolhas['atualizadas'] ?? 0)
+    ));
+    $errosFolhas = is_array($resultadoFolhas['erros'] ?? null) ? $resultadoFolhas['erros'] : [];
+    foreach (array_slice($errosFolhas, 0, 5) as $erroFolha) {
+        println('  aviso: ' . (string) $erroFolha);
+    }
+} catch (Throwable $e) {
+    fail('Gabarito: ' . $e->getMessage());
+}
+
 println('Pronto.');
 println('Evento #' . $eventoId . ' · subevento #' . $blocoId . ' · prova #' . $provaId);
 println($materiaNome . ' · ' . $professorNome . ' · turma ' . $turmaNome);
-println('Coordenação: 3º trimestre de 2026 → ' . NOME_EVENTO . ' → Imprimir prova.');
+println('Gerenciar: /admin/provas/blocos/' . $blocoId . '/gerenciar');
+println('Layout: /admin/provas/blocos/' . $blocoId . '/layout');
+println('Imprimir prova: /admin/provas/blocos/' . $blocoId . '/layout/imprimir');
+println('Gabaritos PDF: /admin/provas/blocos/' . $blocoId . '/imprimir?gabaritos=1');
+println('Leitor: /admin/leitor-gabarito/blocos/' . $blocoId);
+println('Coordenação: 3º trimestre de 2026 → ' . NOME_EVENTO . '.');

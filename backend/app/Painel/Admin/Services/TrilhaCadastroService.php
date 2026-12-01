@@ -66,6 +66,7 @@ class TrilhaCadastroService
             'turmas' => $this->turmas(),
             'alunos' => $this->alunos(),
             'grade' => $this->grade(),
+            'boletins' => $this->boletins(),
             default => [],
         };
     }
@@ -674,6 +675,189 @@ class TrilhaCadastroService
                 $this->regraLote('#/admin/turmas/bulk-delete$#', 'turma-lote', 'Turmas', 'turma', 'turma_ids', 'Turmas'),
                 $status,
                 $vinculo,
+            ],
+        ]];
+    }
+
+    /**
+     * Modelos de boletim (eventos-avaliativos) + cadastro legado /admin/boletins.
+     *
+     * @return list<array<string,mixed>>
+     */
+    private function boletins(): array
+    {
+        $rotulos = [
+            'nome' => 'Nome',
+            'finalidade' => 'Finalidade',
+            'ano_letivo' => 'Ano letivo',
+            'regra_academica_id' => 'Regra de aprovação',
+            'materias_ids' => 'Matérias',
+            'series_ids' => 'Séries',
+            'turmas_ids' => 'Turmas',
+            'vis_aluno' => 'Visível ao aluno',
+            'vis_pais' => 'Visível aos pais',
+            'ativo' => 'Status',
+        ];
+        $mapas = [
+            'finalidade' => [
+                'oficial' => 'Oficial',
+                'complementar' => 'Extra',
+            ],
+        ];
+        $booleanos = ['vis_aluno', 'vis_pais', 'ativo'];
+        $listas = ['materias_ids', 'series_ids', 'turmas_ids'];
+
+        $quadro = $this->regra(
+            '#/admin/eventos-avaliativos/boletim/(\d+)$#',
+            'Alterado',
+            'boletim-quadro',
+            'Boletim',
+            [],
+            [],
+            [],
+            [],
+            1
+        );
+        $quadro['nao_parear'] = true;
+        $quadro['nota'] = 'Quadro / layout';
+        $quadro['nota_valor'] = 'Salvo';
+
+        $santaMaria = $this->regra(
+            '#/admin/eventos-avaliativos/boletim/(\d+)/aplicar-santa-maria$#',
+            'Alterado',
+            'boletim-santa-maria',
+            'Boletim',
+            [],
+            [],
+            [],
+            [],
+            1
+        );
+        $santaMaria['nao_parear'] = true;
+        $santaMaria['nota'] = 'Print Santa Maria';
+        $santaMaria['nota_valor'] = 'Aplicado';
+
+        $puxar = $this->regra(
+            '#/admin/eventos-avaliativos/boletim/(\d+)/puxar-demonstrativo$#',
+            'Alterado',
+            'boletim-demonstrativo',
+            'Boletim',
+            [],
+            [],
+            [],
+            [],
+            1
+        );
+        $puxar['nao_parear'] = true;
+        $puxar['nota'] = 'Demonstrativo';
+        $puxar['nota_valor'] = 'Puxado para o quadro';
+
+        $importar = $this->regra(
+            '#/admin/boletins/importar-modelo/(analisar|preparar)$#',
+            'Alterado',
+            'boletim-ia',
+            'Boletim',
+            ['nome' => 'Nome'],
+            [],
+            [],
+            []
+        );
+        $importar['nao_parear'] = true;
+        $importar['nota'] = 'Importação (IA)';
+        $importar['nota_valor'] = 'Executada';
+
+        return [[
+            'likes' => [
+                '%/admin/eventos-avaliativos/boletim%',
+                '%/admin/boletins%',
+            ],
+            'excluir' => [
+                '%/admin/eventos-avaliativos/boletim/logs%',
+                '%/admin/boletins/logs%',
+                '%/montar-quadro%',
+                '%/montar-do-zero%',
+                '%/gerar-avaliacoes%',
+                '%/gerar-boletins%',
+                '%/simular%',
+                '%/keepalive%',
+                '%/jornadas%',
+                '%/evento-componentes%',
+            ],
+            'regras' => [
+                $this->regra(
+                    '#/admin/eventos-avaliativos/boletim/novo$#',
+                    'Criado',
+                    'boletim',
+                    'Boletim',
+                    $rotulos,
+                    $booleanos,
+                    [],
+                    $mapas,
+                    null,
+                    $listas
+                ),
+                $this->regra(
+                    '#/admin/eventos-avaliativos/boletim/(\d+)/dados$#',
+                    'Alterado',
+                    'boletim',
+                    'Boletim',
+                    $rotulos,
+                    $booleanos,
+                    [],
+                    $mapas,
+                    1,
+                    $listas
+                ),
+                $this->regra(
+                    '#/admin/eventos-avaliativos/boletim/(\d+)/excluir$#',
+                    'Excluído',
+                    'boletim',
+                    'Boletim',
+                    ['nome' => 'Nome'],
+                    [],
+                    [],
+                    [],
+                    1
+                ),
+                $santaMaria,
+                $puxar,
+                $quadro,
+                $this->regra(
+                    '#/admin/boletins$#',
+                    'Criado',
+                    'boletim',
+                    'Boletim',
+                    $rotulos,
+                    $booleanos,
+                    [],
+                    $mapas,
+                    null,
+                    $listas
+                ),
+                $this->regra(
+                    '#/admin/boletins/(\d+)/update$#',
+                    'Alterado',
+                    'boletim',
+                    'Boletim',
+                    $rotulos,
+                    $booleanos,
+                    [],
+                    $mapas,
+                    1,
+                    $listas
+                ),
+                $this->regra(
+                    '#/admin/boletins/(\d+)/delete$#',
+                    'Excluído',
+                    'boletim',
+                    'Boletim',
+                    ['nome' => 'Nome'],
+                    [],
+                    [],
+                    [],
+                    1
+                ),
+                $importar,
             ],
         ]];
     }
