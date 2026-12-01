@@ -29,6 +29,9 @@ class Boletim26ColagService
     /** @var array<int, list<array<string,mixed>>> */
     private array $linhasSerieCache = [];
 
+    /** @var array<int, array<int, string>> */
+    private array $materiasItinerarioCache = [];
+
     /** @var list<array<string,mixed>>|null */
     private ?array $listaEventosFaltas = null;
 
@@ -82,7 +85,9 @@ class Boletim26ColagService
             $publicado = in_array((string) $bimestre, $opcoes, true);
             $noBoletim = $boletim && ($boletimAteBimestre === null || $bimestre <= $boletimAteBimestre);
             if ($publicado || $noBoletim) {
-                $demonstrativos[] = $this->montarBimestre($turma, (int) $aluno['id'], $bimestre, $ano);
+                $demonstrativos[] = $this->ehItinerario($turma)
+                    ? $this->montarBimestreItinerario($turma, (int) $aluno['id'], $bimestre, $ano)
+                    : $this->montarBimestre($turma, (int) $aluno['id'], $bimestre, $ano);
             }
             if ($publicado) {
                 $notas[] = $bimestre;
@@ -93,7 +98,12 @@ class Boletim26ColagService
             'notas' => $notas,
             'boletim' => $boletim,
             'boletim_ate_bimestre' => $boletimAteBimestre,
-            'relatorio' => ['aluno' => $aluno, 'turma' => $turma, 'demonstrativos' => $demonstrativos],
+            'relatorio' => [
+                'aluno' => $aluno,
+                'turma' => $turma,
+                'itinerario' => $this->ehItinerario($turma),
+                'demonstrativos' => $demonstrativos,
+            ],
         ];
     }
 
@@ -142,7 +152,12 @@ class Boletim26ColagService
         if ($turma === null) {
             $turmaId = 0;
         }
-        $alunos = $this->alunosDoEscopo($turma !== null ? [$turma] : ($serieFiltro > 0 ? $turmasSerie : []));
+        $itinerario = $turma !== null && $this->ehItinerario($turma);
+        $turmasOficiais = array_values(array_filter(
+            $turmasSerie,
+            fn (array $item): bool => !$this->ehItinerario($item)
+        ));
+        $alunos = $this->alunosDoEscopo($turma !== null ? [$turma] : ($serieFiltro > 0 ? $turmasOficiais : []));
         $mapaObs = [];
         if ($somenteComObs) {
             $mapaObs = $this->mapaObservacoesDosAlunos(array_map(
@@ -167,6 +182,10 @@ class Boletim26ColagService
         $notaCampo = $this->campoNotaMinima($notaCampo);
         $bimestres = $listaBimestres !== [] ? $listaBimestres : ($bimestreFiltro > 0 ? [$bimestreFiltro] : [1, 2, 3, 4]);
         $bimestreFiltro = count($bimestres) === 1 ? $bimestres[0] : 0;
+        if ($itinerario) {
+            $bimestres = [1, 2, 3, 4];
+            $bimestreFiltro = 0;
+        }
         $relatorios = [];
         $carregarFundo = $abrir && !$montarRelatorios && ($turma !== null || $serieFiltro > 0);
         if ($abrir && $montarRelatorios && ($turma !== null || $serieFiltro > 0)) {
@@ -176,12 +195,16 @@ class Boletim26ColagService
                     continue;
                 }
                 $demonstrativos = [];
+                $daPessoaItinerario = $this->ehItinerario($turmaPessoa);
                 foreach ($bimestres as $bimestre) {
-                    $demonstrativos[] = $this->montarBimestre($turmaPessoa, (int) $pessoa['id'], $bimestre, $ano);
+                    $demonstrativos[] = $daPessoaItinerario
+                        ? $this->montarBimestreItinerario($turmaPessoa, (int) $pessoa['id'], $bimestre, $ano)
+                        : $this->montarBimestre($turmaPessoa, (int) $pessoa['id'], $bimestre, $ano);
                 }
                 $relatorios[] = [
                     'aluno' => $pessoa,
                     'turma' => $turmaPessoa,
+                    'itinerario' => $daPessoaItinerario,
                     'demonstrativos' => $demonstrativos,
                 ];
             }
@@ -222,6 +245,7 @@ class Boletim26ColagService
             'somente_com_obs' => $somenteComObs,
             'abrir' => $abrir,
             'turma_id' => $turmaId,
+            'itinerario' => $itinerario,
             'aluno_id' => $aluno !== null ? (int) $aluno['id'] : 0,
             'turmas' => $turmasSerie,
             'alunos' => $alunos,
@@ -920,6 +944,198 @@ class Boletim26ColagService
             'terceira' => $terceira,
             'blocos' => $blocos,
         ];
+    }
+
+    /**
+     * @param array<string,mixed> $turma
+     */
+    private function ehItinerario(array $turma): bool
+    {
+        return (string) ($turma['curso_tipo'] ?? '') === 'extra';
+    }
+
+    /**
+     * Boletim do itinerário: uma nota e a falta por componente, sem o quadro semanal.
+     *
+     * @param array<string,mixed> $turma
+     * @return array<string,mixed>
+     */
+    private function montarBimestreItinerario(array $turma, int $alunoId, int $bimestre, int $ano): array
+    {
+        $turmaId = (int) ($turma['id'] ?? 0);
+        $materias = $this->materiasDoItinerario($turmaId);
+        $blocosDaTurma = [];
+        foreach ($this->leitura->provasDoBimestre($turmaId, $bimestre, $ano) as $prova) {
+            $blocoId = (int) ($prova['id'] ?? 0);
+            if ($blocoId > 0) {
+                $blocosDaTurma[$blocoId] = true;
+            }
+        }
+        $notasPorMateria = [];
+        foreach ($this->leitura->notasPorProfessorNoBimestre($alunoId, $bimestre, $ano) as $nota) {
+            $materiaId = (int) ($nota['materia_id'] ?? 0);
+            $notaTurma = (int) ($nota['turma_id'] ?? 0);
+            $blocoId = (int) ($nota['bloco_id'] ?? 0);
+            if ($materiaId <= 0) {
+                continue;
+            }
+            if ($notaTurma > 0 && $notaTurma !== $turmaId) {
+                continue;
+            }
+            if ($notaTurma === 0 && !isset($blocosDaTurma[$blocoId])) {
+                continue;
+            }
+            if (!isset($materias[$materiaId]) && $notaTurma === $turmaId) {
+                $nomeExtra = $this->nomeMateriaPorId()[$materiaId] ?? '';
+                if ($nomeExtra !== '') {
+                    $materias[$materiaId] = $nomeExtra;
+                }
+            }
+            if (!isset($materias[$materiaId])) {
+                continue;
+            }
+            $notasPorMateria[$materiaId][] = $nota;
+        }
+        $faltas = $this->faltasPorMateria($alunoId, $turmaId, $ano, $bimestre);
+        $linhas = [];
+        foreach ($materias as $materiaId => $nome) {
+            $nota = $this->notaDoItinerario($notasPorMateria[$materiaId] ?? []);
+            $linhas[] = [
+                'materia_id' => (int) $materiaId,
+                'nome' => $nome,
+                'bloco' => 'u',
+                'filha' => false,
+                'pai_nome' => '',
+                'semanas' => [],
+                'total_n' => null,
+                'total_q' => null,
+                'media_sem' => null,
+                'prova_bim' => $nota,
+                'jornada' => null,
+                'media' => $nota,
+                'enac' => null,
+                'media_bim' => $nota,
+                'rec' => null,
+                'resultado' => $nota,
+                'faltas' => array_key_exists((int) $materiaId, $faltas) ? $faltas[(int) $materiaId] : null,
+            ];
+        }
+
+        return [
+            'bimestre' => $bimestre,
+            'serie' => (int) ($turma['ano_serie'] ?? 0),
+            'terceira' => false,
+            'itinerario' => true,
+            'blocos' => [[
+                'titulo' => 'Itinerário',
+                'semanas' => [],
+                'linhas' => $linhas,
+            ]],
+        ];
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function materiasDoItinerario(int $turmaId): array
+    {
+        if ($turmaId <= 0) {
+            return [];
+        }
+        if (isset($this->materiasItinerarioCache[$turmaId])) {
+            return $this->materiasItinerarioCache[$turmaId];
+        }
+        $catalogo = [];
+        foreach ($this->catalogoMaterias() as $materia) {
+            $id = (int) ($materia['id'] ?? 0);
+            if ($id > 0) {
+                $catalogo[$id] = $materia;
+            }
+        }
+        $tiposItinerario = ['itinerario_formativo', 'eletiva', 'complementar', 'extracurricular'];
+        $candidatas = [];
+        foreach ($this->leitura->materiasIdsDaTurma($turmaId) as $id) {
+            if (isset($catalogo[$id])) {
+                $candidatas[] = $catalogo[$id];
+            }
+        }
+        $temTipo = false;
+        foreach ($candidatas as $materia) {
+            if (in_array((string) ($materia['tipo'] ?? ''), $tiposItinerario, true)) {
+                $temTipo = true;
+                break;
+            }
+        }
+        $raizes = [];
+        $todas = [];
+        foreach ($candidatas as $materia) {
+            if ($temTipo && !in_array((string) ($materia['tipo'] ?? ''), $tiposItinerario, true)) {
+                continue;
+            }
+            $id = (int) ($materia['id'] ?? 0);
+            $nome = trim((string) ($materia['nome'] ?? ''));
+            if ($id <= 0 || $nome === '') {
+                continue;
+            }
+            $item = ['id' => $id, 'nome' => $nome, 'pai' => (int) ($materia['pai_id'] ?? 0)];
+            $todas[] = $item;
+            if ($item['pai'] <= 0) {
+                $raizes[] = $item;
+            }
+        }
+        $lista = $raizes !== [] ? $raizes : $todas;
+        usort($lista, static fn (array $a, array $b): int => strcasecmp((string) $a['nome'], (string) $b['nome']));
+        $mapa = [];
+        foreach ($lista as $item) {
+            $mapa[(int) $item['id']] = (string) $item['nome'];
+        }
+
+        return $this->materiasItinerarioCache[$turmaId] = $mapa;
+    }
+
+    /**
+     * Uma nota por componente. Prefere o lançamento fechado; senão a média do que houver.
+     *
+     * @param list<array<string,mixed>> $notas
+     */
+    private function notaDoItinerario(array $notas): ?float
+    {
+        $porFechada = [];
+        $porOutra = [];
+        foreach ($notas as $nota) {
+            if (!is_numeric($nota['nota'] ?? null)) {
+                continue;
+            }
+            $semana = (int) ($nota['semana'] ?? 0);
+            $formato = strtolower(trim((string) ($nota['formato_evento'] ?? '')));
+            $blob = $this->chave((string) ($nota['titulo'] ?? '') . ' ' . (string) ($nota['tipo_nome'] ?? ''));
+            $fechada = $formato === 'lancamento_nota'
+                || str_contains($blob, 'itinerar')
+                || str_contains($blob, 'bimest')
+                || str_contains($blob, 'prova')
+                || $semana < 1;
+            if ($semana >= 1 && $formato !== 'lancamento_nota' && !str_contains($blob, 'itinerar') && !str_contains($blob, 'bimest') && !str_contains($blob, 'prova')) {
+                $fechada = false;
+            }
+            $professorId = (int) ($nota['professor_id'] ?? 0);
+            $valor = (float) $nota['nota'];
+            if ($fechada) {
+                if (!isset($porFechada[$professorId]) || $valor > $porFechada[$professorId]) {
+                    $porFechada[$professorId] = $valor;
+                }
+                continue;
+            }
+            if (!isset($porOutra[$professorId]) || $valor > $porOutra[$professorId]) {
+                $porOutra[$professorId] = $valor;
+            }
+        }
+        $escolhidas = $porFechada !== [] ? $porFechada : $porOutra;
+        if ($escolhidas === []) {
+            return null;
+        }
+        $media = $this->mediaLista(array_values($escolhidas));
+
+        return $media === null ? null : round($media, 1);
     }
 
     /**

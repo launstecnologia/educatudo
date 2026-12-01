@@ -15,7 +15,11 @@ $jornadaAte = trim((string) ($painel['jornada_ate'] ?? ''));
 $jornadaAteInput = $jornadaAte !== '' ? str_replace(' ', 'T', substr($jornadaAte, 0, 16)) : '';
 $somenteComObs = !empty($painel['somente_com_obs']) || in_array((string) ($_GET['somente_com_obs'] ?? ''), ['1', 'on', 'true'], true);
 $abrir = !empty($painel['abrir']);
+$itinerario = !empty($painel['itinerario']);
 $exibir = (string) ($_GET['exibir'] ?? 'notas') === 'boletim' ? 'boletim' : 'notas';
+if ($itinerario) {
+    $exibir = 'boletim';
+}
 $homologacao = is_array($painel['homologacao'] ?? null) ? $painel['homologacao'] : [];
 $homologacaoEm = '';
 if ((string) ($homologacao['em'] ?? '') !== '') {
@@ -132,7 +136,7 @@ $rotuloSerie = static function (int $serie): string {
 <div id="boletim-status" <?= $carregarFundo ? '' : 'hidden' ?> style="position:sticky;top:0;z-index:30;margin-bottom:1rem;">
     <div style="background:#fff;border:1px solid #dbe4ee;border-radius:12px;padding:12px 16px;">
         <div style="display:flex;justify-content:space-between;gap:12px;font-size:14px;color:#1e293b;margin-bottom:8px;">
-            <span id="boletim-status-texto">Carregando as notas em segundo plano...</span>
+            <span id="boletim-status-texto"><?= $itinerario ? 'Carregando o boletim em segundo plano...' : 'Carregando as notas em segundo plano...' ?></span>
             <span id="boletim-status-conta"></span>
         </div>
         <div style="height:8px;background:#e2e8f0;border-radius:999px;overflow:hidden;">
@@ -142,7 +146,7 @@ $rotuloSerie = static function (int $serie): string {
 </div>
 <div class="mb-6 flex flex-wrap items-start justify-between gap-4">
     <div class="min-w-0">
-        <h2 class="text-2xl font-bold text-gray-900 mb-1">Notas do Aluno</h2>
+        <h2 class="text-2xl font-bold text-gray-900 mb-1"><?= $itinerario ? 'Boletim do itinerário' : 'Notas do Aluno' ?></h2>
     </div>
     <div class="flex items-center gap-3 flex-wrap">
         <button type="button" data-csp-click="openBoletimFiltro"
@@ -245,6 +249,9 @@ $rotuloSerie = static function (int $serie): string {
                     <option value="<?= (int) $item['id'] ?>" <?= (int) $item['id'] === $turmaId ? 'selected' : '' ?>>
                         <?= htmlspecialchars((string) ($item['nome'] ?? ''), ENT_QUOTES, 'UTF-8') ?>
                         · <?= htmlspecialchars($rotuloSerie((int) ($item['ano_serie'] ?? 0)), ENT_QUOTES, 'UTF-8') ?>
+                        <?php if ((string) ($item['curso_tipo'] ?? '') === 'extra'): ?>
+                        · Itinerário
+                        <?php endif; ?>
                     </option>
                     <?php endforeach; ?>
                 </select>
@@ -266,6 +273,10 @@ $rotuloSerie = static function (int $serie): string {
                     <?php endforeach; ?>
                 </select>
             </div>
+            <?php if ($itinerario): ?>
+            <input type="hidden" name="exibir" value="boletim">
+            <p class="text-sm text-gray-600">Itinerário: só o boletim, com a nota e a falta de cada bimestre.</p>
+            <?php else: ?>
             <div>
                 <label for="boletim_exibir" class="block text-sm font-medium text-gray-700 mb-1.5">Exibir</label>
                 <select id="boletim_exibir" name="exibir" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
@@ -273,6 +284,7 @@ $rotuloSerie = static function (int $serie): string {
                     <option value="boletim" <?= $exibir === 'boletim' ? 'selected' : '' ?>>Boletim</option>
                 </select>
             </div>
+            <?php endif; ?>
             <?php
             $bimestresMarcados = [];
             if ($exibir === 'boletim') {
@@ -284,7 +296,7 @@ $rotuloSerie = static function (int $serie): string {
                 }
             }
             ?>
-            <div id="filtro-bimestre-um" class="<?= $exibir === 'boletim' ? 'hidden' : '' ?>">
+            <div id="filtro-bimestre-um" class="<?= ($itinerario || $exibir === 'boletim') ? 'hidden' : '' ?>">
                 <label for="boletim_bimestre" class="block text-sm font-medium text-gray-700 mb-1.5">Bimestre</label>
                 <select id="boletim_bimestre" name="bimestre" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
                     <option value="0" <?= $bimestreFiltro === 0 ? 'selected' : '' ?>>Todos</option>
@@ -293,7 +305,7 @@ $rotuloSerie = static function (int $serie): string {
                     <?php endforeach; ?>
                 </select>
             </div>
-            <div id="filtro-bimestre-varios" class="<?= $exibir === 'notas' ? 'hidden' : '' ?>">
+            <div id="filtro-bimestre-varios" class="<?= ($itinerario || $exibir === 'notas') ? 'hidden' : '' ?>">
                 <span class="block text-sm font-medium text-gray-700 mb-1.5">Bimestres do boletim</span>
                 <div class="grid grid-cols-2 gap-2">
                     <?php foreach ([1, 2, 3, 4] as $bimestreOpcao): ?>
@@ -327,7 +339,7 @@ $rotuloSerie = static function (int $serie): string {
                     </span>
                 </label>
             </div>
-            <div>
+            <div class="<?= $itinerario ? 'hidden' : '' ?>">
                 <label for="boletim_jornada_ate" class="block text-sm font-medium text-gray-700 mb-1.5">Contar jornada até</label>
                 <input type="datetime-local" id="boletim_jornada_ate" name="jornada_ate" value="<?= htmlspecialchars($jornadaAteInput !== '' ? $jornadaAteInput : '2026-11-26T08:00', ENT_QUOTES, 'UTF-8') ?>" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
                 <span class="mt-1 block text-xs text-gray-500">Padrão do consolidado: 26/11/2026 08:00. Conclusões depois disso não sobem a jornada (ex.: Laila volta a 7,5). Para ver ao vivo, use uma data futura.</span>
@@ -406,7 +418,7 @@ if ($abrir && $notaMinima !== null) {
 <?php elseif ($abrir && !$carregarFundo && $notaMinima !== null && $relatorios === []): ?>
 <p class="text-sm text-gray-600 mb-6">Nenhum aluno com <?= htmlspecialchars($notaCampoNome, ENT_QUOTES, 'UTF-8') ?> abaixo de <?= htmlspecialchars($notaMinimaTexto, ENT_QUOTES, 'UTF-8') ?>.</p>
 <?php endif; ?>
-<?php if ($abrir || $carregarFundo): ?>
+<?php if (($abrir || $carregarFundo) && !$itinerario): ?>
 <div class="flex flex-wrap gap-2 mb-4" role="tablist" aria-label="Visão">
     <button type="button" class="boletim-vista px-4 py-1.5 rounded-full text-sm font-medium <?= $exibir === 'notas' ? 'bg-blue-900 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200' ?>" data-vista="notas" aria-selected="<?= $exibir === 'notas' ? 'true' : 'false' ?>">Notas</button>
     <button type="button" class="boletim-vista px-4 py-1.5 rounded-full text-sm font-medium <?= $exibir === 'boletim' ? 'bg-blue-900 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200' ?>" data-vista="boletim" aria-selected="<?= $exibir === 'boletim' ? 'true' : 'false' ?>">Boletim</button>
@@ -611,7 +623,7 @@ document.addEventListener('keydown', function (evento) {
     }
     function finalizar() {
         var temNota = destino && destino.children.length > 0;
-        atualizar(temNota ? 'Notas carregadas.' : 'Nenhuma nota encontrada nesse filtro.');
+        atualizar(temNota ? <?= $itinerario ? json_encode('Boletim carregado.') : json_encode('Notas carregadas.') ?> : 'Nenhuma nota encontrada nesse filtro.');
         if (!temNota && vazio) {
             vazio.hidden = false;
             vazio.textContent = 'Nenhum aluno com nota abaixo do filtro.';

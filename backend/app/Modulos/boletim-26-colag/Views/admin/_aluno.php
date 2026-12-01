@@ -4,6 +4,8 @@ $turmaRel = is_array($relatorio['turma'] ?? null) ? $relatorio['turma'] : null;
 $demonstrativos = is_array($relatorio['demonstrativos'] ?? null) ? $relatorio['demonstrativos'] : [];
 $nomeAluno = $alunoRel !== null ? htmlspecialchars((string) ($alunoRel['nome'] ?? ''), ENT_QUOTES, 'UTF-8') : '';
 $serieTurma = $rotuloSerie((int) ($turmaRel['ano_serie'] ?? 0));
+$turmaNome = $turmaRel !== null ? trim((string) ($turmaRel['nome'] ?? '')) : '';
+$relatorioItinerario = !empty($relatorio['itinerario']);
 $alunoPainelId = (int) ($alunoRel['id'] ?? 0);
 $exibir = (string) ($exibir ?? ($_GET['exibir'] ?? 'notas')) === 'boletim' ? 'boletim' : 'notas';
 $frentePortugues = static function (array $linha): bool {
@@ -20,7 +22,7 @@ $frentePortugues = static function (array $linha): bool {
         || str_contains($texto, 'portugues');
 };
 ?>
-<?php foreach (($somentePortal ?? '') === 'boletim' ? [] : $demonstrativos as $indice => $demo): ?>
+<?php foreach ((($somentePortal ?? '') === 'boletim' || $relatorioItinerario) ? [] : $demonstrativos as $indice => $demo): ?>
 <?php
 $demoTemAbaixo = $notaMinima === null;
 if (!$demoTemAbaixo) {
@@ -234,12 +236,18 @@ usort($ordemBoletim, static function (string $a, string $b) use ($chaveOrdemAlfa
     return strcmp($chaveOrdemAlfa($a), $chaveOrdemAlfa($b));
 });
 ?>
+<?php if ($relatorioItinerario && ($ordemBoletim === [] || $bimestresBoletim === [])): ?>
+<p class="mb-8 text-sm text-gray-600">Nenhum componente do itinerário nesta turma.</p>
+<?php endif; ?>
 <?php if ($ordemBoletim !== [] && $bimestresBoletim !== []): ?>
 <section class="mb-8 vista-boletim <?= $exibir === 'notas' ? 'hidden' : '' ?>">
     <h3 class="text-lg font-semibold text-gray-900 mb-3">
-        Boletim — <?= htmlspecialchars($serieTurma, ENT_QUOTES, 'UTF-8') ?>
+        <?= $relatorioItinerario ? 'Boletim — Itinerário' : 'Boletim — ' . htmlspecialchars($serieTurma, ENT_QUOTES, 'UTF-8') ?>
         <?php if ($nomeAluno !== ''): ?>
         <span class="block text-sm font-normal text-gray-600"><?= $nomeAluno ?></span>
+        <?php endif; ?>
+        <?php if ($relatorioItinerario && $turmaNome !== ''): ?>
+        <span class="block text-sm font-normal text-gray-500"><?= htmlspecialchars($turmaNome, ENT_QUOTES, 'UTF-8') ?></span>
         <?php endif; ?>
     </h3>
     <?php $cabecaBoletim = 'px-2 py-2 uppercase font-semibold whitespace-nowrap'; ?>

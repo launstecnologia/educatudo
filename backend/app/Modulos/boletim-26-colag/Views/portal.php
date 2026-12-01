@@ -1,6 +1,10 @@
 <?php
 $exibir = $somentePortal;
 $relatorioPortal = $portalColag['relatorio'];
+if (!empty($relatorioPortal['itinerario'])) {
+    $exibir = 'boletim';
+    $somentePortal = 'boletim';
+}
 $boletimAteBimestre = isset($portalColag['boletim_ate_bimestre']) && is_numeric($portalColag['boletim_ate_bimestre'])
     ? (int) $portalColag['boletim_ate_bimestre']
     : null;

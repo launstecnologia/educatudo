@@ -90,18 +90,31 @@ class Boletim26ColagLeitura
         }
         $joinCurso = '';
         $selCurso = 'NULL AS curso_nome';
-        if ($temSerieId && $this->tabelaExiste('curso') && $this->colunaExiste('serie', 'curso_id')) {
+        $temCurso = $this->tabelaExiste('curso');
+        $temTipoCurso = $temCurso && $this->colunaExiste('curso', 'tipo');
+        if ($temSerieId && $temCurso && $this->colunaExiste('serie', 'curso_id')) {
             $joinCurso = 'LEFT JOIN curso c ON c.id = s.curso_id';
             $selCurso = 'c.nome AS curso_nome';
+        }
+        $joinCursoTurma = '';
+        $selCursoTipo = "'regular' AS curso_tipo";
+        if ($temTipoCurso && $this->colunaExiste('turmas', 'curso_novo_id')) {
+            $joinCursoTurma = 'LEFT JOIN curso cx ON cx.id = t.curso_novo_id';
+            $selCursoTipo = $joinCurso !== ''
+                ? "CASE WHEN cx.tipo = 'extra' OR c.tipo = 'extra' THEN 'extra' ELSE 'regular' END AS curso_tipo"
+                : "CASE WHEN cx.tipo = 'extra' THEN 'extra' ELSE 'regular' END AS curso_tipo";
+        } elseif ($temTipoCurso && $joinCurso !== '') {
+            $selCursoTipo = "CASE WHEN c.tipo = 'extra' THEN 'extra' ELSE 'regular' END AS curso_tipo";
         }
         $selTipo = $this->colunaExiste('turmas', 'tipo_ensino') ? 't.tipo_ensino' : 'NULL AS tipo_ensino';
         $ativo = $this->colunaExiste('turmas', 'ativo') ? ' WHERE (t.ativo = 1 OR t.ativo IS NULL)' : '';
         try {
             return $this->db->fetchAll(
-                "SELECT t.id, t.nome, {$selSerie}, {$selCurso}, {$selTipo}
+                "SELECT t.id, t.nome, {$selSerie}, {$selCurso}, {$selTipo}, {$selCursoTipo}
                    FROM turmas t
                    {$joinSerie}
                    {$joinCurso}
+                   {$joinCursoTurma}
                    {$ativo}
                   ORDER BY t.nome ASC"
             ) ?: [];
@@ -468,6 +481,58 @@ class Boletim26ColagLeitura
         }
 
         return $out;
+    }
+
+    /**
+     * Componentes vinculados à turma: grade e professores dos blocos.
+     *
+     * @return list<int>
+     */
+    public function materiasIdsDaTurma(int $turmaId): array
+    {
+        if ($turmaId <= 0 || !$this->tabelaExiste('materias')) {
+            return [];
+        }
+        $ids = [];
+        if ($this->tabelaExiste('grade_horaria') && $this->colunaExiste('grade_horaria', 'turma_id') && $this->colunaExiste('grade_horaria', 'materia_id')) {
+            try {
+                $rows = $this->db->fetchAll(
+                    'SELECT DISTINCT g.materia_id
+                       FROM grade_horaria g
+                      WHERE g.turma_id = :turma AND g.materia_id > 0',
+                    ['turma' => $turmaId]
+                ) ?: [];
+                foreach ($rows as $row) {
+                    $id = (int) ($row['materia_id'] ?? 0);
+                    if ($id > 0) {
+                        $ids[$id] = $id;
+                    }
+                }
+            } catch (\Throwable $e) {
+                $ids = [];
+            }
+        }
+        if ($this->tabelaExiste('provas_blocos_professores') && $this->tabelaExiste('provas_blocos_professores_turmas') && $this->colunaExiste('provas_blocos_professores', 'materia_id')) {
+            try {
+                $rows = $this->db->fetchAll(
+                    'SELECT DISTINCT pbp.materia_id
+                       FROM provas_blocos_professores pbp
+                       INNER JOIN provas_blocos_professores_turmas pbpt ON pbpt.bloco_professor_id = pbp.id
+                      WHERE pbpt.turma_id = :turma AND pbp.materia_id > 0',
+                    ['turma' => $turmaId]
+                ) ?: [];
+                foreach ($rows as $row) {
+                    $id = (int) ($row['materia_id'] ?? 0);
+                    if ($id > 0) {
+                        $ids[$id] = $id;
+                    }
+                }
+            } catch (\Throwable $e) {
+                // a grade sozinha ainda serve
+            }
+        }
+
+        return array_values($ids);
     }
 
     /**
