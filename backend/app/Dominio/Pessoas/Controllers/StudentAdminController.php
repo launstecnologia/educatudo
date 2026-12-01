@@ -3851,6 +3851,10 @@ class StudentAdminController extends AdminBaseController
 
         $listaSvc = new \App\Services\ListaChamadaService();
         $anoLetivoId = $listaSvc->resolverAnoLetivoIdParaTurma($turmaId);
+        if ($listaSvc->tabelaExiste() && $anoLetivoId > 0) {
+            $listaSvc->removerInativos($turmaId, $anoLetivoId);
+            $listaSvc->backfillTurma($turmaId, $anoLetivoId);
+        }
         $flash = $this->getFlashMessage();
         $alunos = $listaSvc->listarPorTurma($turmaId, $anoLetivoId);
 
@@ -3910,6 +3914,11 @@ class StudentAdminController extends AdminBaseController
             $this->redirect('/admin/turmas/' . (int) $id . '/lista-chamada');
             return;
         }
+        if (!$this->senhaAdminConfereLista((string) ($_POST['senha_confirmacao'] ?? ''))) {
+            $this->setFlashMessage('Senha incorreta. A lista não foi reorganizada.', 'error');
+            $this->redirect('/admin/turmas/' . (int) $id . '/lista-chamada');
+            return;
+        }
 
         $turmaId = (int) $id;
         $listaSvc = new \App\Services\ListaChamadaService();
@@ -3934,6 +3943,70 @@ class StudentAdminController extends AdminBaseController
         }
 
         $this->redirect('/admin/turmas/' . $turmaId . '/lista-chamada');
+    }
+
+    public function definirNumeroListaChamada($id)
+    {
+        if (!$this->enforceAdminPermissionKey('lista_chamada', 'alterar', true)) {
+            return;
+        }
+        $turmaId = (int) $id;
+        $voltar = '/admin/turmas/' . $turmaId . '/lista-chamada';
+        if (!$this->verifyCsrfToken($_POST['_token'] ?? '')) {
+            $this->setFlashMessage('Token inválido.', 'error');
+            $this->redirect($voltar);
+            return;
+        }
+        if (!$this->senhaAdminConfereLista((string) ($_POST['senha_confirmacao'] ?? ''))) {
+            $this->setFlashMessage('Senha incorreta. O número não foi alterado.', 'error');
+            $this->redirect($voltar);
+            return;
+        }
+
+        $listaSvc = new \App\Services\ListaChamadaService();
+        $anoLetivoId = (int) ($_POST['ano_letivo_id'] ?? 0);
+        if ($anoLetivoId <= 0) {
+            $anoLetivoId = $listaSvc->resolverAnoLetivoIdParaTurma($turmaId);
+        }
+        $alunoId = (int) ($_POST['aluno_id'] ?? 0);
+        $paraUltimo = (string) ($_POST['para_ultimo'] ?? '') === '1';
+        $novoNumero = (int) ($_POST['numero_chamada'] ?? 0);
+
+        try {
+            $resultado = $listaSvc->definirNumero($turmaId, $anoLetivoId, $alunoId, $novoNumero, $paraUltimo);
+            $mensagens = [
+                'ja_ultimo' => 'Este aluno já é o último da lista.',
+                'inalterado' => 'O número informado já é o deste aluno.',
+                'ultimo' => 'Aluno enviado para o último número. Vale o ano letivo inteiro.',
+                'definido' => 'Número atualizado. Vale o ano letivo inteiro.',
+            ];
+            $this->setFlashMessage($mensagens[$resultado] ?? 'Número atualizado.', 'success');
+        } catch (\InvalidArgumentException $e) {
+            $this->setFlashMessage($e->getMessage(), 'error');
+        } catch (\Exception $e) {
+            $this->setFlashMessage('Erro ao alterar o número: ' . $e->getMessage(), 'error');
+        }
+
+        $this->redirect($voltar);
+    }
+
+    private function senhaAdminConfereLista(string $senha): bool
+    {
+        $senha = trim($senha);
+        if ($senha === '') {
+            return false;
+        }
+        $user = $this->auth->getUser();
+        $userId = (int) ($user['id'] ?? 0);
+        if ($userId <= 0) {
+            return false;
+        }
+        $row = $this->db->fetch(
+            'SELECT senha_hash FROM usuarios WHERE id = :id',
+            ['id' => $userId]
+        );
+
+        return !empty($row['senha_hash']) && password_verify($senha, (string) $row['senha_hash']);
     }
 
     public function listaChamadaPdf($id)
@@ -3961,6 +4034,9 @@ class StudentAdminController extends AdminBaseController
 
         $listaSvc = new \App\Services\ListaChamadaService();
         $anoLetivoId = $listaSvc->resolverAnoLetivoIdParaTurma($turmaId);
+        if ($listaSvc->tabelaExiste() && $anoLetivoId > 0) {
+            $listaSvc->removerInativos($turmaId, $anoLetivoId);
+        }
         $opcoes = $listaSvc->parseOpcoesExportacao($_GET);
         $alunos = $listaSvc->listarPorTurmaCompleto($turmaId, $anoLetivoId);
         $colunas = $listaSvc->resolverOrdemColunasExportacao($opcoes['campos'], $opcoes['assinatura']);

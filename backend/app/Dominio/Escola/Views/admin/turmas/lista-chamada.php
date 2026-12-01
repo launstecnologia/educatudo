@@ -113,7 +113,7 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
         <div class="bg-white rounded-xl shadow-sm border border-gray-200">
             <div class="px-6 py-4 border-b border-gray-200">
                 <h3 class="text-lg font-semibold text-gray-900">Configuração</h3>
-                <p class="text-sm text-gray-500 mt-0.5">Critério de ordem e entrada tardia.</p>
+                <p class="text-sm text-gray-500 mt-0.5">O critério só vale ao reorganizar. Aluno novo entra no final e o número segue o ano letivo.</p>
             </div>
             <form method="POST" action="<?= URL ?>/admin/turmas/<?= $turmaId ?>/lista-chamada/config" class="p-6 space-y-6">
                 <input type="hidden" name="_token" value="<?= htmlspecialchars($csrf_token) ?>">
@@ -130,7 +130,7 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                 </div>
 
                 <div>
-                    <label for="data_corte" class="block text-sm font-medium text-gray-700 mb-2">Data limite (entrada tardia vai ao final)</label>
+                    <label for="data_corte" class="block text-sm font-medium text-gray-700 mb-2">Data limite (na reorganização, entrada tardia vai ao final)</label>
                     <input type="date" id="data_corte" name="data_corte" value="<?= htmlspecialchars($config['data_corte'] ?? '') ?>"
                            class="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent">
                 </div>
@@ -141,14 +141,17 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
             </form>
             <div class="px-6 pb-6">
                 <form method="POST" action="<?= URL ?>/admin/turmas/<?= $turmaId ?>/lista-chamada/recalcular"
-                      data-csp-confirm="Recalcular números de chamada conforme o critério atual?">
+                      class="js-form-senha-lista"
+                      data-mensagem="Reorganizar a numeração pelo critério salvo? Os números mudam e passam a valer o ano letivo inteiro.">
                     <input type="hidden" name="_token" value="<?= htmlspecialchars($csrf_token) ?>">
                     <input type="hidden" name="ano_letivo_id" value="<?= $ano_letivo_id ?>">
+                    <input type="hidden" name="senha_confirmacao" value="" class="js-senha-lista">
                     <button type="submit"
                             class="w-full inline-flex items-center justify-center px-4 py-2.5 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 transition-colors">
                         <i class="fa-solid fa-arrows-rotate mr-2 text-gray-500"></i>
-                        Recalcular lista
+                        Reorganizar numeração
                     </button>
+                    <p class="text-xs text-gray-500 mt-2">Pede a sua senha. Inativo não entra. Aluno novo permanece no final até esta reorganização.</p>
                 </form>
             </div>
         </div>
@@ -234,7 +237,10 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
 
     <div class="lg:col-span-2 bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
         <div class="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
-            <h3 class="text-lg font-semibold text-gray-900">Alunos</h3>
+            <div>
+                <h3 class="text-lg font-semibold text-gray-900">Alunos</h3>
+                <p class="text-xs text-gray-500 mt-0.5">Inativo não aparece e não recebe número.</p>
+            </div>
             <span class="text-sm text-gray-500"><?= count($alunos) ?> na lista</span>
         </div>
         <div class="overflow-x-auto">
@@ -254,7 +260,7 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                             <td colspan="5" class="px-6 py-12 text-center text-gray-500">
                                 <i class="fa-solid fa-clipboard-list text-4xl text-gray-300 mb-4"></i>
                                 <p>Nenhum aluno na lista ainda.</p>
-                                <p class="text-sm mt-1">Clique em <strong>Recalcular lista</strong> para trazer os alunos já vinculados à turma.</p>
+                                <p class="text-sm mt-1">Aluno ativo vinculado à turma entra no final ao abrir esta página.</p>
                             </td>
                         </tr>
                     <?php else: ?>
@@ -269,7 +275,29 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                             };
                             ?>
                             <tr class="hover:bg-gray-50">
-                                <td class="px-6 py-4 whitespace-nowrap text-sm font-semibold text-gray-900"><?= (int) ($a['numero_chamada'] ?? 0) ?></td>
+                                <td class="px-4 py-3 whitespace-nowrap">
+                                    <form method="POST" action="<?= URL ?>/admin/turmas/<?= $turmaId ?>/lista-chamada/numero"
+                                          class="js-form-senha-lista flex items-center gap-1.5"
+                                          data-mensagem="Alterar o número deste aluno? Quem estiver entre a posição antiga e a nova também muda. O número vale o ano letivo inteiro.">
+                                        <input type="hidden" name="_token" value="<?= htmlspecialchars($csrf_token) ?>">
+                                        <input type="hidden" name="ano_letivo_id" value="<?= $ano_letivo_id ?>">
+                                        <input type="hidden" name="aluno_id" value="<?= (int) ($a['aluno_id'] ?? 0) ?>">
+                                        <input type="hidden" name="para_ultimo" value="0" class="js-para-ultimo">
+                                        <input type="hidden" name="senha_confirmacao" value="" class="js-senha-lista">
+                                        <input type="number" name="numero_chamada" min="1" required
+                                               value="<?= (int) ($a['numero_chamada'] ?? 0) ?>"
+                                               aria-label="Número de <?= htmlspecialchars($a['nome'] ?? 'aluno') ?>"
+                                               class="w-16 px-2 py-1.5 border border-gray-300 rounded-lg bg-white text-sm font-semibold text-gray-900 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent">
+                                        <button type="submit" title="Salvar este número" aria-label="Salvar número"
+                                                class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-gray-300 text-gray-600 hover:bg-gray-50">
+                                            <i class="fa-solid fa-check text-xs"></i>
+                                        </button>
+                                        <button type="submit" data-para-ultimo="1" title="Enviar para o último" aria-label="Enviar para o último"
+                                                class="inline-flex h-8 px-2 items-center justify-center rounded-lg border border-gray-300 text-xs font-medium text-gray-700 hover:bg-gray-50">
+                                            Último
+                                        </button>
+                                    </form>
+                                </td>
                                 <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                                     <?= htmlspecialchars($a['nome'] ?? '') ?>
                                     <?php if (!empty($a['marcado_tr'])): ?>
@@ -301,7 +329,103 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
     </div>
 </div>
 
-<script>
+<div id="modal-senha-lista" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="modal-senha-lista-titulo">
+    <div class="absolute inset-0 bg-gray-900/40" data-fechar-senha-lista></div>
+    <div class="relative w-full max-w-md rounded-xl bg-white shadow-lg border border-gray-200 p-6">
+        <h3 id="modal-senha-lista-titulo" class="text-lg font-semibold text-gray-900">Confirme sua senha</h3>
+        <p id="modal-senha-lista-texto" class="text-sm text-gray-600 mt-2">A alteração da numeração pede a senha de acesso.</p>
+        <label for="senha-lista-confirmacao" class="block text-sm font-medium text-gray-700 mt-4 mb-2">Senha</label>
+        <input type="password" id="senha-lista-confirmacao" autocomplete="current-password"
+               class="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent">
+        <p id="modal-senha-lista-erro" class="hidden text-sm text-red-600 mt-2"></p>
+        <div class="mt-6 flex justify-end gap-3">
+            <button type="button" data-fechar-senha-lista
+                    class="px-4 py-2.5 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 bg-white hover:bg-gray-50">
+                Cancelar
+            </button>
+            <button type="button" id="btn-confirmar-senha-lista"
+                    class="btn-primary-custom px-4 py-2.5 rounded-lg text-sm font-semibold hover:opacity-90">
+                Confirmar
+            </button>
+        </div>
+    </div>
+</div>
+
+<script <?= \App\Core\CspPolitica::attrNonce() ?>>
+(function () {
+    var modal = document.getElementById('modal-senha-lista');
+    var texto = document.getElementById('modal-senha-lista-texto');
+    var erro = document.getElementById('modal-senha-lista-erro');
+    var campo = document.getElementById('senha-lista-confirmacao');
+    var botao = document.getElementById('btn-confirmar-senha-lista');
+    var formPendente = null;
+    if (!modal || !campo || !botao) return;
+
+    function fechar() {
+        modal.classList.add('hidden');
+        campo.value = '';
+        erro.classList.add('hidden');
+        erro.textContent = '';
+        formPendente = null;
+    }
+
+    function abrir(form) {
+        formPendente = form;
+        texto.textContent = form.getAttribute('data-mensagem') || 'Confirme sua senha para alterar a numeração.';
+        erro.classList.add('hidden');
+        campo.value = '';
+        modal.classList.remove('hidden');
+        campo.focus();
+    }
+
+    document.querySelectorAll('.js-form-senha-lista').forEach(function (form) {
+        form.addEventListener('click', function (e) {
+            var btn = e.target.closest('button[type="submit"]');
+            if (!btn || !form.contains(btn)) return;
+            var destino = form.querySelector('.js-para-ultimo');
+            if (destino) destino.value = btn.getAttribute('data-para-ultimo') === '1' ? '1' : '0';
+        });
+        form.addEventListener('submit', function (e) {
+            if (form.getAttribute('data-senha-ok') === '1') return;
+            e.preventDefault();
+            abrir(form);
+        });
+    });
+
+    modal.addEventListener('click', function (e) {
+        if (e.target.closest('[data-fechar-senha-lista]')) fechar();
+    });
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && !modal.classList.contains('hidden')) fechar();
+    });
+
+    function confirmar() {
+        if (!formPendente) return;
+        if (campo.value === '') {
+            erro.textContent = 'Informe sua senha de acesso.';
+            erro.classList.remove('hidden');
+            campo.focus();
+            return;
+        }
+        var hidden = formPendente.querySelector('.js-senha-lista');
+        if (hidden) hidden.value = campo.value;
+        formPendente.setAttribute('data-senha-ok', '1');
+        var enviar = formPendente;
+        fechar();
+        enviar.submit();
+    }
+
+    botao.addEventListener('click', confirmar);
+    campo.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            confirmar();
+        }
+    });
+})();
+</script>
+
+<script <?= \App\Core\CspPolitica::attrNonce() ?>>
 (function () {
     var form = document.getElementById('form-exportar-lista-chamada');
     var toggleBtn = document.getElementById('btn-toggle-todos-campos');

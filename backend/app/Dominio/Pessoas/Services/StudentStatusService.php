@@ -161,6 +161,9 @@ class StudentStatusService
             });
 
             $this->confirmarTransacao($transacaoAtiva);
+            $this->executarOpcional('reporListaChamada', function () use ($studentId) {
+                $this->reporListaChamada((int) $studentId);
+            });
         } catch (\Throwable $e) {
             $this->reverterTransacao($transacaoAtiva);
             throw $e;
@@ -339,26 +342,50 @@ class StudentStatusService
 
     private function aplicarListaChamadaInativacao($studentId, array $student, string $reason): void
     {
-        if ($reason !== 'TRANSFERENCIA') {
+        unset($student, $reason);
+        $svc = $this->listaChamada();
+        if ($svc === null) {
             return;
         }
-        $turmaId = (int) ($student['turma_id'] ?? 0);
+        $svc->removerAluno((int) $studentId);
+    }
+
+    private function reporListaChamada(int $studentId): void
+    {
+        $aluno = $this->db->fetch(
+            'SELECT turma_id, ativo FROM alunos WHERE id = :id',
+            ['id' => $studentId]
+        );
+        if (!$aluno || (int) ($aluno['ativo'] ?? 0) !== 1) {
+            return;
+        }
+        $turmaId = (int) ($aluno['turma_id'] ?? 0);
         if ($turmaId <= 0) {
             return;
         }
-        $svcPath = __DIR__ . '/ListaChamadaService.php';
-        if (!is_file($svcPath)) {
-            return;
-        }
-        require_once $svcPath;
-        $svc = new \App\Services\ListaChamadaService();
-        if (!$svc->tabelaExiste()) {
+        $svc = $this->listaChamada();
+        if ($svc === null) {
             return;
         }
         $anoLetivoId = $svc->resolverAnoLetivoIdParaTurma($turmaId);
         if ($anoLetivoId > 0) {
-            $svc->marcarTR((int) $studentId, $turmaId, $anoLetivoId);
+            $svc->atribuirProximoNumero($studentId, $turmaId, $anoLetivoId);
         }
+    }
+
+    private function listaChamada(): ?\App\Services\ListaChamadaService
+    {
+        $svcPath = __DIR__ . '/ListaChamadaService.php';
+        if (!is_file($svcPath)) {
+            return null;
+        }
+        require_once $svcPath;
+        $svc = new \App\Services\ListaChamadaService();
+        if (!$svc->tabelaExiste()) {
+            return null;
+        }
+
+        return $svc;
     }
 
     private function assertPermission(array $user)

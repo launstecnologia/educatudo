@@ -545,6 +545,7 @@ class RelatorioCompletoService
         $rows = $this->consultar(
             'SELECT c.aluno_id, c.numero_chamada, c.entrada_tardia, c.marcado_tr, c.data_entrada_turma, t.nome AS turma, al.ano
              FROM alunos_turma_chamada c
+             INNER JOIN alunos a_ch ON a_ch.id = c.aluno_id AND a_ch.ativo = 1
              LEFT JOIN turmas t ON t.id = c.turma_id
              LEFT JOIN ano_letivo al ON al.id = c.ano_letivo_id
              WHERE ' . $in . $extra . '

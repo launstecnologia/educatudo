@@ -89,9 +89,40 @@ class ListaChamadaService
              FROM alunos_turma_chamada c
              INNER JOIN alunos a ON a.id = c.aluno_id
              WHERE c.turma_id = :t AND c.ano_letivo_id = :a
+               AND a.ativo = 1
              ORDER BY c.numero_chamada ASC",
             ['t' => $turmaId, 'a' => $anoLetivoId]
         ) ?: [];
+    }
+
+    /**
+     * Tira da numeração quem está inativo. Não renumera os demais:
+     * o número de quem continua ativo segue o ano letivo.
+     */
+    public function removerInativos(int $turmaId, int $anoLetivoId): void
+    {
+        if (!$this->tabelaExiste() || $turmaId <= 0 || $anoLetivoId <= 0) {
+            return;
+        }
+        $this->db->query(
+            'DELETE c FROM alunos_turma_chamada c
+             INNER JOIN alunos a ON a.id = c.aluno_id
+             WHERE c.turma_id = :t AND c.ano_letivo_id = :a
+               AND (a.ativo = 0 OR a.ativo IS NULL)',
+            ['t' => $turmaId, 'a' => $anoLetivoId]
+        );
+    }
+
+    /** Remove o aluno de qualquer lista. O número dos colegas não muda. */
+    public function removerAluno(int $alunoId): void
+    {
+        if (!$this->tabelaExiste() || $alunoId <= 0) {
+            return;
+        }
+        $this->db->query(
+            'DELETE FROM alunos_turma_chamada WHERE aluno_id = :al',
+            ['al' => $alunoId]
+        );
     }
 
     /**
@@ -114,20 +145,30 @@ class ListaChamadaService
             $temMatricula = false;
         }
 
+        $this->removerInativos($turmaId, $anoLetivoId);
+
         if ($temMatricula) {
             $alunos = $this->db->fetchAll(
-                "SELECT DISTINCT a.id AS aluno_id, m.data_entrada AS data_entrada
+                "SELECT a.id AS aluno_id,
+                        MIN(m.data_entrada) AS data_entrada,
+                        MIN(COALESCE(NULLIF(TRIM(a.nome_social), ''), a.nome)) AS nome
                  FROM alunos a
                  LEFT JOIN matricula m ON m.aluno_id = a.id
                     AND m.turma_id = :tid_mat
                     AND m.status = 'ativa'
                     AND m.data_saida IS NULL
-                 WHERE a.turma_id = :tid_where OR m.id IS NOT NULL",
+                 WHERE (a.turma_id = :tid_where OR m.id IS NOT NULL)
+                   AND a.ativo = 1
+                 GROUP BY a.id
+                 ORDER BY nome ASC",
                 ['tid_mat' => $turmaId, 'tid_where' => $turmaId]
             ) ?: [];
         } else {
             $alunos = $this->db->fetchAll(
-                "SELECT a.id AS aluno_id, NULL AS data_entrada FROM alunos a WHERE a.turma_id = :tid",
+                "SELECT a.id AS aluno_id, NULL AS data_entrada
+                 FROM alunos a
+                 WHERE a.turma_id = :tid AND a.ativo = 1
+                 ORDER BY COALESCE(NULLIF(TRIM(a.nome_social), ''), a.nome) ASC",
                 ['tid' => $turmaId]
             ) ?: [];
         }
@@ -159,12 +200,18 @@ class ListaChamadaService
             return;
         }
 
+        if (!$this->alunoEstaAtivo($alunoId)) {
+            return;
+        }
+
         $dataEntrada = $dataEntrada ?: date('Y-m-d');
         $config = $this->getConfig($turmaId, $anoLetivoId);
         $entradaTardia = 0;
         if (!empty($config['data_corte']) && $dataEntrada > $config['data_corte']) {
             $entradaTardia = 1;
         }
+
+        $this->removerInativos($turmaId, $anoLetivoId);
 
         $ex = $this->db->fetch(
             'SELECT id FROM alunos_turma_chamada WHERE aluno_id = :al AND turma_id = :t AND ano_letivo_id = :a',
@@ -174,15 +221,12 @@ class ListaChamadaService
             return;
         }
 
-        if ($entradaTardia) {
-            $max = $this->db->fetch(
-                'SELECT COALESCE(MAX(numero_chamada), 0) AS mx FROM alunos_turma_chamada WHERE turma_id = :t AND ano_letivo_id = :a',
-                ['t' => $turmaId, 'a' => $anoLetivoId]
-            );
-            $numero = (int) ($max['mx'] ?? 0) + 1;
-        } else {
-            $numero = $this->proximoNumeroNoBlocoPrincipal($turmaId, $anoLetivoId, $config);
-        }
+        // Quem chega fica no final e mantém esse número o ano letivo inteiro.
+        $max = $this->db->fetch(
+            'SELECT COALESCE(MAX(numero_chamada), 0) AS mx FROM alunos_turma_chamada WHERE turma_id = :t AND ano_letivo_id = :a',
+            ['t' => $turmaId, 'a' => $anoLetivoId]
+        );
+        $numero = (int) ($max['mx'] ?? 0) + 1;
 
         $this->db->insert(
             'INSERT INTO alunos_turma_chamada (aluno_id, turma_id, ano_letivo_id, numero_chamada, entrada_tardia, data_entrada_turma)
@@ -221,6 +265,13 @@ class ListaChamadaService
             return;
         }
 
+        if ($turmaOrigemId !== $turmaDestinoId) {
+            $this->db->query(
+                'DELETE FROM alunos_turma_chamada WHERE aluno_id = :al AND turma_id = :t AND ano_letivo_id = :a',
+                ['al' => $alunoId, 't' => $turmaOrigemId, 'a' => $anoOrigemId]
+            );
+        }
+
         $this->db->query(
             'DELETE FROM alunos_turma_chamada WHERE aluno_id = :al AND turma_id = :t AND ano_letivo_id = :a',
             ['al' => $alunoId, 't' => $turmaDestinoId, 'a' => $anoDestinoId]
@@ -229,12 +280,91 @@ class ListaChamadaService
         $this->atribuirProximoNumero($alunoId, $turmaDestinoId, $anoDestinoId);
     }
 
+    /**
+     * Muda o número de um aluno ativo. Quem está entre a posição antiga e a nova
+     * acompanha o deslocamento, para não haver número repetido.
+     * Inativo não entra. Retorna: definido, ultimo, ja_ultimo ou inalterado.
+     */
+    public function definirNumero(int $turmaId, int $anoLetivoId, int $alunoId, int $novoNumero, bool $paraUltimo): string
+    {
+        if (!$this->tabelaExiste() || $turmaId <= 0 || $anoLetivoId <= 0 || $alunoId <= 0) {
+            throw new \InvalidArgumentException('Dados inválidos para alterar o número.');
+        }
+        if (!$this->alunoEstaAtivo($alunoId)) {
+            throw new \InvalidArgumentException('Aluno inativo não entra na lista de chamada.');
+        }
+
+        $this->removerInativos($turmaId, $anoLetivoId);
+
+        $rows = $this->db->fetchAll(
+            'SELECT c.id, c.aluno_id, c.numero_chamada
+             FROM alunos_turma_chamada c
+             INNER JOIN alunos a ON a.id = c.aluno_id AND a.ativo = 1
+             WHERE c.turma_id = :t AND c.ano_letivo_id = :a
+             ORDER BY c.numero_chamada ASC',
+            ['t' => $turmaId, 'a' => $anoLetivoId]
+        ) ?: [];
+
+        $atual = null;
+        $max = 0;
+        foreach ($rows as $row) {
+            $n = (int) ($row['numero_chamada'] ?? 0);
+            if ($n > $max) {
+                $max = $n;
+            }
+            if ((int) ($row['aluno_id'] ?? 0) === $alunoId) {
+                $atual = $row;
+            }
+        }
+        if ($atual === null) {
+            throw new \InvalidArgumentException('Aluno não está na lista desta turma.');
+        }
+
+        $numeroAtual = (int) $atual['numero_chamada'];
+        if ($paraUltimo) {
+            $novoNumero = $max;
+        }
+        if ($novoNumero < 1) {
+            $novoNumero = 1;
+        }
+        if ($novoNumero > $max) {
+            $novoNumero = $max;
+        }
+        if ($novoNumero === $numeroAtual) {
+            return $paraUltimo ? 'ja_ultimo' : 'inalterado';
+        }
+
+        $mapa = [];
+        foreach ($rows as $row) {
+            $id = (int) $row['id'];
+            $n = (int) $row['numero_chamada'];
+            if ($id === (int) $atual['id']) {
+                $mapa[$id] = $novoNumero;
+                continue;
+            }
+            if ($numeroAtual < $novoNumero && $n > $numeroAtual && $n <= $novoNumero) {
+                $mapa[$id] = $n - 1;
+                continue;
+            }
+            if ($numeroAtual > $novoNumero && $n >= $novoNumero && $n < $numeroAtual) {
+                $mapa[$id] = $n + 1;
+                continue;
+            }
+            $mapa[$id] = $n;
+        }
+
+        $this->gravarNumerosSemColisao($mapa);
+
+        return $paraUltimo ? 'ultimo' : 'definido';
+    }
+
     public function recalcularOrdem(int $turmaId, int $anoLetivoId): void
     {
         if (!$this->tabelaExiste()) {
             return;
         }
 
+        $this->removerInativos($turmaId, $anoLetivoId);
         $config = $this->getConfig($turmaId, $anoLetivoId);
         $dataCorte = $config['data_corte'] ?? null;
 
@@ -245,7 +375,8 @@ class ListaChamadaService
                     a.nome AS nome_civil, a.nome_social, {$sexoSql}
              FROM alunos_turma_chamada c
              INNER JOIN alunos a ON a.id = c.aluno_id
-             WHERE c.turma_id = :t AND c.ano_letivo_id = :a",
+             WHERE c.turma_id = :t AND c.ano_letivo_id = :a
+               AND a.ativo = 1",
             ['t' => $turmaId, 'a' => $anoLetivoId]
         ) ?: [];
 
@@ -315,35 +446,52 @@ class ListaChamadaService
         return ['criterio_ordem' => 'alfabetica', 'data_corte' => null];
     }
 
-    private function proximoNumeroNoBlocoPrincipal(int $turmaId, int $anoLetivoId, array $config): int
+    private function alunoEstaAtivo(int $alunoId): bool
     {
-        $dataCorte = $config['data_corte'] ?? null;
-        if ($dataCorte) {
-            $maxPrincipal = $this->db->fetch(
-                'SELECT COALESCE(MAX(numero_chamada), 0) AS mx FROM alunos_turma_chamada
-                 WHERE turma_id = :t AND ano_letivo_id = :a AND entrada_tardia = 0',
-                ['t' => $turmaId, 'a' => $anoLetivoId]
-            );
-            $maxTardio = $this->db->fetch(
-                'SELECT COALESCE(MAX(numero_chamada), 0) AS mx FROM alunos_turma_chamada
-                 WHERE turma_id = :t AND ano_letivo_id = :a AND entrada_tardia = 1',
-                ['t' => $turmaId, 'a' => $anoLetivoId]
-            );
-            $mxPrincipal = (int) ($maxPrincipal['mx'] ?? 0);
-            $mxTardio = (int) ($maxTardio['mx'] ?? 0);
-            if ($mxTardio > 0 && $mxTardio > $mxPrincipal) {
-                return $mxTardio;
-            }
-
-            return $mxPrincipal + 1;
+        if ($alunoId <= 0) {
+            return false;
         }
+        $row = $this->db->fetch('SELECT ativo FROM alunos WHERE id = :id', ['id' => $alunoId]);
 
-        $max = $this->db->fetch(
-            'SELECT COALESCE(MAX(numero_chamada), 0) AS mx FROM alunos_turma_chamada WHERE turma_id = :t AND ano_letivo_id = :a',
-            ['t' => $turmaId, 'a' => $anoLetivoId]
-        );
+        return $row && (int) ($row['ativo'] ?? 0) === 1;
+    }
 
-        return (int) ($max['mx'] ?? 0) + 1;
+    /**
+     * @param array<int, int> $idParaNumero
+     */
+    private function gravarNumerosSemColisao(array $idParaNumero): void
+    {
+        if ($idParaNumero === []) {
+            return;
+        }
+        $max = 0;
+        foreach ($idParaNumero as $numero) {
+            if ((int) $numero > $max) {
+                $max = (int) $numero;
+            }
+        }
+        $temp = $max + 1000;
+        $pdo = $this->db->getPdo();
+        $pdo->beginTransaction();
+        try {
+            foreach ($idParaNumero as $id => $numero) {
+                $this->db->query(
+                    'UPDATE alunos_turma_chamada SET numero_chamada = :n WHERE id = :id',
+                    ['n' => $temp, 'id' => (int) $id]
+                );
+                $temp++;
+            }
+            foreach ($idParaNumero as $id => $numero) {
+                $this->db->query(
+                    'UPDATE alunos_turma_chamada SET numero_chamada = :n WHERE id = :id',
+                    ['n' => (int) $numero, 'id' => (int) $id]
+                );
+            }
+            $pdo->commit();
+        } catch (\Exception $e) {
+            $pdo->rollBack();
+            throw $e;
+        }
     }
 
     private function ordenarBloco(array $rows, string $criterio): array
@@ -454,6 +602,7 @@ class ListaChamadaService
              FROM alunos_turma_chamada c
              INNER JOIN alunos a ON a.id = c.aluno_id
              WHERE c.turma_id = :t AND c.ano_letivo_id = :a
+               AND a.ativo = 1
              ORDER BY c.numero_chamada ASC",
             ['t' => $turmaId, 'a' => $anoLetivoId]
         ) ?: [];

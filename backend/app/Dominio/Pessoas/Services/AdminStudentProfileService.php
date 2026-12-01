@@ -83,7 +83,7 @@ class AdminStudentProfileService
             }
 
             $aluno['numero_chamada'] = null;
-            if ($this->temTabela('alunos_turma_chamada') && !empty($aluno['turma_id'])) {
+            if ((int) ($aluno['ativo'] ?? 0) === 1 && $this->temTabela('alunos_turma_chamada') && !empty($aluno['turma_id'])) {
                 $anoLetivoIdChamada = $this->controller->resolverAnoLetivoIdParaTurma((int) $aluno['turma_id']);
                 if ($anoLetivoIdChamada > 0) {
                     $chamadaRow = $this->db->fetch(
