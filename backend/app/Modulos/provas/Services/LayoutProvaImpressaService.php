@@ -78,6 +78,58 @@ class LayoutProvaImpressaService
     }
 
     /**
+     * Modelos prontos do sistema (não são templates da escola).
+     *
+     * @return list<array{chave: string, titulo: string, descricao: string}>
+     */
+    public function listarModelos(): array
+    {
+        return [
+            [
+                'chave' => 'classico',
+                'titulo' => 'Clássico',
+                'descricao' => 'Margem e fonte padrão, logo no centro.',
+            ],
+            [
+                'chave' => 'compacto',
+                'titulo' => 'Compacto',
+                'descricao' => 'Menos espaço entre questões e fonte menor.',
+            ],
+            [
+                'chave' => 'logo_grande',
+                'titulo' => 'Logo grande',
+                'descricao' => 'Logo maior à esquerda e margem ampla.',
+            ],
+        ];
+    }
+
+    /**
+     * Aplica um modelo visual preservando textos do cabeçalho e ordem das questões.
+     */
+    public function aplicarModelo(int $blocoId, string $chave): void
+    {
+        $pacote = $this->carregar($blocoId);
+        if ($pacote === null) {
+            throw new \RuntimeException('Prova impressa não encontrada.');
+        }
+        if (!$this->colunaPronta()) {
+            throw new \RuntimeException('Falta a migration do layout da prova impressa. Rode 2026_11_03_layout_prova_impressa no Master.');
+        }
+        $chave = trim($chave);
+        $atual = is_array($pacote['layout'] ?? null) ? $pacote['layout'] : $this->padrao((string) ($pacote['bloco']['titulo'] ?? 'Prova impressa'));
+        $layout = $this->mesclarModeloVisual($atual, $chave);
+        $layout['materias'] = $this->materiasParaGravar($pacote);
+        $json = json_encode($layout, JSON_UNESCAPED_UNICODE);
+        if ($json === false) {
+            throw new \RuntimeException('Não foi possível guardar o layout.');
+        }
+        $this->db->query(
+            'UPDATE provas_blocos SET layout_impressao = :layout WHERE id = :id',
+            ['layout' => $json, 'id' => $blocoId]
+        );
+    }
+
+    /**
      * @param array<string, mixed> $post
      */
     public function salvar(int $blocoId, array $post): void
@@ -99,6 +151,93 @@ class LayoutProvaImpressaService
             'UPDATE provas_blocos SET layout_impressao = :layout WHERE id = :id',
             ['layout' => $json, 'id' => $blocoId]
         );
+    }
+
+    /**
+     * Sobrescreve só margem/fonte/logo/espaços; mantém título, instruções e flags.
+     *
+     * @param array<string, mixed> $atual
+     * @return array<string, mixed>
+     */
+    private function mesclarModeloVisual(array $atual, string $chave): array
+    {
+        if ($chave === 'compacto') {
+            $atual['altura_logo'] = 40;
+            $atual['posicao_logo'] = 'esquerda';
+            $atual['tamanho_fonte'] = 10;
+            $atual['margem'] = 10;
+            $atual['espaco_questao'] = 6;
+            $atual['espaco_alternativa'] = 2;
+            $atual['altura_imagem'] = 120;
+            $atual['quebrar_disciplina'] = false;
+            return $atual;
+        }
+        if ($chave === 'logo_grande') {
+            $atual['altura_logo'] = 96;
+            $atual['posicao_logo'] = 'esquerda';
+            $atual['tamanho_fonte'] = 12;
+            $atual['margem'] = 18;
+            $atual['espaco_questao'] = 14;
+            $atual['espaco_alternativa'] = 4;
+            $atual['altura_imagem'] = 200;
+            return $atual;
+        }
+        if ($chave !== 'classico') {
+            throw new \InvalidArgumentException('Modelo de layout desconhecido.');
+        }
+        $atual['altura_logo'] = 56;
+        $atual['posicao_logo'] = 'centro';
+        $atual['tamanho_fonte'] = 12;
+        $atual['margem'] = 14;
+        $atual['espaco_questao'] = 12;
+        $atual['espaco_alternativa'] = 4;
+        $atual['altura_imagem'] = 180;
+        $atual['quebrar_disciplina'] = true;
+        return $atual;
+    }
+
+    /**
+     * Mantém ordem e inclusão atuais das questões ao trocar só o visual do preset.
+     *
+     * @param array<string, mixed> $pacote
+     * @return array<string, array{ordem: list<int>, incluir: list<int>, quebras: list<int>, imagens: array<int, int>}>
+     */
+    private function materiasParaGravar(array $pacote): array
+    {
+        $saida = [];
+        $layoutAtual = is_array($pacote['layout'] ?? null) ? $pacote['layout'] : [];
+        $alturaPadrao = (int) ($layoutAtual['altura_imagem'] ?? 180);
+        foreach ($pacote['materias'] ?? [] as $materia) {
+            $provaId = (int) ($materia['prova_id'] ?? 0);
+            if ($provaId <= 0) {
+                continue;
+            }
+            $ordem = [];
+            $incluir = [];
+            $quebras = [];
+            $imagens = [];
+            foreach ($materia['questoes'] ?? [] as $questao) {
+                $qid = (int) ($questao['id'] ?? 0);
+                if ($qid <= 0) {
+                    continue;
+                }
+                $ordem[] = $qid;
+                if (!empty($questao['incluida'])) {
+                    $incluir[] = $qid;
+                }
+                if (!empty($questao['quebra'])) {
+                    $quebras[] = $qid;
+                }
+                $imagens[$qid] = $this->faixa((int) ($questao['altura_imagem'] ?? $alturaPadrao), 60, 480, $alturaPadrao);
+            }
+            $saida[(string) $provaId] = [
+                'ordem' => $ordem,
+                'incluir' => $incluir,
+                'quebras' => $quebras,
+                'imagens' => $imagens,
+            ];
+        }
+        return $saida;
     }
 
     /**

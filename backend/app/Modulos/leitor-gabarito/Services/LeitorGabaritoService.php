@@ -13,6 +13,7 @@ class LeitorGabaritoService
     private const POR_PAGINA = 10;
     private const MAX_ARQUIVOS = 15;
     private const MAX_BYTES = 8388608;
+    private const MAX_BYTES_PDF = 20971520;
 
     private Database $db;
     private ?DesenhistaFolha $desenhista = null;
@@ -259,18 +260,32 @@ class LeitorGabaritoService
         if ($this->buscarProva($provaId, $professorId) === null) {
             throw new \RuntimeException('Prova não encontrada.');
         }
-        if (count($arquivos) > self::MAX_ARQUIVOS) {
-            throw new \RuntimeException('Envie no máximo ' . self::MAX_ARQUIVOS . ' imagens por vez.');
+        $conjunto = $conjunto === 1 ? 1 : 0;
+        $pastasPdf = [];
+        try {
+            $fila = $this->expandirEnvios($arquivos, $pastasPdf);
+        } catch (\Throwable $e) {
+            $this->apagarPastas($pastasPdf);
+            throw $e;
+        }
+        if (count($fila) > self::MAX_ARQUIVOS) {
+            $this->apagarPastas($pastasPdf);
+            throw new \RuntimeException('Envie no máximo ' . self::MAX_ARQUIVOS . ' páginas ou imagens por vez.');
         }
         $ids = [];
-        foreach ($arquivos as $arquivo) {
-            if ((int) ($arquivo['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
-                continue;
+        try {
+            foreach ($fila as $arquivo) {
+                if (!empty($arquivo['local'])) {
+                    $ids[] = $this->guardarImagemPronta($provaId, $usuarioId, (string) $arquivo['tmp_name'], $conjunto);
+                    continue;
+                }
+                $ids[] = $this->guardarScan($provaId, $usuarioId, $arquivo, $conjunto);
             }
-            $ids[] = $this->guardarScan($provaId, $usuarioId, $arquivo, $conjunto === 1 ? 1 : 0);
+        } finally {
+            $this->apagarPastas($pastasPdf);
         }
         if ($ids === []) {
-            throw new \RuntimeException('Selecione ao menos uma imagem JPG ou PNG.');
+            throw new \RuntimeException('Selecione ao menos uma imagem ou um PDF.');
         }
         $lidas = 0;
         $revisao = 0;
@@ -632,12 +647,13 @@ class LeitorGabaritoService
     }
 
     /**
-     * @return array{bloco:array<string,mixed>,provas:list<array<string,mixed>>,ancora_id:int,turmas:list<array<string,mixed>>,leituras:array{itens:list<array<string,mixed>>,pagina:int,paginas:int,total:int}}|null
+     * @param array{turma_id?:int,materia_id?:int,professor_id?:int,ver?:string} $filtros
+     * @return array{bloco:array<string,mixed>,provas:list<array<string,mixed>>,ancora_id:int,turmas:list<array<string,mixed>>,materias:list<array{id:int,nome:string}>,professores:list<array{id:int,nome:string}>,filtros:array{turma_id:int,materia_id:int,professor_id:int,ver:string},leituras:array{itens:list<array<string,mixed>>,pagina:int,paginas:int,total:int}}|null
      */
-    public function detalharBloco(int $blocoId, int $paginaLeituras): ?array
+    public function detalharBloco(int $blocoId, int $paginaLeituras, array $filtros = []): ?array
     {
         $bloco = $this->db->fetch(
-            'SELECT id, titulo, formato_evento FROM provas_blocos WHERE id = :id',
+            'SELECT id, titulo, formato_evento, bimestre, status, prazo_entrega_professor FROM provas_blocos WHERE id = :id',
             ['id' => $blocoId]
         );
         if (!is_array($bloco) || (string) ($bloco['formato_evento'] ?? '') !== 'prova_impressa') {
@@ -658,13 +674,75 @@ class LeitorGabaritoService
                 }
             }
         }
+        $materias = [];
+        $professores = [];
+        foreach ($provas as $prova) {
+            $materiaId = (int) ($prova['materia_id'] ?? 0);
+            if ($materiaId > 0 && !isset($materias[$materiaId])) {
+                $materias[$materiaId] = [
+                    'id' => $materiaId,
+                    'nome' => (string) ($prova['materia_nome'] ?? 'Matéria'),
+                ];
+            }
+            $professorId = (int) ($prova['professor_id'] ?? 0);
+            if ($professorId > 0 && !isset($professores[$professorId])) {
+                $professores[$professorId] = [
+                    'id' => $professorId,
+                    'nome' => (string) ($prova['professor_nome'] ?? 'Professor'),
+                ];
+            }
+        }
+        $materias = array_values($materias);
+        $professores = array_values($professores);
+        usort($materias, static fn (array $a, array $b): int => strcasecmp($a['nome'], $b['nome']));
+        usort($professores, static fn (array $a, array $b): int => strcasecmp($a['nome'], $b['nome']));
+
+        $turmaFiltro = (int) ($filtros['turma_id'] ?? 0);
+        if ($turmaFiltro > 0 && !isset($vistas[$turmaFiltro])) {
+            $turmaFiltro = 0;
+        }
+        $materiaFiltro = (int) ($filtros['materia_id'] ?? 0);
+        $materiaOk = false;
+        foreach ($materias as $materia) {
+            if ((int) $materia['id'] === $materiaFiltro) {
+                $materiaOk = true;
+                break;
+            }
+        }
+        if (!$materiaOk) {
+            $materiaFiltro = 0;
+        }
+        $professorFiltro = (int) ($filtros['professor_id'] ?? 0);
+        $professorOk = false;
+        foreach ($professores as $professor) {
+            if ((int) $professor['id'] === $professorFiltro) {
+                $professorOk = true;
+                break;
+            }
+        }
+        if (!$professorOk) {
+            $professorFiltro = 0;
+        }
+        $ver = (string) ($filtros['ver'] ?? 'turma');
+        if (!in_array($ver, ['turma', 'materia', 'professor'], true)) {
+            $ver = 'turma';
+        }
+
         $ancoraId = (int) $provas[0]['id'];
         return [
             'bloco' => $bloco,
             'provas' => $provas,
             'ancora_id' => $ancoraId,
             'turmas' => $turmas,
-            'leituras' => $this->listarLeituras($ancoraId, $paginaLeituras, 1),
+            'materias' => $materias,
+            'professores' => $professores,
+            'filtros' => [
+                'turma_id' => $turmaFiltro,
+                'materia_id' => $materiaFiltro,
+                'professor_id' => $professorFiltro,
+                'ver' => $ver,
+            ],
+            'leituras' => $this->listarLeiturasDoBloco($ancoraId, $paginaLeituras, $turmaFiltro, $materiaFiltro, $professorFiltro, $provas),
         ];
     }
 
@@ -690,11 +768,14 @@ class LeitorGabaritoService
     private function provasDoBloco(int $blocoId): array
     {
         return $this->db->fetchAll(
-            "SELECT p.id, p.titulo, m.nome AS materia_nome
+            "SELECT p.id, p.titulo, p.materia_id, p.professor_id,
+                    COALESCE(NULLIF(TRIM(m.nome), ''), NULLIF(TRIM(p.titulo), ''), 'Prova') AS materia_nome,
+                    COALESCE(NULLIF(TRIM(prof.nome), ''), 'Professor') AS professor_nome
              FROM provas_blocos b
              INNER JOIN provas_blocos_vinculo v ON v.bloco_id = b.id
              INNER JOIN provas p ON p.id = v.prova_id AND p.deleted_at IS NULL
              LEFT JOIN materias m ON m.id = p.materia_id
+             LEFT JOIN professores prof ON prof.id = p.professor_id
              WHERE b.id = :bloco_id
                AND b.formato_evento = 'prova_impressa'
                AND (p.status IS NULL OR p.status <> 'reprovada')
@@ -750,6 +831,168 @@ class LeitorGabaritoService
     }
 
     /**
+     * @param list<array{name?:string,tmp_name?:string,error?:int,size?:int}> $arquivos
+     * @param list<string> $pastasPdf
+     * @return list<array{name?:string,tmp_name:string,error:int,size:int,local?:bool}>
+     */
+    private function expandirEnvios(array $arquivos, array &$pastasPdf): array
+    {
+        $fila = [];
+        foreach ($arquivos as $arquivo) {
+            if ((int) ($arquivo['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+                continue;
+            }
+            $tmp = (string) ($arquivo['tmp_name'] ?? '');
+            if ($tmp === '' || !is_uploaded_file($tmp)) {
+                throw new \RuntimeException('Arquivo de upload inválido.');
+            }
+            if ($this->mimeDoArquivo($tmp) !== 'application/pdf') {
+                $fila[] = $arquivo;
+                continue;
+            }
+            $tamanho = (int) ($arquivo['size'] ?? 0);
+            if ($tamanho <= 0 || $tamanho > self::MAX_BYTES_PDF) {
+                throw new \RuntimeException('Cada PDF pode ter até 20 MB.');
+            }
+            $cabecalho = (string) file_get_contents($tmp, false, null, 0, 5);
+            if (!str_starts_with($cabecalho, '%PDF-')) {
+                throw new \RuntimeException('O arquivo enviado não é um PDF.');
+            }
+            $pasta = $this->pastaTemporariaPdf();
+            $pastasPdf[] = $pasta;
+            foreach ($this->paginasDoPdf($tmp, $pasta) as $pagina) {
+                $fila[] = [
+                    'name' => basename($pagina),
+                    'tmp_name' => $pagina,
+                    'error' => UPLOAD_ERR_OK,
+                    'size' => (int) filesize($pagina),
+                    'local' => true,
+                ];
+            }
+        }
+        return $fila;
+    }
+
+    private function pastaTemporariaPdf(): string
+    {
+        $pasta = sys_get_temp_dir() . '/educatudo-pdf-' . bin2hex(random_bytes(8));
+        if (!mkdir($pasta, 0700, true) && !is_dir($pasta)) {
+            throw new \RuntimeException('Não foi possível ler o PDF.');
+        }
+        return $pasta;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function paginasDoPdf(string $origem, string $pasta): array
+    {
+        $pdftoppm = '/usr/bin/pdftoppm';
+        $pdfinfo = '/usr/bin/pdfinfo';
+        if (!is_executable($pdftoppm)) {
+            throw new \RuntimeException('Não foi possível ler PDF neste servidor.');
+        }
+        if (is_executable($pdfinfo)) {
+            $info = $this->executar([$pdfinfo, $origem], 15);
+            if (preg_match('/^Pages:\s+(\d+)/m', $info, $encontrado) === 1 && (int) $encontrado[1] > self::MAX_ARQUIVOS) {
+                throw new \RuntimeException('O PDF pode ter até ' . self::MAX_ARQUIVOS . ' páginas.');
+            }
+        }
+        $prefixo = $pasta . '/pagina';
+        $this->executar([
+            $pdftoppm,
+            '-jpeg',
+            '-r',
+            '170',
+            '-f',
+            '1',
+            '-l',
+            (string) self::MAX_ARQUIVOS,
+            $origem,
+            $prefixo,
+        ], 45);
+        $paginas = glob($prefixo . '-*.jpg');
+        if (!is_array($paginas) || $paginas === []) {
+            throw new \RuntimeException('O PDF não tem páginas para ler.');
+        }
+        sort($paginas, SORT_NATURAL);
+        return $paginas;
+    }
+
+    /**
+     * @param list<string> $comando
+     */
+    private function executar(array $comando, int $timeoutSegundos): string
+    {
+        $processo = proc_open($comando, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $canais);
+        if (!is_resource($processo)) {
+            throw new \RuntimeException('Não foi possível ler o PDF.');
+        }
+        stream_set_blocking($canais[1], false);
+        stream_set_blocking($canais[2], false);
+        $saida = '';
+        $erro = '';
+        $inicio = time();
+        while (true) {
+            $saida .= (string) stream_get_contents($canais[1]);
+            $erro .= (string) stream_get_contents($canais[2]);
+            $status = proc_get_status($processo);
+            if (empty($status['running'])) {
+                break;
+            }
+            if (time() - $inicio > $timeoutSegundos) {
+                proc_terminate($processo);
+                fclose($canais[1]);
+                fclose($canais[2]);
+                proc_close($processo);
+                throw new \RuntimeException('A leitura do PDF demorou demais.');
+            }
+            usleep(100000);
+        }
+        $saida .= (string) stream_get_contents($canais[1]);
+        $erro .= (string) stream_get_contents($canais[2]);
+        fclose($canais[1]);
+        fclose($canais[2]);
+        $codigo = proc_close($processo);
+        if ($codigo !== 0) {
+            error_log('leitor gabarito pdf: ' . mb_substr($erro, 0, 300));
+            throw new \RuntimeException('Não foi possível ler o PDF.');
+        }
+        return $saida;
+    }
+
+    /**
+     * @param list<string> $pastas
+     */
+    private function apagarPastas(array $pastas): void
+    {
+        foreach ($pastas as $pasta) {
+            if (!is_dir($pasta)) {
+                continue;
+            }
+            $arquivos = glob($pasta . '/*');
+            if (is_array($arquivos)) {
+                foreach ($arquivos as $arquivo) {
+                    if (is_file($arquivo)) {
+                        unlink($arquivo);
+                    }
+                }
+            }
+            rmdir($pasta);
+        }
+    }
+
+    private function mimeDoArquivo(string $caminho): string
+    {
+        $finfo = finfo_open(FILEINFO_MIME_TYPE);
+        $mime = $finfo ? (string) finfo_file($finfo, $caminho) : '';
+        if ($finfo) {
+            finfo_close($finfo);
+        }
+        return $mime;
+    }
+
+    /**
      * @param array{name?:string,tmp_name?:string,error?:int,size?:int} $arquivo
      */
     private function guardarScan(int $provaId, int $usuarioId, array $arquivo, int $conjunto = 0): int
@@ -777,7 +1020,7 @@ class LeitorGabaritoService
             'image/webp' => 'webp',
         ];
         if (!isset($extensoes[$mime])) {
-            throw new \RuntimeException('Envie apenas JPG, PNG ou WebP.');
+            throw new \RuntimeException('Envie JPG, PNG, WebP ou PDF.');
         }
         $relativo = $this->slug() . '/scans/' . $provaId . '_' . bin2hex(random_bytes(8)) . '.' . $extensoes[$mime];
         $destino = $this->destinoSeguro($relativo);
@@ -786,6 +1029,39 @@ class LeitorGabaritoService
             throw new \RuntimeException('Não foi possível guardar o scan.');
         }
         if (!move_uploaded_file($tmp, $destino)) {
+            throw new \RuntimeException('Não foi possível guardar o scan.');
+        }
+        return (int) $this->db->insert(
+            "INSERT INTO leitor_gabarito_leituras (prova_id, conjunto, caminho_scan, status, criado_por)
+             VALUES (:prova_id, :conjunto, :caminho_scan, 'na_fila', :criado_por)",
+            [
+                'prova_id' => $provaId,
+                'conjunto' => $conjunto,
+                'caminho_scan' => $relativo,
+                'criado_por' => $usuarioId > 0 ? $usuarioId : null,
+            ]
+        );
+    }
+
+    private function guardarImagemPronta(int $provaId, int $usuarioId, string $origem, int $conjunto): int
+    {
+        if ($origem === '' || !is_file($origem)) {
+            throw new \RuntimeException('Não foi possível converter uma página do PDF.');
+        }
+        $tamanho = (int) filesize($origem);
+        if ($tamanho <= 0 || $tamanho > self::MAX_BYTES) {
+            throw new \RuntimeException('Uma página do PDF ficou grande demais.');
+        }
+        if ($this->mimeDoArquivo($origem) !== 'image/jpeg') {
+            throw new \RuntimeException('Não foi possível converter uma página do PDF.');
+        }
+        $relativo = $this->slug() . '/scans/' . $provaId . '_' . bin2hex(random_bytes(8)) . '.jpg';
+        $destino = $this->destinoSeguro($relativo);
+        $dir = dirname($destino);
+        if (!is_dir($dir) && !mkdir($dir, 0755, true) && !is_dir($dir)) {
+            throw new \RuntimeException('Não foi possível guardar o scan.');
+        }
+        if (!copy($origem, $destino)) {
             throw new \RuntimeException('Não foi possível guardar o scan.');
         }
         return (int) $this->db->insert(
@@ -1470,6 +1746,164 @@ class LeitorGabaritoService
              ORDER BY t.nome',
             ['prova_id' => $provaId, 'prova_id_turmas' => $provaId]
         );
+    }
+
+    /**
+     * Uma linha por matéria da leitura, já filtrada e paginada de 10 em 10.
+     *
+     * @param list<array<string, mixed>> $provas
+     * @return array{itens:list<array<string,mixed>>,pagina:int,paginas:int,total:int,por_pagina:int}
+     */
+    private function listarLeiturasDoBloco(int $provaId, int $pagina, int $turmaId, int $materiaId, int $professorId, array $provas): array
+    {
+        $vazio = ['itens' => [], 'pagina' => 1, 'paginas' => 1, 'total' => 0, 'por_pagina' => self::POR_PAGINA];
+        if (!$this->tabelasProntas()) {
+            return $vazio;
+        }
+        $params = ['prova_id' => $provaId];
+        $filtroTurma = '';
+        if ($turmaId > 0) {
+            $filtroTurma = ' AND a.turma_id = :turma_id';
+            $params['turma_id'] = $turmaId;
+        }
+        $itens = $this->db->fetchAll(
+            'SELECT l.id, l.status, l.mensagem, l.aluno_id, l.criado_em,
+                    COALESCE(NULLIF(TRIM(a.nome), \'\'), \'Aluno não identificado\') AS aluno_nome,
+                    a.turma_id, t.nome AS turma_nome
+             FROM leitor_gabarito_leituras l
+             LEFT JOIN alunos a ON a.id = l.aluno_id
+             LEFT JOIN turmas t ON t.id = a.turma_id
+             WHERE l.prova_id = :prova_id AND l.conjunto = 1' . $filtroTurma . '
+             ORDER BY t.nome IS NULL, t.nome ASC, a.nome IS NULL, a.nome ASC, l.id DESC',
+            $params
+        );
+        $linhas = [];
+        foreach ($this->anexarNotasDoBloco($itens, $provas) as $item) {
+            foreach ($item['notas'] ?? [] as $nota) {
+                if (!is_array($nota)) {
+                    continue;
+                }
+                if ($materiaId > 0 && (int) ($nota['materia_id'] ?? 0) !== $materiaId) {
+                    continue;
+                }
+                if ($professorId > 0 && (int) ($nota['professor_id'] ?? 0) !== $professorId) {
+                    continue;
+                }
+                $linhas[] = [
+                    'id' => (int) ($item['id'] ?? 0),
+                    'aluno_nome' => (string) ($item['aluno_nome'] ?? 'Aluno não identificado'),
+                    'turma_nome' => (string) ($item['turma_nome'] ?? '—'),
+                    'materia_id' => (int) ($nota['materia_id'] ?? 0),
+                    'materia_nome' => (string) ($nota['materia_nome'] ?? 'Prova'),
+                    'professor_nome' => (string) ($nota['professor_nome'] ?? 'Professor'),
+                    'nota' => $nota['nota'] ?? null,
+                    'status' => (string) ($item['status'] ?? ''),
+                    'mensagem' => (string) ($item['mensagem'] ?? ''),
+                    'criado_em' => (string) ($item['criado_em'] ?? ''),
+                ];
+            }
+        }
+        $total = count($linhas);
+        $paginas = max(1, (int) ceil($total / self::POR_PAGINA));
+        $pagina = min(max(1, $pagina), $paginas);
+        $offset = ($pagina - 1) * self::POR_PAGINA;
+        return [
+            'itens' => array_slice($linhas, $offset, self::POR_PAGINA),
+            'pagina' => $pagina,
+            'paginas' => $paginas,
+            'total' => $total,
+            'por_pagina' => self::POR_PAGINA,
+        ];
+    }
+
+    /**
+     * @param list<array<string, mixed>> $itens
+     * @param list<array<string, mixed>> $provas
+     * @return list<array<string, mixed>>
+     */
+    private function anexarNotasDoBloco(array $itens, array $provas): array
+    {
+        $alunoIds = [];
+        foreach ($itens as $item) {
+            $alunoId = (int) ($item['aluno_id'] ?? 0);
+            if ($alunoId > 0 && (string) ($item['status'] ?? '') === 'confirmada') {
+                $alunoIds[$alunoId] = $alunoId;
+            }
+        }
+        $provaIds = [];
+        foreach ($provas as $prova) {
+            $id = (int) ($prova['id'] ?? 0);
+            if ($id > 0) {
+                $provaIds[$id] = $id;
+            }
+        }
+        $lancadas = $this->notasLancadasPorAluno(array_values($alunoIds), array_values($provaIds));
+        foreach ($itens as $i => $item) {
+            $alunoId = (int) ($item['aluno_id'] ?? 0);
+            $confirmada = (string) ($item['status'] ?? '') === 'confirmada';
+            $turmaNome = trim((string) ($item['turma_nome'] ?? ''));
+            if ($turmaNome === '') {
+                $turmaNome = $alunoId > 0 ? 'Sem turma' : 'Não identificado';
+            }
+            $notas = [];
+            foreach ($provas as $prova) {
+                $provaId = (int) ($prova['id'] ?? 0);
+                $nota = null;
+                if ($confirmada && $alunoId > 0 && array_key_exists($provaId, $lancadas[$alunoId] ?? [])) {
+                    $nota = $lancadas[$alunoId][$provaId];
+                }
+                $notas[] = [
+                    'prova_id' => $provaId,
+                    'materia_id' => (int) ($prova['materia_id'] ?? 0),
+                    'materia_nome' => (string) ($prova['materia_nome'] ?? 'Prova'),
+                    'professor_id' => (int) ($prova['professor_id'] ?? 0),
+                    'professor_nome' => (string) ($prova['professor_nome'] ?? 'Professor'),
+                    'nota' => $nota,
+                ];
+            }
+            $itens[$i]['turma_id'] = (int) ($item['turma_id'] ?? 0);
+            $itens[$i]['turma_nome'] = $turmaNome;
+            $itens[$i]['notas'] = $notas;
+        }
+        return $itens;
+    }
+
+    /**
+     * @param list<int> $alunoIds
+     * @param list<int> $provaIds
+     * @return array<int, array<int, float|null>>
+     */
+    private function notasLancadasPorAluno(array $alunoIds, array $provaIds): array
+    {
+        if ($alunoIds === [] || $provaIds === []) {
+            return [];
+        }
+        $params = [];
+        $marcasAluno = [];
+        foreach (array_values($alunoIds) as $i => $id) {
+            $chave = 'aluno_' . $i;
+            $marcasAluno[] = ':' . $chave;
+            $params[$chave] = (int) $id;
+        }
+        $marcasProva = [];
+        foreach (array_values($provaIds) as $i => $id) {
+            $chave = 'prova_' . $i;
+            $marcasProva[] = ':' . $chave;
+            $params[$chave] = (int) $id;
+        }
+        $linhas = $this->db->fetchAll(
+            'SELECT aluno_id, prova_id, nota
+             FROM provas_realizacoes
+             WHERE aluno_id IN (' . implode(',', $marcasAluno) . ')
+               AND prova_id IN (' . implode(',', $marcasProva) . ')',
+            $params
+        );
+        $mapa = [];
+        foreach ($linhas as $linha) {
+            $nota = $linha['nota'];
+            $mapa[(int) $linha['aluno_id']][(int) $linha['prova_id']] = $nota === null ? null : (float) $nota;
+        }
+        return $mapa;
     }
 
     /**

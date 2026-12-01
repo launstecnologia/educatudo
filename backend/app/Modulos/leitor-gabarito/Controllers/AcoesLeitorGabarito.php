@@ -92,7 +92,7 @@ trait AcoesLeitorGabarito
     {
         $this->exigirAcesso();
         $blocoId = (int) $id;
-        $detalhe = $this->servico()->detalharBloco($blocoId, (int) ($_GET['lp'] ?? 1));
+        $detalhe = $this->servico()->detalharBloco($blocoId, max(1, (int) ($_GET['page'] ?? 1)), $this->filtrosLeiturasBloco());
         if ($detalhe === null) {
             $this->setFlashMessage('Bloco de prova impressa não encontrado.', 'error');
             $this->redirect($this->contexto()['base']);
@@ -136,7 +136,7 @@ trait AcoesLeitorGabarito
         } catch (\Throwable $e) {
             $this->setFlashMessage($this->mensagemSegura($e), 'error');
         }
-        $this->redirect($this->contexto()['base'] . '/blocos/' . $blocoId);
+        $this->redirect($this->contexto()['base'] . '/blocos/' . $blocoId . $this->sufixoFiltroLeituras());
     }
 
     public function enviarBloco($id): void
@@ -170,7 +170,7 @@ trait AcoesLeitorGabarito
         } catch (\Throwable $e) {
             $this->setFlashMessage($this->mensagemSegura($e), 'error');
         }
-        $this->redirect($volta);
+        $this->redirect($volta . $this->sufixoFiltroLeituras());
     }
 
     public function processarBloco($id): void
@@ -195,7 +195,7 @@ trait AcoesLeitorGabarito
         } catch (\Throwable $e) {
             $this->setFlashMessage($this->mensagemSegura($e), 'error');
         }
-        $this->redirect($volta);
+        $this->redirect($volta . $this->sufixoFiltroLeituras());
     }
 
     public function imprimir($id): void
@@ -384,7 +384,7 @@ trait AcoesLeitorGabarito
         if ((int) ($leitura['conjunto'] ?? 0) === 1) {
             $blocoId = $this->servico()->blocoImpressoId((int) $leitura['prova_id']);
             if ($blocoId > 0) {
-                return $this->contexto()['base'] . '/blocos/' . $blocoId;
+                return $this->contexto()['base'] . '/blocos/' . $blocoId . $this->sufixoFiltroLeituras();
             }
         }
         return $this->contexto()['base'] . '/provas/' . (int) $leitura['prova_id'];
@@ -430,6 +430,38 @@ trait AcoesLeitorGabarito
     {
         $id = (int) ($this->contexto()['professor_id'] ?? 0);
         return $id > 0 ? $id : null;
+    }
+
+    /**
+     * @return array{turma_id:int,materia_id:int,professor_id:int,ver:string}
+     */
+    private function filtrosLeiturasBloco(): array
+    {
+        $ver = (string) ($_GET['ver'] ?? 'turma');
+        if (!in_array($ver, ['turma', 'materia', 'professor'], true)) {
+            $ver = 'turma';
+        }
+        return [
+            'turma_id' => max(0, (int) ($_GET['turma_id'] ?? 0)),
+            'materia_id' => max(0, (int) ($_GET['materia_id'] ?? 0)),
+            'professor_id' => max(0, (int) ($_GET['professor_id'] ?? 0)),
+            'ver' => $ver,
+        ];
+    }
+
+    private function sufixoFiltroLeituras(): string
+    {
+        $params = [];
+        foreach (['turma_id', 'materia_id', 'professor_id'] as $chave) {
+            $valor = max(0, (int) ($_POST[$chave] ?? 0));
+            if ($valor > 0) {
+                $params[$chave] = $valor;
+            }
+        }
+        if ($params === []) {
+            return '';
+        }
+        return '?' . http_build_query($params);
     }
 
     private function csrfOk(): bool

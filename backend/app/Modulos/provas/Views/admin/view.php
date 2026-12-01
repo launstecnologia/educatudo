@@ -2,31 +2,63 @@
 if (!class_exists('LayoutHelper')) {
 }
 ?>
-<!-- Header Section -->
-<div class="mb-8">
-    <div class="flex justify-between items-center">
-        <div>
-            <h2 class="text-2xl font-bold text-gray-900 mb-2">
-                Visualizar Prova: <?= htmlspecialchars($prova['titulo']) ?>
-            </h2>
-            <p class="text-gray-600">
-                <?= htmlspecialchars($prova['materia_nome']) ?> - 
-                Professor: <?= htmlspecialchars($prova['professor_nome']) ?>
-            </p>
-        </div>
-        <?php if (isset($bloco_id) && $bloco_id): ?>
-            <a href="<?= URL ?>/admin/provas/blocos/<?= $bloco_id ?>/gerenciar" 
-               class="bg-gray-600 text-white px-4 py-2 rounded-lg hover:bg-gray-700">
-                Voltar
-            </a>
-        <?php else: ?>
-            <a href="<?= URL ?>/admin/provas" 
-               class="bg-gray-600 text-white px-4 py-2 rounded-lg hover:bg-gray-700">
-                Voltar
-            </a>
-        <?php endif; ?>
-    </div>
+<?php
+$tituloProva = trim((string) ($prova['titulo'] ?? 'Prova'));
+if ($tituloProva === '') {
+    $tituloProva = 'Prova';
+}
+$blocoHeader = is_array($bloco_cabecalho ?? null) ? $bloco_cabecalho : [];
+$blocoHeaderId = (int) ($bloco_id ?? $blocoHeader['id'] ?? 0);
+$tituloBloco = trim((string) ($blocoHeader['titulo'] ?? ''));
+$statusProva = trim((string) (($prova['status_formatado']['texto'] ?? '')));
+$subtituloPartes = [];
+$materiaHeader = trim((string) ($prova['materia_nome'] ?? ''));
+$professorHeader = trim((string) ($prova['professor_nome'] ?? ''));
+if ($materiaHeader !== '') {
+    $subtituloPartes[] = $materiaHeader;
+}
+if ($professorHeader !== '') {
+    $subtituloPartes[] = 'Professor: ' . $professorHeader;
+}
+if ($statusProva !== '') {
+    $subtituloPartes[] = 'Status: ' . $statusProva;
+}
+$urlVoltarProva = $blocoHeaderId > 0
+    ? URL . '/admin/provas/blocos/' . $blocoHeaderId . '/gerenciar'
+    : URL . '/admin/provas';
+$provaImpressaHeader = ((string) ($blocoHeader['formato_evento'] ?? '')) === 'prova_impressa';
+$page_header_title = $tituloProva;
+$page_header_subtitle = implode(' • ', $subtituloPartes);
+$page_header_icon = $provaImpressaHeader ? 'fa-solid fa-print' : 'fa-solid fa-file-lines';
+$page_header_actions = '';
+if ($blocoHeaderId > 0 && $tituloBloco !== '') {
+    $trilhaProva = \App\Modulos\EventosAvaliativos\Services\RetornoListaProva::trilhaParaBloco($blocoHeaderId, $tituloBloco);
+    $indiceBloco = count($trilhaProva) - 1;
+    if ($indiceBloco >= 0) {
+        $trilhaProva[$indiceBloco]['url'] = '/admin/provas/blocos/' . $blocoHeaderId . '/gerenciar';
+    }
+    $trilhaProva[] = ['rotulo' => $tituloProva];
+    $trilhaItens = \App\Helpers\TrilhaAdmin::montar('', $tituloProva, $trilhaProva);
+} else {
+    $trilhaItens = \App\Helpers\TrilhaAdmin::montar('', $tituloProva, [
+        ['rotulo' => 'Acadêmico', 'url' => '/admin/academico'],
+        ['rotulo' => 'Provas', 'url' => '/admin/provas'],
+        ['rotulo' => $tituloProva],
+    ]);
+}
+$btnCabecalho = 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-gray-300 bg-white text-gray-700 text-sm font-medium hover:bg-gray-50';
+?>
+<div class="[&>div]:!mb-2">
+<?php include \App\Core\ViewPaths::adminPartial('page_header_list.php'); ?>
 </div>
+<hr class="border-0 border-t border-gray-200 my-0">
+<div class="py-2.5 flex flex-wrap items-center justify-between gap-2">
+    <a href="<?= htmlspecialchars($urlVoltarProva, ENT_QUOTES, 'UTF-8') ?>" class="<?= $btnCabecalho ?>">
+        <i class="fa-solid fa-arrow-left text-gray-500 text-xs" aria-hidden="true"></i>
+        Voltar
+    </a>
+</div>
+<hr class="border-0 border-t border-gray-200 mt-0 mb-6">
 
 <!-- Informações da Prova -->
 <div class="bg-white rounded-xl shadow-lg p-6 mb-6">

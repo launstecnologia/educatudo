@@ -587,12 +587,17 @@ class ExamBlockManualGrade
     /**
      * @return list<array<string,mixed>>
      */
-    public function fetchLogPorBloco(int $blocoId, ?int $limite = 100): array
+    public function fetchLogPorBloco(int $blocoId, ?int $limite = 100, int $offset = 0): array
     {
         if (!$this->logTableExists() || $blocoId <= 0) {
             return [];
         }
-        $limiteSql = $limite === null ? '' : ' LIMIT ' . max(1, min(500, $limite));
+        $limiteSql = '';
+        if ($limite !== null) {
+            $lim = max(1, min(500, (int) $limite));
+            $off = max(0, (int) $offset);
+            $limiteSql = ' LIMIT ' . $lim . ' OFFSET ' . $off;
+        }
         $rows = $this->db->fetchAll(
             "SELECT l.*,
                     COALESCE(p.nome, IF(l.professor_id = 0, 'Coordenação', CONCAT('Professor #', l.professor_id))) AS professor_nome,

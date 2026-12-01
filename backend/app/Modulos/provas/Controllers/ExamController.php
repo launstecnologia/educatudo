@@ -2021,18 +2021,21 @@ class ExamController extends BaseController
         // Busca bloco_id da prova e nome do coordenador que criou o evento (se estiver em um bloco)
         $blocoId = null;
         $eventoCoordenadorNome = null;
+        $blocoCabecalho = null;
         $bloco = $this->db->fetch(
-            "SELECT bloco_id FROM provas_blocos_vinculo WHERE prova_id = :prova_id LIMIT 1",
-            ['prova_id' => $id]
+            'SELECT pb.id, pb.titulo, pb.bimestre, pb.status, pb.prazo_entrega_professor, pb.formato_evento, u.nome AS coordenador_nome
+               FROM provas_blocos_vinculo v
+               INNER JOIN provas_blocos pb ON pb.id = v.bloco_id
+               LEFT JOIN usuarios u ON u.id = pb.criado_por
+              WHERE v.prova_id = :prova_id
+              LIMIT 1',
+            ['prova_id' => (int) $id]
         );
-        if ($bloco) {
-            $blocoId = $bloco['bloco_id'];
-            $row = $this->db->fetch(
-                "SELECT u.nome FROM provas_blocos pb LEFT JOIN usuarios u ON pb.criado_por = u.id WHERE pb.id = :bloco_id LIMIT 1",
-                ['bloco_id' => $blocoId]
-            );
-            if ($row && !empty($row['nome'])) {
-                $eventoCoordenadorNome = trim($row['nome']);
+        if (is_array($bloco) && (int) ($bloco['id'] ?? 0) > 0) {
+            $blocoId = (int) $bloco['id'];
+            $blocoCabecalho = $bloco;
+            if (!empty($bloco['coordenador_nome'])) {
+                $eventoCoordenadorNome = trim((string) $bloco['coordenador_nome']);
             }
         }
         
@@ -2048,6 +2051,7 @@ class ExamController extends BaseController
             'alunosRealizacao' => $alunosRealizacao,
             'isAdmin' => in_array($user['tipo'], ['admin', 'admin_escola']),
             'bloco_id' => $blocoId,
+            'bloco_cabecalho' => $blocoCabecalho,
             'evento_coordenador_nome' => $eventoCoordenadorNome,
             'current_page' => 'provas',
             'additional_css' => '<link rel="stylesheet" href="' . URL . '/public/static/css/mathlive-static.css">',
@@ -4805,6 +4809,12 @@ class ExamController extends BaseController
             ['bloco_id' => $blocoId]
         );
 
+        $provaImpressa = (string) ($bloco['formato_evento'] ?? '') === 'prova_impressa';
+        if ($provaImpressa) {
+            $this->enviarPdfGabaritosDoBloco($bloco, $provas);
+            return;
+        }
+
         foreach ($provas as &$prova) {
             $questoes = $this->provaModel->getQuestoes($prova['id']);
             foreach ($questoes as &$q) {
@@ -4817,12 +4827,6 @@ class ExamController extends BaseController
         }
         unset($prova);
 
-        $provaImpressa = (string) ($bloco['formato_evento'] ?? '') === 'prova_impressa';
-        if ($provaImpressa) {
-            $this->enviarPdfGabaritosDoBloco($bloco, $provas);
-            return;
-        }
-
         $this->viewWithLayout('partial', 'admin/exams/blocks/imprimir-completo', [
             'bloco' => $bloco,
             'provas' => $provas,
@@ -4832,7 +4836,7 @@ class ExamController extends BaseController
     }
 
     /**
-     * PDF com as questões de cada matéria e um gabarito por página.
+     * PDF só com as folhas de gabarito do bloco (sem caderno de questões).
      *
      * @param array<string, mixed> $bloco
      * @param list<array<string, mixed>> $provas
@@ -4842,7 +4846,10 @@ class ExamController extends BaseController
         $folhas = $this->folhasGabaritoDoBloco($provas, (int) ($bloco['id'] ?? 0));
         $pacotes = [];
         foreach ($provas as $prova) {
-            $pacotes[] = ['prova' => $prova];
+            $pacotes[] = ['prova' => [
+                'materia_nome' => (string) ($prova['materia_nome'] ?? ''),
+                'titulo' => (string) ($prova['titulo'] ?? ''),
+            ]];
         }
         $this->enviarPdfGabaritos(
             $bloco,
@@ -4965,14 +4972,14 @@ class ExamController extends BaseController
     }
 
     /**
-     * PDF de uma matéria: questões e gabarito só dessa prova.
+     * PDF só com as folhas de gabarito de uma matéria (prova impressa).
      *
      * @param array<string, mixed> $prova
      * @param list<array<string, mixed>> $questoes
      */
     private function enviarPdfDeUmaProva(array $prova, array $questoes): void
     {
-        $prova['questoes'] = $questoes;
+        unset($questoes);
         if (trim((string) ($prova['materia_nome'] ?? '')) === '') {
             $nomes = $this->db->fetch(
                 'SELECT m.nome AS materia_nome, pr.nome AS professor_nome
@@ -4996,7 +5003,10 @@ class ExamController extends BaseController
         ];
         $this->enviarPdfGabaritos(
             $bloco,
-            [['prova' => $prova]],
+            [['prova' => [
+                'materia_nome' => (string) ($prova['materia_nome'] ?? ''),
+                'titulo' => (string) ($prova['titulo'] ?? ''),
+            ]]],
             $this->folhasGabaritoDeUmaProva($prova),
             false,
             'gabarito-prova-' . (int) ($prova['id'] ?? 0) . '.pdf'

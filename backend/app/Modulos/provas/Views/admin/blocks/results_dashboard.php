@@ -15,57 +15,70 @@ $jsonDashboard = json_encode($d, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HE
         <p class="text-sm text-gray-700"><?= htmlspecialchars($bloco['titulo'] ?? '') ?></p>
         <p class="text-xs text-gray-500">Exportado em <?= date('d/m/Y H:i') ?></p>
     </div>
-    <!-- Header -->
-    <div class="mb-6 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-        <div>
-            <h2 class="text-2xl font-bold text-gray-900">Resultados da Avaliação</h2>
-            <p class="text-gray-600 mt-1"><?= htmlspecialchars($bloco['titulo'] ?? '') ?></p>
-            <p class="text-sm text-gray-500">Análise completa de desempenho dos alunos.</p>
-        </div>
-        <div class="flex flex-wrap gap-2 items-center rd-no-print">
-            <button type="button" id="rd-btn-filtros"
-                    class="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 text-sm font-medium">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4h18M7 8h10M10 12h4M12 16h0"/></svg>
+    <?php
+    $tituloBloco = trim((string) ($bloco['titulo'] ?? 'Prova'));
+    if ($tituloBloco === '') {
+        $tituloBloco = 'Prova';
+    }
+    $bimestreResultados = (int) ($bloco['bimestre'] ?? 0);
+    $statusResultados = ucfirst(str_replace('_', ' ', trim((string) ($bloco['status'] ?? ''))));
+    $subtituloPartes = [$tituloBloco];
+    if ($bimestreResultados > 0) {
+        $subtituloPartes[] = $bimestreResultados . 'º bimestre';
+    }
+    if ($statusResultados !== '') {
+        $subtituloPartes[] = 'Status: ' . $statusResultados;
+    }
+    $formatoResultados = (string) ($bloco['formato_evento'] ?? '');
+    $provaImpressaResultados = $formatoResultados === 'prova_impressa';
+    $provaOnlineResultados = $formatoResultados === 'online_questoes';
+    $page_header_title = 'Resultados da Avaliação';
+    $page_header_subtitle = implode(' • ', $subtituloPartes);
+    $page_header_icon = $provaImpressaResultados ? 'fa-solid fa-print' : 'fa-solid fa-chart-column';
+    $page_header_actions = '';
+    $urlVoltarResultados = URL . '/admin/provas/blocos/' . $blocoId . '/gerenciar';
+    $trilhaResultados = \App\Modulos\EventosAvaliativos\Services\RetornoListaProva::trilhaParaBloco($blocoId, $tituloBloco);
+    $indiceBloco = count($trilhaResultados) - 1;
+    if ($indiceBloco >= 0) {
+        $trilhaResultados[$indiceBloco]['url'] = '/admin/provas/blocos/' . $blocoId . '/gerenciar';
+    }
+    $trilhaResultados[] = ['rotulo' => 'Resultados'];
+    $trilhaItens = \App\Helpers\TrilhaAdmin::montar('', 'Resultados', $trilhaResultados);
+    $btnCabecalho = 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-gray-300 bg-white text-gray-700 text-sm font-medium hover:bg-gray-50';
+    ?>
+    <div class="[&>div]:!mb-2">
+    <?php include \App\Core\ViewPaths::adminPartial('page_header_list.php'); ?>
+    </div>
+    <hr class="border-0 border-t border-gray-200 my-0 rd-no-print">
+    <div class="py-2.5 flex flex-wrap items-center justify-between gap-2 rd-no-print">
+        <a href="<?= htmlspecialchars($urlVoltarResultados, ENT_QUOTES, 'UTF-8') ?>" class="<?= $btnCabecalho ?>">
+            <i class="fa-solid fa-arrow-left text-gray-500 text-xs" aria-hidden="true"></i>
+            Voltar
+        </a>
+        <div class="flex flex-wrap items-center gap-2 justify-end">
+            <button type="button" id="rd-btn-filtros" class="<?= $btnCabecalho ?>">
+                <i class="fa-solid fa-filter text-gray-500 text-xs" aria-hidden="true"></i>
                 Filtros
             </button>
-            <button type="button" id="rd-btn-export-pdf"
-                    class="px-4 py-2 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 text-sm font-medium">
+            <button type="button" id="rd-btn-export-pdf" class="<?= $btnCabecalho ?>">
+                <i class="fa-solid fa-file-pdf text-red-500 text-xs" aria-hidden="true"></i>
                 Exportar PDF
             </button>
-            <button type="button" id="rd-btn-export-excel"
-                    class="px-4 py-2 rounded-lg bg-teal-600 text-white hover:bg-teal-700 text-sm font-medium">
+            <button type="button" id="rd-btn-export-excel" class="<?= $btnCabecalho ?>">
+                <i class="fa-solid fa-file-excel text-emerald-600 text-xs" aria-hidden="true"></i>
                 Exportar Excel
             </button>
-            <a href="<?= URL ?>/admin/provas/blocos/<?= $blocoId ?>/relatorio-acertos" target="_blank"
-               class="px-4 py-2 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 text-sm font-medium rd-no-print">
+            <a href="<?= URL ?>/admin/provas/blocos/<?= $blocoId ?>/relatorio-acertos" target="_blank" rel="noopener"
+               class="<?= $btnCabecalho ?>">
+                <i class="fa-solid fa-table-cells text-xs" aria-hidden="true"></i>
                 Matriz de Desempenho
             </a>
-            <?php if (!empty($bloco['gabarito_liberado'])): ?>
-            <span class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-100 text-emerald-800 text-sm font-medium">
-                <i class="fa-solid fa-unlock-keyhole" aria-hidden="true"></i>
-                Gabarito liberado
-            </span>
-            <?php else: ?>
-            <form method="post" action="<?= URL ?>/admin/provas/blocos/<?= $blocoId ?>/liberar-gabarito" class="inline"
-                  data-csp-confirm="Liberar o gabarito deste bloco para todos os alunos?">
-                <input type="hidden" name="_token" value="<?= htmlspecialchars((string)($csrf_token ?? '')) ?>">
-                <button type="submit" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 text-sm font-medium">
-                    <i class="fa-solid fa-unlock-keyhole" aria-hidden="true"></i>
-                    Liberar gabarito
-                </button>
-            </form>
-            <?php endif; ?>
-            <button type="button" id="rd-btn-ia"
-                    class="px-4 py-2 rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 text-sm font-medium">
-                Analisar com IA
-            </button>
-            <a href="<?= URL ?>/admin/provas/blocos/<?= $blocoId ?>/gerenciar"
-               class="px-4 py-2 rounded-lg bg-gray-600 text-white hover:bg-gray-700 text-sm font-medium">Voltar</a>
         </div>
     </div>
+    <hr class="border-0 border-t border-gray-200 mt-0 mb-6 rd-no-print">
 
     <!-- Indicadores -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6 gap-4 mb-8">
+    <div class="grid grid-cols-2 sm:grid-cols-3 <?= $provaOnlineResultados ? 'xl:grid-cols-6' : 'xl:grid-cols-5' ?> gap-3 mb-8">
         <?php
         $cards = [
             ['label' => 'Aprovados', 'value' => (int)($ind['aprovados'] ?? 0), 'color' => 'green', 'sub' => '≥ ' . $mediaMin . '%'],
@@ -73,16 +86,18 @@ $jsonDashboard = json_encode($d, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HE
             ['label' => 'Concluíram', 'value' => (int)($ind['concluiram'] ?? 0), 'color' => 'blue', 'sub' => 'finalizaram'],
             ['label' => 'Não realizaram', 'value' => (int)($ind['nao_realizaram'] ?? 0), 'color' => 'slate', 'sub' => 'elegíveis'],
             ['label' => 'Média geral', 'value' => number_format((float)($ind['media_geral'] ?? 0), 1, ',', '') . '%', 'color' => 'indigo', 'sub' => 'do bloco'],
-            ['label' => 'Tempo médio', 'value' => $ind['tempo_medio_label'] ?? '—', 'color' => 'purple', 'sub' => 'por aluno'],
         ];
+        if ($provaOnlineResultados) {
+            $cards[] = ['label' => 'Tempo médio', 'value' => $ind['tempo_medio_label'] ?? '—', 'color' => 'purple', 'sub' => 'por aluno'];
+        }
         $border = ['green' => 'border-green-200', 'amber' => 'border-amber-200', 'blue' => 'border-blue-200', 'slate' => 'border-slate-200', 'indigo' => 'border-indigo-200', 'purple' => 'border-purple-200'];
         $text = ['green' => 'text-green-700', 'amber' => 'text-amber-700', 'blue' => 'text-blue-700', 'slate' => 'text-slate-700', 'indigo' => 'text-indigo-700', 'purple' => 'text-purple-700'];
         foreach ($cards as $c):
         ?>
-        <div class="bg-white rounded-xl shadow-sm border <?= $border[$c['color']] ?> p-5">
-            <p class="text-xs font-medium text-gray-500 uppercase tracking-wide"><?= htmlspecialchars($c['label']) ?></p>
-            <p class="text-2xl font-bold <?= $text[$c['color']] ?> mt-1"><?= htmlspecialchars((string)$c['value']) ?></p>
-            <p class="text-xs text-gray-400 mt-1"><?= htmlspecialchars($c['sub']) ?></p>
+        <div class="bg-white rounded-xl shadow-sm border <?= $border[$c['color']] ?> px-3 py-2.5 min-w-0">
+            <p class="text-[11px] font-medium text-gray-500 uppercase leading-tight"><?= htmlspecialchars($c['label']) ?></p>
+            <p class="text-xl font-bold <?= $text[$c['color']] ?> mt-0.5 leading-none"><?= htmlspecialchars((string)$c['value']) ?></p>
+            <p class="text-[11px] text-gray-400 mt-1 leading-tight"><?= htmlspecialchars($c['sub']) ?></p>
         </div>
         <?php endforeach; ?>
     </div>
@@ -169,7 +184,9 @@ $jsonDashboard = json_encode($d, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HE
                         <th class="px-3 py-2 text-left font-medium text-gray-500">Acertos</th>
                         <th class="px-3 py-2 text-left font-medium text-gray-500">Erros</th>
                         <th class="px-3 py-2 text-left font-medium text-gray-500">%</th>
+                        <?php if ($provaOnlineResultados): ?>
                         <th class="px-3 py-2 text-left font-medium text-gray-500">Tempo</th>
+                        <?php endif; ?>
                         <th class="px-3 py-2 text-left font-medium text-gray-500">Status</th>
                         <th class="px-3 py-2 text-left font-medium text-gray-500">Ações</th>
                     </tr>
@@ -233,21 +250,12 @@ $jsonDashboard = json_encode($d, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HE
     </div>
 </aside>
 
-<!-- Modal IA -->
-<div id="rd-modal-ia" class="fixed inset-0 z-50 hidden items-center justify-center p-4">
-    <div class="absolute inset-0 bg-black/50" data-close-ia></div>
-    <div class="relative bg-white rounded-xl shadow-xl max-w-lg w-full p-6">
-        <h3 class="text-lg font-semibold text-gray-900 mb-2">Análise pedagógica com IA</h3>
-        <p class="text-sm text-gray-600 mb-4">Em breve: resumo automático, pontos fortes, plano de recuperação e atividades recomendadas com base nos resultados desta avaliação.</p>
-        <button type="button" data-close-ia class="px-4 py-2 rounded-lg bg-gray-100 hover:bg-gray-200 text-sm font-medium">Fechar</button>
-    </div>
-</div>
-
 <script <?= $csp_nonce_attr ?? \App\Core\CspPolitica::attrNonce() ?>>
 (function() {
     var DASH = <?= $jsonDashboard ?: '{}' ?>;
     var BLOCO_ID = <?= $blocoId ?>;
     var BASE_URL = <?= json_encode(URL) ?>;
+    var MOSTRAR_TEMPO = <?= $provaOnlineResultados ? 'true' : 'false' ?>;
 
     var state = {
         filtros: { serie: '', turma: '', materia: '', professor: '', status: '' },
@@ -436,7 +444,7 @@ $jsonDashboard = json_encode($d, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HE
                 '<p class="text-xs text-gray-500">' + esc(a.turma_nome) + ' · RA ' + esc(a.ra || '—') + '</p>' +
                 '<div class="flex flex-wrap gap-2 mt-2 text-xs">' +
                 '<span class="px-2 py-0.5 rounded ' + statusBadge(a.status) + '">' + esc(a.status_label) + '</span>' +
-                '<span class="text-gray-600">' + (a.percentual || 0) + '% · ' + esc(a.tempo_label) + '</span></div>' +
+                '<span class="text-gray-600">' + (a.percentual || 0) + '%' + (MOSTRAR_TEMPO ? ' · ' + esc(a.tempo_label) : '') + '</span></div>' +
                 '<a href="' + BASE_URL + '/admin/provas/blocos/' + BLOCO_ID + '/aluno/' + a.aluno_id + '/resultado" class="mt-3 inline-block text-sm text-violet-600 hover:text-violet-800 font-medium">Ver resultado →</a></div>';
         }).join('');
         renderPaginacao('rd-atencao-paginacao', state.pageAtencao, pg.pages, function(p) { state.pageAtencao = p; renderAtencao(); });
@@ -462,7 +470,7 @@ $jsonDashboard = json_encode($d, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HE
         var pg = paginate(list, state.pageTabela, state.pageSize);
         var tbody = document.getElementById('rd-tabela-body');
         if (!pg.items.length) {
-            tbody.innerHTML = '<tr><td colspan="10" class="px-3 py-8 text-center text-gray-500">Nenhum aluno encontrado.</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="' + (MOSTRAR_TEMPO ? 10 : 9) + '" class="px-3 py-8 text-center text-gray-500">Nenhum aluno encontrado.</td></tr>';
             renderPaginacao('rd-tabela-paginacao', 1, 1, function() {});
             return;
         }
@@ -476,7 +484,7 @@ $jsonDashboard = json_encode($d, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HE
                 '<td class="px-3 py-2 text-green-700">' + (a.total_acertos || 0) + '</td>' +
                 '<td class="px-3 py-2 text-red-600">' + (a.total_erros || 0) + '</td>' +
                 '<td class="px-3 py-2 font-semibold ' + pctCls + '">' + (a.percentual || 0) + '%</td>' +
-                '<td class="px-3 py-2 text-gray-600">' + esc(a.tempo_label) + '</td>' +
+                (MOSTRAR_TEMPO ? '<td class="px-3 py-2 text-gray-600">' + esc(a.tempo_label) + '</td>' : '') +
                 '<td class="px-3 py-2"><span class="px-2 py-0.5 rounded text-xs ' + statusBadge(a.status) + '">' + esc(a.status_label) + '</span></td>' +
                 '<td class="px-3 py-2"><a href="' + BASE_URL + '/admin/provas/blocos/' + BLOCO_ID + '/aluno/' + a.aluno_id + '/resultado" class="text-violet-600 hover:text-violet-800 font-medium">Ver</a></td></tr>';
         }).join('');
@@ -504,23 +512,30 @@ $jsonDashboard = json_encode($d, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HE
             ['Precisam de atenção', ind.precisam_atencao || 0],
             ['Concluíram', ind.concluiram || 0],
             ['Não realizaram', ind.nao_realizaram || 0],
-            ['Média geral', (ind.media_geral || 0) + '%'],
-            ['Tempo médio', ind.tempo_medio_label || '—'],
-            [],
-            ['Nome', 'RA', 'Série', 'Turma', 'Acertos', 'Erros', 'Percentual', 'Tempo', 'Status']
+            ['Média geral', (ind.media_geral || 0) + '%']
         ];
+        if (MOSTRAR_TEMPO) {
+            linhas.push(['Tempo médio', ind.tempo_medio_label || '—']);
+        }
+        linhas.push([]);
+        linhas.push(MOSTRAR_TEMPO
+            ? ['Nome', 'RA', 'Série', 'Turma', 'Acertos', 'Erros', 'Percentual', 'Tempo', 'Status']
+            : ['Nome', 'RA', 'Série', 'Turma', 'Acertos', 'Erros', 'Percentual', 'Status']);
         list.forEach(function(a) {
-            linhas.push([
+            var linha = [
                 a.nome || '',
                 a.ra || '',
                 a.serie || '',
                 a.turma_nome || '',
                 a.total_acertos || 0,
                 a.total_erros || 0,
-                (a.percentual || 0) + '%',
-                a.tempo_label || '—',
-                a.status_label || ''
-            ]);
+                (a.percentual || 0) + '%'
+            ];
+            if (MOSTRAR_TEMPO) {
+                linha.push(a.tempo_label || '—');
+            }
+            linha.push(a.status_label || '');
+            linhas.push(linha);
         });
         var csv = '\uFEFF' + linhas.map(function(row) {
             return row.map(csvCell).join(';');
@@ -629,17 +644,6 @@ $jsonDashboard = json_encode($d, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HE
 
         document.getElementById('rd-btn-export-pdf').addEventListener('click', exportDashboardPdf);
         document.getElementById('rd-btn-export-excel').addEventListener('click', exportDashboardExcel);
-
-        document.getElementById('rd-btn-ia').addEventListener('click', function() {
-            document.getElementById('rd-modal-ia').classList.remove('hidden');
-            document.getElementById('rd-modal-ia').classList.add('flex');
-        });
-        document.querySelectorAll('[data-close-ia]').forEach(function(el) {
-            el.addEventListener('click', function() {
-                document.getElementById('rd-modal-ia').classList.add('hidden');
-                document.getElementById('rd-modal-ia').classList.remove('flex');
-            });
-        });
     });
 })();
 </script>
@@ -659,7 +663,7 @@ $jsonDashboard = json_encode($d, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HE
 @page { size: A4 portrait; margin: 10mm; }
 @media print {
     .rd-no-print,
-    #rd-drawer, #rd-drawer-backdrop, #rd-modal-ia,
+    #rd-drawer, #rd-drawer-backdrop,
     #sidebar, #sidebar-overlay, header, footer,
     nav, .mobile-content > footer { display: none !important; }
     .rd-print-only { display: block !important; }

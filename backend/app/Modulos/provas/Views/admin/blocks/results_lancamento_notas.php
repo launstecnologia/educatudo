@@ -3,10 +3,12 @@ $tituloBloco = (string) ($bloco['titulo'] ?? 'Evento');
 $blocoId = (int) ($bloco['id'] ?? 0);
 \App\Modulos\EventosAvaliativos\Services\RetornoListaProva::registrar($blocoId);
 $urlVoltarLista = \App\Modulos\EventosAvaliativos\Services\RetornoListaProva::endereco($blocoId);
+$urlVoltarGerenciar = URL . '/admin/provas/blocos/' . $blocoId . '/gerenciar';
+$modEventosAvaliativos = \App\Core\LayoutHelper::isModuleEnabled('eventos_avaliativos');
 $filtros = is_array($filtros ?? null) ? $filtros : [];
 $opcoes = is_array($opcoes_filtro ?? null) ? $opcoes_filtro : [];
 $totais = is_array($totais ?? null) ? $totais : [
-    'total' => count($notas_linhas ?? []),
+    'total' => 0,
     'com_nota' => 0,
     'sem_nota' => 0,
     'transferidos' => 0,
@@ -23,8 +25,21 @@ $fAluno = (string) ($filtros['aluno'] ?? '');
 $fSituacao = (string) ($filtros['situacao_nota'] ?? '');
 $fTransferido = (string) ($filtros['transferido'] ?? '');
 $temCoordenacao = !empty($opcoes['tem_coordenacao']);
+$mediaMinima = (float) ($media_minima ?? 6.0);
+if ($mediaMinima <= 0) {
+    $mediaMinima = 6.0;
+}
+
+$matriz = is_array($matriz ?? null) ? $matriz : ['colunas' => [], 'linhas' => []];
+$matrizExport = is_array($matriz_exportacao ?? null) ? $matriz_exportacao : $matriz;
+$colunas = is_array($matriz['colunas'] ?? null) ? $matriz['colunas'] : [];
+$linhasMatriz = is_array($matriz['linhas'] ?? null) ? $matriz['linhas'] : [];
+$colunasExport = is_array($matrizExport['colunas'] ?? null) ? $matrizExport['colunas'] : $colunas;
+$linhasExportMatriz = is_array($matrizExport['linhas'] ?? null) ? $matrizExport['linhas'] : $linhasMatriz;
 
 $urlRelatorio = URL . '/admin/provas/blocos/' . $blocoId . '/resultados';
+$urlDesempenho = URL . '/admin/provas/blocos/' . $blocoId . '/desempenho';
+$urlPdfOficial = URL . '/admin/provas/blocos/' . $blocoId . '/resultados-pdf';
 $urlLimpar = $urlRelatorio;
 
 $filtrosAtivosChips = [];
@@ -63,78 +78,213 @@ if ($fTransferido === '1') {
     $filtrosAtivosChips[] = 'Somente ativos';
 }
 
-if (!class_exists('AlunoLancamentoNotaHelper', false)) {
-}
+$fmtNota = static function ($nota): string {
+    if ($nota === null || $nota === '') {
+        return '';
+    }
+    return number_format((float) $nota, 1, ',', '.');
+};
+
 $exportLinhas = [];
-foreach ($notas_linhas ?? [] as $ln) {
-    $notaRaw = $ln['nota'] ?? null;
-    $notaFmt = ($notaRaw === null || $notaRaw === '')
-        ? ''
-        : number_format((float) $notaRaw, 2, ',', '.');
-    $exportLinhas[] = [
-        'materia' => (string) ($ln['materia_nome'] ?? ''),
-        'professor' => (string) ($ln['professor_nome'] ?? ''),
-        'turma' => (string) ($ln['turma_nome'] ?? ''),
+foreach ($linhasExportMatriz as $lnExp) {
+    $row = [
         'aluno' => \App\Helpers\AlunoLancamentoNotaHelper::rotuloNomeComTransferencia(
-            (string) ($ln['aluno_nome'] ?? ''),
-            !empty($ln['transferido'])
+            (string) ($lnExp['aluno_nome'] ?? ''),
+            !empty($lnExp['transferido'])
         ),
-        'transferido' => !empty($ln['transferido']) ? 'Sim' : 'Não',
-        'nota' => $notaFmt,
-        'atualizado' => !empty($ln['updated_at']) ? date('d/m/Y H:i', strtotime((string) $ln['updated_at'])) : '',
+        'turma' => (string) ($lnExp['turma_nome'] ?? ''),
+        'notas' => [],
     ];
+    $notasExp = is_array($lnExp['notas'] ?? null) ? $lnExp['notas'] : [];
+    foreach ($colunasExport as $colExp) {
+        $midExp = (int) ($colExp['materia_id'] ?? 0);
+        $cel = $notasExp[$midExp] ?? null;
+        $notaRaw = is_array($cel) ? ($cel['nota'] ?? null) : null;
+        $row['notas'][] = ($notaRaw === null || $notaRaw === '') ? '' : $fmtNota($notaRaw);
+    }
+    $exportLinhas[] = $row;
 }
+
+$totalAlunos = count($linhasMatriz);
+$abasTurma = [];
+foreach ($linhasMatriz as $lnAba) {
+    $tidAba = (int) ($lnAba['turma_id'] ?? 0);
+    $nomeAba = trim((string) ($lnAba['turma_nome'] ?? ''));
+    if ($nomeAba === '') {
+        $nomeAba = $tidAba > 0 ? ('Turma #' . $tidAba) : 'Sem turma';
+    }
+    $chaveAba = $tidAba > 0 ? ('t' . $tidAba) : ('n' . md5($nomeAba));
+    if (!isset($abasTurma[$chaveAba])) {
+        $abasTurma[$chaveAba] = [
+            'turma_id' => $tidAba,
+            'turma_nome' => $nomeAba,
+            'linhas' => [],
+        ];
+    }
+    $abasTurma[$chaveAba]['linhas'][] = $lnAba;
+}
+uasort($abasTurma, static function (array $a, array $b): int {
+    return strcasecmp((string) ($a['turma_nome'] ?? ''), (string) ($b['turma_nome'] ?? ''));
+});
+$abasTurma = array_values($abasTurma);
+$abaAtivaIdx = 0;
+if ($fTurma > 0) {
+    foreach ($abasTurma as $idxAba => $abaItem) {
+        if ((int) ($abaItem['turma_id'] ?? 0) === $fTurma) {
+            $abaAtivaIdx = $idxAba;
+            break;
+        }
+    }
+}
+
+$btnIconeAcao = 'inline-flex items-center justify-center w-10 h-10 rounded-lg';
+$btnCabecalho = 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-gray-300 bg-white text-gray-700 text-sm font-medium hover:bg-gray-50';
 $slugArquivo = preg_replace('/[^a-zA-Z0-9_-]+/', '-', 'relatorio-notas-' . $tituloBloco);
 $slugArquivo = trim((string) $slugArquivo, '-');
 if ($slugArquivo === '') {
     $slugArquivo = 'relatorio-notas';
 }
+
+$nomeEventoHeader = trim((string) ($nome_evento_header ?? $tituloBloco));
+if ($nomeEventoHeader === '') {
+    $nomeEventoHeader = $tituloBloco;
+}
+$colspanVazio = 1 + count($colunas);
 ?>
 
 <style>
-    .relatorio-notas-print-header { display: none; }
-
-    @media print {
-        body.printing-relatorio-notas #sidebar,
-        body.printing-relatorio-notas #sidebar-overlay,
-        body.printing-relatorio-notas main > header,
-        body.printing-relatorio-notas .relatorio-notas-actions,
-        body.printing-relatorio-notas .relatorio-notas-chips,
-        body.printing-relatorio-notas #filterDrawer,
-        body.printing-relatorio-notas #filterDrawerBackdrop,
-        body.printing-relatorio-notas #relatorio-notas-page > .mb-6 {
-            display: none !important;
-        }
-
-        body.printing-relatorio-notas main {
-            margin: 0 !important;
-            padding: 0 !important;
-            max-width: 100% !important;
-        }
-
-        body.printing-relatorio-notas .relatorio-notas-print-header {
-            display: block !important;
-            margin-bottom: 16px;
-        }
-
-        body.printing-relatorio-notas #relatorio-notas-export-root {
-            box-shadow: none !important;
-            border: none !important;
-        }
-
-        body.printing-relatorio-notas #tabelaRelatorioNotas {
-            font-size: 10px;
-        }
-
-        body.printing-relatorio-notas #tabelaRelatorioNotas th,
-        body.printing-relatorio-notas #tabelaRelatorioNotas td {
-            border: 1px solid #ccc !important;
-            padding: 4px 6px !important;
-        }
+    .relatorio-notas-grade { border-collapse: collapse; }
+    .relatorio-notas-grade th,
+    .relatorio-notas-grade td { border: 1px solid #e2e8f0; }
+    .relatorio-notas-grade thead th {
+        background: #f8fafc;
+        color: #64748b;
+        border-color: #e2e8f0;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: .04em;
+        line-height: 1.25;
+        text-transform: uppercase;
+    }
+    .relatorio-notas-grade tbody tr:nth-child(even) td { background: #f8fafc; }
+    .relatorio-notas-grade tbody tr:nth-child(odd) td { background: #fff; }
+    .relatorio-notas-grade td.nota { color: #047857; font-weight: 600; }
+    .relatorio-notas-grade td.abaixo { color: #b91c1c; font-weight: 700; background: #fef2f2 !important; }
+    .relatorio-notas-grade td.sem-nota { color: #b45309; font-weight: 500; }
+    .relatorio-notas-grade td.sticky-aluno,
+    .relatorio-notas-grade th.sticky-aluno {
+        position: sticky;
+        left: 0;
+        z-index: 2;
+    }
+    .relatorio-notas-grade thead th.sticky-aluno {
+        z-index: 3;
+        background: #f8fafc;
+    }
+    .relatorio-turma-tabs {
+        display: inline-flex;
+        flex-wrap: wrap;
+        gap: 0.25rem;
+        padding: 0.25rem;
+        background: #f1f5f9;
+        border: 1px solid #e2e8f0;
+        border-radius: 0.75rem;
+    }
+    .relatorio-turma-tab {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+        padding: 0.375rem 0.75rem;
+        border-radius: 0.5rem;
+        border: 0;
+        background: transparent;
+        color: #64748b;
+        font-size: 0.875rem;
+        font-weight: 600;
+        line-height: 1.25;
+        cursor: pointer;
+        transition: background-color .15s ease, color .15s ease, box-shadow .15s ease;
+    }
+    .relatorio-turma-tab:hover {
+        background: #fff;
+        color: #334155;
+    }
+    .relatorio-turma-tab.is-active {
+        background: var(--primary-color, #0f766e);
+        color: var(--primary-text-color, #fff);
+        box-shadow: 0 1px 2px rgba(15, 23, 42, .12);
+    }
+    .relatorio-turma-tab .relatorio-turma-count {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 1.25rem;
+        height: 1.25rem;
+        padding: 0 0.35rem;
+        border-radius: 999px;
+        font-size: 0.7rem;
+        font-weight: 700;
+        background: rgba(148, 163, 184, .25);
+        color: inherit;
+    }
+    .relatorio-turma-tab.is-active .relatorio-turma-count {
+        background: rgba(255, 255, 255, .22);
     }
 </style>
 
 <div id="relatorio-notas-page">
+<?php if ($modEventosAvaliativos): ?>
+<?php
+$page_header_title = $nomeEventoHeader;
+$page_header_subtitle = 'Relatório de notas lançadas';
+$page_header_icon = 'fa-solid fa-chart-column';
+$page_header_actions = '';
+$trilhaItens = \App\Helpers\TrilhaAdmin::montar(
+    '',
+    $nomeEventoHeader,
+    \App\Modulos\EventosAvaliativos\Services\RetornoListaProva::trilhaParaBloco($blocoId, $nomeEventoHeader)
+);
+?>
+<div class="[&>div]:!mb-2">
+<?php include \App\Core\ViewPaths::adminPartial('page_header_list.php'); ?>
+</div>
+<hr class="border-0 border-t border-gray-200 my-0">
+<div class="py-2.5 flex flex-wrap items-center justify-between gap-2 relatorio-notas-actions">
+    <a href="<?= htmlspecialchars($urlVoltarGerenciar, ENT_QUOTES, 'UTF-8') ?>" class="<?= $btnCabecalho ?>">
+        <i class="fa-solid fa-arrow-left text-gray-500 text-xs" aria-hidden="true"></i>
+        Voltar
+    </a>
+    <div class="flex flex-wrap items-center gap-2 justify-end">
+        <button type="button" data-csp-click="openFilterDrawer" class="<?= $btnCabecalho ?>">
+            <i class="fa-solid fa-filter text-xs" aria-hidden="true"></i>
+            Filtros
+            <?php if ($filtrosAtivosCount > 0): ?>
+            <span class="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full bg-blue-600 text-white text-xs font-semibold"><?= (int) $filtrosAtivosCount ?></span>
+            <?php endif; ?>
+        </button>
+        <a href="<?= htmlspecialchars($urlDesempenho, ENT_QUOTES, 'UTF-8') ?>"
+           class="<?= $btnCabecalho ?>"
+           title="Desempenho">
+            <i class="fa-solid fa-gauge-high text-indigo-600 text-xs" aria-hidden="true"></i>
+            Desempenho
+        </a>
+        <button type="button" data-csp-click="exportarRelatorioExcel"
+                class="<?= $btnIconeAcao ?> bg-emerald-600 text-white hover:bg-emerald-700"
+                title="Exportar Excel"
+                aria-label="Exportar Excel">
+            <i class="fa-solid fa-file-excel" aria-hidden="true"></i>
+        </button>
+        <a href="<?= htmlspecialchars($urlPdfOficial, ENT_QUOTES, 'UTF-8') ?>"
+           target="_blank" rel="noopener"
+           class="<?= $btnIconeAcao ?> bg-red-600 text-white hover:bg-red-700"
+           title="Exportar PDF"
+           aria-label="Exportar PDF">
+            <i class="fa-solid fa-file-pdf" aria-hidden="true"></i>
+        </a>
+    </div>
+</div>
+<hr class="border-0 border-t border-gray-200 mt-0 mb-6">
+<?php else: ?>
     <div class="mb-6 flex flex-wrap justify-between items-start gap-4">
         <div>
             <h2 class="text-2xl font-bold text-gray-900">Relatório de notas lançadas</h2>
@@ -142,117 +292,134 @@ if ($slugArquivo === '') {
         </div>
         <div class="flex flex-wrap gap-2 relatorio-notas-actions">
             <button type="button" data-csp-click="openFilterDrawer"
-                    class="relative inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-gray-300 bg-white text-gray-700 text-sm font-medium hover:bg-gray-50">
+                    class="relative inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-gray-300 bg-white text-gray-700 text-sm font-medium hover:bg-gray-50">
                 <i class="fa-solid fa-filter" aria-hidden="true"></i>
                 Filtros
                 <?php if ($filtrosAtivosCount > 0): ?>
                 <span class="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full bg-blue-600 text-white text-xs font-semibold"><?= (int) $filtrosAtivosCount ?></span>
                 <?php endif; ?>
             </button>
+            <a href="<?= htmlspecialchars($urlDesempenho, ENT_QUOTES, 'UTF-8') ?>"
+               class="<?= $btnCabecalho ?>"
+               title="Desempenho">
+                <i class="fa-solid fa-gauge-high text-indigo-600 text-xs" aria-hidden="true"></i>
+                Desempenho
+            </a>
             <button type="button" data-csp-click="exportarRelatorioExcel"
-                    class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-green-600 text-white text-sm font-medium hover:bg-green-700">
+                    class="<?= $btnIconeAcao ?> bg-emerald-600 text-white hover:bg-emerald-700"
+                    title="Exportar Excel"
+                    aria-label="Exportar Excel">
                 <i class="fa-solid fa-file-excel" aria-hidden="true"></i>
-                Exportar Excel
             </button>
-            <button type="button" data-csp-click="exportarRelatorioPdf"
-                    class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-red-600 text-white text-sm font-medium hover:bg-red-700">
+            <a href="<?= htmlspecialchars($urlPdfOficial, ENT_QUOTES, 'UTF-8') ?>"
+               target="_blank" rel="noopener"
+               class="<?= $btnIconeAcao ?> bg-red-600 text-white hover:bg-red-700"
+               title="Exportar PDF"
+               aria-label="Exportar PDF">
                 <i class="fa-solid fa-file-pdf" aria-hidden="true"></i>
-                Exportar PDF
-            </button>
-            <a href="<?= URL ?>/admin/provas/blocos/<?= $blocoId ?>/gerenciar"
-               class="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-gray-300 text-gray-700 text-sm font-medium hover:bg-gray-50">
-                ← Painel do evento
             </a>
             <a href="<?= htmlspecialchars($urlVoltarLista, ENT_QUOTES, 'UTF-8') ?>"
-               class="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-gray-300 text-gray-700 text-sm font-medium hover:bg-gray-50">
-                Lista de eventos
+               class="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-gray-300 bg-white text-gray-700 text-sm font-medium hover:bg-gray-50"
+               title="Voltar">
+                <i class="fa-solid fa-arrow-left text-gray-500" aria-hidden="true"></i>
+                Voltar
             </a>
         </div>
     </div>
+<?php endif; ?>
 
-    <div class="relatorio-notas-print-header">
-        <h1 style="font-size: 18px; font-weight: 700; margin: 0 0 6px;">Relatório de notas lançadas</h1>
-        <p style="font-size: 12px; margin: 0; color: #444;"><?= htmlspecialchars($tituloBloco) ?></p>
-        <p style="font-size: 11px; margin: 8px 0 0; color: #666;">
-            Gerado em <?= date('d/m/Y H:i') ?> —
-            <?= (int) ($totais['total'] ?? 0) ?> registro(s)
-            (<?= (int) ($totais['com_nota'] ?? 0) ?> com nota,
-            <?= (int) ($totais['sem_nota'] ?? 0) ?> sem nota,
-            <?= (int) ($totais['transferidos'] ?? 0) ?> transferido(s))
-        </p>
-    </div>
-
+    <?php if ($filtrosAtivosChips !== []): ?>
     <div class="mb-4 flex flex-wrap items-center gap-2 text-sm text-gray-600 relatorio-notas-chips">
         <?php foreach ($filtrosAtivosChips as $chip): ?>
             <span class="inline-flex items-center px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-medium"><?= htmlspecialchars($chip) ?></span>
         <?php endforeach; ?>
-        <span class="text-xs text-gray-500">
-            <?= (int) ($totais['total'] ?? 0) ?> registro(s)
-            · <?= (int) ($totais['com_nota'] ?? 0) ?> com nota
-            · <?= (int) ($totais['sem_nota'] ?? 0) ?> sem nota
-            · <?= (int) ($totais['transferidos'] ?? 0) ?> transferido(s)
-        </span>
     </div>
+    <?php endif; ?>
 
-    <p class="text-xs text-gray-500 mb-4">
-        Grade completa do evento: alunos com e sem nota, incluindo transferidos (badge TR).
-    </p>
-
-    <div id="relatorio-notas-export-root" class="bg-white rounded-xl shadow-lg overflow-hidden mb-6">
-        <div class="overflow-x-auto">
-            <table id="tabelaRelatorioNotas" class="min-w-full divide-y divide-gray-200 text-sm">
-                <thead class="bg-gray-50">
-                    <tr>
-                        <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Matéria</th>
-                        <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Professor</th>
-                        <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Turma</th>
-                        <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Aluno</th>
-                        <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Nota</th>
-                        <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Atualizado</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-gray-200">
-                    <?php if (empty($notas_linhas)): ?>
-                    <tr>
-                        <td colspan="6" class="px-4 py-8 text-center text-gray-500">
-                            Nenhum registro encontrado<?= $filtrosAtivosCount > 0 ? ' com os filtros atuais' : '' ?>.
-                        </td>
-                    </tr>
-                    <?php else: ?>
-                        <?php foreach ($notas_linhas as $ln): ?>
-                        <?php
-                        $transferido = !empty($ln['transferido']);
-                        $nomeAluno = \App\Helpers\AlunoLancamentoNotaHelper::rotuloNomeComTransferencia(
-                            (string) ($ln['aluno_nome'] ?? ''),
-                            $transferido
-                        );
-                        $temNota = ($ln['nota'] !== null && $ln['nota'] !== '');
-                        $classeLinha = $transferido
-                            ? 'bg-gray-100 text-gray-500'
-                            : ($temNota && (float) $ln['nota'] < 6 ? 'bg-red-50' : '');
-                        ?>
-                        <tr class="<?= $classeLinha ?>">
-                            <td class="px-3 py-2"><?= htmlspecialchars($ln['materia_nome'] ?? '') ?></td>
-                            <td class="px-3 py-2"><?= htmlspecialchars($ln['professor_nome'] ?? '') ?></td>
-                            <td class="px-3 py-2"><?= htmlspecialchars($ln['turma_nome'] ?? '') ?></td>
-                            <td class="px-3 py-2 font-medium <?= $transferido ? 'text-gray-500' : '' ?>">
-                                <?= htmlspecialchars($nomeAluno) ?>
-                            </td>
-                            <td class="px-3 py-2">
-                                <?php if (!$temNota): ?>
-                                    <span class="text-amber-700 font-medium">Sem nota</span>
-                                <?php else: ?>
-                                    <?= htmlspecialchars(number_format((float) $ln['nota'], 2, ',', '.')) ?>
-                                <?php endif; ?>
-                            </td>
-                            <td class="px-3 py-2 text-gray-500">
-                                <?= !empty($ln['updated_at']) ? date('d/m/Y H:i', strtotime((string) $ln['updated_at'])) : '—' ?>
+    <div id="relatorio-notas-export-root" class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden mb-6">
+        <div id="tabelaRelatorioNotasScreen">
+            <?php if ($abasTurma === []): ?>
+            <div class="px-4 py-8 text-center text-gray-500 text-sm">
+                Nenhum registro encontrado<?= $filtrosAtivosCount > 0 ? ' com os filtros atuais' : '' ?>.
+            </div>
+            <?php else: ?>
+            <div class="px-4 py-3 bg-slate-50 border-b border-gray-200">
+                <div class="relatorio-turma-tabs" role="tablist" aria-label="Turmas">
+                    <?php foreach ($abasTurma as $idxAba => $aba): ?>
+                    <button type="button"
+                            role="tab"
+                            id="relatorio-tab-<?= (int) $idxAba ?>"
+                            aria-selected="<?= $idxAba === $abaAtivaIdx ? 'true' : 'false' ?>"
+                            aria-controls="relatorio-panel-<?= (int) $idxAba ?>"
+                            data-csp-click="abrirAbaRelatorioTurma"
+                            data-csp-arg="<?= (int) $idxAba ?>"
+                            class="relatorio-turma-tab<?= $idxAba === $abaAtivaIdx ? ' is-active' : '' ?>">
+                        <?= htmlspecialchars((string) ($aba['turma_nome'] ?? 'Turma')) ?>
+                        <span class="relatorio-turma-count"><?= count($aba['linhas'] ?? []) ?></span>
+                    </button>
+                    <?php endforeach; ?>
+                </div>
+            </div>
+            <?php foreach ($abasTurma as $idxAba => $aba): ?>
+            <div id="relatorio-panel-<?= (int) $idxAba ?>"
+                 role="tabpanel"
+                 aria-labelledby="relatorio-tab-<?= (int) $idxAba ?>"
+                 class="relatorio-turma-panel overflow-x-auto <?= $idxAba === $abaAtivaIdx ? '' : 'hidden' ?>">
+                <table class="relatorio-notas-grade min-w-full text-sm">
+                    <thead>
+                        <tr>
+                            <th class="sticky-aluno px-3 py-2 text-left font-semibold whitespace-nowrap">Aluno</th>
+                            <?php foreach ($colunas as $col): ?>
+                            <th class="px-2 py-2 text-center font-semibold whitespace-nowrap min-w-[3.5rem]"
+                                title="<?= htmlspecialchars((string) ($col['nome'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                                <?= htmlspecialchars((string) ($col['sigla'] ?? ''), ENT_QUOTES, 'UTF-8') ?>
+                            </th>
+                            <?php endforeach; ?>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php if (empty($aba['linhas'])): ?>
+                        <tr>
+                            <td colspan="<?= max(1, $colspanVazio) ?>" class="px-4 py-8 text-center text-gray-500">
+                                Nenhum aluno nesta turma.
                             </td>
                         </tr>
-                        <?php endforeach; ?>
-                    <?php endif; ?>
-                </tbody>
-            </table>
+                        <?php else: ?>
+                            <?php foreach ($aba['linhas'] as $ln): ?>
+                            <?php
+                            $transferido = !empty($ln['transferido']);
+                            $nomeAluno = \App\Helpers\AlunoLancamentoNotaHelper::rotuloNomeComTransferencia(
+                                (string) ($ln['aluno_nome'] ?? ''),
+                                $transferido
+                            );
+                            $notasLinha = is_array($ln['notas'] ?? null) ? $ln['notas'] : [];
+                            $bgSticky = $transferido ? 'bg-gray-100' : '';
+                            ?>
+                            <tr class="<?= $transferido ? 'text-gray-500' : '' ?>">
+                                <td class="sticky-aluno px-3 py-1.5 text-left font-medium whitespace-nowrap <?= $bgSticky !== '' ? $bgSticky : '' ?> <?= $transferido ? 'text-gray-500' : 'text-gray-900' ?>">
+                                    <?= htmlspecialchars($nomeAluno) ?>
+                                </td>
+                                <?php foreach ($colunas as $col): ?>
+                                <?php
+                                $mid = (int) ($col['materia_id'] ?? 0);
+                                $cel = $notasLinha[$mid] ?? null;
+                                $notaRaw = is_array($cel) ? ($cel['nota'] ?? null) : null;
+                                $temNota = ($notaRaw !== null && $notaRaw !== '');
+                                $abaixo = $temNota && (float) $notaRaw < $mediaMinima;
+                                $classeCel = !$temNota ? 'sem-nota' : ($abaixo ? 'abaixo' : 'nota');
+                                ?>
+                                <td class="px-2 py-1.5 text-center <?= $classeCel ?>">
+                                    <?= $temNota ? htmlspecialchars($fmtNota($notaRaw)) : '—' ?>
+                                </td>
+                                <?php endforeach; ?>
+                            </tr>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
+                    </tbody>
+                </table>
+            </div>
+            <?php endforeach; ?>
+            <?php endif; ?>
         </div>
     </div>
 </div>
@@ -352,6 +519,9 @@ if ($slugArquivo === '') {
 
 <script <?= $csp_nonce_attr ?? \App\Core\CspPolitica::attrNonce() ?>>
 (function () {
+    var EXPORT_COLUNAS = <?= json_encode(array_map(static function ($c) {
+        return (string) ($c['sigla'] ?? '');
+    }, $colunasExport), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     var EXPORT_LINHAS = <?= json_encode($exportLinhas, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     var ARQUIVO_BASE = <?= json_encode($slugArquivo, JSON_UNESCAPED_UNICODE) ?>;
 
@@ -371,23 +541,33 @@ if ($slugArquivo === '') {
         document.body.style.overflow = '';
     };
 
+    window.abrirAbaRelatorioTurma = function (indice) {
+        var idx = parseInt(indice, 10);
+        if (isNaN(idx) || idx < 0) {
+            return;
+        }
+        var tabs = document.querySelectorAll('.relatorio-turma-tab');
+        var panels = document.querySelectorAll('.relatorio-turma-panel');
+        tabs.forEach(function (tab, i) {
+            var ativa = i === idx;
+            tab.setAttribute('aria-selected', ativa ? 'true' : 'false');
+            tab.classList.toggle('is-active', ativa);
+        });
+        panels.forEach(function (panel, i) {
+            panel.classList.toggle('hidden', i !== idx);
+        });
+    };
+
     function csvCell(value) {
         var text = String(value == null ? '' : value).replace(/"/g, '""');
         return '"' + text + '"';
     }
 
     window.exportarRelatorioExcel = function () {
-        var linhas = [['Matéria', 'Professor', 'Turma', 'Aluno', 'Transferido', 'Nota', 'Atualizado']];
+        var cabeca = ['Aluno', 'Turma'].concat(EXPORT_COLUNAS);
+        var linhas = [cabeca];
         EXPORT_LINHAS.forEach(function (row) {
-            linhas.push([
-                row.materia,
-                row.professor,
-                row.turma,
-                row.aluno,
-                row.transferido,
-                row.nota,
-                row.atualizado
-            ]);
+            linhas.push([row.aluno, row.turma].concat(row.notas || []));
         });
         var csv = '\uFEFF' + linhas.map(function (row) {
             return row.map(csvCell).join(';');
@@ -398,16 +578,6 @@ if ($slugArquivo === '') {
         link.download = ARQUIVO_BASE + '.csv';
         link.click();
         URL.revokeObjectURL(link.href);
-    };
-
-    window.exportarRelatorioPdf = function () {
-        document.body.classList.add('printing-relatorio-notas');
-        window.addEventListener('afterprint', function () {
-            document.body.classList.remove('printing-relatorio-notas');
-        }, { once: true });
-        setTimeout(function () {
-            window.print();
-        }, 150);
     };
 })();
 </script>

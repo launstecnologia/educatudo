@@ -18,6 +18,7 @@ $escolhido = static function (string $chave, string $valor) use ($layout): strin
 };
 $flashTipo = (string) ($flash_type ?? '');
 $flashMsg = (string) ($flash_message ?? '');
+$presets = is_array($presets ?? null) ? $presets : [];
 ?>
 <div class="mb-6 flex flex-wrap items-start justify-between gap-3">
     <div>
@@ -36,6 +37,36 @@ $flashMsg = (string) ($flash_message ?? '');
 <?php if (empty($pacote['coluna_pronta'])): ?>
 <div class="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
     A prévia funciona agora. Para gravar o layout, rode a migration <span class="font-medium">2026_11_03_layout_prova_impressa</span> no Master.
+</div>
+<?php endif; ?>
+
+<?php if ($presets !== [] && !empty($pacote['coluna_pronta'])): ?>
+<div class="mb-4 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+    <div class="mb-3">
+        <h3 class="text-sm font-semibold text-gray-900">Aplicar modelo</h3>
+        <p class="text-xs text-gray-500 mt-0.5">Um clique troca margem, fonte e logo. As questões do bloco permanecem.</p>
+    </div>
+    <div class="grid gap-3 sm:grid-cols-3">
+        <?php foreach ($presets as $preset): ?>
+            <?php
+            $chavePreset = (string) ($preset['chave'] ?? '');
+            if ($chavePreset === '') {
+                continue;
+            }
+            ?>
+            <form method="post" action="<?= $baseUrl ?>/admin/provas/blocos/<?= $blocoId ?>/layout/aplicar-modelo" class="rounded-lg border border-gray-200 p-3 flex flex-col gap-2">
+                <input type="hidden" name="_token" value="<?= htmlspecialchars((string) ($csrf_token ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                <input type="hidden" name="modelo" value="<?= htmlspecialchars($chavePreset, ENT_QUOTES, 'UTF-8') ?>">
+                <div class="flex-1">
+                    <div class="text-sm font-medium text-gray-900"><?= htmlspecialchars((string) ($preset['titulo'] ?? ''), ENT_QUOTES, 'UTF-8') ?></div>
+                    <p class="text-xs text-gray-500 mt-1"><?= htmlspecialchars((string) ($preset['descricao'] ?? ''), ENT_QUOTES, 'UTF-8') ?></p>
+                </div>
+                <button type="submit" class="w-full px-3 py-1.5 rounded-lg border border-gray-300 bg-white text-sm font-medium text-gray-800 hover:bg-gray-50">
+                    Aplicar
+                </button>
+            </form>
+        <?php endforeach; ?>
+    </div>
 </div>
 <?php endif; ?>
 

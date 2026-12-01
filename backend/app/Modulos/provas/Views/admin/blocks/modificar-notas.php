@@ -36,27 +36,71 @@ $formatarNota = static function ($valor): string {
 };
 ?>
 
-<div class="mb-6">
-    <div class="flex flex-wrap items-start justify-between gap-4">
-        <div>
-            <h2 class="text-2xl font-bold text-gray-900 mb-1">Modificar notas</h2>
-            <p class="text-gray-600">
-                <?= htmlspecialchars((string) ($prova['titulo'] ?? 'Prova')) ?>
-                · <?= htmlspecialchars((string) ($prova['professor_nome'] ?? 'Professor')) ?>
-                · <?= htmlspecialchars((string) ($prova['materia_nome'] ?? 'Matéria')) ?>
-            </p>
-            <p class="text-sm text-gray-500 mt-1">
-                <?= htmlspecialchars((string) ($bloco['titulo'] ?? '')) ?>
-                · <?= $concluidos ?> aluno(s) com prova concluída
-                · <?= count($questoes) ?> questão(ões)
-            </p>
-        </div>
-        <a href="<?= URL ?>/admin/provas/blocos/<?= $blocoId ?>/gerenciar"
-           class="inline-flex items-center gap-2 bg-gray-600 text-white px-4 py-2 rounded-lg hover:bg-gray-700">
-            ← Voltar
-        </a>
+<?php
+$tituloProvaMn = trim((string) ($prova['titulo'] ?? 'Prova'));
+if ($tituloProvaMn === '') {
+    $tituloProvaMn = 'Prova';
+}
+$tituloBlocoMn = trim((string) ($bloco['titulo'] ?? ''));
+$professorMn = trim((string) ($prova['professor_nome'] ?? ''));
+$materiaMn = trim((string) ($prova['materia_nome'] ?? ''));
+$subtituloMn = array_values(array_filter([
+    $tituloProvaMn,
+    $professorMn,
+    $materiaMn,
+    $concluidos . ' aluno(s) com prova concluída',
+    count($questoes) . ' questão(ões)',
+]));
+$provaImpressaMn = ((string) ($bloco['formato_evento'] ?? '')) === 'prova_impressa';
+$page_header_title = 'Modificar notas';
+$page_header_subtitle = implode(' • ', $subtituloMn);
+$page_header_icon = $provaImpressaMn ? 'fa-solid fa-print' : 'fa-solid fa-pen-to-square';
+$page_header_actions = '';
+$urlVoltarMn = $blocoId > 0
+    ? URL . '/admin/provas/blocos/' . $blocoId . '/gerenciar'
+    : URL . '/admin/provas';
+if ($blocoId > 0 && $tituloBlocoMn !== '') {
+    $trilhaMn = \App\Modulos\EventosAvaliativos\Services\RetornoListaProva::trilhaParaBloco($blocoId, $tituloBlocoMn);
+    $indiceBlocoMn = count($trilhaMn) - 1;
+    if ($indiceBlocoMn >= 0) {
+        $trilhaMn[$indiceBlocoMn]['url'] = '/admin/provas/blocos/' . $blocoId . '/gerenciar';
+    }
+    $trilhaMn[] = ['rotulo' => 'Modificar notas'];
+    $trilhaItens = \App\Helpers\TrilhaAdmin::montar('', 'Modificar notas', $trilhaMn);
+} else {
+    $trilhaItens = \App\Helpers\TrilhaAdmin::montar('', 'Modificar notas', [
+        ['rotulo' => 'Acadêmico', 'url' => '/admin/academico'],
+        ['rotulo' => 'Provas', 'url' => '/admin/provas'],
+        ['rotulo' => 'Modificar notas'],
+    ]);
+}
+$btnCabecalho = 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-gray-300 bg-white text-gray-700 text-sm font-medium hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed';
+?>
+<div class="[&>div]:!mb-2">
+<?php include \App\Core\ViewPaths::adminPartial('page_header_list.php'); ?>
+</div>
+<hr class="border-0 border-t border-gray-200 my-0">
+<div class="py-2.5 flex flex-wrap items-center justify-between gap-2">
+    <a href="<?= htmlspecialchars($urlVoltarMn, ENT_QUOTES, 'UTF-8') ?>" class="<?= $btnCabecalho ?>">
+        <i class="fa-solid fa-arrow-left text-gray-500 text-xs" aria-hidden="true"></i>
+        Voltar
+    </a>
+    <div class="flex flex-wrap items-center gap-2 justify-end">
+        <button type="button" id="mn-acertar-todos" class="<?= $btnCabecalho ?>" <?= $podeAlterar ? '' : 'disabled' ?>>
+            <i class="fa-solid fa-check-double text-emerald-600 text-xs" aria-hidden="true"></i>
+            Marcar todos os alunos como acerto total
+        </button>
+        <button type="button" id="mn-zerar-todos" class="<?= $btnCabecalho ?>" <?= $podeAlterar ? '' : 'disabled' ?>>
+            <i class="fa-solid fa-ban text-xs" aria-hidden="true"></i>
+            Zerar nota de todos
+        </button>
+        <button type="button" id="mn-desfazer" class="<?= $btnCabecalho ?>">
+            <i class="fa-solid fa-rotate-left text-xs" aria-hidden="true"></i>
+            Desfazer
+        </button>
     </div>
 </div>
+<hr class="border-0 border-t border-gray-200 mt-0 mb-6">
 
 <?php if (!empty($flash['message'])): ?>
 <?php $flashOk = (($flash['type'] ?? '') === 'success'); ?>
@@ -66,7 +110,7 @@ $formatarNota = static function ($valor): string {
 <?php endif; ?>
 
 <div class="mb-6 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
-    Alterar um acerto recalcula a nota oficial desta prova online. A nota entra no boletim.
+    Alterar um acerto recalcula a nota oficial desta prova. A nota entra no boletim.
     Para salvar, confirme sua senha, escreva o motivo e declare que está ciente da alteração.
     Quem não concluiu a prova permanece bloqueado.
 </div>
@@ -76,25 +120,6 @@ $formatarNota = static function ($valor): string {
 <?php elseif ($alunos === []): ?>
 <div class="bg-white rounded-xl shadow-lg p-8 text-center text-gray-500">Nenhum aluno encontrado para esta prova.</div>
 <?php else: ?>
-
-<div class="flex flex-wrap items-center gap-2 mb-4">
-    <button type="button" id="mn-acertar-todos"
-            class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-green-600 text-white text-sm font-medium hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed"
-            <?= $podeAlterar ? '' : 'disabled' ?>>
-        <i class="fa-solid fa-check-double" aria-hidden="true"></i>
-        Marcar todos os alunos como acerto total
-    </button>
-    <button type="button" id="mn-zerar-todos"
-            class="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-gray-300 bg-gray-100 text-gray-800 text-sm font-medium hover:bg-gray-200 disabled:opacity-50 disabled:cursor-not-allowed"
-            <?= $podeAlterar ? '' : 'disabled' ?>>
-        <i class="fa-solid fa-ban" aria-hidden="true"></i>
-        Zerar nota de todos
-    </button>
-    <button type="button" id="mn-desfazer"
-            class="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-gray-300 bg-white text-gray-700 text-sm font-medium hover:bg-gray-50">
-        Desfazer
-    </button>
-</div>
 
 <div class="bg-white rounded-xl shadow-lg overflow-x-auto mb-8">
         <table class="min-w-full divide-y divide-gray-200">

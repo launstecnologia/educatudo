@@ -23,116 +23,256 @@ $urlVoltarLista = \App\Modulos\EventosAvaliativos\Services\RetornoListaProva::en
 ?>
 
 <!-- Header Section -->
+<?php
+$descHeader = is_array($evento_descricao ?? null) ? $evento_descricao : [];
+$periodoHeader = trim((string) ($descHeader['periodo_texto'] ?? ''));
+if ($periodoHeader === '') {
+    $bimHeader = (int) ($bloco['bimestre'] ?? 0);
+    $periodoHeader = $bimHeader > 0 ? ($bimHeader . 'º bimestre') : '';
+}
+$tituloEventoHeader = trim((string) ($bloco['titulo'] ?? 'Evento'));
+?>
+<?php if ($modoLancamentoNota): ?>
+<?php
+$modEventosAvaliativos = \App\Core\LayoutHelper::isModuleEnabled('eventos_avaliativos');
+$btnCabecalho = 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-gray-300 bg-white text-gray-700 text-sm font-medium hover:bg-gray-50';
+?>
+<?php if ($modEventosAvaliativos): ?>
+<?php
+$page_header_title = $tituloEventoHeader;
+$page_header_subtitle = 'Lançamento de notas' . ($periodoHeader !== '' ? ' • ' . $periodoHeader : '');
+$page_header_icon = 'fa-solid fa-clipboard-check';
+$page_header_actions = '';
+$trilhaItens = \App\Helpers\TrilhaAdmin::montar(
+    '',
+    $tituloEventoHeader,
+    \App\Modulos\EventosAvaliativos\Services\RetornoListaProva::trilhaParaBloco(
+        (int) ($bloco['id'] ?? 0),
+        $tituloEventoHeader
+    )
+);
+?>
+<div class="[&>div]:!mb-2">
+<?php include \App\Core\ViewPaths::adminPartial('page_header_list.php'); ?>
+</div>
+<hr class="border-0 border-t border-gray-200 my-0">
+<div class="py-2.5 flex flex-wrap items-center justify-between gap-2">
+    <a href="<?= htmlspecialchars($urlVoltarLista, ENT_QUOTES, 'UTF-8') ?>" class="<?= $btnCabecalho ?>">
+        <i class="fa-solid fa-arrow-left text-gray-500 text-xs" aria-hidden="true"></i>
+        Voltar
+    </a>
+    <div class="flex flex-wrap items-center gap-2 justify-end">
+        <button type="button" data-csp-click="openDetalhesEventoDrawer" class="<?= $btnCabecalho ?>">
+            <i class="fa-solid fa-circle-info text-xs" aria-hidden="true"></i>
+            Detalhes
+        </button>
+        <a href="<?= URL ?>/admin/provas/blocos/<?= (int) $bloco['id'] ?>/resultados"
+           class="btn-primary-custom inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-semibold hover:opacity-90">
+            <i class="fa-solid fa-chart-column text-xs" aria-hidden="true"></i>
+            Relatório de notas
+        </a>
+    </div>
+</div>
+<hr class="border-0 border-t border-gray-200 mt-0 mb-6">
+<?php else: ?>
 <div class="mb-8">
-    <div class="flex justify-between items-center">
+    <div class="flex flex-wrap justify-between items-center gap-4">
         <div>
-            <h2 class="text-2xl font-bold text-gray-900 mb-2">
-                <?php if ($modoLancamentoNota): ?>
-                    Lançamento de notas: <?= htmlspecialchars($bloco['titulo']) ?>
-                <?php else: ?>
-                    Gerenciar Provas: <?= htmlspecialchars($bloco['titulo']) ?>
-                <?php endif; ?>
+            <h2 class="text-2xl font-bold text-gray-900 mb-1">
+                Lançamento de notas: <?= htmlspecialchars($tituloEventoHeader) ?>
             </h2>
-            <?php if (!$modoLancamentoNota): ?>
-            <p class="text-gray-600">
-                Status: <span class="font-semibold"><?= ucfirst(str_replace('_', ' ', $bloco['status'])) ?></span>
-                <?php if ($bloco['prazo_entrega_professor']): ?>
-                    | Prazo: <?= date('d/m/Y H:i', strtotime($bloco['prazo_entrega_professor'])) ?>
-                <?php endif; ?>
-            </p>
+            <?php if ($periodoHeader !== ''): ?>
+            <p class="text-gray-600 text-sm"><?= htmlspecialchars($periodoHeader) ?></p>
             <?php endif; ?>
         </div>
         <div class="flex flex-wrap gap-2 justify-end">
-            <?php if ($modoLancamentoNota && $lancamentoPorCoordenacao): ?>
-            <a href="<?= URL ?>/admin/provas/blocos/<?= (int)$bloco['id'] ?>/lancar-notas-coordenacao"
-               class="btn-primary-custom inline-flex items-center gap-2 px-4 py-2 rounded-lg hover:opacity-90">
-                <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>
-                Lançar notas (coordenação)
-            </a>
-            <?php endif; ?>
-            <?php if ($modoLancamentoNota): ?>
             <button type="button" data-csp-click="openDetalhesEventoDrawer"
                     class="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-gray-300 bg-white text-gray-700 text-sm font-medium hover:bg-gray-50">
                 <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
                 Detalhes
             </button>
-            <a href="<?= URL ?>/admin/provas/blocos/<?= (int) $bloco['id'] ?>/exportar-notas-excel"
-               class="inline-flex items-center gap-2 bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700">
-                <i class="fa-solid fa-file-excel" aria-hidden="true"></i>
-                Exportar Excel
-            </a>
-            <a href="<?= URL ?>/admin/provas/blocos/<?= $bloco['id'] ?>/resultados"
+            <a href="<?= URL ?>/admin/provas/blocos/<?= (int) $bloco['id'] ?>/resultados"
                class="inline-flex items-center gap-2 bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700">
                 <i class="fa-solid fa-chart-column" aria-hidden="true"></i>
                 Relatório de notas
             </a>
-            <?php elseif (!$provaImpressa): ?>
-            <a href="<?= URL ?>/admin/provas/blocos/<?= (int)$bloco['id'] ?>/resultados-novos"
-               class="inline-flex items-center gap-2 bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700">
-                <i class="fa-solid fa-chart-column" aria-hidden="true"></i>
-                Resultados
-            </a>
-            <a href="<?= URL ?>/admin/provas/blocos/<?= (int)$bloco['id'] ?>/canceladas"
-               class="inline-flex items-center gap-2 bg-amber-600 text-white px-4 py-2 rounded-lg hover:bg-amber-700 <?= !empty($total_canceladas) ? 'ring-2 ring-amber-300' : '' ?>">
-                <i class="fa-solid fa-ban" aria-hidden="true"></i>
-                Cancelados<?= !empty($total_canceladas) ? ' (' . (int)$total_canceladas . ')' : '' ?>
-            </a>
-            <?php if (!empty($bloco['gabarito_liberado'])): ?>
-            <span class="inline-flex items-center gap-2 bg-emerald-100 text-emerald-800 px-4 py-2 rounded-lg font-medium">
-                <i class="fa-solid fa-unlock-keyhole" aria-hidden="true"></i>
-                Gabarito liberado
-            </span>
-            <?php else: ?>
-            <form method="post" action="<?= URL ?>/admin/provas/blocos/<?= (int)$bloco['id'] ?>/liberar-gabarito" class="inline"
-                  data-csp-confirm="Liberar o gabarito deste bloco para todos os alunos?">
-                <input type="hidden" name="_token" value="<?= htmlspecialchars((string)($csrf_token ?? '')) ?>">
-                <input type="hidden" name="origem" value="gerenciar">
-                <button type="submit" class="inline-flex items-center gap-2 bg-emerald-600 text-white px-4 py-2 rounded-lg hover:bg-emerald-700">
-                    <i class="fa-solid fa-unlock-keyhole" aria-hidden="true"></i>
-                    Liberar gabarito
-                </button>
-            </form>
-            <?php endif; ?>
-            <?php endif; ?>
-            <?php if (!$modoLancamentoNota && !$provaImpressa): ?>
-            <a href="<?= URL ?>/admin/provas/blocos/<?= $bloco['id'] ?>/visualizar-completo"
-               class="inline-flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700">
-                <i class="fa-solid fa-file-lines" aria-hidden="true"></i>
-                Prova Completa
-            </a>
-            <?php endif; ?>
-            <?php if (!$modoLancamentoNota && isset($mostrarBotaoAprovacaoFinal) && $mostrarBotaoAprovacaoFinal): ?>
-            <button data-csp-click="aprovarBlocoFinal" data-csp-arg="<?= $bloco['id'] ?>" 
-                    class="inline-flex items-center gap-2 bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700">
-                <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
-                Aprovação Final
-            </button>
-            <?php endif; ?>
-            <?php if ($provaImpressa): ?>
-            <a href="<?= URL ?>/admin/provas/blocos/<?= (int) $bloco['id'] ?>/layout"
-               class="btn-primary-custom inline-flex items-center gap-2 px-4 py-2 rounded-lg">
-                <i class="fa-solid fa-table-columns" aria-hidden="true"></i>
-                Montar layout
-            </a>
-            <a href="<?= URL ?>/admin/provas/blocos/<?= (int) $bloco['id'] ?>/layout/imprimir"
-               class="inline-flex items-center gap-2 bg-white text-gray-800 px-4 py-2 rounded-lg border border-gray-300 hover:bg-gray-50"
-               target="_blank" rel="noopener">
-                <i class="fa-solid fa-print" aria-hidden="true"></i>
-                Imprimir prova
-            </a>
-            <a href="<?= URL ?>/admin/leitor-gabarito/blocos/<?= (int) $bloco['id'] ?>"
-               class="inline-flex items-center gap-2 bg-white text-gray-800 px-4 py-2 rounded-lg border border-gray-300 hover:bg-gray-50">
-                <i class="fa-solid fa-barcode" aria-hidden="true"></i>
-                Ler gabarito
-            </a>
-            <?php endif; ?>
             <a href="<?= htmlspecialchars($urlVoltarLista, ENT_QUOTES, 'UTF-8') ?>"
-               class="inline-flex items-center gap-2 bg-gray-600 text-white px-4 py-2 rounded-lg hover:bg-gray-700">
-                ← Voltar
+               class="inline-flex items-center gap-2 bg-white text-gray-700 px-4 py-2 rounded-lg border border-gray-300 text-sm font-medium hover:bg-gray-50">
+                <i class="fa-solid fa-arrow-left text-gray-500" aria-hidden="true"></i>
+                Voltar
             </a>
         </div>
     </div>
 </div>
+<?php endif; ?>
+<?php else: ?>
+<?php
+$modEventosAvaliativosGerenciar = \App\Core\LayoutHelper::isModuleEnabled('eventos_avaliativos');
+$btnCabecalhoGerenciar = 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-gray-300 bg-white text-gray-700 text-sm font-medium hover:bg-gray-50';
+$statusBlocoTxt = ucfirst(str_replace('_', ' ', (string) ($bloco['status'] ?? '')));
+$prazoBlocoTxt = !empty($bloco['prazo_entrega_professor'])
+    ? date('d/m/Y H:i', strtotime((string) $bloco['prazo_entrega_professor']))
+    : '';
+$subtituloGerenciarPartes = [];
+if ($provaImpressa) {
+    $subtituloGerenciarPartes[] = 'Prova impressa';
+} else {
+    $subtituloGerenciarPartes[] = 'Gerenciar provas';
+}
+if ($periodoHeader !== '') {
+    $subtituloGerenciarPartes[] = $periodoHeader;
+}
+if ($statusBlocoTxt !== '') {
+    $subtituloGerenciarPartes[] = 'Status: ' . $statusBlocoTxt;
+}
+if ($prazoBlocoTxt !== '') {
+    $subtituloGerenciarPartes[] = 'Prazo: ' . $prazoBlocoTxt;
+}
+$subtituloGerenciar = implode(' • ', $subtituloGerenciarPartes);
+?>
+<?php if ($modEventosAvaliativosGerenciar): ?>
+<?php
+$page_header_title = $tituloEventoHeader;
+$page_header_subtitle = $subtituloGerenciar;
+$page_header_icon = $provaImpressa ? 'fa-solid fa-print' : 'fa-solid fa-file-lines';
+$page_header_actions = '';
+$trilhaItens = \App\Helpers\TrilhaAdmin::montar(
+    '',
+    $tituloEventoHeader,
+    \App\Modulos\EventosAvaliativos\Services\RetornoListaProva::trilhaParaBloco(
+        (int) ($bloco['id'] ?? 0),
+        $tituloEventoHeader
+    )
+);
+?>
+<div class="[&>div]:!mb-2">
+<?php include \App\Core\ViewPaths::adminPartial('page_header_list.php'); ?>
+</div>
+<hr class="border-0 border-t border-gray-200 my-0">
+<div class="py-2.5 flex flex-wrap items-center justify-between gap-2">
+    <a href="<?= htmlspecialchars($urlVoltarLista, ENT_QUOTES, 'UTF-8') ?>" class="<?= $btnCabecalhoGerenciar ?>">
+        <i class="fa-solid fa-arrow-left text-gray-500 text-xs" aria-hidden="true"></i>
+        Voltar
+    </a>
+    <div class="flex flex-wrap items-center gap-2 justify-end">
+        <?php if ($provaImpressa): ?>
+        <a href="<?= URL ?>/admin/provas/blocos/<?= (int) $bloco['id'] ?>/layout"
+           class="<?= $btnCabecalhoGerenciar ?>"
+           title="Ajustar cabeçalho, logo e páginas">
+            <i class="fa-solid fa-table-columns text-xs" aria-hidden="true"></i>
+            Layout
+        </a>
+        <a href="<?= URL ?>/admin/provas/blocos/<?= (int) $bloco['id'] ?>/imprimir?gabaritos=1"
+           class="<?= $btnCabecalhoGerenciar ?>"
+           target="_blank" rel="noopener"
+           title="Gera as folhas se faltarem e abre o PDF dos gabaritos">
+            <i class="fa-solid fa-qrcode text-emerald-600 text-xs" aria-hidden="true"></i>
+            Baixar gabaritos
+        </a>
+        <a href="<?= URL ?>/admin/leitor-gabarito/blocos/<?= (int) $bloco['id'] ?>"
+           class="<?= $btnCabecalhoGerenciar ?>"
+           title="Ler e lançar notas pelas folhas">
+            <i class="fa-solid fa-barcode text-indigo-600 text-xs" aria-hidden="true"></i>
+            Ler gabaritos
+        </a>
+        <a href="<?= URL ?>/admin/provas/blocos/<?= (int) $bloco['id'] ?>/layout/imprimir"
+           class="btn-primary-custom inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-semibold hover:opacity-90"
+           target="_blank" rel="noopener"
+           title="Baixar ou imprimir o caderno da prova">
+            <i class="fa-solid fa-file-arrow-down text-xs" aria-hidden="true"></i>
+            Baixar prova
+        </a>
+        <?php else: ?>
+        <a href="<?= URL ?>/admin/provas/blocos/<?= (int) $bloco['id'] ?>/canceladas"
+           class="<?= $btnCabecalhoGerenciar ?> <?= !empty($total_canceladas) ? 'ring-2 ring-amber-200' : '' ?>">
+            <i class="fa-solid fa-ban text-amber-600 text-xs" aria-hidden="true"></i>
+            Cancelados<?= !empty($total_canceladas) ? ' (' . (int) $total_canceladas . ')' : '' ?>
+        </a>
+        <?php if (!empty($bloco['gabarito_liberado'])): ?>
+        <span class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-800 text-sm font-medium">
+            <i class="fa-solid fa-unlock-keyhole text-xs" aria-hidden="true"></i>
+            Gabarito liberado
+        </span>
+        <?php else: ?>
+        <form method="post" action="<?= URL ?>/admin/provas/blocos/<?= (int) $bloco['id'] ?>/liberar-gabarito" class="inline"
+              data-csp-confirm="Liberar o gabarito deste bloco para todos os alunos?">
+            <input type="hidden" name="_token" value="<?= htmlspecialchars((string) ($csrf_token ?? '')) ?>">
+            <input type="hidden" name="origem" value="gerenciar">
+            <button type="submit" class="<?= $btnCabecalhoGerenciar ?>">
+                <i class="fa-solid fa-unlock-keyhole text-emerald-600 text-xs" aria-hidden="true"></i>
+                Liberar gabarito
+            </button>
+        </form>
+        <?php endif; ?>
+        <?php if (!$modoLancamentoNota): ?>
+        <a href="<?= URL ?>/admin/provas/blocos/<?= (int) $bloco['id'] ?>/visualizar-completo"
+           class="<?= $btnCabecalhoGerenciar ?>">
+            <i class="fa-solid fa-file-lines text-xs" aria-hidden="true"></i>
+            Prova completa
+        </a>
+        <?php endif; ?>
+        <?php if (!$modoLancamentoNota && isset($mostrarBotaoAprovacaoFinal) && $mostrarBotaoAprovacaoFinal): ?>
+        <button type="button" data-csp-click="aprovarBlocoFinal" data-csp-arg="<?= (int) $bloco['id'] ?>"
+                class="<?= $btnCabecalhoGerenciar ?>">
+            <i class="fa-solid fa-circle-check text-emerald-600 text-xs" aria-hidden="true"></i>
+            Aprovação final
+        </button>
+        <?php endif; ?>
+        <a href="<?= URL ?>/admin/provas/blocos/<?= (int) $bloco['id'] ?>/resultados-novos"
+           class="btn-primary-custom inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-semibold hover:opacity-90">
+            <i class="fa-solid fa-chart-column text-xs" aria-hidden="true"></i>
+            Resultados
+        </a>
+        <?php endif; ?>
+    </div>
+</div>
+<hr class="border-0 border-t border-gray-200 mt-0 mb-6">
+<?php else: ?>
+<div class="mb-8">
+    <div class="flex flex-wrap justify-between items-start gap-4">
+        <div>
+            <h2 class="text-2xl font-bold text-gray-900 mb-1">
+                <?= $provaImpressa ? 'Prova impressa' : 'Gerenciar provas' ?>: <?= htmlspecialchars($tituloEventoHeader) ?>
+            </h2>
+            <p class="text-gray-600 text-sm"><?= htmlspecialchars($subtituloGerenciar) ?></p>
+        </div>
+        <div class="flex flex-wrap gap-2 justify-end">
+            <?php if ($provaImpressa): ?>
+            <a href="<?= URL ?>/admin/provas/blocos/<?= (int) $bloco['id'] ?>/layout/imprimir"
+               class="btn-primary-custom inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold"
+               target="_blank" rel="noopener">
+                <i class="fa-solid fa-file-arrow-down" aria-hidden="true"></i>
+                Baixar prova
+            </a>
+            <a href="<?= URL ?>/admin/provas/blocos/<?= (int) $bloco['id'] ?>/imprimir?gabaritos=1"
+               class="<?= $btnCabecalhoGerenciar ?>" target="_blank" rel="noopener">
+                <i class="fa-solid fa-qrcode text-emerald-600" aria-hidden="true"></i>
+                Baixar gabaritos
+            </a>
+            <a href="<?= URL ?>/admin/leitor-gabarito/blocos/<?= (int) $bloco['id'] ?>" class="<?= $btnCabecalhoGerenciar ?>">
+                <i class="fa-solid fa-barcode text-indigo-600" aria-hidden="true"></i>
+                Ler gabaritos
+            </a>
+            <a href="<?= URL ?>/admin/provas/blocos/<?= (int) $bloco['id'] ?>/layout" class="<?= $btnCabecalhoGerenciar ?>">
+                <i class="fa-solid fa-table-columns" aria-hidden="true"></i>
+                Layout
+            </a>
+            <?php else: ?>
+            <a href="<?= URL ?>/admin/provas/blocos/<?= (int) $bloco['id'] ?>/resultados-novos"
+               class="btn-primary-custom inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold">
+                <i class="fa-solid fa-chart-column" aria-hidden="true"></i>
+                Resultados
+            </a>
+            <?php endif; ?>
+            <a href="<?= htmlspecialchars($urlVoltarLista, ENT_QUOTES, 'UTF-8') ?>" class="<?= $btnCabecalhoGerenciar ?>">
+                <i class="fa-solid fa-arrow-left text-gray-500" aria-hidden="true"></i>
+                Voltar
+            </a>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
+<?php endif; ?>
 
 <?php if (!empty($flash_message)): ?>
 <?php
@@ -152,7 +292,7 @@ $flashClassesGerais = [
 <?php if ($escolaConstroiImpressa && $materiasImpressa !== []): ?>
 <div class="mb-6 rounded-xl border border-gray-200 bg-white p-5">
     <p class="text-sm font-semibold text-gray-900">A escola constrói a prova</p>
-    <p class="text-sm text-gray-500 mt-1 mb-4">Monte as questões de cada disciplina. Em Montar layout, ajuste cabeçalho, logo, imagens e páginas. Depois imprima e leia o gabarito.</p>
+    <p class="text-sm text-gray-500 mt-1 mb-4">Monte as questões de cada disciplina. Use Baixar prova / Baixar gabaritos no topo e, se precisar, ajuste o Layout.</p>
     <div class="flex flex-wrap gap-2">
         <?php foreach ($materiasImpressa as $midImpresso => $nomeImpresso): ?>
         <form method="post" action="<?= URL ?>/admin/provas/blocos/<?= (int) $bloco['id'] ?>/elaborar-prova-impressa">
@@ -207,26 +347,57 @@ $anoTxt = (int) ($desc['ano_letivo'] ?? 0);
 ?>
 
 <?php if (isset($contagem)): ?>
-<div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
-    <div class="bg-white rounded-lg border border-gray-200 border-l-4 border-l-gray-400 px-4 py-3">
-        <p class="text-xs text-gray-500">Sem notas lançadas</p>
-        <p class="text-xl font-bold text-gray-900 mt-0.5"><?= (int)($contagem['ln_nao_iniciado'] ?? 0) ?></p>
+<?php
+$lnFaltam = (int) ($contagem['ln_faltam'] ?? 0);
+$lnLancadas = (int) ($contagem['ln_lancadas'] ?? 0);
+$lnEsperadas = (int) ($contagem['ln_esperadas'] ?? 0);
+$lnDiscOk = (int) ($contagem['ln_disciplinas_concluidas'] ?? 0);
+$lnDiscTotal = (int) ($contagem['ln_disciplinas_total'] ?? 0);
+$lnAbaixo = (int) ($contagem['ln_abaixo_seis'] ?? 0);
+?>
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+    <div class="bg-white rounded-xl border border-slate-200 border-l-4 border-l-sky-500 shadow-sm px-4 py-4 flex items-center gap-3">
+        <span class="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-sky-50 text-sky-600 shrink-0" aria-hidden="true">
+            <i class="fa-solid fa-clipboard-list"></i>
+        </span>
+        <div class="min-w-0">
+            <p class="text-xs font-medium text-slate-500">Faltam lançar</p>
+            <p class="text-2xl font-bold text-slate-900 leading-none mt-1"><?= $lnFaltam ?></p>
+        </div>
     </div>
-    <div class="bg-white rounded-lg border border-gray-200 border-l-4 border-l-amber-500 px-4 py-3">
-        <p class="text-xs text-gray-500">Em andamento</p>
-        <p class="text-xl font-bold text-gray-900 mt-0.5"><?= (int)($contagem['ln_em_andamento'] ?? 0) ?></p>
+    <div class="bg-white rounded-xl border border-slate-200 border-l-4 border-l-amber-400 shadow-sm px-4 py-4 flex items-center gap-3">
+        <span class="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-amber-50 text-amber-600 shrink-0" aria-hidden="true">
+            <i class="fa-solid fa-pen-to-square"></i>
+        </span>
+        <div class="min-w-0">
+            <p class="text-xs font-medium text-slate-500">Já lançadas</p>
+            <p class="text-2xl font-bold text-slate-900 leading-none mt-1">
+                <?= $lnLancadas ?><?php if ($lnEsperadas > 0): ?><span class="text-base font-semibold text-slate-400"> / <?= $lnEsperadas ?></span><?php endif; ?>
+            </p>
+        </div>
     </div>
-    <div class="bg-white rounded-lg border border-gray-200 border-l-4 border-l-green-500 px-4 py-3">
-        <p class="text-xs text-gray-500">Concluído</p>
-        <p class="text-xl font-bold text-gray-900 mt-0.5"><?= (int)($contagem['ln_concluido'] ?? 0) ?></p>
+    <div class="bg-white rounded-xl border border-slate-200 border-l-4 border-l-emerald-500 shadow-sm px-4 py-4 flex items-center gap-3">
+        <span class="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600 shrink-0" aria-hidden="true">
+            <i class="fa-solid fa-circle-check"></i>
+        </span>
+        <div class="min-w-0">
+            <p class="text-xs font-medium text-slate-500">Disciplinas concluídas</p>
+            <p class="text-2xl font-bold text-slate-900 leading-none mt-1">
+                <?= $lnDiscOk ?><?php if ($lnDiscTotal > 0): ?><span class="text-base font-semibold text-slate-400"> / <?= $lnDiscTotal ?></span><?php endif; ?>
+            </p>
+        </div>
     </div>
-    <div class="bg-white rounded-lg border border-gray-200 border-l-4 border-l-red-500 px-4 py-3">
-        <p class="text-xs text-gray-500">Notas abaixo de 6</p>
-        <p class="text-xl font-bold text-gray-900 mt-0.5"><?= (int)($contagem['ln_abaixo_seis'] ?? 0) ?></p>
+    <div class="bg-white rounded-xl border border-slate-200 border-l-4 border-l-rose-500 shadow-sm px-4 py-4 flex items-center gap-3">
+        <span class="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-rose-50 text-rose-600 shrink-0" aria-hidden="true">
+            <i class="fa-solid fa-triangle-exclamation"></i>
+        </span>
+        <div class="min-w-0">
+            <p class="text-xs font-medium text-slate-500">Notas abaixo de 6</p>
+            <p class="text-2xl font-bold text-slate-900 leading-none mt-1"><?= $lnAbaixo ?></p>
+        </div>
     </div>
 </div>
 <?php endif; ?>
-
 <!-- Offcanvas detalhes do evento -->
 <div id="detalhesEventoBackdrop" class="fixed inset-0 bg-black/40 z-40 hidden" data-csp-click="closeDetalhesEventoDrawer"></div>
 <aside id="detalhesEventoDrawer"
@@ -374,19 +545,17 @@ usort($linhasLancamento, static function (array $a, array $b): int {
     return strcasecmp((string) ($a['professor_nome'] ?? ''), (string) ($b['professor_nome'] ?? ''));
 });
 $statusMapLancamento = [
-    'nao_iniciado' => ['bg-red-100 text-red-800', 'Não iniciou'],
-    'em_andamento' => ['bg-amber-100 text-amber-800', 'Em andamento'],
-    'concluido' => ['bg-green-100 text-green-800', 'Concluído'],
-    'sem_alunos' => ['bg-gray-100 text-gray-700', 'Sem alunos nas turmas'],
+    'nao_iniciado' => ['bg-red-50 text-red-700 ring-1 ring-inset ring-red-200', 'Não iniciou'],
+    'em_andamento' => ['bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-200', 'Em andamento'],
+    'concluido' => ['bg-emerald-50 text-emerald-800 ring-1 ring-inset ring-emerald-200', 'Concluído'],
+    'sem_alunos' => ['bg-gray-50 text-gray-700 ring-1 ring-inset ring-gray-200', 'Sem alunos nas turmas'],
 ];
 ?>
-<div class="bg-white rounded-xl shadow-lg overflow-hidden mb-6">
+<div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden mb-6" id="lancamento-lista">
     <div class="px-6 py-4 border-b border-gray-200">
-        <h3 class="text-lg font-semibold text-gray-900">Lançamento por professor e matéria</h3>
-        <p class="text-sm text-gray-600 mt-0.5">
-            <?= $lancamentoPorCoordenacao
-                ? 'Coordenação lança as notas deste evento.'
-                : 'Acompanhe o progresso dos professores e acesse o lançamento de cada matéria.' ?>
+        <h3 class="text-base font-semibold text-gray-900">Notas por professor e matéria</h3>
+        <p class="text-sm text-gray-500 mt-0.5">
+            Clique em Lançar na linha do professor e da matéria desejados.
         </p>
     </div>
     <?php if ($linhasLancamento === []): ?>
@@ -396,20 +565,23 @@ $statusMapLancamento = [
     <?php else: ?>
     <div class="overflow-x-auto">
         <table class="min-w-full divide-y divide-gray-200">
-            <thead class="bg-gray-50">
+            <thead class="bg-slate-50">
                 <tr>
-                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Professor</th>
-                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Matéria</th>
-                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Progresso</th>
-                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Situação</th>
-                    <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase">Ações</th>
+                    <th class="px-6 py-3 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wide">Professor</th>
+                    <th class="px-6 py-3 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wide">Matéria</th>
+                    <th class="px-6 py-3 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wide">Progresso</th>
+                    <th class="px-6 py-3 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wide">Situação</th>
+                    <th class="px-6 py-3 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wide">Ações</th>
                 </tr>
             </thead>
-            <tbody class="bg-white divide-y divide-gray-200">
+            <tbody class="bg-white divide-y divide-gray-100">
                 <?php foreach ($linhasLancamento as $row): ?>
                 <?php
                 $st = (string) ($row['status'] ?? '');
-                $pair = $statusMapLancamento[$st] ?? ['bg-gray-100 text-gray-800', $st];
+                $pair = $statusMapLancamento[$st] ?? ['bg-gray-50 text-gray-700 ring-1 ring-inset ring-gray-200', $st];
+                $comNota = (int) ($row['com_nota'] ?? 0);
+                $totalEsp = (int) ($row['total_esperado'] ?? 0);
+                $percBarra = $totalEsp > 0 ? max(0, min(100, (int) round(($comNota / $totalEsp) * 100))) : 0;
                 if ($lancamentoPorCoordenacao) {
                     $urlLancar = URL . '/admin/provas/blocos/' . (int) $bloco['id']
                         . '/lancar-notas-coordenacao?materia_id=' . (int) ($row['materia_id'] ?? 0)
@@ -419,28 +591,39 @@ $statusMapLancamento = [
                         . '/notas-lancadas?professor_id=' . (int) ($row['professor_id'] ?? 0)
                         . '&materia_id=' . (int) ($row['materia_id'] ?? 0);
                 }
+                $nomeProfLinha = trim((string) ($row['professor_nome'] ?? ''));
+                if ($nomeProfLinha === '' || strcasecmp($nomeProfLinha, 'Coordenação') === 0) {
+                    $nomeProfLinha = '—';
+                }
                 ?>
-                <tr class="hover:bg-gray-50">
+                <tr class="hover:bg-slate-50/80">
                     <td class="px-6 py-4 text-sm font-medium text-gray-900">
-                        <?= htmlspecialchars((string) ($row['professor_nome'] ?? '')) ?>
+                        <?= htmlspecialchars($nomeProfLinha) ?>
                     </td>
                     <td class="px-6 py-4 text-sm text-gray-800">
                         <?= htmlspecialchars((string) ($row['materia_nome'] ?? '')) ?>
                     </td>
-                    <td class="px-6 py-4 text-sm text-gray-700 whitespace-nowrap">
-                        <?= (int) ($row['com_nota'] ?? 0) ?> / <?= (int) ($row['total_esperado'] ?? 0) ?>
-                        <?php if ((int) ($row['total_esperado'] ?? 0) > 0): ?>
-                            <span class="text-gray-500">(<?= htmlspecialchars((string) ($row['perc'] ?? '')) ?>%)</span>
-                        <?php endif; ?>
+                    <td class="px-6 py-4 text-sm text-gray-700 min-w-[9rem]">
+                        <div class="whitespace-nowrap">
+                            <?= $comNota ?> / <?= $totalEsp ?>
+                            <?php if ($totalEsp > 0): ?>
+                            <span class="text-gray-500">(<?= (int) ($row['perc'] ?? $percBarra) ?>%)</span>
+                            <?php endif; ?>
+                        </div>
+                        <div class="mt-1.5 h-1.5 w-28 max-w-full rounded-full bg-gray-100 overflow-hidden" aria-hidden="true">
+                            <div class="h-full rounded-full bg-primary" style="width: <?= $percBarra ?>%"></div>
+                        </div>
                     </td>
                     <td class="px-6 py-4 whitespace-nowrap">
-                        <span class="px-2 py-1 text-xs font-semibold rounded-full <?= $pair[0] ?>"><?= htmlspecialchars($pair[1]) ?></span>
+                        <span class="inline-flex items-center justify-center px-2.5 py-0.5 text-xs font-semibold leading-5 rounded-full <?= $pair[0] ?>">
+                            <?= htmlspecialchars($pair[1]) ?>
+                        </span>
                     </td>
                     <td class="px-6 py-4 text-right whitespace-nowrap">
                         <a href="<?= htmlspecialchars($urlLancar) ?>"
-                           class="btn-primary-custom inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold hover:opacity-90">
+                           class="btn-primary-custom inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-semibold hover:opacity-90">
                             <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>
-                            Lançar
+                            Lançar notas
                         </a>
                     </td>
                 </tr>
@@ -454,62 +637,40 @@ $statusMapLancamento = [
 
 <?php else: ?>
 
-<!-- Cards de indicador compactos -->
+<!-- Cards de indicador -->
 <?php if (isset($contagem)): ?>
-<div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-6">
-    <div class="bg-white rounded-lg border border-gray-200 border-l-4 border-l-blue-500 px-3 py-2.5">
-        <p class="text-xs text-gray-500">Em andamento</p>
-        <p class="text-xl font-bold text-gray-900 mt-0.5"><?= (int) ($contagem['em_andamento'] ?? 0) ?></p>
+<div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+    <div class="bg-white rounded-xl border border-slate-200 border-l-4 border-l-amber-400 shadow-sm px-4 py-4 flex items-center gap-3">
+        <span class="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-amber-50 text-amber-600 shrink-0" aria-hidden="true">
+            <i class="fa-solid fa-paper-plane"></i>
+        </span>
+        <div class="min-w-0">
+            <p class="text-xs font-medium text-slate-500">Enviadas</p>
+            <p class="text-2xl font-bold text-slate-900 leading-none mt-1"><?= (int) ($contagem['enviada'] ?? 0) ?></p>
+        </div>
     </div>
-    <div class="bg-white rounded-lg border border-gray-200 border-l-4 border-l-yellow-500 px-3 py-2.5">
-        <p class="text-xs text-gray-500">Enviadas</p>
-        <p class="text-xl font-bold text-gray-900 mt-0.5"><?= (int) ($contagem['enviada'] ?? 0) ?></p>
+    <div class="bg-white rounded-xl border border-slate-200 border-l-4 border-l-rose-500 shadow-sm px-4 py-4 flex items-center gap-3">
+        <span class="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-rose-50 text-rose-600 shrink-0" aria-hidden="true">
+            <i class="fa-solid fa-clock"></i>
+        </span>
+        <div class="min-w-0">
+            <p class="text-xs font-medium text-slate-500">Não enviadas</p>
+            <p class="text-2xl font-bold text-slate-900 leading-none mt-1"><?= (int) ($contagem['nao_enviada'] ?? 0) ?></p>
+        </div>
     </div>
-    <div class="bg-white rounded-lg border border-gray-200 border-l-4 border-l-red-500 px-3 py-2.5">
-        <p class="text-xs text-gray-500">Não enviadas</p>
-        <p class="text-xl font-bold text-gray-900 mt-0.5"><?= (int) ($contagem['nao_enviada'] ?? 0) ?></p>
-    </div>
-    <div class="bg-white rounded-lg border border-gray-200 border-l-4 border-l-green-500 px-3 py-2.5">
-        <p class="text-xs text-gray-500">Aprovadas</p>
-        <p class="text-xl font-bold text-gray-900 mt-0.5"><?= (int) ($contagem['aprovada'] ?? 0) ?></p>
-    </div>
-    <div class="bg-white rounded-lg border border-gray-200 border-l-4 border-l-amber-500 px-3 py-2.5">
-        <p class="text-xs text-gray-500">Retornado professor</p>
-        <p class="text-xl font-bold text-gray-900 mt-0.5"><?= (int) ($contagem['retornada'] ?? 0) ?></p>
-    </div>
-    <div class="bg-white rounded-lg border border-gray-200 border-l-4 border-l-orange-500 px-3 py-2.5">
-        <p class="text-xs text-gray-500">Provas excluídas</p>
-        <p class="text-xl font-bold text-gray-900 mt-0.5"><?= (int) ($contagem['reprovada'] ?? 0) ?></p>
+    <div class="bg-white rounded-xl border border-slate-200 border-l-4 border-l-emerald-500 shadow-sm px-4 py-4 flex items-center gap-3">
+        <span class="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600 shrink-0" aria-hidden="true">
+            <i class="fa-solid fa-circle-check"></i>
+        </span>
+        <div class="min-w-0">
+            <p class="text-xs font-medium text-slate-500">Aprovadas</p>
+            <p class="text-2xl font-bold text-slate-900 leading-none mt-1"><?= (int) ($contagem['aprovada'] ?? 0) ?></p>
+        </div>
     </div>
 </div>
 <?php endif; ?>
 
-<!-- Filtros -->
 <?php $statusFiltro = $status_filtro ?? $_GET['status'] ?? ''; ?>
-<div class="bg-white rounded-xl shadow-lg p-4 mb-6">
-    <div class="flex flex-wrap gap-2">
-        <a href="?" 
-           class="px-4 py-2 <?= $statusFiltro === '' ? 'bg-gray-700 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200' ?> rounded-lg transition-colors">
-            Todas
-        </a>
-        <a href="?status=enviada" 
-           class="px-4 py-2 <?= $statusFiltro === 'enviada' ? 'bg-yellow-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-yellow-600 hover:text-white' ?> rounded-lg transition-colors">
-            Enviadas
-        </a>
-        <a href="?status=nao_enviada" 
-           class="px-4 py-2 <?= $statusFiltro === 'nao_enviada' ? 'bg-red-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-red-600 hover:text-white' ?> rounded-lg transition-colors">
-            Não Enviadas
-        </a>
-        <a href="?status=retornada" 
-           class="px-4 py-2 <?= $statusFiltro === 'retornada' ? 'bg-amber-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-amber-600 hover:text-white' ?> rounded-lg transition-colors">
-            Retornado Professor
-        </a>
-        <a href="?status=excluido" 
-           class="px-4 py-2 <?= $statusFiltro === 'excluido' ? 'bg-orange-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-orange-600 hover:text-white' ?> rounded-lg transition-colors">
-            Excluído
-        </a>
-    </div>
-</div>
 
 <!-- Provas: tabela unificada (Professor × Matéria) -->
 <?php
@@ -530,15 +691,15 @@ usort($linhasProvasOnline, static function (array $a, array $b): int {
     return strcasecmp((string) ($a['professor_nome'] ?? ''), (string) ($b['professor_nome'] ?? ''));
 });
 $statusClassesOnline = [
-    'nao_avaliada' => 'bg-yellow-100 text-yellow-800',
-    'aprovado' => 'bg-green-100 text-green-800',
-    'em_andamento' => 'bg-blue-100 text-blue-800',
-    'concluido' => 'bg-purple-100 text-purple-800',
-    'reprovada' => 'bg-orange-100 text-orange-800',
-    'nao_enviada' => 'bg-red-100 text-red-800',
-    'retornada' => 'bg-amber-100 text-amber-800',
-    'pendente' => 'bg-amber-100 text-amber-800',
-    'elaboracao' => 'bg-blue-100 text-blue-800',
+    'nao_avaliada' => 'bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-200',
+    'aprovado' => 'bg-emerald-50 text-emerald-800 ring-1 ring-inset ring-emerald-200',
+    'em_andamento' => 'bg-sky-50 text-sky-800 ring-1 ring-inset ring-sky-200',
+    'concluido' => 'bg-violet-50 text-violet-800 ring-1 ring-inset ring-violet-200',
+    'reprovada' => 'bg-orange-50 text-orange-800 ring-1 ring-inset ring-orange-200',
+    'nao_enviada' => 'bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-200',
+    'retornada' => 'bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-200',
+    'pendente' => 'bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-200',
+    'elaboracao' => 'bg-sky-50 text-sky-800 ring-1 ring-inset ring-sky-200',
 ];
 $statusLabelsOnline = [
     'nao_avaliada' => 'Enviada',
@@ -552,10 +713,10 @@ $statusLabelsOnline = [
     'elaboracao' => 'Em elaboração',
 ];
 ?>
-<div class="bg-white rounded-xl shadow-lg overflow-hidden mb-6">
+<div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden mb-6">
     <div class="px-6 py-4 border-b border-gray-200">
-        <h3 class="text-lg font-semibold text-gray-900">Provas por professor e matéria</h3>
-        <p class="text-sm text-gray-600 mt-0.5">Acompanhe o status de cada prova e gerencie vínculos, trocas e aprovações.</p>
+        <h3 class="text-base font-semibold text-gray-900">Provas por professor e matéria</h3>
+        <p class="text-sm text-gray-500 mt-0.5">Acompanhe o status de cada prova e gerencie vínculos, trocas e aprovações.</p>
     </div>
     <?php if ($linhasProvasOnline === []): ?>
     <div class="px-6 py-8 text-center text-gray-500">Nenhuma prova encontrada para este filtro.</div>
@@ -591,7 +752,7 @@ $statusLabelsOnline = [
                     </td>
                     <td class="px-6 py-3">
                         <div class="flex flex-wrap items-center gap-2">
-                            <span class="px-2 py-1 text-xs font-semibold rounded-full <?= $statusClass ?>">
+                            <span class="inline-flex items-center justify-center px-2.5 py-0.5 text-xs font-semibold leading-5 rounded-full <?= $statusClass ?>">
                                 <?= htmlspecialchars($statusLabel) ?>
                             </span>
                         </div>
@@ -615,31 +776,13 @@ $statusLabelsOnline = [
                             <i class="fa-solid fa-chart-column text-gray-400 w-4 text-center" aria-hidden="true"></i>
                             Resultado
                         </a>
-                        <?php if (!empty($prova['prova_id'])): ?>
-                        <?php if ($escolaConstroiImpressa): ?>
+                        <?php if (!empty($prova['prova_id']) && $escolaConstroiImpressa): ?>
                         <a href="<?= URL ?>/admin/provas/editar/<?= (int) $prova['prova_id'] ?>"
                            class="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
                             <i class="fa-solid fa-pen text-gray-400 w-4 text-center" aria-hidden="true"></i>
                             Editar questões
                         </a>
                         <?php endif; ?>
-                        <a href="<?= URL ?>/admin/provas/<?= (int) $prova['prova_id'] ?>/imprimir"
-                           class="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
-                           target="_blank" rel="noopener">
-                            <i class="fa-solid fa-print text-gray-400 w-4 text-center" aria-hidden="true"></i>
-                            Imprimir prova
-                        </a>
-                        <a href="<?= URL ?>/admin/leitor-gabarito/provas/<?= (int) $prova['prova_id'] ?>"
-                           class="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
-                            <i class="fa-solid fa-barcode text-gray-400 w-4 text-center" aria-hidden="true"></i>
-                            Ler gabarito
-                        </a>
-                        <?php endif; ?>
-                        <a href="<?= URL ?>/admin/provas/blocos/<?= (int) $bloco['id'] ?>/visualizar-completo"
-                           class="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
-                            <i class="fa-solid fa-file-lines text-gray-400 w-4 text-center" aria-hidden="true"></i>
-                            Prova completa
-                        </a>
                         <?php endif; ?>
                         <?php if (!empty($prova['prova_id'])): ?>
                         <a href="<?= URL ?>/admin/provas/visualizar/<?= (int) $prova['prova_id'] ?>"

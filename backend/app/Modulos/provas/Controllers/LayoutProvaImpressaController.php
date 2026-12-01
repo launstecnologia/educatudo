@@ -35,9 +35,27 @@ class LayoutProvaImpressaController extends BaseController
             'user' => $this->auth->getUser(),
             'csrf_token' => $this->generateCsrfToken(),
             'pacote' => $pacote,
+            'presets' => $this->layout->listarModelos(),
             'flash_message' => (string) ($flash['message'] ?? ''),
             'flash_type' => (string) ($flash['type'] ?? ''),
         ]);
+    }
+
+    public function aplicarModelo($blocoId): void
+    {
+        $blocoId = (int) $blocoId;
+        if (!$this->verifyCsrfToken($_POST['_token'] ?? '')) {
+            $this->setFlashMessage('Token inválido. Recarregue a página.', 'error');
+            $this->redirect('/admin/provas/blocos/' . $blocoId . '/layout');
+        }
+        $this->exigirProva($blocoId);
+        try {
+            $this->layout->aplicarModelo($blocoId, (string) ($_POST['modelo'] ?? ''));
+            $this->setFlashMessage('Modelo de layout aplicado. Ajuste fino abaixo se quiser.', 'success');
+        } catch (\Throwable $e) {
+            $this->setFlashMessage($e->getMessage(), 'error');
+        }
+        $this->redirect('/admin/provas/blocos/' . $blocoId . '/layout');
     }
 
     public function salvar($blocoId): void

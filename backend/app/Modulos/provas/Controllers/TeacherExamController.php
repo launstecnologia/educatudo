@@ -970,20 +970,270 @@ class TeacherExamController extends BaseController
 
         if (($bloco['formato_evento'] ?? 'online_questoes') === 'lancamento_nota') {
             $relatorio = $this->montarRelatorioLancamentoNotasAdmin($bloco, $_GET);
+            $todasLinhas = is_array($relatorio['linhas'] ?? null) ? $relatorio['linhas'] : [];
+            $matriz = is_array($relatorio['matriz'] ?? null) ? $relatorio['matriz'] : [
+                'colunas' => [],
+                'linhas' => [],
+                'media_minima' => 6.0,
+            ];
+            $alunosMatriz = is_array($matriz['linhas'] ?? null) ? $matriz['linhas'] : [];
+            $totaisMatriz = $this->totaisMatrizRelatorioNotas($alunosMatriz, (float) ($matriz['media_minima'] ?? 6.0));
+            $nomeEventoHeader = trim((string) ($bloco['titulo'] ?? 'Evento'));
+            $eventoAvaliativoId = (int) ($bloco['evento_avaliativo_id'] ?? 0);
+            if ($eventoAvaliativoId > 0 && \App\Core\LayoutHelper::isModuleEnabled('eventos_avaliativos')) {
+                try {
+                    $eventoPai = (new \App\Modulos\EventosAvaliativos\Models\EventoAvaliativo())->findById($eventoAvaliativoId);
+                    $nomePai = trim((string) ($eventoPai['nome'] ?? ''));
+                    if ($nomePai !== '') {
+                        $nomeEventoHeader = $nomePai;
+                    }
+                } catch (\Throwable $e) {
+                    // Mantém o título do bloco.
+                }
+            }
             $this->viewWithLayout('admin', 'admin/exams/blocks/results_lancamento_notas', [
                 'title' => 'Relatório de notas — ' . ($bloco['titulo'] ?? 'Evento'),
                 'user' => $user,
                 'bloco' => $bloco,
-                'notas_linhas' => $relatorio['linhas'],
+                'nome_evento_header' => $nomeEventoHeader,
+                'notas_linhas' => $todasLinhas,
+                'notas_linhas_exportacao' => $todasLinhas,
+                'matriz' => $matriz,
+                'matriz_exportacao' => $matriz,
                 'filtros' => $relatorio['filtros'],
                 'opcoes_filtro' => $relatorio['opcoes'],
-                'totais' => $relatorio['totais'],
+                'totais' => $totaisMatriz,
+                'media_minima' => (float) ($matriz['media_minima'] ?? 6.0),
                 'current_page' => 'provas_blocos',
             ]);
             return;
         }
 
         $this->redirect('/admin/provas/blocos/' . (int) $blocoId . '/resultados-novos' . $this->qsRetornoLista());
+    }
+
+    /**
+     * Dashboard de desempenho do lançamento de notas (coordenação).
+     * GET /admin/provas/blocos/{id}/desempenho
+     */
+    public function desempenhoLancamentoNotas($blocoId): void
+    {
+        $user = $this->authManager->getUser();
+        if (!in_array($user['tipo'], ['admin', 'admin_escola'], true)) {
+            $this->redirectToCorrectDashboard($user['tipo']);
+            return;
+        }
+
+        $blocoId = (int) $blocoId;
+        $bloco = $this->blocoModel->findById($blocoId);
+        if (!$bloco) {
+            $this->setFlashMessage('Bloco não encontrado', 'error');
+            $this->redirect('/admin/provas');
+            return;
+        }
+        if (($bloco['formato_evento'] ?? '') !== 'lancamento_nota') {
+            $this->setFlashMessage('Desempenho disponível apenas para eventos de lançamento de notas.', 'error');
+            $this->redirect('/admin/provas/blocos/' . $blocoId . '/gerenciar');
+            return;
+        }
+
+        $dados = $this->prepararDadosDesempenhoLancamento($bloco, $_GET);
+        $nomeEventoHeader = $this->nomeEventoHeaderDoBloco($bloco);
+
+        $this->viewWithLayout('admin', 'admin/exams/blocks/results_desempenho_lancamento', [
+            'title' => 'Desempenho — ' . ($bloco['titulo'] ?? 'Evento'),
+            'user' => $user,
+            'bloco' => $bloco,
+            'nome_evento_header' => $nomeEventoHeader,
+            'desempenho' => $dados['desempenho'],
+            'media_minima' => $dados['media_minima'],
+            'filtros_desempenho' => $dados['filtros_desempenho'],
+            'opcoes_filtro' => $dados['opcoes_filtro'],
+            'serie_linha' => $dados['serie_linha'],
+            'serie_linha_titulo' => $dados['serie_linha_titulo'],
+            'serie_linha_legenda' => $dados['serie_linha_legenda'],
+            'serie_linha_modo' => $dados['serie_linha_modo'],
+            'current_page' => 'provas_blocos',
+        ]);
+    }
+
+    /**
+     * PDF oficial do dashboard de desempenho (Dompdf).
+     * GET /admin/provas/blocos/{id}/desempenho-pdf
+     */
+    public function desempenhoLancamentoNotasPdf($blocoId): void
+    {
+        $user = $this->authManager->getUser();
+        if (!in_array($user['tipo'], ['admin', 'admin_escola'], true)) {
+            http_response_code(403);
+            exit('Sem permissão');
+        }
+
+        $blocoId = (int) $blocoId;
+        $bloco = $this->blocoModel->findById($blocoId);
+        if (!$bloco) {
+            http_response_code(404);
+            exit('Bloco não encontrado');
+        }
+        if (($bloco['formato_evento'] ?? '') !== 'lancamento_nota') {
+            http_response_code(400);
+            exit('PDF disponível apenas para eventos de lançamento de notas.');
+        }
+
+        $dados = $this->prepararDadosDesempenhoLancamento($bloco, $_GET);
+        $nomeEventoHeader = $this->nomeEventoHeaderDoBloco($bloco);
+        $logoDataUri = $this->logoEscolaDataUriParaPdf();
+        $nomeEscola = trim((string) env('ESCOLA_NOME', ''));
+        if ($nomeEscola === '') {
+            $nomeEscola = trim((string) (\App\Core\LayoutHelper::get('escola_nome', '') ?: 'Escola'));
+        }
+
+        $periodoTxt = '';
+        $bim = (int) ($bloco['bimestre'] ?? 0);
+        $ano = (int) ($bloco['ano_letivo'] ?? 0);
+        if ($ano <= 0) {
+            $ano = (int) date('Y');
+        }
+        if ($bim > 0) {
+            $rotulo = (string) (\App\Core\PeriodoLetivo::rotulo($ano, $bim) ?: '');
+            $periodoTxt = $rotulo !== '' ? $rotulo : ($bim . 'º período');
+        }
+        if ($ano > 0) {
+            $periodoTxt = trim($periodoTxt . ($periodoTxt !== '' ? ' · ' : '') . $ano);
+        }
+
+        $filtros = is_array($dados['filtros_desempenho'] ?? null) ? $dados['filtros_desempenho'] : [];
+        $opcoes = is_array($dados['opcoes_filtro'] ?? null) ? $dados['opcoes_filtro'] : [];
+        $recorteTxt = [];
+        $tid = (int) ($filtros['turma_id'] ?? 0);
+        $praw = (string) ($filtros['professor_id'] ?? '');
+        if ($tid > 0) {
+            $turmasOp = is_array($opcoes['turmas'] ?? null) ? $opcoes['turmas'] : [];
+            $recorteTxt[] = 'Turma: ' . (string) ($turmasOp[$tid] ?? ('#' . $tid));
+        }
+        if ($praw === 'coordenacao') {
+            $recorteTxt[] = 'Professor: Coordenação / grade';
+        } elseif ($praw !== '' && ctype_digit($praw)) {
+            $profsOp = is_array($opcoes['professores'] ?? null) ? $opcoes['professores'] : [];
+            $pid = (int) $praw;
+            $recorteTxt[] = 'Professor: ' . (string) ($profsOp[$pid] ?? ('#' . $pid));
+        }
+
+        $html = $this->capturarViewHtml('admin/exams/blocks/results_desempenho_lancamento_pdf', [
+            'bloco' => $bloco,
+            'nome_evento_header' => $nomeEventoHeader,
+            'nome_escola' => $nomeEscola,
+            'logo_url' => $logoDataUri,
+            'periodo_texto' => $periodoTxt,
+            'recorte_texto' => implode(' · ', $recorteTxt),
+            'desempenho' => $dados['desempenho'],
+            'media_minima' => $dados['media_minima'],
+            'serie_linha' => $dados['serie_linha'],
+            'serie_linha_titulo' => $dados['serie_linha_titulo'],
+            'gerado_em' => date('d/m/Y H:i'),
+        ]);
+
+        $options = new \Dompdf\Options();
+        $options->set('isHtml5ParserEnabled', true);
+        $options->set('isRemoteEnabled', false);
+        $options->set('defaultFont', 'DejaVu Sans');
+        if (defined('BASE_PATH') && is_dir(BASE_PATH . '/storage')) {
+            $options->setChroot(BASE_PATH . '/storage');
+        }
+        $dompdf = new \Dompdf\Dompdf($options);
+        $dompdf->loadHtml($html, 'UTF-8');
+        $dompdf->setPaper('A4', 'portrait');
+        $dompdf->render();
+
+        $slug = preg_replace('/[^a-zA-Z0-9_-]+/', '-', (string) ($bloco['titulo'] ?? 'evento')) ?: 'evento';
+        $filename = 'desempenho-notas-' . $slug . '-' . date('Ymd') . '.pdf';
+        $dompdf->stream($filename, ['Attachment' => false]);
+        exit;
+    }
+
+    /**
+     * PDF oficial do relatório de notas lançadas (Dompdf).
+     * GET /admin/provas/blocos/{id}/resultados-pdf
+     */
+    public function resultadosLancamentoNotasPdf($blocoId): void
+    {
+        $user = $this->authManager->getUser();
+        if (!in_array($user['tipo'], ['admin', 'admin_escola'], true)) {
+            http_response_code(403);
+            exit('Sem permissão');
+        }
+
+        $blocoId = (int) $blocoId;
+        $bloco = $this->blocoModel->findById($blocoId);
+        if (!$bloco) {
+            http_response_code(404);
+            exit('Bloco não encontrado');
+        }
+        if (($bloco['formato_evento'] ?? '') !== 'lancamento_nota') {
+            http_response_code(400);
+            exit('PDF disponível apenas para eventos de lançamento de notas.');
+        }
+
+        $relatorio = $this->montarRelatorioLancamentoNotasAdmin($bloco, []);
+        $matriz = is_array($relatorio['matriz'] ?? null) ? $relatorio['matriz'] : [
+            'colunas' => [],
+            'linhas' => [],
+            'media_minima' => 6.0,
+        ];
+        $mediaMinima = (float) ($matriz['media_minima'] ?? 6.0);
+        $totais = $this->totaisMatrizRelatorioNotas(
+            is_array($matriz['linhas'] ?? null) ? $matriz['linhas'] : [],
+            $mediaMinima
+        );
+        $nomeEventoHeader = $this->nomeEventoHeaderDoBloco($bloco);
+        $logoDataUri = $this->logoEscolaDataUriParaPdf();
+        $nomeEscola = trim((string) env('ESCOLA_NOME', ''));
+        if ($nomeEscola === '') {
+            $nomeEscola = trim((string) (\App\Core\LayoutHelper::get('escola_nome', '') ?: 'Escola'));
+        }
+
+        $periodoTxt = '';
+        $bim = (int) ($bloco['bimestre'] ?? 0);
+        $ano = (int) ($bloco['ano_letivo'] ?? 0);
+        if ($ano <= 0) {
+            $ano = (int) date('Y');
+        }
+        if ($bim > 0) {
+            $rotulo = (string) (\App\Core\PeriodoLetivo::rotulo($ano, $bim) ?: '');
+            $periodoTxt = $rotulo !== '' ? $rotulo : ($bim . 'º período');
+        }
+        if ($ano > 0) {
+            $periodoTxt = trim($periodoTxt . ($periodoTxt !== '' ? ' · ' : '') . $ano);
+        }
+
+        $html = $this->capturarViewHtml('admin/exams/blocks/results_lancamento_notas_pdf', [
+            'bloco' => $bloco,
+            'nome_evento_header' => $nomeEventoHeader,
+            'nome_escola' => $nomeEscola,
+            'logo_url' => $logoDataUri,
+            'periodo_texto' => $periodoTxt,
+            'matriz' => $matriz,
+            'totais' => $totais,
+            'media_minima' => $mediaMinima,
+            'gerado_em' => date('d/m/Y H:i'),
+        ]);
+
+        $options = new \Dompdf\Options();
+        $options->set('isHtml5ParserEnabled', true);
+        $options->set('isRemoteEnabled', false);
+        $options->set('defaultFont', 'DejaVu Sans');
+        if (defined('BASE_PATH') && is_dir(BASE_PATH . '/storage')) {
+            $options->setChroot(BASE_PATH . '/storage');
+        }
+        $dompdf = new \Dompdf\Dompdf($options);
+        $dompdf->loadHtml($html, 'UTF-8');
+        $dompdf->setPaper('A4', 'landscape');
+        $dompdf->render();
+
+        $slug = preg_replace('/[^a-zA-Z0-9_-]+/', '-', (string) ($bloco['titulo'] ?? 'evento')) ?: 'evento';
+        $filename = 'relatorio-notas-' . $slug . '-' . date('Ymd') . '.pdf';
+        $dompdf->stream($filename, ['Attachment' => false]);
+        exit;
     }
 
     /** Mantém a origem da lista (eventos ou provas) ao abrir o dashboard de resultados. */
@@ -2296,6 +2546,7 @@ class TeacherExamController extends BaseController
             'professor_id' => (int) ($filtros['professor_id'] ?? 0),
             'turma_id' => 0,
             'serie_id' => 0,
+            'aluno' => (string) ($filtros['aluno'] ?? ''),
             'ordenar' => (string) ($filtros['ordenar'] ?? 'nome'),
             'por_pagina' => (int) ($filtros['por_pagina'] ?? 40),
         ]);
@@ -2452,6 +2703,7 @@ class TeacherExamController extends BaseController
             'professor_id' => (int) ($filtros['professor_id'] ?? 0),
             'turma_id' => 0,
             'serie_id' => 0,
+            'aluno' => (string) ($filtros['aluno'] ?? ''),
             'ordenar' => (string) ($filtros['ordenar'] ?? 'nome'),
             'por_pagina' => (int) ($filtros['por_pagina'] ?? 40),
         ]);
@@ -2614,47 +2866,70 @@ class TeacherExamController extends BaseController
         $professorIdFiltro = $notaUnicaTodasMaterias ? 0 : (int) ($filtros['professor_id'] ?? 0);
         $turmaIdFiltro = $filtros['turma_id'];
         $serieIdFiltro = $filtros['serie_id'];
+        $alunoFiltro = (string) ($filtros['aluno'] ?? '');
         $ordenarFiltro = $filtros['ordenar'];
         $pagina = $filtros['pagina'];
         $porPagina = $filtros['por_pagina'];
         $materiasFiltro = $this->materiasDoBlocoLancamento($bloco);
-        if (!$notaUnicaTodasMaterias && $materiasFiltro !== []) {
+        $combosFiltro = $notaUnicaTodasMaterias ? [] : $this->combosLancamentoNotaBloco($bloco);
+        usort($combosFiltro, static function (array $a, array $b): int {
+            $cmp = strcasecmp((string) ($a['materia_nome'] ?? ''), (string) ($b['materia_nome'] ?? ''));
+            if ($cmp !== 0) {
+                return $cmp;
+            }
+            return strcasecmp((string) ($a['professor_nome'] ?? ''), (string) ($b['professor_nome'] ?? ''));
+        });
+        if (!$notaUnicaTodasMaterias && $combosFiltro !== []) {
+            $comboAtivo = null;
+            foreach ($combosFiltro as $comboCand) {
+                if ((int) ($comboCand['materia_id'] ?? 0) === $materiaIdFiltro
+                    && (int) ($comboCand['professor_id'] ?? 0) === $professorIdFiltro) {
+                    $comboAtivo = $comboCand;
+                    break;
+                }
+            }
+            // Sem professor+matéria na URL: volta à lista do gerenciar (igual “Provas por professor e matéria”).
+            if ($comboAtivo === null) {
+                $this->redirect('/admin/provas/blocos/' . $blocoId . '/gerenciar');
+                return;
+            }
+            $materiaIdFiltro = (int) ($comboAtivo['materia_id'] ?? 0);
+            $professorIdFiltro = (int) ($comboAtivo['professor_id'] ?? 0);
+        } elseif (!$notaUnicaTodasMaterias && $materiasFiltro !== []) {
             if ($materiaIdFiltro <= 0 || !isset($materiasFiltro[$materiaIdFiltro])) {
-                $this->redirect($this->urlLancamentoNotasCoordenacao($blocoId, [
-                    'materia_id' => (int) array_key_first($materiasFiltro),
-                    'professor_id' => $professorIdFiltro,
-                    'turma_id' => $turmaIdFiltro,
-                    'serie_id' => $serieIdFiltro,
-                    'ordenar' => $ordenarFiltro,
-                    'por_pagina' => $porPagina,
-                ]));
+                $this->redirect('/admin/provas/blocos/' . $blocoId . '/gerenciar');
                 return;
             }
         }
         $anoLetivoEvento = (int) ($bloco['ano_letivo'] ?? 0);
         $combos = $this->combosLancamentoNotaBloco($bloco, $materiaIdFiltro);
         $professoresFiltro = [];
-        foreach ($combos as $comboProf) {
+        foreach ($combosFiltro !== [] ? $combosFiltro : $combos as $comboProf) {
             $pidLista = (int) ($comboProf['professor_id'] ?? 0);
-            if ($pidLista <= 0) {
+            if ($pidLista <= 0 && trim((string) ($comboProf['professor_nome'] ?? '')) === '') {
                 continue;
             }
+            $chaveProf = $pidLista > 0 ? $pidLista : 0;
             $nomeLista = trim((string) ($comboProf['professor_nome'] ?? ''));
-            $professoresFiltro[$pidLista] = $nomeLista !== '' ? $nomeLista : ('Professor #' . $pidLista);
+            $professoresFiltro[$chaveProf] = $nomeLista !== '' ? $nomeLista : ('Professor #' . $chaveProf);
         }
         asort($professoresFiltro, SORT_NATURAL | SORT_FLAG_CASE);
-        if ($professorIdFiltro > 0 && !isset($professoresFiltro[$professorIdFiltro])) {
-            $professorIdFiltro = 0;
-        }
-        if ($professorIdFiltro > 0) {
+        if ($professorIdFiltro > 0 || ($combosFiltro !== [] && $professorIdFiltro === 0)) {
             $combos = array_values(array_filter($combos, static function (array $combo) use ($professorIdFiltro): bool {
                 return (int) ($combo['professor_id'] ?? 0) === $professorIdFiltro;
             }));
         }
-        $professorNomeFiltro = $professorIdFiltro > 0
-            ? (string) ($professoresFiltro[$professorIdFiltro] ?? '')
-            : '';
-
+        $professorNomeFiltro = '';
+        foreach ($combosFiltro as $comboNome) {
+            if ((int) ($comboNome['materia_id'] ?? 0) === $materiaIdFiltro
+                && (int) ($comboNome['professor_id'] ?? 0) === $professorIdFiltro) {
+                $professorNomeFiltro = trim((string) ($comboNome['professor_nome'] ?? ''));
+                break;
+            }
+        }
+        if ($professorNomeFiltro === '' && isset($professoresFiltro[$professorIdFiltro])) {
+            $professorNomeFiltro = (string) $professoresFiltro[$professorIdFiltro];
+        }
         $notasModel = new ExamBlockManualGrade();
         $existentes = $notasModel->fetchTodasNotasBlocoAdmin($blocoId);
         $indexNotas = $this->indexarNotasLancadasBloco($existentes, $this->combosLancamentoNotaBloco($bloco));
@@ -2750,6 +3025,28 @@ class TeacherExamController extends BaseController
             }));
         }
 
+        if ($alunoFiltro !== '') {
+            $termoAluno = mb_strtolower(AlunoLancamentoNotaHelper::normalizarNome($alunoFiltro), 'UTF-8');
+            $termoAlunoCompacto = preg_replace('/\s+/', '', $termoAluno) ?? $termoAluno;
+            $linhas = array_values(array_filter($linhas, static function (array $ln) use ($termoAluno, $termoAlunoCompacto): bool {
+                $nome = mb_strtolower(AlunoLancamentoNotaHelper::normalizarNome((string) ($ln['aluno_nome'] ?? '')), 'UTF-8');
+                $codigo = mb_strtolower(trim((string) ($ln['codigo_aluno'] ?? '')), 'UTF-8');
+                $ra = mb_strtolower(trim((string) ($ln['ra'] ?? '')), 'UTF-8');
+                $codigoCompacto = preg_replace('/\s+/', '', $codigo) ?? $codigo;
+                $raCompacto = preg_replace('/\s+/', '', $ra) ?? $ra;
+                if ($termoAluno !== '' && mb_strpos($nome, $termoAluno) !== false) {
+                    return true;
+                }
+                if ($termoAlunoCompacto !== '' && (
+                    mb_strpos($codigoCompacto, $termoAlunoCompacto) !== false
+                    || mb_strpos($raCompacto, $termoAlunoCompacto) !== false
+                )) {
+                    return true;
+                }
+                return false;
+            }));
+        }
+
         $linhas = $this->ordenarLinhasLancamentoCoordenacao($linhas, $ordenarFiltro, $notaUnicaTodasMaterias);
 
         $totalLinhas = count($linhas);
@@ -2760,37 +3057,107 @@ class TeacherExamController extends BaseController
         $offset = ($pagina - 1) * $porPagina;
         $linhasPagina = array_slice($linhas, $offset, $porPagina);
 
-        $historico = $notasModel->fetchLogPorBloco($blocoId, 80);
         $edicaoDesbloqueada = $this->sessaoDesbloqueioLancamentoValida($blocoId);
         $escalaMax = $this->escalaMaximaDoBloco($bloco);
 
+        $materiaNomeFiltro = '';
+        if ($materiaIdFiltro > 0) {
+            $materiaNomeFiltro = (string) ($materiasFiltro[$materiaIdFiltro] ?? '');
+            if ($materiaNomeFiltro === '') {
+                foreach ($combosFiltro as $comboNomeMat) {
+                    if ((int) ($comboNomeMat['materia_id'] ?? 0) === $materiaIdFiltro) {
+                        $materiaNomeFiltro = trim((string) ($comboNomeMat['materia_nome'] ?? ''));
+                        break;
+                    }
+                }
+            }
+        }
+
         $this->viewWithLayout('admin', 'admin/exams/blocks/lancar_notas_coordenacao', [
-            'title' => 'Lançar notas (coordenação) — ' . ($bloco['titulo'] ?? 'Evento'),
+            'title' => 'Lançamento de notas — ' . ($bloco['titulo'] ?? 'Evento'),
             'user' => $user,
             'bloco' => $bloco,
             'linhas' => $linhasPagina,
             'materias_filtro' => $materiasFiltro,
+            'combos_filtro' => $combosFiltro,
             'professores_filtro' => $professoresFiltro,
             'turmas_filtro' => $turmasFiltro,
             'series_filtro' => $seriesFiltro,
             'materia_id_filtro' => $materiaIdFiltro,
+            'materia_nome_filtro' => $materiaNomeFiltro,
             'professor_id_filtro' => $professorIdFiltro,
             'professor_nome_filtro' => $professorNomeFiltro,
             'turma_id_filtro' => $turmaIdFiltro,
             'serie_id_filtro' => $serieIdFiltro,
+            'aluno_filtro' => $alunoFiltro,
             'ordenar_filtro' => $ordenarFiltro,
             'pagina' => $pagina,
             'por_pagina' => $porPagina,
             'total_linhas' => $totalLinhas,
             'total_paginas' => $totalPaginas,
-            'historico_alteracoes' => $historico,
             'edicao_desbloqueada' => $edicaoDesbloqueada,
-            'mostrar_professor' => !$notaUnicaTodasMaterias && count($professoresFiltro) > 1,
+            'mostrar_professor' => false,
             'enac_colag_habilitado' => \App\Core\FeatureGate::isModuleEnabled('enac_colag'),
             'escala_max' => $escalaMax,
             'csrf_token' => $this->generateCsrfToken(),
             'flash' => $this->getFlashMessage(),
             'current_page' => 'provas_blocos',
+        ]);
+    }
+
+    /**
+     * Log paginado de alterações de notas do evento (scroll progressivo no offcanvas).
+     */
+    public function lancarNotasCoordenacaoLog($blocoId): void
+    {
+        $user = $this->authManager->getUser();
+        if (!in_array((string) ($user['tipo'] ?? ''), ['admin', 'admin_escola'], true)) {
+            $this->json(['ok' => false, 'erro' => 'Não autorizado'], 403);
+            return;
+        }
+
+        $blocoId = (int) $blocoId;
+        $bloco = $this->blocoModel->findById($blocoId);
+        if (!$bloco || (($bloco['formato_evento'] ?? '') !== 'lancamento_nota')) {
+            $this->json(['ok' => false, 'erro' => 'Evento inválido'], 404);
+            return;
+        }
+        if (($bloco['configuracao_nota'] ?? '') !== 'coordenacao_calcula') {
+            $this->json(['ok' => false, 'erro' => 'Evento não disponível para este log.'], 422);
+            return;
+        }
+
+        $pagina = max(1, (int) ($_GET['pagina'] ?? 1));
+        $porPagina = 40;
+        $offset = ($pagina - 1) * $porPagina;
+        $notasModel = new ExamBlockManualGrade();
+        $brutos = $notasModel->fetchLogPorBloco($blocoId, $porPagina + 1, $offset);
+        $temMais = count($brutos) > $porPagina;
+        if ($temMais) {
+            array_pop($brutos);
+        }
+
+        $itens = [];
+        foreach ($brutos as $h) {
+            $na = $h['nota_anterior'] ?? null;
+            $nn = $h['nota_nova'] ?? null;
+            $itens[] = [
+                'id' => (int) ($h['id'] ?? 0),
+                'quando' => !empty($h['criado_em']) ? date('d/m/Y H:i', strtotime((string) $h['criado_em'])) : '—',
+                'aluno' => (string) ($h['aluno_nome'] ?? ''),
+                'materia' => (string) ($h['materia_nome'] ?? ''),
+                'turma' => (string) ($h['turma_nome'] ?? ''),
+                'nota_anterior' => ($na === null || $na === '') ? '—' : number_format((float) $na, 2, ',', '.'),
+                'nota_nova' => ($nn === null || $nn === '') ? '—' : number_format((float) $nn, 2, ',', '.'),
+                'por' => (string) ($h['alterado_por_nome'] ?? 'Sistema'),
+            ];
+        }
+
+        $this->json([
+            'ok' => true,
+            'itens' => $itens,
+            'pagina' => $pagina,
+            'tem_mais' => $temMais,
         ]);
     }
 
@@ -2835,6 +3202,7 @@ class TeacherExamController extends BaseController
             'professor_id' => $professorIdFiltro,
             'turma_id' => $filtros['turma_id'],
             'serie_id' => $filtros['serie_id'],
+            'aluno' => (string) ($filtros['aluno'] ?? ''),
             'ordenar' => $filtros['ordenar'],
             'pagina' => $filtros['pagina'],
             'por_pagina' => $filtros['por_pagina'],
@@ -3540,6 +3908,7 @@ class TeacherExamController extends BaseController
 
         return [
             'linhas' => $filtradas,
+            'matriz' => $this->montarMatrizRelatorioNotas($filtradas),
             'filtros' => $filtros,
             'opcoes' => [
                 'professores' => $professoresFiltro,
@@ -3554,6 +3923,791 @@ class TeacherExamController extends BaseController
                 'transferidos' => $transferidos,
             ],
         ];
+    }
+
+    /**
+     * Grade aluno × matéria (estilo planilha): uma linha por aluno/turma, colunas por sigla.
+     *
+     * @param list<array<string,mixed>> $linhas
+     * @return array{
+     *   colunas: list<array{materia_id:int,nome:string,sigla:string}>,
+     *   linhas: list<array{aluno_id:int,aluno_nome:string,turma_id:int,turma_nome:string,transferido:int,notas:array<int,array{nota:?float,updated_at:?string}>}>,
+     *   media_minima: float
+     * }
+     */
+    private function montarMatrizRelatorioNotas(array $linhas): array
+    {
+        $mediaMinima = 6.0;
+        $materias = [];
+        foreach ($linhas as $ln) {
+            $mid = (int) ($ln['materia_id'] ?? 0);
+            if ($mid <= 0 || isset($materias[$mid])) {
+                continue;
+            }
+            $materias[$mid] = (string) ($ln['materia_nome'] ?? ('Matéria #' . $mid));
+        }
+        asort($materias, SORT_NATURAL | SORT_FLAG_CASE);
+        $siglasDb = $this->siglasMateriasPorIds(array_keys($materias));
+        $usadas = [];
+        $colunas = [];
+        foreach ($materias as $mid => $nome) {
+            $base = trim((string) ($siglasDb[$mid] ?? ''));
+            if ($base === '') {
+                $base = $this->abreviarNomeMateria($nome);
+            }
+            $sigla = $base !== '' ? $base : ('M' . $mid);
+            $n = 2;
+            while (isset($usadas[mb_strtoupper($sigla)])) {
+                $sigla = $base . $n;
+                $n++;
+            }
+            $usadas[mb_strtoupper($sigla)] = true;
+            $colunas[] = [
+                'materia_id' => (int) $mid,
+                'nome' => $nome,
+                'sigla' => $sigla,
+            ];
+        }
+
+        $porAluno = [];
+        foreach ($linhas as $ln) {
+            $aid = (int) ($ln['aluno_id'] ?? 0);
+            $tid = (int) ($ln['turma_id'] ?? 0);
+            $mid = (int) ($ln['materia_id'] ?? 0);
+            if ($aid <= 0 || $mid <= 0) {
+                continue;
+            }
+            $chave = $tid . '_' . $aid;
+            if (!isset($porAluno[$chave])) {
+                $porAluno[$chave] = [
+                    'aluno_id' => $aid,
+                    'aluno_nome' => (string) ($ln['aluno_nome'] ?? ''),
+                    'turma_id' => $tid,
+                    'turma_nome' => (string) ($ln['turma_nome'] ?? ''),
+                    'transferido' => !empty($ln['transferido']) ? 1 : 0,
+                    'notas' => [],
+                ];
+            }
+            if (!empty($ln['transferido'])) {
+                $porAluno[$chave]['transferido'] = 1;
+            }
+            $temNota = ($ln['nota'] !== null && $ln['nota'] !== '');
+            $atual = $porAluno[$chave]['notas'][$mid] ?? null;
+            $atualTem = is_array($atual) && ($atual['nota'] !== null && $atual['nota'] !== '');
+            $trocar = false;
+            if ($atual === null) {
+                $trocar = true;
+            } elseif ($temNota && !$atualTem) {
+                $trocar = true;
+            } elseif ($temNota && $atualTem) {
+                $tsNovo = !empty($ln['updated_at']) ? strtotime((string) $ln['updated_at']) : 0;
+                $tsAtual = !empty($atual['updated_at']) ? strtotime((string) $atual['updated_at']) : 0;
+                if ($tsNovo >= $tsAtual) {
+                    $trocar = true;
+                }
+            }
+            if ($trocar) {
+                $porAluno[$chave]['notas'][$mid] = [
+                    'nota' => $temNota ? (float) $ln['nota'] : null,
+                    'updated_at' => $ln['updated_at'] ?? null,
+                ];
+            }
+        }
+
+        $linhasMatriz = array_values($porAluno);
+        usort($linhasMatriz, static function (array $a, array $b): int {
+            $cmp = strcasecmp((string) ($a['turma_nome'] ?? ''), (string) ($b['turma_nome'] ?? ''));
+            if ($cmp !== 0) {
+                return $cmp;
+            }
+
+            return strcmp(
+                AlunoLancamentoNotaHelper::normalizarNome((string) ($a['aluno_nome'] ?? '')),
+                AlunoLancamentoNotaHelper::normalizarNome((string) ($b['aluno_nome'] ?? ''))
+            );
+        });
+
+        return [
+            'colunas' => $colunas,
+            'linhas' => $linhasMatriz,
+            'media_minima' => $mediaMinima,
+        ];
+    }
+
+    /**
+     * Totais da grade (por aluno), para chips do relatório.
+     *
+     * @param list<array<string,mixed>> $linhasMatriz
+     * @return array{total:int,com_nota:int,sem_nota:int,transferidos:int,abaixo_media:int}
+     */
+    private function totaisMatrizRelatorioNotas(array $linhasMatriz, float $mediaMinima): array
+    {
+        if ($mediaMinima <= 0) {
+            $mediaMinima = 6.0;
+        }
+        $comNota = 0;
+        $semNota = 0;
+        $transferidos = 0;
+        $abaixo = 0;
+        foreach ($linhasMatriz as $ln) {
+            if (!empty($ln['transferido'])) {
+                $transferidos++;
+            }
+            $notas = is_array($ln['notas'] ?? null) ? $ln['notas'] : [];
+            $temAlguma = false;
+            $temAbaixo = false;
+            foreach ($notas as $cel) {
+                if (!is_array($cel)) {
+                    continue;
+                }
+                if ($cel['nota'] === null || $cel['nota'] === '') {
+                    continue;
+                }
+                $temAlguma = true;
+                if ((float) $cel['nota'] < $mediaMinima) {
+                    $temAbaixo = true;
+                }
+            }
+            if ($temAlguma) {
+                $comNota++;
+            } else {
+                $semNota++;
+            }
+            if ($temAbaixo) {
+                $abaixo++;
+            }
+        }
+
+        return [
+            'total' => count($linhasMatriz),
+            'com_nota' => $comNota,
+            'sem_nota' => $semNota,
+            'transferidos' => $transferidos,
+            'abaixo_media' => $abaixo,
+        ];
+    }
+
+    /**
+     * Monta dados do dashboard de desempenho (com filtros GET).
+     *
+     * @param array<string,mixed> $bloco
+     * @param array<string,mixed> $origem
+     * @return array<string,mixed>
+     */
+    private function prepararDadosDesempenhoLancamento(array $bloco, array $origem): array
+    {
+        $filtroTurmaId = (int) ($origem['turma_id'] ?? 0);
+        $filtroProfessorRaw = trim((string) ($origem['professor_id'] ?? ''));
+        $filtroProfessorId = 0;
+        $filtroCoordenacao = false;
+        if ($filtroProfessorRaw === 'coordenacao') {
+            $filtroCoordenacao = true;
+        } elseif ($filtroProfessorRaw !== '' && ctype_digit($filtroProfessorRaw)) {
+            $filtroProfessorId = (int) $filtroProfessorRaw;
+        }
+
+        $relatorioBase = $this->montarRelatorioLancamentoNotasAdmin($bloco, []);
+        $linhasBase = is_array($relatorioBase['linhas'] ?? null) ? $relatorioBase['linhas'] : [];
+        $opcoesFiltro = is_array($relatorioBase['opcoes'] ?? null) ? $relatorioBase['opcoes'] : [
+            'professores' => [],
+            'turmas' => [],
+            'tem_coordenacao' => false,
+        ];
+
+        $linhas = $linhasBase;
+        if ($filtroTurmaId > 0 || $filtroProfessorId > 0 || $filtroCoordenacao) {
+            $linhas = array_values(array_filter($linhasBase, static function (array $ln) use ($filtroTurmaId, $filtroProfessorId, $filtroCoordenacao): bool {
+                if ($filtroTurmaId > 0 && (int) ($ln['turma_id'] ?? 0) !== $filtroTurmaId) {
+                    return false;
+                }
+                if ($filtroCoordenacao && (int) ($ln['professor_id'] ?? 0) !== 0) {
+                    return false;
+                }
+                if ($filtroProfessorId > 0 && (int) ($ln['professor_id'] ?? 0) !== $filtroProfessorId) {
+                    return false;
+                }
+                return true;
+            }));
+        }
+
+        $matriz = $this->montarMatrizRelatorioNotas($linhas);
+        $mediaMinima = (float) ($matriz['media_minima'] ?? 6.0);
+        $desempenho = $this->montarDesempenhoLancamentoNotas($linhas, $matriz, $mediaMinima);
+
+        $modoLinha = 'turmas';
+        if ($filtroTurmaId > 0) {
+            $modoLinha = 'materias';
+        } elseif ($filtroProfessorId > 0 || $filtroCoordenacao) {
+            $modoLinha = 'turmas';
+        }
+        $serieLinha = $this->montarSerieLinhaDesempenho($linhas, $modoLinha);
+        $tituloLinha = $modoLinha === 'materias'
+            ? 'Desempenho por disciplina'
+            : 'Desempenho por turma';
+        $legendaLinha = 'Média das notas lançadas'
+            . ($filtroTurmaId > 0 || $filtroProfessorId > 0 || $filtroCoordenacao
+                ? ' no recorte selecionado.'
+                : ' no evento.');
+
+        return [
+            'desempenho' => $desempenho,
+            'media_minima' => $mediaMinima,
+            'filtros_desempenho' => [
+                'turma_id' => $filtroTurmaId,
+                'professor_id' => $filtroCoordenacao ? 'coordenacao' : ($filtroProfessorId > 0 ? (string) $filtroProfessorId : ''),
+            ],
+            'opcoes_filtro' => $opcoesFiltro,
+            'serie_linha' => $serieLinha,
+            'serie_linha_titulo' => $tituloLinha,
+            'serie_linha_legenda' => $legendaLinha,
+            'serie_linha_modo' => $modoLinha,
+        ];
+    }
+
+    /**
+     * Série para gráfico de linha (média por turma ou por matéria).
+     *
+     * @param list<array<string,mixed>> $linhas
+     * @param 'turmas'|'materias' $modo
+     * @return array{labels:list<string>,valores:list<?float>}
+     */
+    private function montarSerieLinhaDesempenho(array $linhas, string $modo): array
+    {
+        $modo = $modo === 'materias' ? 'materias' : 'turmas';
+        $acc = [];
+        foreach ($linhas as $ln) {
+            if ($modo === 'materias') {
+                $id = (int) ($ln['materia_id'] ?? 0);
+                $nome = (string) ($ln['materia_nome'] ?? ($id > 0 ? ('Matéria #' . $id) : '—'));
+                $chave = 'm' . $id;
+            } else {
+                $id = (int) ($ln['turma_id'] ?? 0);
+                $nome = (string) ($ln['turma_nome'] ?? ($id > 0 ? ('Turma #' . $id) : '—'));
+                $chave = 't' . $id;
+            }
+            if ($id <= 0 && $nome === '—') {
+                continue;
+            }
+            if (!isset($acc[$chave])) {
+                $acc[$chave] = ['nome' => $nome, 'soma' => 0.0, 'qtd' => 0];
+            }
+            if ($ln['nota'] === null || $ln['nota'] === '') {
+                continue;
+            }
+            $acc[$chave]['soma'] += (float) $ln['nota'];
+            $acc[$chave]['qtd']++;
+        }
+
+        uasort($acc, static function (array $a, array $b): int {
+            return strcasecmp((string) $a['nome'], (string) $b['nome']);
+        });
+
+        $labels = [];
+        $valores = [];
+        foreach ($acc as $item) {
+            $labels[] = (string) $item['nome'];
+            $valores[] = $item['qtd'] > 0 ? round($item['soma'] / $item['qtd'], 2) : null;
+        }
+
+        return [
+            'labels' => $labels,
+            'valores' => $valores,
+        ];
+    }
+
+    /**
+     * KPIs do dashboard de desempenho (universo completo do evento).
+     *
+     * @param list<array<string,mixed>> $linhas Flat professor×matéria×aluno
+     * @param array{colunas?:list,linhas?:list,media_minima?:float} $matriz
+     * @return array<string,mixed>
+     */
+    private function montarDesempenhoLancamentoNotas(array $linhas, array $matriz, float $mediaMinima): array
+    {
+        if ($mediaMinima <= 0) {
+            $mediaMinima = 6.0;
+        }
+        $colunas = is_array($matriz['colunas'] ?? null) ? $matriz['colunas'] : [];
+        $linhasMatriz = is_array($matriz['linhas'] ?? null) ? $matriz['linhas'] : [];
+        $totalAlunos = count($linhasMatriz);
+
+        $alunosCompletos = 0;
+        $somaMediasAluno = 0.0;
+        $qtdMediasAluno = 0;
+        $abaixoMedia = 0;
+        $faixas = [
+            '0_2_9' => ['rotulo' => '0 – 2,9', 'qtd' => 0],
+            '3_4_9' => ['rotulo' => '3 – 4,9', 'qtd' => 0],
+            '5_5_9' => ['rotulo' => '5 – 5,9', 'qtd' => 0],
+            '6_7_9' => ['rotulo' => '6 – 7,9', 'qtd' => 0],
+            '8_10' => ['rotulo' => '8 – 10', 'qtd' => 0],
+        ];
+        $porTurma = [];
+        $emRisco = [];
+        $destaques = [];
+        $pendencias = [];
+
+        foreach ($linhasMatriz as $ln) {
+            $notas = is_array($ln['notas'] ?? null) ? $ln['notas'] : [];
+            $valores = [];
+            $abaixoDisc = 0;
+            $faltando = 0;
+            foreach ($notas as $cel) {
+                if (!is_array($cel)) {
+                    continue;
+                }
+                if ($cel['nota'] === null || $cel['nota'] === '') {
+                    $faltando++;
+                    continue;
+                }
+                $v = (float) $cel['nota'];
+                $valores[] = $v;
+                if ($v < $mediaMinima) {
+                    $abaixoDisc++;
+                }
+            }
+            // Matérias esperadas na grade do aluno: chaves presentes em notas.
+            $esperadas = count($notas);
+            $completo = $esperadas > 0 && $faltando === 0;
+            if ($completo) {
+                $alunosCompletos++;
+            }
+            $mediaAluno = $valores !== [] ? array_sum($valores) / count($valores) : null;
+            if ($mediaAluno !== null) {
+                $somaMediasAluno += $mediaAluno;
+                $qtdMediasAluno++;
+                if ($mediaAluno < $mediaMinima) {
+                    $abaixoMedia++;
+                }
+                if ($mediaAluno < 3.0) {
+                    $faixas['0_2_9']['qtd']++;
+                } elseif ($mediaAluno < 5.0) {
+                    $faixas['3_4_9']['qtd']++;
+                } elseif ($mediaAluno < 6.0) {
+                    $faixas['5_5_9']['qtd']++;
+                } elseif ($mediaAluno < 8.0) {
+                    $faixas['6_7_9']['qtd']++;
+                } else {
+                    $faixas['8_10']['qtd']++;
+                }
+            }
+
+            $tid = (int) ($ln['turma_id'] ?? 0);
+            $turmaNome = (string) ($ln['turma_nome'] ?? ('Turma #' . $tid));
+            if (!isset($porTurma[$tid])) {
+                $porTurma[$tid] = [
+                    'turma_id' => $tid,
+                    'turma_nome' => $turmaNome,
+                    'alunos' => 0,
+                    'soma_medias' => 0.0,
+                    'qtd_medias' => 0,
+                    'completos' => 0,
+                ];
+            }
+            $porTurma[$tid]['alunos']++;
+            if ($completo) {
+                $porTurma[$tid]['completos']++;
+            }
+            if ($mediaAluno !== null) {
+                $porTurma[$tid]['soma_medias'] += $mediaAluno;
+                $porTurma[$tid]['qtd_medias']++;
+            }
+
+            $itemAluno = [
+                'aluno_id' => (int) ($ln['aluno_id'] ?? 0),
+                'aluno_nome' => (string) ($ln['aluno_nome'] ?? ''),
+                'turma_nome' => $turmaNome,
+                'media' => $mediaAluno,
+                'disciplinas_abaixo' => $abaixoDisc,
+                'faltando' => $faltando,
+                'completo' => $completo,
+                'transferido' => !empty($ln['transferido']) ? 1 : 0,
+            ];
+            if ($mediaAluno !== null && ($mediaAluno < $mediaMinima || $abaixoDisc >= 2)) {
+                $emRisco[] = $itemAluno;
+            }
+            if ($completo && $mediaAluno !== null) {
+                $destaques[] = $itemAluno;
+            }
+            if ($faltando > 0) {
+                $pendencias[] = $itemAluno;
+            }
+        }
+
+        usort($emRisco, static function (array $a, array $b): int {
+            $ma = $a['media'] ?? 999.0;
+            $mb = $b['media'] ?? 999.0;
+            if ($ma === $mb) {
+                return ($b['disciplinas_abaixo'] <=> $a['disciplinas_abaixo']);
+            }
+            return $ma <=> $mb;
+        });
+        usort($destaques, static function (array $a, array $b): int {
+            return ($b['media'] ?? 0) <=> ($a['media'] ?? 0);
+        });
+        usort($pendencias, static function (array $a, array $b): int {
+            $cmp = ($b['faltando'] <=> $a['faltando']);
+            if ($cmp !== 0) {
+                return $cmp;
+            }
+            return strcasecmp((string) ($a['aluno_nome'] ?? ''), (string) ($b['aluno_nome'] ?? ''));
+        });
+
+        $turmas = [];
+        $melhorTurma = null;
+        foreach ($porTurma as $t) {
+            $mediaT = $t['qtd_medias'] > 0 ? $t['soma_medias'] / $t['qtd_medias'] : null;
+            $row = [
+                'turma_id' => $t['turma_id'],
+                'turma_nome' => $t['turma_nome'],
+                'alunos' => $t['alunos'],
+                'completos' => $t['completos'],
+                'media' => $mediaT,
+            ];
+            $turmas[] = $row;
+            if ($mediaT !== null && ($melhorTurma === null || $mediaT > (float) $melhorTurma['media'])) {
+                $melhorTurma = $row;
+            }
+        }
+        usort($turmas, static function (array $a, array $b): int {
+            return ($b['media'] ?? -1) <=> ($a['media'] ?? -1);
+        });
+
+        // Por matéria (média das notas flat)
+        $porMateria = [];
+        foreach ($linhas as $ln) {
+            $mid = (int) ($ln['materia_id'] ?? 0);
+            if ($mid <= 0) {
+                continue;
+            }
+            if (!isset($porMateria[$mid])) {
+                $porMateria[$mid] = [
+                    'materia_id' => $mid,
+                    'materia_nome' => (string) ($ln['materia_nome'] ?? ('Matéria #' . $mid)),
+                    'soma' => 0.0,
+                    'qtd' => 0,
+                    'lancadas' => 0,
+                    'esperadas' => 0,
+                    'abaixo' => 0,
+                ];
+            }
+            $porMateria[$mid]['esperadas']++;
+            if ($ln['nota'] === null || $ln['nota'] === '') {
+                continue;
+            }
+            $v = (float) $ln['nota'];
+            $porMateria[$mid]['soma'] += $v;
+            $porMateria[$mid]['qtd']++;
+            $porMateria[$mid]['lancadas']++;
+            if ($v < $mediaMinima) {
+                $porMateria[$mid]['abaixo']++;
+            }
+        }
+        $materias = [];
+        $materiasAbaixo = 0;
+        foreach ($porMateria as $m) {
+            $mediaM = $m['qtd'] > 0 ? $m['soma'] / $m['qtd'] : null;
+            if ($mediaM !== null && $mediaM < $mediaMinima) {
+                $materiasAbaixo++;
+            }
+            $materias[] = [
+                'materia_id' => $m['materia_id'],
+                'materia_nome' => $m['materia_nome'],
+                'media' => $mediaM,
+                'lancadas' => $m['lancadas'],
+                'esperadas' => $m['esperadas'],
+                'abaixo' => $m['abaixo'],
+            ];
+        }
+        usort($materias, static function (array $a, array $b): int {
+            return ($a['media'] ?? 999) <=> ($b['media'] ?? 999);
+        });
+
+        // Ranking professor (flat: professor × matéria × aluno)
+        $porProf = [];
+        foreach ($linhas as $ln) {
+            $pid = (int) ($ln['professor_id'] ?? 0);
+            $nome = trim((string) ($ln['professor_nome'] ?? ''));
+            if ($nome === '' || $nome === '—' || strcasecmp($nome, 'Coordenação') === 0) {
+                // Mantém o que veio; se vazio, rótulo genérico.
+                if ($nome === '' || $nome === '—') {
+                    $nome = $pid > 0 ? ('Professor #' . $pid) : 'Coordenação / grade';
+                }
+            }
+            $chave = $pid . '|' . mb_strtolower($nome, 'UTF-8');
+            if (!isset($porProf[$chave])) {
+                $porProf[$chave] = [
+                    'professor_id' => $pid,
+                    'professor_nome' => $nome,
+                    'soma' => 0.0,
+                    'qtd' => 0,
+                    'lancadas' => 0,
+                    'esperadas' => 0,
+                ];
+            }
+            $porProf[$chave]['esperadas']++;
+            if ($ln['nota'] === null || $ln['nota'] === '') {
+                continue;
+            }
+            $porProf[$chave]['soma'] += (float) $ln['nota'];
+            $porProf[$chave]['qtd']++;
+            $porProf[$chave]['lancadas']++;
+        }
+        $professores = [];
+        foreach ($porProf as $p) {
+            $professores[] = [
+                'professor_id' => $p['professor_id'],
+                'professor_nome' => $p['professor_nome'],
+                'media' => $p['qtd'] > 0 ? $p['soma'] / $p['qtd'] : null,
+                'lancadas' => $p['lancadas'],
+                'esperadas' => $p['esperadas'],
+                'pct_lancado' => $p['esperadas'] > 0
+                    ? round(100 * $p['lancadas'] / $p['esperadas'], 1)
+                    : 0.0,
+            ];
+        }
+        usort($professores, static function (array $a, array $b): int {
+            return ($b['media'] ?? -1) <=> ($a['media'] ?? -1);
+        });
+
+        $pctCompletos = $totalAlunos > 0
+            ? round(100 * $alunosCompletos / $totalAlunos, 1)
+            : 0.0;
+        $mediaGeral = $qtdMediasAluno > 0 ? round($somaMediasAluno / $qtdMediasAluno, 2) : null;
+        $pctAbaixo = $totalAlunos > 0
+            ? round(100 * $abaixoMedia / $totalAlunos, 1)
+            : 0.0;
+
+        return [
+            'geral' => [
+                'alunos' => $totalAlunos,
+                'completos' => $alunosCompletos,
+                'pct_completos' => $pctCompletos,
+                'media_geral' => $mediaGeral,
+                'abaixo_media' => $abaixoMedia,
+                'pct_abaixo' => $pctAbaixo,
+                'disciplinas_abaixo' => $materiasAbaixo,
+                'melhor_turma' => $melhorTurma,
+            ],
+            'turmas' => $turmas,
+            'materias' => $materias,
+            'professores' => $professores,
+            'alunos_risco' => array_slice($emRisco, 0, 15),
+            'alunos_destaque' => array_slice($destaques, 0, 10),
+            'alunos_pendencia' => array_slice($pendencias, 0, 20),
+            'faixas' => array_values($faixas),
+            'colunas_sigla' => $colunas,
+        ];
+    }
+
+    /**
+     * Nome de exibição do evento (pai avaliativo quando existir).
+     */
+    private function nomeEventoHeaderDoBloco(array $bloco): string
+    {
+        $nome = trim((string) ($bloco['titulo'] ?? 'Evento'));
+        $eventoAvaliativoId = (int) ($bloco['evento_avaliativo_id'] ?? 0);
+        if ($eventoAvaliativoId > 0 && \App\Core\LayoutHelper::isModuleEnabled('eventos_avaliativos')) {
+            try {
+                $eventoPai = (new \App\Modulos\EventosAvaliativos\Models\EventoAvaliativo())->findById($eventoAvaliativoId);
+                $nomePai = trim((string) ($eventoPai['nome'] ?? ''));
+                if ($nomePai !== '') {
+                    return $nomePai;
+                }
+            } catch (\Throwable $e) {
+                // Mantém o título do bloco.
+            }
+        }
+
+        return $nome !== '' ? $nome : 'Evento';
+    }
+
+    /**
+     * Renderiza view em string (para Dompdf), sem layout admin.
+     */
+    private function capturarViewHtml(string $view, array $data): string
+    {
+        $viewFile = $this->resolveViewPath($view);
+        if ($viewFile === null || !is_file($viewFile)) {
+            throw new \RuntimeException('View não encontrada: ' . $view);
+        }
+        extract($data, EXTR_SKIP);
+        ob_start();
+        include $viewFile;
+        return (string) ob_get_clean();
+    }
+
+    /**
+     * Logo da escola como data URI local (sem fetch remoto no Dompdf).
+     */
+    private function logoEscolaDataUriParaPdf(): string
+    {
+        try {
+            $url = trim((string) \App\Core\LayoutHelper::getDocumentLogoUrl());
+            if ($url === '' || stripos($url, 'data:image/') === 0) {
+                return $url;
+            }
+
+            $filePath = '';
+            $parts = parse_url($url) ?: [];
+            $query = [];
+            if (!empty($parts['query'])) {
+                parse_str((string) $parts['query'], $query);
+            }
+            $key = isset($query['key']) ? (string) $query['key'] : '';
+            $type = isset($query['type']) ? (string) $query['type'] : 'layout';
+            if ($key !== '') {
+                try {
+                    $media = new \App\Infra\Services\MediaStorageService(is_array($this->config ?? null) ? $this->config : []);
+                    $localPath = $media->getLocalPath($type, $key);
+                    if ($localPath !== null && is_file($localPath) && is_readable($localPath)) {
+                        $filePath = $localPath;
+                    }
+                } catch (\Throwable $e) {
+                    // Segue para fallback por path relativo.
+                }
+            }
+            if ($filePath === '' && !empty($parts['path'])) {
+                $relative = ltrim((string) $parts['path'], '/');
+                $bases = [];
+                if (defined('BASE_PATH')) {
+                    $bases[] = rtrim((string) BASE_PATH, '/') . '/public/' . $relative;
+                    $bases[] = rtrim((string) BASE_PATH, '/') . '/' . $relative;
+                }
+                $bases[] = dirname(__DIR__, 4) . '/public/' . $relative;
+                $bases[] = dirname(__DIR__, 4) . '/' . $relative;
+                foreach ($bases as $candidate) {
+                    if (is_file($candidate) && is_readable($candidate)) {
+                        $filePath = $candidate;
+                        break;
+                    }
+                }
+            }
+            if ($filePath === '') {
+                return '';
+            }
+
+            $tamanho = @filesize($filePath);
+            if ($tamanho === false || $tamanho <= 0 || $tamanho > 2 * 1024 * 1024) {
+                return '';
+            }
+            $mime = '';
+            if (function_exists('finfo_open')) {
+                $finfo = finfo_open(FILEINFO_MIME_TYPE);
+                if ($finfo !== false) {
+                    $mime = (string) finfo_file($finfo, $filePath);
+                    finfo_close($finfo);
+                }
+            }
+            $mimesOk = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
+            if (!in_array($mime, $mimesOk, true)) {
+                return '';
+            }
+            $bin = @file_get_contents($filePath);
+            if (!is_string($bin) || $bin === '') {
+                return '';
+            }
+
+            return 'data:' . $mime . ';base64,' . base64_encode($bin);
+        } catch (\Throwable $e) {
+            error_log('TeacherExamController logoEscolaDataUriParaPdf: ' . $e->getMessage());
+            return '';
+        }
+    }
+
+    /**
+     * @param list<int> $ids
+     * @return array<int, string>
+     */
+    private function siglasMateriasPorIds(array $ids): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $ids))));
+        if ($ids === []) {
+            return [];
+        }
+        $placeholders = [];
+        $params = [];
+        foreach ($ids as $i => $id) {
+            $chave = 'id' . $i;
+            $placeholders[] = ':' . $chave;
+            $params[$chave] = $id;
+        }
+        try {
+            $rows = $this->db->fetchAll(
+                'SELECT id, sigla FROM materias WHERE id IN (' . implode(', ', $placeholders) . ')',
+                $params
+            ) ?: [];
+        } catch (\Throwable $e) {
+            return [];
+        }
+        $out = [];
+        foreach ($rows as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $sigla = trim((string) ($row['sigla'] ?? ''));
+            if ($sigla === '') {
+                continue;
+            }
+            $out[(int) ($row['id'] ?? 0)] = $sigla;
+        }
+
+        return $out;
+    }
+
+    private function abreviarNomeMateria(string $nome): string
+    {
+        $mapa = [
+            'arte' => 'ART',
+            'artes' => 'ART',
+            'biologia' => 'BIO',
+            'ciencias' => 'CIE',
+            'educacao fisica' => 'ED.FIS',
+            'filosofia' => 'FIL',
+            'fisica' => 'FIS',
+            'geografia' => 'GEO',
+            'historia' => 'HIS',
+            'ingles' => 'ING',
+            'lingua inglesa' => 'ING',
+            'lingua portuguesa' => 'POR',
+            'matematica' => 'MAT',
+            'portugues' => 'POR',
+            'quimica' => 'QUI',
+            'sociologia' => 'SOC',
+        ];
+        $chave = mb_strtolower(trim($nome), 'UTF-8');
+        $chave = preg_replace('/[áàãâä]/u', 'a', $chave) ?? $chave;
+        $chave = preg_replace('/[éèêë]/u', 'e', $chave) ?? $chave;
+        $chave = preg_replace('/[íìîï]/u', 'i', $chave) ?? $chave;
+        $chave = preg_replace('/[óòõôö]/u', 'o', $chave) ?? $chave;
+        $chave = preg_replace('/[úùûü]/u', 'u', $chave) ?? $chave;
+        $chave = preg_replace('/ç/u', 'c', $chave) ?? $chave;
+        $chave = preg_replace('/[^a-z0-9\s.]/u', '', $chave) ?? $chave;
+        $chave = trim(preg_replace('/\s+/', ' ', $chave) ?? $chave);
+        if ($chave === 'artes') {
+            $chave = 'arte';
+        }
+        if (isset($mapa[$chave])) {
+            return $mapa[$chave];
+        }
+        $partes = preg_split('/\s+/u', $chave) ?: [];
+        $ignorar = ['de', 'da', 'do', 'das', 'dos', 'e', 'em', 'a', 'o'];
+        $base = '';
+        foreach ($partes as $parte) {
+            if ($parte === '' || in_array($parte, $ignorar, true)) {
+                continue;
+            }
+            $base .= mb_strtoupper(mb_substr($parte, 0, 1));
+            if (mb_strlen($base) >= 3) {
+                break;
+            }
+        }
+        if (mb_strlen($base) < 2) {
+            $limpo = preg_replace('/[^a-z]/', '', $chave) ?: '';
+            $base = mb_strtoupper(mb_substr($limpo, 0, 3));
+        }
+
+        return $base;
     }
 
     /**
@@ -3892,15 +5046,79 @@ class TeacherExamController extends BaseController
                 continue;
             }
             $chaves[$chave] = true;
+            $nomeGrade = trim((string) ($pe['professor_nome'] ?? ''));
+            if ($nomeGrade === '' || strcasecmp($nomeGrade, 'Coordenação') === 0) {
+                $nomeGrade = $this->nomesProfessoresDaGrade($mid, array_values($turmaIds));
+            }
             $combos[] = [
                 'professor_id' => 0,
-                'professor_nome' => 'Coordenação',
+                'professor_nome' => $nomeGrade,
                 'materia_id' => $mid,
                 'materia_nome' => (string) ($pe['materia_nome'] ?? ''),
                 'turma_ids' => array_values($turmaIds),
             ];
         }
         return $combos;
+    }
+
+    /**
+     * Nomes dos professores da grade horária para a matéria nas turmas do evento.
+     * Usado quando o vínculo é da coordenação (professor_id vazio) mas a disciplina tem docente na grade.
+     *
+     * @param list<int> $turmaIds
+     */
+    private function nomesProfessoresDaGrade(int $materiaId, array $turmaIds): string
+    {
+        $turmaIds = array_values(array_unique(array_filter(array_map('intval', $turmaIds), static function (int $id): bool {
+            return $id > 0;
+        })));
+        if ($materiaId <= 0 || $turmaIds === []) {
+            return '';
+        }
+        try {
+            if (!$this->db->tableExists('grade_horaria')) {
+                return '';
+            }
+        } catch (\Throwable $e) {
+            return '';
+        }
+
+        $placeholders = [];
+        $params = ['materia_id' => $materiaId];
+        foreach ($turmaIds as $i => $tid) {
+            $chave = 't' . $i;
+            $placeholders[] = ':' . $chave;
+            $params[$chave] = $tid;
+        }
+
+        try {
+            $rows = $this->db->fetchAll(
+                'SELECT DISTINCT p.nome
+                   FROM grade_horaria g
+                   INNER JOIN professores p ON p.id = g.professor_id AND p.ativo = 1
+                  WHERE g.materia_id = :materia_id
+                    AND g.turma_id IN (' . implode(', ', $placeholders) . ')
+                    AND g.professor_id > 0
+                  ORDER BY p.nome ASC',
+                $params
+            ) ?: [];
+        } catch (\Throwable $e) {
+            return '';
+        }
+
+        $nomes = [];
+        foreach ($rows as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $nome = trim((string) ($row['nome'] ?? ''));
+            if ($nome === '') {
+                continue;
+            }
+            $nomes[$nome] = $nome;
+        }
+
+        return implode(', ', array_values($nomes));
     }
 
     /**
@@ -4270,6 +5488,10 @@ class TeacherExamController extends BaseController
         $professorId = (int) ($origem['professor_id'] ?? $origem['professor_id_filtro'] ?? 0);
         $turmaId = (int) ($origem['turma_id'] ?? $origem['turma_id_filtro'] ?? 0);
         $serieId = (int) ($origem['serie_id'] ?? $origem['serie_id_filtro'] ?? 0);
+        $aluno = trim((string) ($origem['aluno'] ?? $origem['aluno_filtro'] ?? ''));
+        if (mb_strlen($aluno) > 120) {
+            $aluno = mb_substr($aluno, 0, 120);
+        }
         $ordenar = (string) ($origem['ordenar'] ?? $origem['ordenar_filtro'] ?? 'nome');
         $ordens = ['nome', 'nome_desc', 'chamada', 'chamada_desc', 'sexo'];
         if (!in_array($ordenar, $ordens, true)) {
@@ -4285,6 +5507,7 @@ class TeacherExamController extends BaseController
             'professor_id' => max(0, $professorId),
             'turma_id' => max(0, $turmaId),
             'serie_id' => max(0, $serieId),
+            'aluno' => $aluno,
             'ordenar' => $ordenar,
             'pagina' => $pagina,
             'por_pagina' => $porPagina,
@@ -4292,7 +5515,7 @@ class TeacherExamController extends BaseController
     }
 
     /**
-     * @param array{materia_id?:int,professor_id?:int,turma_id?:int,serie_id?:int,ordenar?:string,pagina?:int,por_pagina?:int} $filtros
+     * @param array{materia_id?:int,professor_id?:int,turma_id?:int,serie_id?:int,aluno?:string,ordenar?:string,pagina?:int,por_pagina?:int} $filtros
      */
     private function urlLancamentoNotasCoordenacao(int $blocoId, array $filtros = []): string
     {
@@ -4301,6 +5524,7 @@ class TeacherExamController extends BaseController
             'professor_id' => !empty($filtros['professor_id']) ? (int) $filtros['professor_id'] : null,
             'turma_id' => !empty($filtros['turma_id']) ? (int) $filtros['turma_id'] : null,
             'serie_id' => !empty($filtros['serie_id']) ? (int) $filtros['serie_id'] : null,
+            'aluno' => trim((string) ($filtros['aluno'] ?? '')) !== '' ? trim((string) $filtros['aluno']) : null,
             'ordenar' => (($filtros['ordenar'] ?? 'nome') !== 'nome') ? (string) $filtros['ordenar'] : null,
             'pagina' => (!empty($filtros['pagina']) && (int) $filtros['pagina'] > 1) ? (int) $filtros['pagina'] : null,
             'por_pagina' => (!empty($filtros['por_pagina']) && (int) $filtros['por_pagina'] !== 40)
@@ -4497,6 +5721,9 @@ class TeacherExamController extends BaseController
         $cntEmAndamento = 0;
         $cntConcluido = 0;
         $totalAbaixoSeis = 0;
+        $totalEsperadoNotas = 0;
+        $totalComNota = 0;
+        $totalDisciplinas = 0;
 
         foreach ($profRows as $pr) {
             $pid = (int) ($pr['professor_id'] ?? 0);
@@ -4544,27 +5771,37 @@ class TeacherExamController extends BaseController
                 }
             }
 
+            $comLimitado = $totalEsp > 0 ? min($com, $totalEsp) : $com;
             $totalAbaixoSeis += (int) $agg['abaixo_seis'];
+            $totalEsperadoNotas += $totalEsp;
+            $totalComNota += $comLimitado;
 
             if ($totalEsp <= 0) {
                 $status = 'sem_alunos';
             } elseif ($com <= 0) {
                 $status = 'nao_iniciado';
                 $cntNaoIniciado++;
+                $totalDisciplinas++;
             } elseif ($com >= $totalEsp) {
                 $status = 'concluido';
                 $cntConcluido++;
+                $totalDisciplinas++;
             } else {
                 $status = 'em_andamento';
                 $cntEmAndamento++;
+                $totalDisciplinas++;
             }
 
             $matNome = $pr['materia_nome'] ?? 'Sem matéria';
             if (!isset($lancamentoPorMateria[$matNome])) {
                 $lancamentoPorMateria[$matNome] = [];
             }
+            $nomeProf = trim((string) ($pr['professor_nome'] ?? ''));
+            if ($nomeProf === '' || strcasecmp($nomeProf, 'Coordenação') === 0) {
+                $nomeProf = $this->nomesProfessoresDaGrade($mid, $turmaIds);
+            }
             $lancamentoPorMateria[$matNome][] = [
-                'professor_nome' => $pid > 0 ? (string) ($pr['professor_nome'] ?? '') : 'Coordenação',
+                'professor_nome' => $nomeProf,
                 'professor_id' => $pid,
                 'materia_id' => $mid,
                 'materia_nome' => $matNome,
@@ -4577,11 +5814,18 @@ class TeacherExamController extends BaseController
             ];
         }
 
+        $faltamLancar = max(0, $totalEsperadoNotas - $totalComNota);
         $contagem = [
+            'ln_faltam' => $faltamLancar,
+            'ln_lancadas' => $totalComNota,
+            'ln_esperadas' => $totalEsperadoNotas,
+            'ln_disciplinas_concluidas' => $cntConcluido,
+            'ln_disciplinas_total' => $totalDisciplinas,
+            'ln_abaixo_seis' => $totalAbaixoSeis,
+            // chaves antigas (compat)
             'ln_nao_iniciado' => $cntNaoIniciado,
             'ln_em_andamento' => $cntEmAndamento,
             'ln_concluido' => $cntConcluido,
-            'ln_abaixo_seis' => $totalAbaixoSeis,
             'em_andamento' => 0,
             'enviada' => 0,
             'nao_enviada' => 0,

@@ -2,17 +2,35 @@
 $bloco = $bloco ?? [];
 $linhas = $linhas ?? [];
 $materiasFiltro = $materias_filtro ?? [];
+$combosFiltro = is_array($combos_filtro ?? null) ? $combos_filtro : [];
 $professoresFiltro = is_array($professores_filtro ?? null) ? $professores_filtro : [];
 $turmasFiltro = $turmas_filtro ?? [];
 $seriesFiltro = $series_filtro ?? [];
 $materiaIdFiltro = (int) ($materia_id_filtro ?? 0);
+$materiaNomeFiltro = trim((string) ($materia_nome_filtro ?? ''));
+if ($materiaNomeFiltro === '' && $materiaIdFiltro > 0) {
+    $materiaNomeFiltro = trim((string) ($materiasFiltro[$materiaIdFiltro] ?? ''));
+}
 $professorIdFiltro = (int) ($professor_id_filtro ?? 0);
 $professorNomeFiltro = trim((string) ($professor_nome_filtro ?? ''));
 if ($professorNomeFiltro === '' && $professorIdFiltro > 0) {
     $professorNomeFiltro = trim((string) ($professoresFiltro[$professorIdFiltro] ?? ''));
 }
+if ($professorNomeFiltro === '' && $combosFiltro !== []) {
+    foreach ($combosFiltro as $comboNomeUi) {
+        if ((int) ($comboNomeUi['materia_id'] ?? 0) === $materiaIdFiltro
+            && (int) ($comboNomeUi['professor_id'] ?? 0) === $professorIdFiltro) {
+            $professorNomeFiltro = trim((string) ($comboNomeUi['professor_nome'] ?? ''));
+            if ($materiaNomeFiltro === '') {
+                $materiaNomeFiltro = trim((string) ($comboNomeUi['materia_nome'] ?? ''));
+            }
+            break;
+        }
+    }
+}
 $turmaIdFiltro = (int) ($turma_id_filtro ?? 0);
 $serieIdFiltro = (int) ($serie_id_filtro ?? 0);
+$alunoFiltro = trim((string) ($aluno_filtro ?? ''));
 $ordenarFiltro = (string) ($ordenar_filtro ?? 'nome');
 $ordensOk = ['nome', 'nome_desc', 'chamada', 'chamada_desc', 'sexo'];
 if (!in_array($ordenarFiltro, $ordensOk, true)) {
@@ -25,7 +43,6 @@ if (!in_array($porPagina, [20, 40, 60, 100], true)) {
 }
 $totalLinhas = (int) ($total_linhas ?? count($linhas));
 $totalPaginas = max(1, (int) ($total_paginas ?? 1));
-$historico = is_array($historico_alteracoes ?? null) ? $historico_alteracoes : [];
 $edicaoDesbloqueada = !empty($edicao_desbloqueada);
 $csrfToken = $csrf_token ?? '';
 $flash = $flash ?? [];
@@ -44,35 +61,46 @@ if ($escalaMax > 100) {
 }
 $escalaMaxRotulo = (string) (int) $escalaMax;
 \App\Modulos\EventosAvaliativos\Services\RetornoListaProva::registrar($blocoId);
-$urlVoltarLista = \App\Modulos\EventosAvaliativos\Services\RetornoListaProva::endereco($blocoId);
+$modEventosAvaliativos = \App\Core\LayoutHelper::isModuleEnabled('eventos_avaliativos');
+$urlVoltarGerenciar = URL . '/admin/provas/blocos/' . $blocoId . '/gerenciar';
+$urlVoltarLista = $urlVoltarGerenciar;
 $actionFiltro = URL . '/admin/provas/blocos/' . $blocoId . '/lancar-notas-coordenacao';
 $urlDesbloquear = URL . '/admin/provas/blocos/' . $blocoId . '/lancar-notas-coordenacao/desbloquear';
-$modEventosAvaliativos = \App\Core\LayoutHelper::isModuleEnabled('eventos_avaliativos');
-$nomeEventoTrilha = trim((string) ($bloco['titulo'] ?? 'Evento'));
+$nomeEventoHeader = trim((string) ($bloco['titulo'] ?? 'Evento'));
 $eventoAvaliativoId = (int) ($bloco['evento_avaliativo_id'] ?? 0);
 if ($modEventosAvaliativos && $eventoAvaliativoId > 0) {
     try {
         $eventoPai = (new \App\Modulos\EventosAvaliativos\Models\EventoAvaliativo())->findById($eventoAvaliativoId);
         $nomePai = trim((string) ($eventoPai['nome'] ?? ''));
         if ($nomePai !== '') {
-            $nomeEventoTrilha = $nomePai;
+            $nomeEventoHeader = $nomePai;
         }
     } catch (\Throwable $e) {
         // Mantém o título do bloco.
     }
 }
-if ($modEventosAvaliativos) {
-    $trilhaItens = \App\Helpers\TrilhaAdmin::montar('', $nomeEventoTrilha, [
-        ['rotulo' => 'Acadêmico', 'url' => '/admin/academico'],
-        ['rotulo' => 'Eventos Avaliativos', 'url' => '/admin/eventos-avaliativos'],
-        ['rotulo' => 'Chaveamento', 'url' => $urlVoltarLista],
-        ['rotulo' => $nomeEventoTrilha],
-    ]);
+$nomeProfCabecalho = $professorNomeFiltro;
+if ($nomeProfCabecalho !== '' && strcasecmp($nomeProfCabecalho, 'Coordenação') === 0) {
+    $nomeProfCabecalho = '';
 }
+$subtituloPartes = ['Lançamento de notas'];
+if (!$notaUnicaTodasMaterias && $materiaNomeFiltro !== '') {
+    $subtituloPartes[] = $materiaNomeFiltro;
+}
+if ($nomeProfCabecalho !== '') {
+    $subtituloPartes[] = $nomeProfCabecalho;
+}
+$subtituloHeader = implode(' • ', $subtituloPartes);
 
 $filtrosAtivos = [];
-if (!$notaUnicaTodasMaterias && $professorIdFiltro > 0) {
-    $filtrosAtivos[] = 'Professor: ' . ($professorNomeFiltro !== '' ? $professorNomeFiltro : ('#' . $professorIdFiltro));
+if ($alunoFiltro !== '') {
+    $filtrosAtivos[] = 'Aluno: ' . $alunoFiltro;
+}
+if (!$notaUnicaTodasMaterias && $professorIdFiltro > 0 && $nomeProfCabecalho !== '') {
+    $filtrosAtivos[] = 'Professor: ' . $nomeProfCabecalho;
+}
+if (!$notaUnicaTodasMaterias && $materiaNomeFiltro !== '') {
+    $filtrosAtivos[] = 'Matéria: ' . $materiaNomeFiltro;
 }
 if ($serieIdFiltro > 0) {
     $filtrosAtivos[] = 'Série: ' . ($seriesFiltro[$serieIdFiltro] ?? ('#' . $serieIdFiltro));
@@ -91,9 +119,12 @@ $filtrosAtivos[] = 'Ordem: ' . ($rotulosOrdenar[$ordenarFiltro] ?? $ordenarFiltr
 
 $qsBase = array_filter([
     'materia_id' => $materiaIdFiltro > 0 ? $materiaIdFiltro : null,
-    'professor_id' => $professorIdFiltro > 0 ? $professorIdFiltro : null,
+    'professor_id' => (!$notaUnicaTodasMaterias && $combosFiltro !== [])
+        ? $professorIdFiltro
+        : ($professorIdFiltro > 0 ? $professorIdFiltro : null),
     'turma_id' => $turmaIdFiltro > 0 ? $turmaIdFiltro : null,
     'serie_id' => $serieIdFiltro > 0 ? $serieIdFiltro : null,
+    'aluno' => $alunoFiltro !== '' ? $alunoFiltro : null,
     'ordenar' => $ordenarFiltro !== 'nome' ? $ordenarFiltro : null,
     'por_pagina' => $porPagina !== 40 ? $porPagina : null,
 ], static fn($v) => $v !== null && $v !== '');
@@ -107,16 +138,78 @@ $urlPagina = static function (int $p) use ($actionFiltro, $qsBase): string {
 };
 ?>
 
-<?php if (!empty($trilhaItens) && is_array($trilhaItens) && !\App\Helpers\TrilhaAdmin::jaRenderizada() && count($trilhaItens) >= 2): ?>
-<div class="mb-4">
-    <?php include \App\Core\ViewPaths::layoutComponent('trilha.php'); ?>
+<?php if ($modEventosAvaliativos): ?>
+<?php
+$page_header_title = $nomeEventoHeader;
+$page_header_subtitle = $subtituloHeader;
+$page_header_icon = 'fa-solid fa-clipboard-check';
+$page_header_actions = '';
+$trilhaItens = \App\Helpers\TrilhaAdmin::montar(
+    '',
+    $nomeEventoHeader,
+    \App\Modulos\EventosAvaliativos\Services\RetornoListaProva::trilhaParaBloco($blocoId, $nomeEventoHeader)
+);
+$btnCabecalho = 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-gray-300 bg-white text-gray-700 text-sm font-medium hover:bg-gray-50';
+?>
+<div class="[&>div]:!mb-2">
+<?php include \App\Core\ViewPaths::adminPartial('page_header_list.php'); ?>
 </div>
-<?php endif; ?>
-
+<hr class="border-0 border-t border-gray-200 my-0">
+<div class="py-2.5 flex flex-wrap items-center justify-between gap-2">
+    <a href="<?= htmlspecialchars($urlVoltarGerenciar, ENT_QUOTES, 'UTF-8') ?>" class="<?= $btnCabecalho ?>">
+        <i class="fa-solid fa-arrow-left text-gray-500 text-xs" aria-hidden="true"></i>
+        Voltar
+    </a>
+    <div class="flex flex-wrap items-center gap-2 justify-end">
+        <button type="button" data-csp-click="openFilterDrawer" class="<?= $btnCabecalho ?>">
+            <i class="fa-solid fa-filter text-xs" aria-hidden="true"></i>
+            Filtros
+        </button>
+        <button type="button" data-csp-click="openLogDrawer"
+                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-800 text-sm font-medium hover:bg-indigo-100">
+            <i class="fa-solid fa-clock-rotate-left text-xs" aria-hidden="true"></i>
+            Log
+        </button>
+        <button type="button" data-csp-click="openImportarDrawer"
+                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-emerald-300 bg-white text-gray-700 text-sm font-medium hover:bg-emerald-50">
+            <i class="fa-solid fa-file-import text-emerald-600 text-xs" aria-hidden="true"></i>
+            Importar planilha
+        </button>
+        <?php if ($enacColagHabilitado): ?>
+        <button type="button" data-csp-click="openImportarEnacDrawer"
+                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-sky-300 bg-white text-sky-900 text-sm font-medium hover:bg-sky-50">
+            <i class="fa-solid fa-calculator text-sky-600 text-xs" aria-hidden="true"></i>
+            Importar ENAC
+        </button>
+        <?php endif; ?>
+        <?php if (!$edicaoDesbloqueada): ?>
+        <button type="button" id="btnDesbloquearEdicao" data-csp-click="abrirModalSenha"
+                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-amber-300 bg-amber-50 text-amber-900 text-sm font-semibold hover:bg-amber-100">
+            <i class="fa-solid fa-lock text-xs" aria-hidden="true"></i>
+            Desbloquear edição
+        </button>
+        <?php else: ?>
+        <span class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-800 text-sm font-medium">
+            <i class="fa-solid fa-lock-open text-xs" aria-hidden="true"></i>
+            Edição liberada
+        </span>
+        <?php endif; ?>
+    </div>
+</div>
+<hr class="border-0 border-t border-gray-200 mt-0 mb-6">
+<?php else: ?>
 <div class="mb-6 flex flex-wrap justify-between items-start gap-4">
     <div>
-        <h2 class="text-2xl font-bold text-gray-900">Lançamento de notas (Coordenação)</h2>
+        <h2 class="text-2xl font-bold text-gray-900">Lançamento de notas</h2>
         <p class="text-gray-600 mt-1"><?= htmlspecialchars((string) ($bloco['titulo'] ?? '')) ?></p>
+        <?php if (!$notaUnicaTodasMaterias && $materiaNomeFiltro !== ''): ?>
+        <p class="text-sm text-gray-700 mt-2">
+            <span class="font-semibold"><?= htmlspecialchars($materiaNomeFiltro, ENT_QUOTES, 'UTF-8') ?></span>
+            <?php if ($nomeProfCabecalho !== ''): ?>
+            <span class="text-gray-500">·</span> <?= htmlspecialchars($nomeProfCabecalho, ENT_QUOTES, 'UTF-8') ?>
+            <?php endif; ?>
+        </p>
+        <?php endif; ?>
     </div>
     <div class="flex flex-wrap gap-2">
         <button type="button" data-csp-click="openFilterDrawer"
@@ -124,10 +217,10 @@ $urlPagina = static function (int $p) use ($actionFiltro, $qsBase): string {
             <i class="fa-solid fa-filter" aria-hidden="true"></i>
             Filtros
         </button>
-        <button type="button" data-csp-click="openHistoricoDrawer"
+        <button type="button" data-csp-click="openLogDrawer"
                 class="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-800 text-sm font-medium hover:bg-indigo-100">
             <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>
-            Histórico
+            Log
         </button>
         <button type="button" data-csp-click="openImportarDrawer"
                 class="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-800 text-sm font-medium hover:bg-emerald-100">
@@ -153,12 +246,13 @@ $urlPagina = static function (int $p) use ($actionFiltro, $qsBase): string {
             Edição liberada
         </span>
         <?php endif; ?>
-        <a href="<?= htmlspecialchars($urlVoltarLista, ENT_QUOTES, 'UTF-8') ?>"
+        <a href="<?= htmlspecialchars($urlVoltarGerenciar, ENT_QUOTES, 'UTF-8') ?>"
            class="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-gray-300 text-gray-700 text-sm font-medium hover:bg-gray-50">
             ← Voltar
         </a>
     </div>
 </div>
+<?php endif; ?>
 
 <?php if (!empty($flash['message'])): ?>
 <?php
@@ -182,14 +276,11 @@ if ($tipoFlash === 'error') {
     <span class="text-xs text-gray-500"><?= (int) $totalLinhas ?> aluno(s) · página <?= (int) $pagina ?>/<?= (int) $totalPaginas ?></span>
 </div>
 
-<p class="text-xs text-gray-500 mb-4">
-    Notas de 0 a <?= htmlspecialchars($escalaMaxRotulo, ENT_QUOTES, 'UTF-8') ?>.
-    Notas novas podem ser lançadas normalmente. Notas já salvas ficam bloqueadas até você confirmar com a senha de acesso.
-    A planilha usa o código do aluno, a disciplina e a nota.
-    <?php if ($notaUnicaTodasMaterias): ?>
-        <span class="text-violet-800">Neste evento a nota é única e replica para todas as matérias. Na planilha, a disciplina pode ficar em branco.</span>
-    <?php endif; ?>
+<?php if ($notaUnicaTodasMaterias): ?>
+<p class="text-xs text-violet-800 mb-4">
+    Neste evento a nota é única e replica para todas as matérias. Na planilha, a disciplina pode ficar em branco.
 </p>
+<?php endif; ?>
 
 <form method="post" action="<?= URL ?>/admin/provas/blocos/<?= $blocoId ?>/lancar-notas-coordenacao" class="space-y-4" id="formLancamentoNotas">
     <input type="hidden" name="_token" value="<?= htmlspecialchars((string) $csrfToken) ?>">
@@ -197,6 +288,7 @@ if ($tipoFlash === 'error') {
     <input type="hidden" name="professor_id_filtro" value="<?= $professorIdFiltro ?>">
     <input type="hidden" name="turma_id_filtro" value="<?= $turmaIdFiltro ?>">
     <input type="hidden" name="serie_id_filtro" value="<?= $serieIdFiltro ?>">
+    <input type="hidden" name="aluno_filtro" value="<?= htmlspecialchars($alunoFiltro, ENT_QUOTES, 'UTF-8') ?>">
     <input type="hidden" name="ordenar_filtro" value="<?= htmlspecialchars($ordenarFiltro) ?>">
     <input type="hidden" name="pagina" value="<?= (int) $pagina ?>">
     <input type="hidden" name="por_pagina" value="<?= (int) $porPagina ?>">
@@ -205,56 +297,6 @@ if ($tipoFlash === 'error') {
     <div id="status-autosave-notas" class="hidden px-4 py-2 rounded-lg text-sm border" role="status" aria-live="polite"></div>
 
     <div class="bg-white rounded-xl shadow-lg overflow-hidden">
-        <?php if (!$notaUnicaTodasMaterias && count($materiasFiltro) > 0): ?>
-        <div class="flex flex-wrap border-b border-gray-200 px-2" role="tablist" aria-label="Disciplinas">
-            <?php foreach ($materiasFiltro as $midAba => $nomeAba): ?>
-                <?php
-                $qAba = $qsBase;
-                $qAba['materia_id'] = (int) $midAba;
-                unset($qAba['pagina'], $qAba['professor_id']);
-                $qsAba = http_build_query($qAba);
-                $ativa = (int) $midAba === $materiaIdFiltro;
-                ?>
-                <a href="<?= htmlspecialchars($qsAba !== '' ? $actionFiltro . '?' . $qsAba : $actionFiltro) ?>"
-                   role="tab"
-                   aria-selected="<?= $ativa ? 'true' : 'false' ?>"
-                   class="shrink-0 px-4 py-3 text-sm font-semibold border-b-2 -mb-px whitespace-nowrap <?= $ativa ? 'border-blue-600 text-blue-700' : 'border-transparent text-gray-500 hover:text-gray-800 hover:border-gray-300' ?>">
-                    <?= htmlspecialchars((string) $nomeAba) ?>
-                </a>
-            <?php endforeach; ?>
-        </div>
-        <?php endif; ?>
-        <?php if ($mostrarProfessor && count($professoresFiltro) > 1): ?>
-        <div class="flex flex-wrap gap-2 px-4 py-3 border-b border-gray-100 bg-slate-50" role="tablist" aria-label="Professores">
-            <?php
-            $qTodosProf = $qsBase;
-            unset($qTodosProf['pagina'], $qTodosProf['professor_id']);
-            $qsTodosProf = http_build_query($qTodosProf);
-            $todosProfAtivo = $professorIdFiltro <= 0;
-            ?>
-            <a href="<?= htmlspecialchars($qsTodosProf !== '' ? $actionFiltro . '?' . $qsTodosProf : $actionFiltro) ?>"
-               role="tab"
-               aria-selected="<?= $todosProfAtivo ? 'true' : 'false' ?>"
-               class="inline-flex items-center px-3 py-1.5 rounded-full text-xs font-semibold <?= $todosProfAtivo ? 'bg-blue-600 text-white' : 'bg-white text-gray-700 border border-gray-300 hover:bg-gray-50' ?>">
-                Todos os professores
-            </a>
-            <?php foreach ($professoresFiltro as $pidAba => $nomeProfAba): ?>
-                <?php
-                $qProf = $qsBase;
-                $qProf['professor_id'] = (int) $pidAba;
-                unset($qProf['pagina']);
-                $qsProf = http_build_query($qProf);
-                $profAtivo = (int) $pidAba === $professorIdFiltro;
-                ?>
-                <a href="<?= htmlspecialchars($qsProf !== '' ? $actionFiltro . '?' . $qsProf : $actionFiltro) ?>"
-                   role="tab"
-                   aria-selected="<?= $profAtivo ? 'true' : 'false' ?>"
-                   class="inline-flex items-center px-3 py-1.5 rounded-full text-xs font-semibold <?= $profAtivo ? 'bg-blue-600 text-white' : 'bg-white text-gray-700 border border-gray-300 hover:bg-gray-50' ?>">
-                    <?= htmlspecialchars((string) $nomeProfAba) ?>
-                </a>
-            <?php endforeach; ?>
-        </div>
-        <?php endif; ?>
         <div class="overflow-x-auto">
             <table class="min-w-full divide-y divide-gray-200 text-sm">
                 <thead class="bg-gray-50">
@@ -411,20 +453,6 @@ if ($tipoFlash === 'error') {
     </div>
     <?php endif; ?>
 
-    <?php if (!empty($linhas)): ?>
-    <div class="flex flex-wrap items-center gap-3">
-        <p class="text-sm text-gray-500">
-            As notas entram na fila e salvam sozinhas ao digitar. O botão abaixo é opcional.
-        </p>
-        <button type="submit" class="btn-primary-custom inline-flex items-center px-6 py-3 rounded-lg font-semibold hover:opacity-90">
-            Salvar tudo agora
-        </button>
-        <a href="<?= htmlspecialchars($urlVoltarLista, ENT_QUOTES, 'UTF-8') ?>"
-           class="inline-flex items-center px-6 py-3 rounded-lg border border-gray-300 text-gray-700 font-medium hover:bg-gray-50">
-            Voltar
-        </a>
-    </div>
-    <?php endif; ?>
 </form>
 
 <!-- Offcanvas importar planilha -->
@@ -600,63 +628,72 @@ if ($tipoFlash === 'error') {
             <i class="fa-solid fa-xmark text-xl" aria-hidden="true"></i>
         </button>
     </div>
-    <form method="get" action="<?= htmlspecialchars($actionFiltro) ?>" class="flex-1 overflow-y-auto px-6 py-5 space-y-4">
-        <?php if ($materiaIdFiltro > 0): ?>
-        <input type="hidden" name="materia_id" value="<?= $materiaIdFiltro ?>">
-        <?php endif; ?>
-        <?php if (!$notaUnicaTodasMaterias && count($professoresFiltro) > 0): ?>
-        <div>
-            <label for="professor_id" class="block text-sm font-medium text-gray-700 mb-1">Professor</label>
-            <select id="professor_id" name="professor_id" class="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white">
-                <option value="0" <?= $professorIdFiltro === 0 ? 'selected' : '' ?>>Todos os professores</option>
-                <?php foreach ($professoresFiltro as $pidOpt => $pnome): ?>
-                    <option value="<?= (int) $pidOpt ?>" <?= $professorIdFiltro === (int) $pidOpt ? 'selected' : '' ?>>
-                        <?= htmlspecialchars((string) $pnome) ?>
-                    </option>
-                <?php endforeach; ?>
-            </select>
-            <p class="mt-1 text-xs text-gray-500">Na importação do Word, a nota vai só para o professor escolhido (ou para todos, se deixar esta opção).</p>
+    <form method="get" action="<?= htmlspecialchars($actionFiltro) ?>" class="flex flex-col flex-1 overflow-hidden">
+        <div class="flex-1 overflow-y-auto px-6 py-5 space-y-4">
+            <?php if ($materiaIdFiltro > 0): ?>
+            <input type="hidden" name="materia_id" value="<?= $materiaIdFiltro ?>">
+            <?php endif; ?>
+            <div>
+                <label for="filtro_aluno" class="block text-sm font-medium text-gray-700 mb-1.5">Aluno</label>
+                <input id="filtro_aluno" type="search" name="aluno" value="<?= htmlspecialchars($alunoFiltro, ENT_QUOTES, 'UTF-8') ?>"
+                       placeholder="Nome, código ou RA"
+                       autocomplete="off"
+                       class="w-full px-3 py-2 border border-gray-300 rounded-lg">
+            </div>
+            <?php if (!$notaUnicaTodasMaterias && count($professoresFiltro) > 0): ?>
+            <div>
+                <label for="professor_id" class="block text-sm font-medium text-gray-700 mb-1.5">Professor</label>
+                <select id="professor_id" name="professor_id" class="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white">
+                    <option value="0" <?= $professorIdFiltro === 0 ? 'selected' : '' ?>>Todos os professores</option>
+                    <?php foreach ($professoresFiltro as $pidOpt => $pnome): ?>
+                        <option value="<?= (int) $pidOpt ?>" <?= $professorIdFiltro === (int) $pidOpt ? 'selected' : '' ?>>
+                            <?= htmlspecialchars((string) $pnome) ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+                <p class="mt-1 text-xs text-gray-500">Na importação do Word, a nota vai só para o professor escolhido (ou para todos, se deixar esta opção).</p>
+            </div>
+            <?php endif; ?>
+            <div>
+                <label for="serie_id" class="block text-sm font-medium text-gray-700 mb-1.5">Série</label>
+                <select id="serie_id" name="serie_id" class="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white">
+                    <option value="0" <?= $serieIdFiltro === 0 ? 'selected' : '' ?>>Todas as séries</option>
+                    <?php foreach ($seriesFiltro as $sid => $snome): ?>
+                        <option value="<?= (int) $sid ?>" <?= $serieIdFiltro === (int) $sid ? 'selected' : '' ?>>
+                            <?= htmlspecialchars((string) $snome) ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div>
+                <label for="turma_id" class="block text-sm font-medium text-gray-700 mb-1.5">Turma</label>
+                <select id="turma_id" name="turma_id" class="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white">
+                    <option value="0" <?= $turmaIdFiltro === 0 ? 'selected' : '' ?>>Todas as turmas</option>
+                    <?php foreach ($turmasFiltro as $tid => $tnome): ?>
+                        <option value="<?= (int) $tid ?>" <?= $turmaIdFiltro === (int) $tid ? 'selected' : '' ?>>
+                            <?= htmlspecialchars((string) $tnome) ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div>
+                <label for="ordenar" class="block text-sm font-medium text-gray-700 mb-1.5">Ordenar por</label>
+                <select id="ordenar" name="ordenar" class="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white">
+                    <?php foreach ($rotulosOrdenar as $val => $lab): ?>
+                        <option value="<?= htmlspecialchars($val) ?>" <?= $ordenarFiltro === $val ? 'selected' : '' ?>><?= htmlspecialchars($lab) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div>
+                <label for="por_pagina" class="block text-sm font-medium text-gray-700 mb-1.5">Por página</label>
+                <select id="por_pagina" name="por_pagina" class="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white">
+                    <?php foreach ([20, 40, 60, 100] as $n): ?>
+                        <option value="<?= $n ?>" <?= $porPagina === $n ? 'selected' : '' ?>><?= $n ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
         </div>
-        <?php endif; ?>
-        <div>
-            <label for="serie_id" class="block text-sm font-medium text-gray-700 mb-1">Série</label>
-            <select id="serie_id" name="serie_id" class="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white">
-                <option value="0" <?= $serieIdFiltro === 0 ? 'selected' : '' ?>>Todas as séries</option>
-                <?php foreach ($seriesFiltro as $sid => $snome): ?>
-                    <option value="<?= (int) $sid ?>" <?= $serieIdFiltro === (int) $sid ? 'selected' : '' ?>>
-                        <?= htmlspecialchars((string) $snome) ?>
-                    </option>
-                <?php endforeach; ?>
-            </select>
-        </div>
-        <div>
-            <label for="turma_id" class="block text-sm font-medium text-gray-700 mb-1">Turma</label>
-            <select id="turma_id" name="turma_id" class="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white">
-                <option value="0" <?= $turmaIdFiltro === 0 ? 'selected' : '' ?>>Todas as turmas</option>
-                <?php foreach ($turmasFiltro as $tid => $tnome): ?>
-                    <option value="<?= (int) $tid ?>" <?= $turmaIdFiltro === (int) $tid ? 'selected' : '' ?>>
-                        <?= htmlspecialchars((string) $tnome) ?>
-                    </option>
-                <?php endforeach; ?>
-            </select>
-        </div>
-        <div>
-            <label for="ordenar" class="block text-sm font-medium text-gray-700 mb-1">Ordenar por</label>
-            <select id="ordenar" name="ordenar" class="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white">
-                <?php foreach ($rotulosOrdenar as $val => $lab): ?>
-                    <option value="<?= htmlspecialchars($val) ?>" <?= $ordenarFiltro === $val ? 'selected' : '' ?>><?= htmlspecialchars($lab) ?></option>
-                <?php endforeach; ?>
-            </select>
-        </div>
-        <div>
-            <label for="por_pagina" class="block text-sm font-medium text-gray-700 mb-1">Por página</label>
-            <select id="por_pagina" name="por_pagina" class="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white">
-                <?php foreach ([20, 40, 60, 100] as $n): ?>
-                    <option value="<?= $n ?>" <?= $porPagina === $n ? 'selected' : '' ?>><?= $n ?></option>
-                <?php endforeach; ?>
-            </select>
-        </div>
-        <div class="pt-2 flex gap-3">
+        <div class="px-6 py-4 border-t border-gray-200 bg-gray-50 flex gap-3">
             <a href="<?= htmlspecialchars($actionFiltro) ?>"
                class="flex-1 px-4 py-2.5 border border-gray-300 rounded-lg text-sm font-medium text-center text-gray-700 bg-white hover:bg-gray-50">
                 Limpar
@@ -669,51 +706,47 @@ if ($tipoFlash === 'error') {
     </form>
 </aside>
 
-<!-- Offcanvas histórico -->
-<div id="historicoDrawerBackdrop" class="fixed inset-0 bg-black/40 z-40 hidden" data-csp-click="closeHistoricoDrawer"></div>
-<aside id="historicoDrawer"
-       class="fixed inset-y-0 right-0 z-50 w-full max-w-lg bg-white shadow-2xl transform translate-x-full transition-transform duration-200 ease-out flex flex-col"
-       aria-hidden="true">
-    <div class="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
-        <h3 class="text-lg font-semibold text-gray-900">Histórico de alterações</h3>
+<!-- Offcanvas Log -->
+<div id="logDrawerBackdrop" class="fixed inset-0 bg-black/40 z-40 hidden" data-csp-click="closeLogDrawer"></div>
+<aside id="logDrawer"
+       class="fixed inset-y-0 right-0 z-50 w-full max-w-3xl bg-white shadow-2xl transform translate-x-full transition-transform duration-200 ease-out flex flex-col"
+       aria-hidden="true"
+       data-url-log="<?= htmlspecialchars(URL . '/admin/provas/blocos/' . $blocoId . '/lancar-notas-coordenacao/log', ENT_QUOTES, 'UTF-8') ?>">
+    <div class="px-6 py-4 border-b border-gray-200 flex items-center justify-between gap-3">
+        <h3 class="text-lg font-semibold text-gray-900">Log</h3>
         <a href="<?= htmlspecialchars($actionFiltro . '?exportar=historico_excel') ?>"
-           class="ml-auto mr-3 inline-flex items-center gap-2 text-sm font-medium text-emerald-700 hover:underline">
+           class="ml-auto inline-flex items-center gap-2 text-sm font-medium text-emerald-700 hover:underline">
             <i class="fa-solid fa-file-excel" aria-hidden="true"></i> Baixar Excel
         </a>
-        <button type="button" data-csp-click="closeHistoricoDrawer" class="text-gray-400 hover:text-gray-600" aria-label="Fechar">
+        <button type="button" data-csp-click="closeLogDrawer" class="text-gray-400 hover:text-gray-600" aria-label="Fechar">
             <i class="fa-solid fa-xmark text-xl" aria-hidden="true"></i>
         </button>
     </div>
-    <div class="flex-1 overflow-y-auto px-6 py-4 space-y-3">
-        <?php if ($historico === []): ?>
-            <p class="text-sm text-gray-500">Nenhuma alteração registrada ainda. Rode a migration <code class="text-xs bg-gray-100 px-1 rounded">2026_09_29_provas_blocos_notas_lancadas_log</code> se a tabela ainda não existir.</p>
-        <?php else: ?>
-            <p class="text-xs text-gray-600">O ID segue a sequência de alterações de todos os eventos da escola. Pode haver intervalos entre os IDs deste evento.</p>
-            <?php foreach ($historico as $h): ?>
-                <?php
-                $quando = !empty($h['criado_em']) ? date('d/m/Y H:i', strtotime((string) $h['criado_em'])) : '—';
-                $na = $h['nota_anterior'];
-                $nn = $h['nota_nova'];
-                $naTxt = ($na === null || $na === '') ? '—' : number_format((float) $na, 2, ',', '.');
-                $nnTxt = ($nn === null || $nn === '') ? '—' : number_format((float) $nn, 2, ',', '.');
-                ?>
-                <div class="rounded-lg border border-gray-200 p-3 text-sm">
-                    <div class="flex justify-between gap-2 text-xs text-gray-500 mb-1">
-                        <span>ID #<?= htmlspecialchars((string) $h['id'], ENT_QUOTES, 'UTF-8') ?> · <?= htmlspecialchars($quando) ?></span>
-                        <span><?= htmlspecialchars((string) ($h['alterado_por_nome'] ?? 'Sistema')) ?></span>
-                    </div>
-                    <p class="font-medium text-gray-900"><?= htmlspecialchars((string) ($h['aluno_nome'] ?? '')) ?></p>
-                    <p class="text-gray-600 text-xs mt-0.5">
-                        <?= htmlspecialchars((string) ($h['materia_nome'] ?? '')) ?>
-                        · <?= htmlspecialchars((string) ($h['turma_nome'] ?? '')) ?>
-                    </p>
-                    <p class="mt-2 text-gray-800">
-                        Nota: <span class="font-semibold"><?= htmlspecialchars($naTxt) ?></span>
-                        → <span class="font-semibold text-indigo-700"><?= htmlspecialchars($nnTxt) ?></span>
-                    </p>
-                </div>
-            <?php endforeach; ?>
-        <?php endif; ?>
+    <div id="logDrawerScroll" class="flex-1 overflow-y-auto px-4 py-4">
+        <div class="overflow-x-auto rounded-lg border border-gray-200">
+            <table class="min-w-full divide-y divide-gray-200 text-sm">
+                <thead class="bg-gray-50 sticky top-0 z-10">
+                    <tr>
+                        <th class="px-3 py-2 text-left text-xs font-medium uppercase tracking-wider text-gray-500">ID</th>
+                        <th class="px-3 py-2 text-left text-xs font-medium uppercase tracking-wider text-gray-500">Quando</th>
+                        <th class="px-3 py-2 text-left text-xs font-medium uppercase tracking-wider text-gray-500">Aluno</th>
+                        <th class="px-3 py-2 text-left text-xs font-medium uppercase tracking-wider text-gray-500">Matéria</th>
+                        <th class="px-3 py-2 text-left text-xs font-medium uppercase tracking-wider text-gray-500">Turma</th>
+                        <th class="px-3 py-2 text-left text-xs font-medium uppercase tracking-wider text-gray-500">Nota</th>
+                        <th class="px-3 py-2 text-left text-xs font-medium uppercase tracking-wider text-gray-500">Por</th>
+                    </tr>
+                </thead>
+                <tbody id="logDrawerBody" class="divide-y divide-gray-200 bg-white"></tbody>
+            </table>
+        </div>
+        <p id="logDrawerVazio" class="hidden text-sm text-gray-500 mt-4">Nenhuma alteração registrada ainda.</p>
+        <p id="logDrawerErro" class="hidden text-sm text-red-600 mt-4"></p>
+        <div id="logDrawerSentinela" class="h-8 flex items-center justify-center">
+            <span id="logDrawerCarregando" class="hidden text-xs text-gray-500">
+                <i class="fa-solid fa-spinner fa-spin mr-1" aria-hidden="true"></i> Carregando…
+            </span>
+            <span id="logDrawerFim" class="hidden text-xs text-gray-400">Fim do log</span>
+        </div>
     </div>
 </aside>
 
@@ -1040,16 +1073,129 @@ if ($tipoFlash === 'error') {
         d.setAttribute('aria-hidden', 'true');
         document.body.style.overflow = '';
     };
-    window.openHistoricoDrawer = function () {
-        document.getElementById('historicoDrawerBackdrop').classList.remove('hidden');
-        var d = document.getElementById('historicoDrawer');
+    var logDrawer = document.getElementById('logDrawer');
+    var logScroll = document.getElementById('logDrawerScroll');
+    var logBody = document.getElementById('logDrawerBody');
+    var logVazio = document.getElementById('logDrawerVazio');
+    var logErro = document.getElementById('logDrawerErro');
+    var logCarregando = document.getElementById('logDrawerCarregando');
+    var logFim = document.getElementById('logDrawerFim');
+    var logSentinela = document.getElementById('logDrawerSentinela');
+    var logPagina = 0;
+    var logTemMais = true;
+    var logCarregandoFlag = false;
+    var logObserver = null;
+
+    function escaparHtml(texto) {
+        return String(texto == null ? '' : texto)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function resetarLogDrawer() {
+        logPagina = 0;
+        logTemMais = true;
+        logCarregandoFlag = false;
+        if (logBody) logBody.innerHTML = '';
+        if (logVazio) logVazio.classList.add('hidden');
+        if (logErro) {
+            logErro.classList.add('hidden');
+            logErro.textContent = '';
+        }
+        if (logFim) logFim.classList.add('hidden');
+        if (logCarregando) logCarregando.classList.add('hidden');
+    }
+
+    function appendLogItens(itens) {
+        if (!logBody || !Array.isArray(itens)) return;
+        itens.forEach(function (item) {
+            var tr = document.createElement('tr');
+            tr.className = 'hover:bg-gray-50';
+            tr.innerHTML =
+                '<td class="whitespace-nowrap px-3 py-2 text-gray-500">#' + escaparHtml(item.id) + '</td>' +
+                '<td class="whitespace-nowrap px-3 py-2 text-gray-600">' + escaparHtml(item.quando) + '</td>' +
+                '<td class="px-3 py-2 font-medium text-gray-900">' + escaparHtml(item.aluno) + '</td>' +
+                '<td class="px-3 py-2 text-gray-700">' + escaparHtml(item.materia) + '</td>' +
+                '<td class="whitespace-nowrap px-3 py-2 text-gray-700">' + escaparHtml(item.turma) + '</td>' +
+                '<td class="whitespace-nowrap px-3 py-2 text-gray-800">' +
+                    '<span class="font-medium">' + escaparHtml(item.nota_anterior) + '</span>' +
+                    ' → <span class="font-semibold text-indigo-700">' + escaparHtml(item.nota_nova) + '</span>' +
+                '</td>' +
+                '<td class="whitespace-nowrap px-3 py-2 text-gray-500">' + escaparHtml(item.por) + '</td>';
+            logBody.appendChild(tr);
+        });
+    }
+
+    function carregarLogPagina() {
+        if (!logDrawer || logCarregandoFlag || !logTemMais) return;
+        var base = logDrawer.getAttribute('data-url-log') || '';
+        if (!base) return;
+        logCarregandoFlag = true;
+        if (logCarregando) logCarregando.classList.remove('hidden');
+        if (logFim) logFim.classList.add('hidden');
+        if (logErro) logErro.classList.add('hidden');
+
+        var proxima = logPagina + 1;
+        fetch(base + (base.indexOf('?') >= 0 ? '&' : '?') + 'pagina=' + proxima, {
+            headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+            credentials: 'same-origin'
+        }).then(function (resp) {
+            return resp.json().catch(function () { return {}; }).then(function (data) {
+                if (!resp.ok || !data || !data.ok) {
+                    throw new Error((data && data.erro) || 'Não foi possível carregar o log.');
+                }
+                return data;
+            });
+        }).then(function (data) {
+            var itens = Array.isArray(data.itens) ? data.itens : [];
+            logPagina = proxima;
+            logTemMais = !!data.tem_mais;
+            appendLogItens(itens);
+            if (logPagina === 1 && itens.length === 0 && logVazio) {
+                logVazio.classList.remove('hidden');
+            }
+            if (!logTemMais && logFim && logBody && logBody.children.length > 0) {
+                logFim.classList.remove('hidden');
+            }
+        }).catch(function (err) {
+            if (logErro) {
+                logErro.textContent = err && err.message ? err.message : 'Erro ao carregar o log.';
+                logErro.classList.remove('hidden');
+            }
+            logTemMais = false;
+        }).finally(function () {
+            logCarregandoFlag = false;
+            if (logCarregando) logCarregando.classList.add('hidden');
+        });
+    }
+
+    function garantirObserverLog() {
+        if (!logSentinela || !('IntersectionObserver' in window)) return;
+        if (logObserver) return;
+        logObserver = new IntersectionObserver(function (entries) {
+            entries.forEach(function (entry) {
+                if (entry.isIntersecting) carregarLogPagina();
+            });
+        }, { root: logScroll, rootMargin: '80px', threshold: 0 });
+        logObserver.observe(logSentinela);
+    }
+
+    window.openLogDrawer = function () {
+        document.getElementById('logDrawerBackdrop').classList.remove('hidden');
+        var d = document.getElementById('logDrawer');
         d.classList.remove('translate-x-full');
         d.setAttribute('aria-hidden', 'false');
         document.body.style.overflow = 'hidden';
+        resetarLogDrawer();
+        garantirObserverLog();
+        carregarLogPagina();
     };
-    window.closeHistoricoDrawer = function () {
-        document.getElementById('historicoDrawerBackdrop').classList.add('hidden');
-        var d = document.getElementById('historicoDrawer');
+    window.closeLogDrawer = function () {
+        document.getElementById('logDrawerBackdrop').classList.add('hidden');
+        var d = document.getElementById('logDrawer');
         d.classList.add('translate-x-full');
         d.setAttribute('aria-hidden', 'true');
         document.body.style.overflow = '';
@@ -1157,8 +1303,9 @@ if ($tipoFlash === 'error') {
     document.addEventListener('keydown', function (e) {
         if (e.key === 'Escape') {
             closeFilterDrawer();
-            closeHistoricoDrawer();
+            closeLogDrawer();
             closeImportarDrawer();
+            if (typeof closeImportarEnacDrawer === 'function') closeImportarEnacDrawer();
             fecharModalSenha();
         }
     });

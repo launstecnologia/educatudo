@@ -43,6 +43,7 @@ $router->post('/admin/provas/blocos/{id}/elaborar-prova-impressa', 'Modulos/prov
 $router->get('/admin/provas/blocos/{id}/notas-lancadas', 'Modulos/provas/TeacherExamController@notasLancadasAdmin');
 $router->post('/admin/provas/blocos/{id}/importar-notas-internas', 'Modulos/provas/TeacherExamController@importarNotasInternas');
 $router->get('/admin/provas/blocos/{id}/lancar-notas-coordenacao', 'Modulos/provas/TeacherExamController@lancarNotasCoordenacao');
+$router->get('/admin/provas/blocos/{id}/lancar-notas-coordenacao/log', 'Modulos/provas/TeacherExamController@lancarNotasCoordenacaoLog');
 $router->post('/admin/provas/blocos/{id}/lancar-notas-coordenacao', 'Modulos/provas/TeacherExamController@lancarNotasCoordenacaoSalvar');
 $router->post('/admin/provas/blocos/{id}/lancar-notas-coordenacao/ajax', 'Modulos/provas/TeacherExamController@lancarNotasCoordenacaoSalvarAjax');
 $router->post('/admin/provas/blocos/{id}/lancar-notas-coordenacao/desbloquear', 'Modulos/provas/TeacherExamController@desbloquearLancamentoNotasCoordenacao');
@@ -55,12 +56,16 @@ $router->get('/admin/provas/blocos/{id}/provas/{provaId}/modificar-notas', 'Modu
 $router->post('/admin/provas/blocos/{id}/provas/{provaId}/modificar-notas', 'Modulos/provas/TeacherExamController@salvarModificarNotasOnline');
 $router->get('/admin/provas/blocos/{id}/visualizar-completo', 'Modulos/provas/TeacherExamController@visualizarCompleto');
 $router->get('/admin/provas/blocos/{id}/layout/imprimir', 'Modulos/provas/LayoutProvaImpressaController@imprimir');
+$router->post('/admin/provas/blocos/{id}/layout/aplicar-modelo', 'Modulos/provas/LayoutProvaImpressaController@aplicarModelo');
 $router->get('/admin/provas/blocos/{id}/layout', 'Modulos/provas/LayoutProvaImpressaController@abrir');
 $router->post('/admin/provas/blocos/{id}/layout', 'Modulos/provas/LayoutProvaImpressaController@salvar');
 $router->get('/admin/provas/blocos/{id}/imprimir', 'Modulos/provas/ExamController@verImpressaoBlocoCompleto');
 $router->get('/admin/provas/blocos/{id}/pdf-completo', 'Modulos/provas/ExamController@gerarPdfBlocoCompleto');
 $router->get('/admin/provas/blocos/{id}/prova-aluno-pdf', 'Modulos/provas/ExamController@gerarPdfProvaAluno');
 $router->get('/admin/provas/blocos/{id}/resultados', 'Modulos/provas/TeacherExamController@resultadosBlocoAdmin');
+$router->get('/admin/provas/blocos/{id}/resultados-pdf', 'Modulos/provas/TeacherExamController@resultadosLancamentoNotasPdf');
+$router->get('/admin/provas/blocos/{id}/desempenho', 'Modulos/provas/TeacherExamController@desempenhoLancamentoNotas');
+$router->get('/admin/provas/blocos/{id}/desempenho-pdf', 'Modulos/provas/TeacherExamController@desempenhoLancamentoNotasPdf');
 $router->get('/admin/provas/blocos/{id}/exportar-notas-excel', 'Modulos/provas/TeacherExamController@exportarNotasLancamentoExcel');
 $router->get('/admin/provas/blocos/{id}/resultados-novos', 'Modulos/provas/TeacherExamController@resultadosBlocoAdminNovo');
 $router->get('/admin/provas/blocos/{id}/canceladas', 'Modulos/provas/TeacherExamController@canceladasBlocoAdmin');
