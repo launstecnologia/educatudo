@@ -285,8 +285,9 @@ $diasSemanaLabel = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
         </div>
     </section>
 
-    <!-- Aula do dia + Mural -->
+    <!-- Prova online (se houver) + Aula do dia + Mural -->
     <div class="space-y-4 md:space-y-6">
+        <?php include __DIR__ . '/../../../../Views/layouts/components/student_provas_para_fazer.php'; ?>
         <section class="bg-white rounded-2xl shadow-md border border-gray-100 overflow-hidden">
             <div class="p-4 sm:p-5 border-b border-gray-100 flex items-center justify-between gap-2">
                 <div>

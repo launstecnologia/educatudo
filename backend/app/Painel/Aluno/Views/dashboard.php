@@ -57,6 +57,12 @@
     </div>
 </div>
 
+<?php if (!empty($provas_para_fazer)): ?>
+<div class="mb-6 md:mb-8">
+<?php include __DIR__ . '/../../../Views/layouts/components/student_provas_para_fazer.php'; ?>
+</div>
+<?php endif; ?>
+
 <?php
 $dashVisivel = static function (string $chave): bool {
     return \App\Dominio\Escola\Services\MontagemDashboardService::visivel('aluno', $chave);

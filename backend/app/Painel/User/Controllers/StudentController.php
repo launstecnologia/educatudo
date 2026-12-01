@@ -15,6 +15,7 @@ use App\Core\Logger;
 use App\Services\MediaStorageService;
 use App\Models\Education\OnlineClass;
 use App\Modulos\GrupoSeb\Services\GrupoSebService;
+use App\Modulos\Provas\Services\ProvasPendentesAlunoService;
 use App\Dominio\Pessoas\Services\AlunoLimiteDiarioService;
 use App\Modulos\Mural\Services\MuralRecadoService;
 use App\Modulos\Redacoes\Services\RedacaoAlunoLegadoService;
@@ -580,6 +581,7 @@ if (!class_exists(__NAMESPACE__ . '\\StudentController', false)) {
         $primaryColor = LayoutHelper::get('primary_color', $this->config['school']['colors']['primary'] ?? '#3b82f6');
         $jornadasAtivasLayout = LayoutHelper::get('jornadas_ativas_layout', 'default');
         $onboardingCompletado = !empty($aluno['onboarding_completado']);
+        $provasParaFazer = $this->listarProvasParaFazer($alunoId);
 
         // Grupo Seb: dashboard enxuto (calendário escolar + aula do dia + mural)
         if (GrupoSebService::estaAtivo()) {
@@ -640,6 +642,7 @@ if (!class_exists(__NAMESPACE__ . '\\StudentController', false)) {
                 'calendario_cor' => (string) ($calendario['calendario_cor'] ?? ''),
                 'calendario_cor_texto' => (string) ($calendario['calendario_cor_texto'] ?? ''),
                 'grupo_seb_ativo' => true,
+                'provas_para_fazer' => $provasParaFazer,
             ]);
             return;
         }
@@ -690,6 +693,7 @@ if (!class_exists(__NAMESPACE__ . '\\StudentController', false)) {
                 'agenda_mes' => $agendaMes,
                 'dashboard_async' => true,
                 'dashboard_agenda_defer' => true,
+                'provas_para_fazer' => $provasParaFazer,
             ];
 
             $this->medirDashboard('render_view', function () use ($data) {
@@ -796,6 +800,7 @@ if (!class_exists(__NAMESPACE__ . '\\StudentController', false)) {
             'agenda_mes' => $agendaMes,
             'dashboard_async' => false,
             'dashboard_agenda_defer' => false,
+            'provas_para_fazer' => $provasParaFazer,
         ];
 
         $this->medirDashboard('render_view', function () use ($data) {
@@ -804,6 +809,24 @@ if (!class_exists(__NAMESPACE__ . '\\StudentController', false)) {
         });
 
         $this->logDashboardPerformance('TOTAL', (microtime(true) - $inicioTotal) * 1000);
+    }
+
+    /**
+     * Provas online que o aluno ainda pode fazer agora. Id só da sessão.
+     *
+     * @return list<array{titulo:string, detalhe:string, url:string, acao:string}>
+     */
+    private function listarProvasParaFazer(int $alunoId): array
+    {
+        if ($alunoId <= 0) {
+            return [];
+        }
+        try {
+            return (new ProvasPendentesAlunoService($this->db))->listarParaFazer($alunoId);
+        } catch (\Throwable $e) {
+            error_log('StudentController::listarProvasParaFazer: ' . $e->getMessage());
+            return [];
+        }
     }
 
     /**

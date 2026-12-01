@@ -612,6 +612,17 @@
                     <span class="sidebar-text">Voltar ao painel da jornada</span>
                 </a>
                 <?php else: ?>
+                <?php
+                $provasPendentesNavbar = [];
+                if (\App\Core\LayoutHelper::isModuleEnabled('aluno_provas') && (int) ($user['id'] ?? 0) > 0) {
+                    try {
+                        $provasPendentesNavbar = (new \App\Modulos\Provas\Services\ProvasPendentesAlunoService())
+                            ->listarParaFazer((int) $user['id']);
+                    } catch (\Throwable $e) {
+                        $provasPendentesNavbar = [];
+                    }
+                }
+                ?>
                 <?php if (!empty($grupoSebAtivoLayout)): ?>
                 <!-- Navbar Grupo Seb (menu plano) -->
                 <a href="<?= URL ?>/dashboard" class="flex items-center px-4 py-3 <?= ($current_page ?? '') === 'dashboard' ? 'text-white bg-white/20' : 'text-purple-100 hover:bg-white/20 hover:text-white' ?> rounded-xl transition-all duration-200 hover:scale-105">
@@ -620,6 +631,7 @@
                     </svg>
                     <span class="sidebar-text">Dashboard</span>
                 </a>
+                <?php include __DIR__ . '/components/student_nav_prova_online.php'; ?>
                 <a href="<?= URL ?>/agenda" class="flex items-center px-4 py-3 <?= ($current_page ?? '') === 'agenda' ? 'text-white bg-white/20' : 'text-purple-100 hover:bg-white/20 hover:text-white' ?> rounded-xl transition-all duration-200 hover:scale-105">
                     <svg class="w-6 h-6 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
@@ -686,6 +698,7 @@
                     </svg>
                     <span class="sidebar-text">Dashboard</span>
                 </a>
+                <?php include __DIR__ . '/components/student_nav_prova_online.php'; ?>
                 <a href="<?= URL ?>/grade-horaria" class="flex items-center px-4 py-3 <?= ($current_page ?? '') === 'grade_horaria' ? 'text-white bg-white/20' : 'text-purple-100 hover:bg-white/20 hover:text-white' ?> rounded-xl transition-all duration-200 hover:scale-105">
                     <svg class="w-6 h-6 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
