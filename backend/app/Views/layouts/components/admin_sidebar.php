@@ -153,7 +153,7 @@
         $monitoramentoOpen = in_array($cp, ['monitoramento', 'monitoramento_alertas', 'tentativas_login'], true);
         $pedagogicoOpen = in_array($cp, [
             'pedagogico', 'aulas_online', 'planos-aula', 'ava', 'minicursos', 'bncc',
-            'inclusao', 'journeys', 'journeys_relatorio', 'essays_teacher', 'essays_teacher_report',
+            'journeys', 'journeys_relatorio', 'essays_teacher', 'essays_teacher_report',
             'relatorios',
         ], true);
         $sistemaOpen = in_array($cp, ['sistema', 'avatares_alunos', 'essays_config', 'dev_tickets'], true);
@@ -892,7 +892,6 @@ document.addEventListener('DOMContentLoaded', function() {
         'ava': 'pedagogico',
         'minicursos': 'pedagogico',
         'bncc': 'pedagogico',
-        'inclusao': 'pedagogico',
         'journeys': 'pedagogico',
         'journeys_relatorio': 'pedagogico',
         'essays_teacher': 'pedagogico',

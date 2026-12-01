@@ -12,7 +12,6 @@ $showPedagogicoGroup = $modOn('aulas_online')
     || $modOn('bncc')
     || $modOn('aluno_minicursos')
     || $modOn('professor_planos_aula')
-    || ($canViewSidebar(['inclusao']) && $modOn('inclusao'))
     || $modOn('redacao_configuravel')
     || \App\Core\FeatureGate::isModuleEnabled('jornadas');
 $showRelatoriosMenu = $canViewSidebar(['relatorios_gerais'])
@@ -44,6 +43,12 @@ if ($nomeMenuEscola === '') {
 <a href="<?= URL ?>/admin/assistente" class="flex items-center px-4 py-3 <?= $cp === 'assistente' ? 'text-white bg-white/20' : 'text-purple-100 hover:bg-white/20 hover:text-white' ?> rounded-xl transition-all duration-200">
     <i class="fa-solid fa-comments w-5 h-5 mr-3"></i>
     <span class="sidebar-text">Assistente</span>
+</a>
+<?php endif; ?>
+<?php if ($canViewSidebar(['inclusao']) && $modOn('inclusao')): ?>
+<a href="<?= URL ?>/admin/inclusao" class="flex items-center px-4 py-3 <?= $cp === 'inclusao' ? 'text-white bg-white/20' : 'text-purple-100 hover:bg-white/20 hover:text-white' ?> rounded-xl transition-all duration-200">
+    <i class="fa-solid fa-universal-access w-5 h-5 mr-3"></i>
+    <span class="sidebar-text">EducaInclui</span>
 </a>
 <?php endif; ?>
 
@@ -613,12 +618,6 @@ $urlRecursosEscolares = $canViewSidebar(['almoxarifado'])
         <a href="<?= URL ?>/admin/planos-aula" class="<?= $linkCls($cp === 'planos-aula') ?>">
             <i class="fa-regular fa-file-lines w-4 h-4 mr-3 flex-shrink-0"></i>
             <span class="sidebar-text text-sm">Plano de Aula</span>
-        </a>
-        <?php endif; ?>
-        <?php if ($canViewSidebar(['inclusao']) && (!class_exists('LayoutHelper') || \App\Core\LayoutHelper::isModuleEnabled('inclusao'))): ?>
-        <a href="<?= URL ?>/admin/inclusao/versoes" class="<?= $linkCls($cp === 'inclusao') ?>">
-            <i class="fa-solid fa-universal-access w-4 h-4 mr-3 flex-shrink-0"></i>
-            <span class="sidebar-text text-sm">Avaliação Adaptativa</span>
         </a>
         <?php endif; ?>
         <?php if (!class_exists('LayoutHelper') || \App\Core\LayoutHelper::isModuleEnabled('redacao_configuravel')): ?>
