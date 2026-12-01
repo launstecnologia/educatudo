@@ -141,62 +141,73 @@
 </div>
 <?php endif; ?>
 
-<!-- Formulário de Criar Questão Manualmente -->
-<div class="bg-white rounded-xl shadow-lg p-6 mb-6 border border-blue-200">
-    <div class="flex justify-between items-center mb-6">
-        <h3 class="text-lg font-semibold text-gray-900">Criar Questão Manualmente</h3>
+<style>
+.oc-drawer { position: fixed; inset: 0; z-index: 60; pointer-events: none; }
+.oc-drawer.is-open { pointer-events: auto; }
+.oc-backdrop { position: absolute; inset: 0; background: rgba(15, 23, 42, 0.45); opacity: 0; transition: opacity .2s ease; }
+.oc-drawer.is-open .oc-backdrop { opacity: 1; }
+.oc-panel { position: absolute; top: 0; right: 0; height: 100%; width: 100%; max-width: 46rem; background: #fff; box-shadow: 0 20px 50px rgba(15, 23, 42, .25); display: flex; flex-direction: column; transform: translateX(100%); transition: transform .28s ease; }
+.oc-drawer.is-open .oc-panel { transform: translateX(0); }
+.oc-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; padding: 1.25rem 1.5rem; border-bottom: 1px solid #e5e7eb; }
+.oc-head h3 { font-size: 1.125rem; font-weight: 700; color: #111827; }
+.oc-head p { margin-top: .25rem; font-size: .875rem; color: #6b7280; }
+.oc-body { flex: 1; overflow-y: auto; padding: 1.25rem 1.5rem 2rem; }
+</style>
+
+<div class="bg-white rounded-xl shadow-lg p-6 mb-6 border border-gray-200">
+    <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+        <div>
+            <h3 class="text-lg font-semibold text-gray-900">Adicionar questão</h3>
+            <p class="text-sm text-gray-500 mt-1">Escolha como incluir a questão nesta prova.</p>
+        </div>
         <div class="flex flex-wrap items-center gap-3">
             <?php
             if (!class_exists('CreditosModuleRegistry', false)) {
             }
             $tudicoinsProvaIa = \App\Core\CreditosModuleRegistry::gerarExercicioProvaLiberado();
             ?>
+            <button type="button" data-csp-click="abrirQuestaoManual" class="px-5 py-2.5 bg-white text-gray-800 border border-gray-300 rounded-lg font-medium hover:bg-gray-50 transition-colors">
+                Questão manual
+            </button>
             <?php if ($tudicoinsProvaIa): ?>
-            <button data-csp-click="abrirModalGerarIA" class="px-6 py-3 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 transition-colors">
+            <button type="button" data-csp-click="abrirModalGerarIA" class="px-5 py-2.5 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 transition-colors">
                 Gerar com a Tudinha
             </button>
             <?php endif; ?>
-            <?php if (false): /* Integração da API externa pausada. Trocar para true para voltar o banco da API na prova. */ ?>
-            <button data-csp-click="abrirModalBancoQuestoes" class="px-6 py-3 bg-indigo-600 text-white rounded-lg font-medium hover:bg-indigo-700 transition-colors">
+            <button type="button" data-csp-click="abrirModalBancoQuestoes" class="px-5 py-2.5 bg-indigo-600 text-white rounded-lg font-medium hover:bg-indigo-700 transition-colors">
                 Banco de Questões
             </button>
-            <?php endif; ?>
-            <button data-csp-click="abrirModalLerImagem" class="px-6 py-3 bg-green-600 text-white rounded-lg font-medium hover:bg-green-700 transition-colors">
-                Importar PDF ou imagem
+            <button type="button" data-csp-click="abrirModalLerImagem" class="px-5 py-2.5 bg-green-600 text-white rounded-lg font-medium hover:bg-green-700 transition-colors">
+                Transcrever Questões
             </button>
         </div>
     </div>
+</div>
 
-    <!-- Form Manual -->
+<div id="oc-manual" class="oc-drawer" aria-hidden="true">
+    <div class="oc-backdrop" data-csp-click="fecharQuestaoManual"></div>
+    <aside class="oc-panel" role="dialog" aria-labelledby="oc-manual-titulo">
+        <div class="oc-head">
+            <div>
+                <h3 id="oc-manual-titulo">Questão manual</h3>
+                <p>Escreva o enunciado e marque o gabarito.</p>
+            </div>
+            <button type="button" data-csp-click="fecharQuestaoManual" class="text-gray-400 hover:text-gray-600 p-1" aria-label="Fechar">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+            </button>
+        </div>
+        <div class="oc-body">
     <div id="form-manual" class="questao-form">
         <form id="adicionarQuestaoForm" class="space-y-4">
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-2">Tipo de Questão *</label>
-                    <select name="tipo" id="tipo-questao" required class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
-                        <option value="multipla_escolha">Múltipla Escolha</option>
-                        <option value="verdadeiro_falso">Verdadeiro ou Falso</option>
-                        <option value="dissertativa">Dissertativa</option>
-                    </select>
-                </div>
-                
-                <?php if (empty($evento) || $evento['configuracao_nota'] !== 'coordenacao_calcula'): ?>
-                <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-2">
-                        Pontuação <?php if (!empty($evento) && $evento['configuracao_nota'] === 'professor_por_questao'): ?><span class="text-red-500">*</span><?php endif; ?>
-                    </label>
-                    <input type="number" name="valor" id="valor-questao" step="0.1" min="0" value="1.00" 
-                           <?php if (!empty($evento) && $evento['configuracao_nota'] === 'professor_por_questao'): ?>required<?php endif; ?>
-                           class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500
-                           <?php if (!empty($evento) && $evento['configuracao_nota'] === 'professor_por_questao'): ?>border-blue-500 bg-blue-50<?php endif; ?>">
-                    <?php if (!empty($evento) && $evento['configuracao_nota'] === 'professor_por_questao'): ?>
-                        <p class="text-xs text-blue-600 mt-1">Você deve definir a pontuação de cada questão</p>
-                    <?php endif; ?>
-                </div>
-                <?php else: ?>
-                <input type="hidden" name="valor" id="valor-questao" value="0">
-                <?php endif; ?>
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-2">Tipo de Questão *</label>
+                <select name="tipo" id="tipo-questao" required class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <option value="multipla_escolha">Múltipla Escolha</option>
+                    <option value="verdadeiro_falso">Verdadeiro ou Falso</option>
+                    <option value="dissertativa">Dissertativa</option>
+                </select>
             </div>
+            <input type="hidden" name="valor" id="valor-questao" value="<?= (empty($evento) || ($evento['configuracao_nota'] ?? '') !== 'coordenacao_calcula') ? '1.00' : '0' ?>">
             
             <div>
                 <label class="block text-sm font-medium text-gray-700 mb-2">Enunciado *</label>
@@ -255,7 +266,8 @@
             </button>
         </form>
     </div>
-
+        </div>
+    </aside>
 </div>
 
 <!-- Modal Importar da Apostila -->
@@ -329,33 +341,15 @@
         <form id="editarQuestaoForm" class="space-y-5 px-6 py-5">
             <input type="hidden" id="edit-questao-id" name="questao_id">
             
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-2">Tipo de Questão *</label>
-                    <select name="tipo" id="edit-tipo-questao" required class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
-                        <option value="multipla_escolha">Múltipla Escolha</option>
-                        <option value="verdadeiro_falso">Verdadeiro ou Falso</option>
-                        <option value="dissertativa">Dissertativa</option>
-                    </select>
-                </div>
-                
-                <?php if (empty($evento) || $evento['configuracao_nota'] !== 'coordenacao_calcula'): ?>
-                <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-2">
-                        Pontuação <?php if (!empty($evento) && $evento['configuracao_nota'] === 'professor_por_questao'): ?><span class="text-red-500">*</span><?php endif; ?>
-                    </label>
-                    <input type="number" name="valor" id="edit-valor" step="0.1" min="0" value="1.00" 
-                           <?php if (!empty($evento) && $evento['configuracao_nota'] === 'professor_por_questao'): ?>required<?php endif; ?>
-                           class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500
-                           <?php if (!empty($evento) && $evento['configuracao_nota'] === 'professor_por_questao'): ?>border-blue-500 bg-blue-50<?php endif; ?>">
-                    <?php if (!empty($evento) && $evento['configuracao_nota'] === 'professor_por_questao'): ?>
-                        <p class="text-xs text-blue-600 mt-1">Você deve definir a pontuação de cada questão</p>
-                    <?php endif; ?>
-                </div>
-                <?php else: ?>
-                <input type="hidden" name="valor" id="edit-valor" value="0">
-                <?php endif; ?>
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-2">Tipo de Questão *</label>
+                <select name="tipo" id="edit-tipo-questao" required class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <option value="multipla_escolha">Múltipla Escolha</option>
+                    <option value="verdadeiro_falso">Verdadeiro ou Falso</option>
+                    <option value="dissertativa">Dissertativa</option>
+                </select>
             </div>
+            <input type="hidden" name="valor" id="edit-valor" value="<?= (empty($evento) || ($evento['configuracao_nota'] ?? '') !== 'coordenacao_calcula') ? '1.00' : '0' ?>">
             
             <div>
                 <label class="block text-sm font-medium text-gray-700 mb-2">Enunciado *</label>
@@ -436,18 +430,22 @@
     </div>
 </div>
 
-<!-- Modal Gerar Questões com IA -->
-<div id="modal-gerar-ia" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50" style="display: none;">
-    <div class="bg-white rounded-xl shadow-2xl p-6 max-w-2xl w-full mx-4 max-h-[90vh] overflow-y-auto">
-        <div class="flex justify-between items-center mb-6">
-            <h3 class="text-2xl font-bold text-gray-900">Gerar com a Tudinha</h3>
-            <button data-csp-click="fecharModalGerarIA" class="text-gray-400 hover:text-gray-600">
+<!-- Offcanvas Gerar com a Tudinha -->
+<div id="modal-gerar-ia" class="oc-drawer" aria-hidden="true">
+    <div class="oc-backdrop" data-csp-click="fecharModalGerarIA"></div>
+    <aside class="oc-panel" role="dialog" aria-labelledby="oc-ia-titulo">
+        <div class="oc-head">
+            <div>
+                <h3 id="oc-ia-titulo">Gerar com a Tudinha</h3>
+                <p>A Tudinha monta as questões e inclui na prova.</p>
+            </div>
+            <button type="button" data-csp-click="fecharModalGerarIA" class="text-gray-400 hover:text-gray-600 p-1" aria-label="Fechar">
                 <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
                 </svg>
             </button>
         </div>
-        
+        <div class="oc-body">
         <form id="gerarQuestoesIAForm" class="space-y-6">
             <div>
                 <label class="block text-sm font-medium text-gray-700 mb-2">
@@ -602,21 +600,26 @@
                 </button>
             </div>
         </form>
-    </div>
+        </div>
+    </aside>
 </div>
 
-<!-- Modal Ler Imagem -->
-<div id="modal-ler-imagem" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50" style="display: none;">
-    <div class="bg-white rounded-xl shadow-2xl p-6 max-w-2xl w-full mx-4 max-h-[90vh] overflow-y-auto">
-        <div class="flex justify-between items-center mb-6">
-            <h3 class="text-2xl font-bold text-gray-900">Importar PDF ou imagem</h3>
-            <button data-csp-click="fecharModalLerImagem" class="text-gray-400 hover:text-gray-600">
+<!-- Offcanvas Transcrever Questões -->
+<div id="modal-ler-imagem" class="oc-drawer" aria-hidden="true">
+    <div class="oc-backdrop" data-csp-click="fecharModalLerImagem"></div>
+    <aside class="oc-panel" role="dialog" aria-labelledby="oc-transcrever-titulo">
+        <div class="oc-head">
+            <div>
+                <h3 id="oc-transcrever-titulo">Transcrever Questões</h3>
+                <p>Envie um PDF ou uma imagem da prova.</p>
+            </div>
+            <button type="button" data-csp-click="fecharModalLerImagem" class="text-gray-400 hover:text-gray-600 p-1" aria-label="Fechar">
                 <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
                 </svg>
             </button>
         </div>
-        
+        <div class="oc-body">
         <form id="lerImagemForm" class="space-y-6" enctype="multipart/form-data">
             <div>
                 <label class="block text-sm font-medium text-gray-700 mb-2">
@@ -668,10 +671,9 @@
                 <span>Lendo a prova e separando as questões...</span>
             </div>
         </div>
-    </div>
+        </div>
+    </aside>
 </div>
-
-<!-- Lista de Questões -->
 <div class="bg-white rounded-xl shadow-lg p-6 border border-blue-200">
     <div class="flex justify-between items-center mb-4 gap-3 flex-wrap">
         <h3 class="text-lg font-semibold text-gray-900">Questões da Prova (<?= count($questoes) ?>)</h3>
@@ -734,13 +736,6 @@
                                         <?= htmlspecialchars($nivelLabel) ?>
                                     </span>
                                 <?php endif; ?>
-                                <span class="px-2 py-1 text-xs bg-green-100 text-green-800 rounded">
-                                    <?php if (empty($evento) || $evento['configuracao_nota'] !== 'coordenacao_calcula'): ?>
-                                        <?= number_format($questao['valor'], 2, ',', '.') ?> pontos
-                                    <?php else: ?>
-                                        Pontuação definida pela coordenação
-                                    <?php endif; ?>
-                                </span>
                             </div>
                             <?php
                             $enunc = $questao['enunciado'] ?? '';
@@ -1176,16 +1171,38 @@ async function importarSelecionados() {
     atualizarContagemSelecionados();
 }
 
+function abrirPainelQuestao(id) {
+    var painel = document.getElementById(id);
+    if (!painel) return;
+    painel.classList.add('is-open');
+    painel.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('overflow-hidden');
+}
+
+function fecharPainelQuestao(id) {
+    var painel = document.getElementById(id);
+    if (!painel) return;
+    painel.classList.remove('is-open');
+    painel.setAttribute('aria-hidden', 'true');
+    if (!document.querySelector('.oc-drawer.is-open')) {
+        document.body.classList.remove('overflow-hidden');
+    }
+}
+
+function abrirQuestaoManual() {
+    abrirPainelQuestao('oc-manual');
+}
+
+function fecharQuestaoManual() {
+    fecharPainelQuestao('oc-manual');
+}
+
 function abrirModalGerarIA() {
-    const modal = document.getElementById('modal-gerar-ia');
-    modal.classList.remove('hidden');
-    modal.style.display = 'flex';
+    abrirPainelQuestao('modal-gerar-ia');
 }
 
 function fecharModalGerarIA() {
-    const modal = document.getElementById('modal-gerar-ia');
-    modal.classList.add('hidden');
-    modal.style.display = 'none';
+    fecharPainelQuestao('modal-gerar-ia');
 }
 
 function abrirModalBancoQuestoes() {
@@ -1205,20 +1222,13 @@ function fecharModalBancoQuestoes() {
     }
 }
 
-// Fechar modal ao clicar fora
-document.getElementById('modal-gerar-ia').addEventListener('click', function(e) {
-    if (e.target === this) {
-        fecharModalGerarIA();
-    }
-});
+function painelQuestaoAberto(id) {
+    var painel = document.getElementById(id);
+    return !!(painel && painel.classList.contains('is-open'));
+}
 
 function abrirModalLerImagem() {
-    const modal = document.getElementById('modal-ler-imagem');
-    if (modal) {
-        modal.classList.remove('hidden');
-        modal.style.display = 'flex';
-    }
-    // Resetar estado
+    abrirPainelQuestao('modal-ler-imagem');
     const uploadAreaEl = document.getElementById('upload-area');
     const previewEl = document.getElementById('preview-imagem-ler');
     const imagemInputEl = document.getElementById('imagem-questao-ler');
@@ -1231,12 +1241,7 @@ function abrirModalLerImagem() {
 }
 
 function fecharModalLerImagem() {
-    const modal = document.getElementById('modal-ler-imagem');
-    if (modal) {
-        modal.classList.add('hidden');
-        modal.style.display = 'none';
-    }
-    // Limpar formulário
+    fecharPainelQuestao('modal-ler-imagem');
     const formEl = document.getElementById('lerImagemForm');
     if (formEl) formEl.reset();
     
@@ -1253,14 +1258,6 @@ function fecharModalLerImagem() {
     if (uploadAreaEl) uploadAreaEl.classList.remove('hidden');
 }
 
-// Fechar modal ao clicar fora
-document.getElementById('modal-ler-imagem').addEventListener('click', function(e) {
-    if (e.target === this) {
-        fecharModalLerImagem();
-    }
-});
-
-// Função para processar imagem (arquivo ou dados)
 function arquivoEhPdf(file) {
     return !!(file && (file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '')));
 }
@@ -1943,7 +1940,7 @@ uploadArea.addEventListener('drop', function(e) {
 document.addEventListener('paste', function(e) {
     // Verifica se o modal está aberto
     const modal = document.getElementById('modal-ler-imagem');
-    if (modal && modal.style.display !== 'none' && !modal.classList.contains('hidden')) {
+    if (painelQuestaoAberto('modal-ler-imagem')) {
         const items = e.clipboardData.items;
         
         for (let i = 0; i < items.length; i++) {
@@ -3135,10 +3132,11 @@ function importarSelecionadasBancoQuestoes() {
     if (!confirm('Importar as questões selecionadas para esta prova?')) {
         return;
     }
-    const payload = { questao_ids: Array.from(bqSelecionadas) };
+    const tokenBanco = typeof getCsrfTokenForUpload === 'function' ? getCsrfTokenForUpload() : '';
+    const payload = { questao_ids: Array.from(bqSelecionadas), _token: tokenBanco };
     fetch(`<?= URL ?>/professor/provas/banco-questoes/importar/<?= (int)$prova['id'] ?>`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': tokenBanco },
         body: JSON.stringify(payload)
     })
     .then((r) => r.json())

@@ -30,11 +30,8 @@ class TranscricaoQuestaoArquivoService
                 $texto = trim((string) $openai->transcreverComGoogleVision(base64_encode($maiorFigura), true));
             }
         } else {
+            // A imagem enviada só serve para a leitura. O enunciado fica com o texto, sem a foto de origem.
             $texto = $this->ocrDoArquivo($caminho, $mime);
-            $urlOrigem = $this->publicarArquivo($caminho, $mime, $usuarioId, 'origem');
-            if ($urlOrigem !== null) {
-                $figuras[] = $urlOrigem;
-            }
         }
 
         $texto = trim($texto);
@@ -76,10 +73,8 @@ class TranscricaoQuestaoArquivoService
                     }
                 }
             }
-            if ($urls === [] && $indice >= 1 && isset($figuras[$indice - 1])) {
+            if ($urls === [] && count($figuras) > 1 && $indice >= 1 && isset($figuras[$indice - 1])) {
                 $urls[] = $figuras[$indice - 1];
-            } elseif ($urls === [] && count($extraidas) === 1 && count($figuras) === 1 && !empty($questao['tem_figura'])) {
-                $urls[] = $figuras[0];
             }
             $questao['enunciado'] = $this->montarEnunciado((string) ($questao['enunciado'] ?? ''), $urls);
             unset($questao['figura'], $questao['tem_figura']);
@@ -1372,23 +1367,6 @@ class TranscricaoQuestaoArquivoService
             return ['ext' => 'png', 'mime' => 'image/png'];
         }
         return null;
-    }
-
-    private function publicarArquivo(string $caminho, string $mime, int $usuarioId, string $prefixo): ?string
-    {
-        $mapa = [
-            'image/jpeg' => 'jpg',
-            'image/jpg' => 'jpg',
-            'image/png' => 'png',
-            'image/webp' => 'webp',
-            'image/gif' => 'gif',
-        ];
-        $ext = $mapa[$mime] ?? 'png';
-        $bytes = file_get_contents($caminho);
-        if ($bytes === false || $bytes === '') {
-            return null;
-        }
-        return $this->publicarBytes($bytes, $ext, $mime, $usuarioId, $prefixo);
     }
 
     private function publicarBytes(string $bytes, string $ext, string $mime, int $usuarioId, string $prefixo): ?string

@@ -8012,7 +8012,6 @@ class ExamController extends BaseController
             if (!$isAdmin && (int)$prova['professor_id'] !== (int)$user['id']) {
                 throw new \Exception('Você não tem permissão para acessar esta prova');
             }
-            throw new \Exception('A integração com a API de questões está pausada.');
             $query = $this->buildBancoQuestoesQueryFromRequest($_GET);
             $payload = $this->bancoQuestoesApiGet('/api/facets', $query);
             $this->json(['success' => true, 'data' => $payload]);
@@ -8035,7 +8034,6 @@ class ExamController extends BaseController
                 throw new \Exception('Você não tem permissão para acessar esta prova');
             }
 
-            throw new \Exception('A integração com a API de questões está pausada.');
             $query = $this->buildBancoQuestoesQueryFromRequest($_GET);
             $limit = isset($_GET['limit']) ? (int)$_GET['limit'] : 20;
             $offset = isset($_GET['offset']) ? (int)$_GET['offset'] : 0;
@@ -8066,9 +8064,12 @@ class ExamController extends BaseController
                 throw new \Exception('Você não tem permissão para editar esta prova');
             }
 
-            throw new \Exception('A integração com a API de questões está pausada.');
             $raw = json_decode((string)file_get_contents('php://input'), true);
             if (!is_array($raw)) throw new \Exception('Payload JSON inválido');
+            $token = (string) ($raw['_token'] ?? ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? ''));
+            if (!$this->verifyCsrfToken($token)) {
+                throw new \Exception('Token inválido. Recarregue a página.');
+            }
             $ids = isset($raw['questao_ids']) && is_array($raw['questao_ids']) ? $raw['questao_ids'] : [];
             $ids = array_values(array_unique(array_filter(array_map(function ($qid) {
                 return trim((string)$qid);
