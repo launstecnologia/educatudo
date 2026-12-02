@@ -358,6 +358,12 @@ if ($nomeMenuEscola === '') {
             <span class="sidebar-text text-sm">Mural de Recados</span>
         </a>
         <?php endif; ?>
+        <?php if (!class_exists('LayoutHelper') || \App\Core\LayoutHelper::isModuleEnabled('educaclub')): ?>
+        <a href="<?= URL ?>/admin/educaclub" class="<?= $linkCls($cp === 'educaclub') ?>">
+            <i class="fa-solid fa-images w-4 h-4 mr-3"></i>
+            <span class="sidebar-text text-sm">EducaClub</span>
+        </a>
+        <?php endif; ?>
         <a href="<?= URL ?>/admin/reunioes/geral" class="<?= $linkCls(in_array($cp, ['reunioes_geral', 'reunioes'], true)) ?>">
             <i class="fa-solid fa-people-group w-4 h-4 mr-3 flex-shrink-0"></i>
             <span class="sidebar-text text-sm">Reuniões</span>

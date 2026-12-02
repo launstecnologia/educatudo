@@ -144,7 +144,7 @@
             'relatorios', 'paineis_documentos',
         ], true);
         $comunicacaoOpen = in_array($cp, [
-            'comunicacao', 'school-communication', 'school-calendar', 'mural-recados', 'notifications',
+            'comunicacao', 'school-communication', 'school-calendar', 'mural-recados', 'educaclub', 'notifications',
             'notificacoes-push', 'reunioes_geral', 'reunioes',
         ], true) || $forumAtivo || $forumDenunciasAtivo;
         $conteudoOpen = in_array($cp, ['conteudo', 'arquivos', 'apostilas-ia'], true);
@@ -858,6 +858,7 @@ document.addEventListener('DOMContentLoaded', function() {
         'school-communication': 'comunicacao',
         'school-calendar': 'comunicacao',
         'mural-recados': 'comunicacao',
+        'educaclub': 'comunicacao',
         'notifications': 'comunicacao',
         'notificacoes-push': 'comunicacao',
         'reunioes': 'comunicacao',

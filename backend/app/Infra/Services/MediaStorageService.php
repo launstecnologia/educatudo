@@ -20,7 +20,7 @@ class MediaStorageService
     private static $localFilesTypes = ['layout', 'avatars', 'professores', 'notifications'];
 
     /** Tipos que usam S3 quando disponível, mas mantêm isolamento por tenant no fallback local */
-    private static $tenantIsolatedLocalTypes = ['dashboard_sliders'];
+    private static $tenantIsolatedLocalTypes = ['dashboard_sliders', 'educaclub'];
 
     /** Mapeamento tipo interno -> prefixo S3 (e subpasta local) */
     private static $typePrefixes = [
@@ -48,6 +48,7 @@ class MediaStorageService
         'notifications' => 'notifications',
         'simulados_questoes' => 'simulados/questoes',
         'simulados_alternativas' => 'simulados/alternativas',
+        'educaclub' => 'educaclub',
     ];
 
     public function __construct(array $config)

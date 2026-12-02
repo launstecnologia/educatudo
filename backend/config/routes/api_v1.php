@@ -115,6 +115,18 @@ $router->middleware('MobileApiAuth', function ($router) {
     $router->post('/api/alunos/{id}/documentos/declaracoes/{declarationId}/aceite', 'Api/V1/MobileDocumentoController@accept');
     $router->get('/api/alunos/{id}/calendario', 'Api/V1/MobileSchoolCommunicationController@calendar');
     $router->post('/api/alunos/{id}/calendario/{eventId}/lido', 'Api/V1/MobileSchoolCommunicationController@calendarRead');
+    $router->get('/api/v1/educaclub/feed', 'Api/V1/MobileEducaClubController@feed');
+    $router->post('/api/v1/educaclub/posts/{id}/reactions', 'Api/V1/MobileEducaClubController@reagir');
+    $router->delete('/api/v1/educaclub/posts/{id}/reactions', 'Api/V1/MobileEducaClubController@removerReacao');
+    $router->get('/api/v1/educaclub/posts/{id}/comments', 'Api/V1/MobileEducaClubController@comentarios');
+    $router->post('/api/v1/educaclub/posts/{id}/comments', 'Api/V1/MobileEducaClubController@comentar');
+    $router->post('/api/v1/educaclub/reports', 'Api/V1/MobileEducaClubController@denunciar');
+    $router->get('/api/v1/educaclub/stories', 'Api/V1/MobileEducaClubController@stories');
+    $router->post('/api/v1/educaclub/stories/{id}/view', 'Api/V1/MobileEducaClubController@verStory');
+    $router->get('/api/v1/educaclub/albums', 'Api/V1/MobileEducaClubController@albuns');
+    $router->get('/api/v1/educaclub/media/{id}', 'Modulos/educaclub/EducaClubMidiaController@api');
+    $router->get('/api/educaclub/feed', 'Api/V1/MobileEducaClubController@feed');
+    $router->get('/api/educaclub/midia/{id}', 'Modulos/educaclub/EducaClubMidiaController@api');
     $router->get('/api/notificacoes', 'Api/V1/MobileNotificationController@index');
     $router->post('/api/notificacoes/{id}/lida', 'Api/V1/MobileNotificationController@read');
 });

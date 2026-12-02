@@ -81,6 +81,7 @@
             "App\\Modulos\\AgrupamentosComponentes\\": "app/Modulos/agrupamentos-componentes/",
             "App\\Modulos\\EducaHits\\": "app/Modulos/educahits/",
             "App\\Modulos\\EducaLabs\\": "app/Modulos/educalabs/",
+            "App\\Modulos\\EducaClub\\": "app/Modulos/educaclub/",
             "App\\Modulos\\EventosAvaliativos\\": "app/Modulos/eventos-avaliativos/",
             "App\\Modulos\\BoletimColag\\": "app/Modulos/boletim-colag/",
             "App\\Modulos\\Boletim26Colag\\": "app/Modulos/boletim-26-colag/",

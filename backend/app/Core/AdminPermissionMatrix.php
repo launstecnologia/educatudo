@@ -72,6 +72,7 @@ class AdminPermissionMatrix
             'denuncias_forum' => ['label' => 'Denúncias Fórum', 'prefixes' => ['/forum/moderation']],
             'forum' => ['label' => 'Fórum', 'prefixes' => ['/forum']],
             'mural_recados' => ['label' => 'Mural de Recados', 'prefixes' => ['/admin/mural-recados']],
+            'educaclub' => ['label' => 'EducaClub', 'prefixes' => ['/admin/educaclub']],
             'comunicacao_escolar' => ['label' => 'Comunicação Escolar', 'prefixes' => ['/admin/comunicacao-escolar']],
             'calendario_escolar' => ['label' => 'Avisos à família', 'prefixes' => ['/admin/calendario-escolar']],
             'notificacoes' => ['label' => 'Notificações', 'prefixes' => ['/admin/notifications']],
@@ -211,7 +212,7 @@ class AdminPermissionMatrix
                 'resultados_finais', 'conselho_classe', 'vida_escolar',
             ]],
             'comunicacao' => ['label' => 'Comunicação', 'items' => [
-                'comunicacao_escolar', 'calendario_escolar', 'forum', 'denuncias_forum', 'mural_recados',
+                'comunicacao_escolar', 'calendario_escolar', 'forum', 'denuncias_forum', 'mural_recados', 'educaclub',
                 'notificacoes', 'notificacoes_push',
             ]],
             'conteudo' => ['label' => 'Conteúdo', 'items' => ['arquivos', 'educahits_portal', 'apostilas_ia', 'apostilas', 'expo_colag']],
@@ -271,7 +272,7 @@ class AdminPermissionMatrix
                 return self::onlyModules($all, [
                     'dashboard', 'alunos', 'assistente', 'ano_letivo', 'curso', 'series', 'matriz_curricular', 'regras_academicas', 'resultados_finais', 'vida_escolar', 'salas', 'turmas',
                     'exercicios', 'jornadas_aluno', 'provas_online', 'redacao_professor', 'inclusao', 'listagem_avaliacoes', 'relatorio_avaliacoes',
-                    'denuncias_forum', 'forum', 'mural_recados', 'comunicacao_escolar', 'calendario_escolar', 'notificacoes', 'notificacoes_push',
+                    'denuncias_forum', 'forum', 'mural_recados', 'educaclub', 'comunicacao_escolar', 'calendario_escolar', 'notificacoes', 'notificacoes_push',
                     'configuracao_boletim', 'grupos_regras_notas', 'avatares_alunos',
                     'apostilas_ia', 'apostilas', 'arquivos', 'expo_colag', 'minicursos', 'planos_aula', 'ava',
                     'faltas', 'presenca', 'carteirinha', 'diario_classe', 'conformidade', 'calendario_letivo', 'bncc', 'documentos_institucionais', 'modelos_documentos', 'documentos_professor', 'saude_academica', 'grade_horaria', 'educasync', 'materias', 'almoxarifado', 'patrimonio', 'biblioteca', 'biblioteca_acervo', 'biblioteca_exemplares', 'biblioteca_circulacao', 'biblioteca_reservas', 'biblioteca_pendencias', 'biblioteca_inventario', 'biblioteca_relatorios', 'biblioteca_configuracoes', 'ocorrencias', 'conselho_classe', 'censo_escolar', 'pacotes_creditos',
