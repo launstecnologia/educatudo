@@ -16,11 +16,13 @@ $coresStatus = [
     'aguardando_aprovacao' => 'bg-amber-100 text-amber-800',
     'rejeitada' => 'bg-red-100 text-red-800',
 ];
-$rotulosReacao = [
-    'curtir' => 'curtiram',
-    'amei' => 'amaram',
-    'parabens' => 'deram parabéns',
-    'incrivel' => 'acharam incrível',
+$iconesAcao = [
+    'viu' => ['icone' => 'fa-eye', 'rotulo' => 'Viu', 'cor' => 'text-slate-500'],
+    'curtir' => ['icone' => 'fa-heart', 'rotulo' => 'Curtiu', 'cor' => 'text-rose-500'],
+    'amei' => ['icone' => 'fa-hand-holding-heart', 'rotulo' => 'Amei', 'cor' => 'text-pink-500'],
+    'parabens' => ['icone' => 'fa-trophy', 'rotulo' => 'Parabéns', 'cor' => 'text-amber-500'],
+    'incrivel' => ['icone' => 'fa-star', 'rotulo' => 'Incrível', 'cor' => 'text-violet-500'],
+    'comentou' => ['icone' => 'fa-comment', 'rotulo' => 'Comentou', 'cor' => 'text-sky-600'],
 ];
 $query = http_build_query(array_filter([
     'status' => $filtros['status'] ?? '',
@@ -123,12 +125,14 @@ ob_start();
                 <?php
                 $status = (string) ($item['status'] ?? '');
                 $reacoes = is_array($item['reacoes'] ?? null) ? $item['reacoes'] : [];
-                $viram = (int) ($item['visualizacoes'] ?? 0);
-                $comentarios = (int) ($item['comentarios_gestao'] ?? $item['comentarios_total'] ?? 0);
-                $curtiram = 0;
-                foreach ($reacoes as $total) {
-                    $curtiram += (int) $total;
-                }
+                $acoes = [
+                    'viu' => (int) ($item['visualizacoes'] ?? 0),
+                    'curtir' => (int) ($reacoes['curtir'] ?? 0),
+                    'amei' => (int) ($reacoes['amei'] ?? 0),
+                    'parabens' => (int) ($reacoes['parabens'] ?? 0),
+                    'incrivel' => (int) ($reacoes['incrivel'] ?? 0),
+                    'comentou' => (int) ($item['comentarios_gestao'] ?? $item['comentarios_total'] ?? 0),
+                ];
                 ?>
                 <tr class="border-t border-gray-100">
                     <td class="px-4 py-3">
@@ -171,27 +175,31 @@ ob_start();
                         </span>
                     </td>
                     <td class="px-4 py-3 text-gray-500"><?= htmlspecialchars(educaclubDataPt((string) ($item['publicada_em'] ?: $item['created_at']))) ?></td>
-                    <td class="px-4 py-3 text-gray-600">
-                        <p><?= $viram ?> <?= $viram === 1 ? 'viu' : 'viram' ?></p>
-                        <p><?= $curtiram ?> <?= $curtiram === 1 ? 'curtiu' : 'curtiram' ?></p>
-                        <p><?= $comentarios ?> <?= $comentarios === 1 ? 'comentou' : 'comentaram' ?></p>
+                    <td class="px-4 py-3">
+                        <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                            <?php foreach ($acoes as $chave => $total): ?>
+                                <?php $acao = $iconesAcao[$chave]; ?>
+                                <span class="inline-flex items-center gap-1.5 text-sm text-gray-800" title="<?= htmlspecialchars($acao['rotulo']) ?>">
+                                    <i class="fa-solid <?= $acao['icone'] ?> w-4 text-center <?= $total > 0 ? $acao['cor'] : 'text-gray-300' ?>" aria-hidden="true"></i>
+                                    <span class="tabular-nums"><?= $total ?></span>
+                                    <span class="sr-only"><?= htmlspecialchars($acao['rotulo']) ?></span>
+                                </span>
+                            <?php endforeach; ?>
+                        </div>
                     </td>
                     <td class="px-4 py-3 text-right">
                         <?php ob_start(); ?>
                         <a href="<?= URL ?>/admin/educaclub/<?= (int) $item['id'] ?>/interacoes" class="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
                             <i class="fa-solid fa-chart-simple text-gray-400 w-4 text-center"></i> Ver quem interagiu
                         </a>
-                        <div class="px-4 py-2 text-xs text-gray-500 border-y border-gray-100 space-y-1">
-                            <p><?= $viram ?> <?= $viram === 1 ? 'pessoa viu' : 'pessoas viram' ?></p>
-                            <?php if ($reacoes === []): ?>
-                                <p>Ninguém curtiu</p>
-                            <?php endif; ?>
-                            <?php foreach ($rotulosReacao as $tipo => $rotulo): ?>
-                                <?php if ((int) ($reacoes[$tipo] ?? 0) > 0): ?>
-                                    <p><?= (int) $reacoes[$tipo] ?> <?= $rotulo ?></p>
-                                <?php endif; ?>
+                        <div class="px-4 py-2 text-sm text-gray-700 border-y border-gray-100 space-y-1">
+                            <?php foreach ($acoes as $chave => $total): ?>
+                                <?php $acao = $iconesAcao[$chave]; ?>
+                                <p class="flex items-center gap-2">
+                                    <i class="fa-solid <?= $acao['icone'] ?> w-4 text-center <?= $total > 0 ? $acao['cor'] : 'text-gray-300' ?>" aria-hidden="true"></i>
+                                    <?= $total ?> <?= htmlspecialchars($acao['rotulo']) ?>
+                                </p>
                             <?php endforeach; ?>
-                            <p><?= $comentarios ?> <?= $comentarios === 1 ? 'comentário' : 'comentários' ?></p>
                         </div>
                         <?php if ($status === 'aguardando_aprovacao'): ?>
                         <form method="post" action="<?= URL ?>/admin/educaclub/<?= (int) $item['id'] ?>/aprovar">
