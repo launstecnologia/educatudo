@@ -13,19 +13,14 @@ $categorias = [
 ];
 ?>
 
-<div class="mb-6">
-    <div class="flex items-center gap-4">
-        <a href="<?= URL ?>/admin/finance"
-           class="inline-flex items-center justify-center w-10 h-10 rounded-lg border border-gray-200 bg-white text-gray-500 hover:bg-gray-50 hover:text-gray-700 transition-colors"
-           aria-label="Voltar">
-            <i class="fa-solid fa-arrow-left"></i>
-        </a>
-        <div>
-            <h2 class="text-2xl font-bold text-gray-900 mb-1">Cobrança em Lote</h2>
-            <p class="text-sm text-gray-600">Crie cobranças avulsas para uma turma inteira ou para alunos selecionados.</p>
-        </div>
-    </div>
-</div>
+<?php
+$page_header_back_url = URL . '/admin/finance/charges';
+$page_header_title = 'Cobrança em Lote';
+$page_header_subtitle = 'Crie cobranças para uma turma inteira ou para alunos selecionados.';
+$page_header_icon = 'fa-solid fa-bolt';
+$page_header_actions = '';
+include \App\Core\ViewPaths::adminPartial('page_header_form.php');
+?>
 
 <form method="POST" action="<?= URL ?>/admin/finance/charges/batch" id="batchForm">
 <input type="hidden" name="_token" value="<?= $esc($csrf_token) ?>">

@@ -44,6 +44,40 @@ class FinancePlanService
         return $this->planModel->create($data);
     }
 
+    public function update(int $id, array $data): bool
+    {
+        return $this->planModel->update($id, $data);
+    }
+
+    public function cobrancaDoPlano(int $planId): ?array
+    {
+        $itens = $this->planModel->getItems($planId);
+        foreach ($itens as $item) {
+            if (($item['categoria'] ?? '') === 'mensalidade') {
+                return $item;
+            }
+        }
+        return $itens[0] ?? null;
+    }
+
+    public function salvarCobranca(int $planId, array $data): void
+    {
+        $plan = $this->planModel->findById($planId);
+        if (!$plan) {
+            return;
+        }
+        if (trim((string) ($data['descricao'] ?? '')) === '') {
+            $data['descricao'] = (string) ($plan['nome'] ?? 'Mensalidade');
+        }
+        $data['categoria'] = 'mensalidade';
+        $atual = $this->cobrancaDoPlano($planId);
+        if ($atual) {
+            $this->updateItem($planId, (int) $atual['id'], $data);
+            return;
+        }
+        $this->addItem($planId, $data);
+    }
+
     public function addItem(int $planId, array $data): int
     {
         $data['unidade_id'] = (int)($data['unidade_id'] ?? 0) ?: null;
@@ -118,27 +152,46 @@ class FinancePlanService
                 $nome = $nome . ' ' . $anoDest;
             }
 
+            $dadosNovo = [
+                'nome' => $nome,
+                'descricao' => $plano['descricao'] ?? null,
+                'ano_letivo_id' => $anoDestinoId,
+                'curso_id' => (int) ($plano['curso_id'] ?? 0) ?: null,
+                'serie_id' => (int) ($plano['serie_id'] ?? 0) ?: null,
+                'ativo' => 1,
+            ];
+            $temCursoCol = $this->planModel->temColunaCursoId();
             if ($temOrigemCol) {
-                $db->insert(
-                    'INSERT INTO finance_plans (nome, descricao, ano_letivo_id, serie_id, plano_origem_id, ativo)
-                     VALUES (?,?,?,?,?,?)',
-                    [
-                        $nome,
-                        $plano['descricao'] ?? null,
-                        $anoDestinoId,
-                        (int) ($plano['serie_id'] ?? 0) ?: null,
-                        $origemId,
-                        1,
-                    ]
-                );
+                if ($temCursoCol) {
+                    $db->insert(
+                        'INSERT INTO finance_plans (nome, descricao, ano_letivo_id, curso_id, serie_id, plano_origem_id, ativo)
+                         VALUES (?,?,?,?,?,?,?)',
+                        [
+                            $dadosNovo['nome'],
+                            $dadosNovo['descricao'],
+                            $dadosNovo['ano_letivo_id'],
+                            $dadosNovo['curso_id'],
+                            $dadosNovo['serie_id'],
+                            $origemId,
+                            1,
+                        ]
+                    );
+                } else {
+                    $db->insert(
+                        'INSERT INTO finance_plans (nome, descricao, ano_letivo_id, serie_id, plano_origem_id, ativo)
+                         VALUES (?,?,?,?,?,?)',
+                        [
+                            $dadosNovo['nome'],
+                            $dadosNovo['descricao'],
+                            $dadosNovo['ano_letivo_id'],
+                            $dadosNovo['serie_id'],
+                            $origemId,
+                            1,
+                        ]
+                    );
+                }
             } else {
-                $novoIdTmp = $this->planModel->create([
-                    'nome' => $nome,
-                    'descricao' => $plano['descricao'] ?? null,
-                    'ano_letivo_id' => $anoDestinoId,
-                    'serie_id' => (int) ($plano['serie_id'] ?? 0) ?: null,
-                    'ativo' => 1,
-                ]);
+                $novoIdTmp = $this->planModel->create($dadosNovo);
                 $this->copiarItens($origemId, $novoIdTmp, $fator);
                 $clonados++;
                 continue;
@@ -156,13 +209,26 @@ class FinancePlanService
         $itens = $this->planModel->getItems($planoOrigemId);
         foreach ($itens as $item) {
             $valor = round((float) ($item['valor_base'] ?? 0) * $fator, 2);
+            $valorEntrada = null;
+            if (isset($item['valor_entrada']) && $item['valor_entrada'] !== null && $item['valor_entrada'] !== '') {
+                $valorEntrada = round((float) $item['valor_entrada'] * $fator, 2);
+            }
             $this->planModel->addItem($planoDestinoId, [
                 'categoria' => $item['categoria'] ?? 'mensalidade',
                 'descricao' => $item['descricao'] ?? '',
                 'valor_base' => $valor,
+                'valor_entrada' => $valorEntrada,
+                'entrada_num_parcelas' => $item['entrada_num_parcelas'] ?? null,
+                'entrada_mes_inicio' => $item['entrada_mes_inicio'] ?? null,
+                'entrada_mes_fim' => $item['entrada_mes_fim'] ?? null,
+                'entrada_meses' => $item['entrada_meses'] ?? null,
                 'num_parcelas' => (int) ($item['num_parcelas'] ?? 1),
                 'mes_inicio' => (int) ($item['mes_inicio'] ?? 1),
                 'mes_fim' => $item['mes_fim'] ?? null,
+                'ano_cobranca' => $item['ano_cobranca'] ?? 'ano_letivo',
+                'permite_desconto' => array_key_exists('permite_desconto', $item)
+                    ? (!empty($item['permite_desconto']) ? 1 : 0)
+                    : 1,
                 'dia_vencimento' => $item['dia_vencimento'] ?? null,
                 'fornecedor_externo' => $item['fornecedor_externo'] ?? 0,
                 'nome_instituicao' => $item['nome_instituicao'] ?? null,

@@ -34,6 +34,16 @@ class FinanceContractService
              ORDER BY ar.id LIMIT 1",
             [$alunoId]
         );
+        if (!$resp) {
+            $resp = $this->db->fetch(
+                "SELECT r.* FROM responsaveis r
+                 JOIN alunos_responsaveis ar ON ar.responsavel_id = r.id
+                 WHERE ar.aluno_id = ?
+                 ORDER BY ar.is_financeiro DESC, ar.id ASC
+                 LIMIT 1",
+                [$alunoId]
+            );
+        }
 
         $matricula = $this->db->fetch(
             "SELECT m.*, t.nome AS turma_nome, t.serie
@@ -49,6 +59,13 @@ class FinanceContractService
             $anoLetivo = $this->db->fetch(
                 "SELECT * FROM ano_letivo WHERE id = ?",
                 [$matricula['ano_letivo_id'] ?? 0]
+            );
+        }
+        if (!$anoLetivo) {
+            $anoLetivo = $this->db->fetch(
+                "SELECT * FROM ano_letivo WHERE ativo = 1 ORDER BY ano DESC LIMIT 1"
+            ) ?: $this->db->fetch(
+                "SELECT * FROM ano_letivo ORDER BY ano DESC LIMIT 1"
             );
         }
 
@@ -100,22 +117,49 @@ class FinanceContractService
 
     // ── Calcular totais com descontos ────────────────────────────────────────
 
+    /**
+     * Descontos acumuláveis entram em cascata no saldo restante.
+     * Ex.: 30% + 10% irmãos ⇒ 30% do bruto e depois 10% dos 70% que sobraram.
+     *
+     * @param list<array<string,mixed>> $descontos
+     * @return array{
+     *   valor_bruto: float,
+     *   valor_desconto: float,
+     *   valor_liquido: float,
+     *   valores_aplicados: array<int,float>
+     * }
+     */
     public function calcularTotais(float $valorBruto, array $descontos): array
     {
+        $saldo = max(0.0, $valorBruto);
         $totalDesconto = 0.0;
-        foreach ($descontos as $d) {
-            if (($d['status'] ?? 'aprovado') !== 'aprovado') continue;
-            if ($d['calculo'] === 'percentual') {
-                $totalDesconto += round($valorBruto * ($d['valor'] / 100), 2);
-            } else {
-                $totalDesconto += (float)$d['valor'];
+        $valoresAplicados = [];
+
+        foreach ($descontos as $i => $d) {
+            if (($d['status'] ?? 'aprovado') !== 'aprovado') {
+                $valoresAplicados[$i] = 0.0;
+                continue;
             }
+
+            $calculo = (string) ($d['calculo'] ?? 'percentual');
+            $valorRegra = (float) ($d['valor'] ?? 0);
+            if ($calculo === 'percentual') {
+                $pct = max(0.0, min(100.0, $valorRegra));
+                $aplicado = round($saldo * ($pct / 100), 2);
+            } else {
+                $aplicado = round(max(0.0, min($valorRegra, $saldo)), 2);
+            }
+            $aplicado = max(0.0, min($aplicado, $saldo));
+            $saldo = max(0.0, round($saldo - $aplicado, 2));
+            $totalDesconto += $aplicado;
+            $valoresAplicados[$i] = $aplicado;
         }
-        $valorLiquido = max(0, $valorBruto - $totalDesconto);
+
         return [
-            'valor_bruto'    => round($valorBruto, 2),
+            'valor_bruto' => round($valorBruto, 2),
             'valor_desconto' => round($totalDesconto, 2),
-            'valor_liquido'  => round($valorLiquido, 2),
+            'valor_liquido' => round($saldo, 2),
+            'valores_aplicados' => $valoresAplicados,
         ];
     }
 
@@ -128,6 +172,17 @@ class FinanceContractService
         if (!$contract) return;
 
         $totais = $this->calcularTotais((float)$contract['valor_bruto'], $discounts);
+        foreach ($discounts as $i => $discount) {
+            $discountId = (int) ($discount['id'] ?? 0);
+            if ($discountId <= 0) {
+                continue;
+            }
+            $aplicado = (float) ($totais['valores_aplicados'][$i] ?? 0);
+            $this->db->update(
+                'UPDATE finance_contract_discounts SET valor_aplicado = ? WHERE id = ? AND contract_id = ?',
+                [$aplicado, $discountId, $contractId]
+            );
+        }
         $this->contractModel->update($contractId, [
             'valor_desconto' => $totais['valor_desconto'],
             'valor_liquido'  => $totais['valor_liquido'],

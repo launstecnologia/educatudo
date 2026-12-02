@@ -10,6 +10,7 @@ $router->get('/admin/finance',                                      'Modulos/fin
 $router->post('/admin/finance/disparar-regua',                      'Modulos/financeiro/FinanceController@dispararRegua');
 $router->get('/admin/finance/contracts',                            'Modulos/financeiro/FinanceController@contractIndex');
 $router->get('/admin/finance/contracts/create',                     'Modulos/financeiro/FinanceController@contractCreate');
+$router->get('/admin/finance/contracts/prefill',                    'Modulos/financeiro/FinanceController@contractPrefill');
 $router->post('/admin/finance/contracts',                           'Modulos/financeiro/FinanceController@contractStore');
 $router->get('/admin/finance/contracts/{id}',                       'Modulos/financeiro/FinanceController@contractShow');
 $router->post('/admin/finance/contracts/{id}/activate',             'Modulos/financeiro/FinanceController@contractActivate');
@@ -26,6 +27,8 @@ $router->post('/admin/finance/price-table',                         'Modulos/fin
 $router->post('/admin/finance/price-table/{id}/delete',             'Modulos/financeiro/FinanceController@priceTableDelete');
 $router->get('/admin/finance/discount-rules',                       'Modulos/financeiro/FinanceController@discountRules');
 $router->post('/admin/finance/discount-rules',                      'Modulos/financeiro/FinanceController@discountRuleStore');
+$router->get('/admin/finance/discount-rules/{id}/dados',            'Modulos/financeiro/FinanceController@discountRuleDados');
+$router->post('/admin/finance/discount-rules/{id}/update',          'Modulos/financeiro/FinanceController@discountRuleUpdate');
 $router->post('/admin/finance/discount-rules/{id}/toggle',          'Modulos/financeiro/FinanceController@discountRuleToggle');
 $router->get('/admin/finance/report/inadimplencia',                 'Modulos/financeiro/FinanceController@reportInadimplencia');
 $router->get('/admin/alunos/search',                                 'Modulos/financeiro/FinanceController@alunoSearch');
@@ -33,6 +36,8 @@ $router->get('/admin/alunos/{alunoId}/responsaveis',                 'Modulos/fi
 $router->get('/admin/finance/plans',                                 'Modulos/financeiro/FinanceController@plansIndex');
 $router->get('/admin/finance/plans/create',                          'Modulos/financeiro/FinanceController@planCreate');
 $router->post('/admin/finance/plans',                                'Modulos/financeiro/FinanceController@planStore');
+$router->get('/admin/finance/plans/{id}/dados',                      'Modulos/financeiro/FinanceController@planDados');
+$router->post('/admin/finance/plans/{id}/update',                    'Modulos/financeiro/FinanceController@planUpdate');
 $router->get('/admin/finance/plans/{id}',                            'Modulos/financeiro/FinanceController@planShow');
 $router->post('/admin/finance/plans/{id}/toggle',                    'Modulos/financeiro/FinanceController@planToggle');
 $router->post('/admin/finance/plans/{planId}/items',                 'Modulos/financeiro/FinanceController@planItemStore');

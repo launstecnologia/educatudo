@@ -7,10 +7,23 @@ use App\Core\Database;
 class FinancePlan
 {
     private $db;
+    private ?bool $temCursoId = null;
+    /** @var array<string,bool> */
+    private array $cacheColunasItem = [];
 
     public function __construct(?Database $db = null)
     {
         $this->db = $db ?? Database::getInstance();
+    }
+
+    public function temColunaCursoId(): bool
+    {
+        if ($this->temCursoId !== null) {
+            return $this->temCursoId;
+        }
+        $row = $this->db->fetch('SHOW COLUMNS FROM finance_plans LIKE ?', ['curso_id']);
+        $this->temCursoId = (bool) $row;
+        return $this->temCursoId;
     }
 
     public function all(?int $anoLetivoId = null, bool $apenasAtivos = true): array
@@ -18,11 +31,15 @@ class FinancePlan
         $where = $apenasAtivos ? ['fp.ativo = 1'] : ['1=1'];
         $params = [];
         if ($anoLetivoId) { $where[] = 'fp.ano_letivo_id = ?'; $params[] = $anoLetivoId; }
+        $joinCiclo = $this->temColunaCursoId()
+            ? 'LEFT JOIN curso c ON c.id = fp.curso_id'
+            : 'LEFT JOIN curso c ON c.id = s.curso_id';
         return $this->db->fetchAll(
-            "SELECT fp.*, al.ano AS ano_letivo_nome, s.nome AS serie_nome
+            "SELECT fp.*, al.ano AS ano_letivo_nome, c.nome AS ciclo_nome, s.nome AS serie_nome
              FROM finance_plans fp
              LEFT JOIN ano_letivo al ON al.id = fp.ano_letivo_id
              LEFT JOIN serie s       ON s.id  = fp.serie_id
+             {$joinCiclo}
              WHERE " . implode(' AND ', $where) . " ORDER BY fp.nome",
             $params
         ) ?: [];
@@ -30,11 +47,15 @@ class FinancePlan
 
     public function findById(int $id): ?array
     {
+        $joinCiclo = $this->temColunaCursoId()
+            ? 'LEFT JOIN curso c ON c.id = fp.curso_id'
+            : 'LEFT JOIN curso c ON c.id = s.curso_id';
         return $this->db->fetch(
-            "SELECT fp.*, al.ano AS ano_letivo_nome, s.nome AS serie_nome
+            "SELECT fp.*, al.ano AS ano_letivo_nome, c.nome AS ciclo_nome, s.nome AS serie_nome
              FROM finance_plans fp
              LEFT JOIN ano_letivo al ON al.id = fp.ano_letivo_id
              LEFT JOIN serie s       ON s.id  = fp.serie_id
+             {$joinCiclo}
              WHERE fp.id = ?",
             [$id]
         ) ?: null;
@@ -64,35 +85,97 @@ class FinancePlan
 
     public function create(array $d): int
     {
-        $this->db->insert(
-            "INSERT INTO finance_plans (nome, descricao, ano_letivo_id, serie_id, ativo) VALUES (?,?,?,?,?)",
-            [
-                $d['nome'], $d['descricao'] ?? null,
-                (int)$d['ano_letivo_id'], (int)($d['serie_id'] ?? 0) ?: null,
-                !empty($d['ativo']) ? 1 : 1,
-            ]
-        );
-        return (int)$this->db->lastInsertId();
+        if ($this->temColunaCursoId()) {
+            $this->db->insert(
+                'INSERT INTO finance_plans (nome, descricao, ano_letivo_id, curso_id, serie_id, ativo)
+                 VALUES (?,?,?,?,?,?)',
+                [
+                    $d['nome'],
+                    $d['descricao'] ?? null,
+                    (int) $d['ano_letivo_id'],
+                    (int) ($d['curso_id'] ?? 0) ?: null,
+                    null,
+                    !empty($d['ativo']) ? 1 : 1,
+                ]
+            );
+        } else {
+            $this->db->insert(
+                'INSERT INTO finance_plans (nome, descricao, ano_letivo_id, serie_id, ativo)
+                 VALUES (?,?,?,?,?)',
+                [
+                    $d['nome'],
+                    $d['descricao'] ?? null,
+                    (int) $d['ano_letivo_id'],
+                    (int) ($d['serie_id'] ?? 0) ?: null,
+                    !empty($d['ativo']) ? 1 : 1,
+                ]
+            );
+        }
+        return (int) $this->db->lastInsertId();
+    }
+
+    public function update(int $id, array $d): bool
+    {
+        if ($id <= 0 || $this->findById($id) === null) {
+            return false;
+        }
+        if ($this->temColunaCursoId()) {
+            $this->db->update(
+                'UPDATE finance_plans
+                 SET nome = ?, descricao = ?, ano_letivo_id = ?, curso_id = ?, serie_id = NULL
+                 WHERE id = ?',
+                [
+                    trim((string) ($d['nome'] ?? '')),
+                    trim((string) ($d['descricao'] ?? '')) ?: null,
+                    (int) ($d['ano_letivo_id'] ?? 0),
+                    (int) ($d['curso_id'] ?? 0) ?: null,
+                    $id,
+                ]
+            );
+        } else {
+            $this->db->update(
+                'UPDATE finance_plans
+                 SET nome = ?, descricao = ?, ano_letivo_id = ?
+                 WHERE id = ?',
+                [
+                    trim((string) ($d['nome'] ?? '')),
+                    trim((string) ($d['descricao'] ?? '')) ?: null,
+                    (int) ($d['ano_letivo_id'] ?? 0),
+                    $id,
+                ]
+            );
+        }
+        return true;
     }
 
     public function addItem(int $planId, array $d): int
     {
+        $dados = $this->normalizarItemPlano($d);
+        $cols = ['plan_id', 'categoria', 'descricao', 'valor_base', 'num_parcelas', 'mes_inicio', 'mes_fim', 'dia_vencimento', 'fornecedor_externo', 'nome_instituicao', 'unidade_id', 'ordem'];
+        $vals = [
+            $planId,
+            $dados['categoria'],
+            $dados['descricao'],
+            $dados['valor_base'],
+            $dados['num_parcelas'],
+            $dados['mes_inicio'],
+            $dados['mes_fim'],
+            $dados['dia_vencimento'],
+            $dados['fornecedor_externo'],
+            $dados['nome_instituicao'],
+            $dados['unidade_id'],
+            $dados['ordem'],
+        ];
+        foreach (['valor_entrada', 'entrada_num_parcelas', 'entrada_mes_inicio', 'entrada_mes_fim', 'entrada_meses', 'ano_cobranca', 'permite_desconto'] as $col) {
+            if ($this->temColunaItem($col)) {
+                $cols[] = $col;
+                $vals[] = $dados[$col];
+            }
+        }
+        $placeholders = implode(',', array_fill(0, count($cols), '?'));
         $this->db->insert(
-            "INSERT INTO finance_plan_items
-             (plan_id, categoria, descricao, valor_base, num_parcelas, mes_inicio, mes_fim, dia_vencimento, fornecedor_externo, nome_instituicao, unidade_id, ordem)
-             VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-            [
-                $planId, $d['categoria'], $d['descricao'],
-                (float)str_replace(',', '.', $d['valor_base'] ?? '0'),
-                (int)($d['num_parcelas'] ?? 1),
-                (int)($d['mes_inicio'] ?? 1),
-                (int)($d['mes_fim'] ?? $d['mes_inicio'] ?? 1) ?: null,
-                (int)($d['dia_vencimento'] ?? 0) ?: null,
-                !empty($d['fornecedor_externo']) ? 1 : 0,
-                trim($d['nome_instituicao'] ?? '') ?: null,
-                (int)($d['unidade_id'] ?? 0) ?: null,
-                (int)($d['ordem'] ?? 0),
-            ]
+            'INSERT INTO finance_plan_items (' . implode(', ', $cols) . ') VALUES (' . $placeholders . ')',
+            $vals
         );
         return (int)$this->db->lastInsertId();
     }
@@ -113,28 +196,226 @@ class FinancePlan
         if ($this->findItem($planId, $itemId) === null) {
             return false;
         }
+        $dados = $this->normalizarItemPlano($d);
+        $sets = [
+            'categoria = ?',
+            'descricao = ?',
+            'valor_base = ?',
+            'num_parcelas = ?',
+            'mes_inicio = ?',
+            'mes_fim = ?',
+            'dia_vencimento = ?',
+            'fornecedor_externo = ?',
+            'nome_instituicao = ?',
+            'unidade_id = ?',
+        ];
+        $params = [
+            $dados['categoria'],
+            $dados['descricao'],
+            $dados['valor_base'],
+            $dados['num_parcelas'],
+            $dados['mes_inicio'],
+            $dados['mes_fim'],
+            $dados['dia_vencimento'],
+            $dados['fornecedor_externo'],
+            $dados['nome_instituicao'],
+            $dados['unidade_id'],
+        ];
+        foreach (['valor_entrada', 'entrada_num_parcelas', 'entrada_mes_inicio', 'entrada_mes_fim', 'entrada_meses', 'ano_cobranca', 'permite_desconto'] as $col) {
+            if ($this->temColunaItem($col)) {
+                $sets[] = $col . ' = ?';
+                $params[] = $dados[$col];
+            }
+        }
+        $params[] = $itemId;
+        $params[] = $planId;
         $this->db->update(
-            'UPDATE finance_plan_items
-             SET categoria = ?, descricao = ?, valor_base = ?, num_parcelas = ?,
-                 mes_inicio = ?, mes_fim = ?, dia_vencimento = ?,
-                 fornecedor_externo = ?, nome_instituicao = ?, unidade_id = ?
-             WHERE id = ? AND plan_id = ?',
-            [
-                $d['categoria'],
-                $d['descricao'],
-                (float) str_replace(',', '.', $d['valor_base'] ?? '0'),
-                (int) ($d['num_parcelas'] ?? 1),
-                (int) ($d['mes_inicio'] ?? 1),
-                (int) ($d['mes_fim'] ?? $d['mes_inicio'] ?? 1) ?: null,
-                (int) ($d['dia_vencimento'] ?? 0) ?: null,
-                !empty($d['fornecedor_externo']) ? 1 : 0,
-                trim($d['nome_instituicao'] ?? '') ?: null,
-                (int) ($d['unidade_id'] ?? 0) ?: null,
-                $itemId,
-                $planId,
-            ]
+            'UPDATE finance_plan_items SET ' . implode(', ', $sets) . ' WHERE id = ? AND plan_id = ?',
+            $params
         );
         return true;
+    }
+
+    /** @return array<string,mixed> */
+    private function normalizarItemPlano(array $d): array
+    {
+        $categoria = (string) ($d['categoria'] ?? 'mensalidade');
+        if ($categoria === '') {
+            $categoria = 'mensalidade';
+        }
+        $valorBase = (float) str_replace(',', '.', (string) ($d['valor_base'] ?? '0'));
+        $valorEntradaRaw = trim((string) ($d['valor_entrada'] ?? ''));
+        $valorEntrada = null;
+        if ($valorEntradaRaw !== '') {
+            $valorEntrada = round((float) str_replace(',', '.', $valorEntradaRaw), 2);
+            if ($valorEntrada <= 0) {
+                $valorEntrada = null;
+            } elseif ($categoria === 'matricula' && $valorEntrada > $valorBase && $valorBase > 0) {
+                // No item de taxa, a entrada não passa do total do item.
+                $valorEntrada = $valorBase;
+            }
+        }
+        $anoCobranca = (string) ($d['ano_cobranca'] ?? 'ano_letivo');
+        if (!in_array($anoCobranca, ['ano_letivo', 'ano_anterior'], true)) {
+            $anoCobranca = 'ano_letivo';
+        }
+        // Checkbox + hidden: POST pode vir como "0"/"1" ou array [0,1].
+        $permiteRaw = $d['permite_desconto'] ?? 1;
+        if (is_array($permiteRaw)) {
+            $permiteRaw = end($permiteRaw);
+        }
+        $permiteDesconto = !empty($permiteRaw) && (string) $permiteRaw !== '0' ? 1 : 0;
+
+        $entradaNum = max(0, min(13, (int) ($d['entrada_num_parcelas'] ?? 0)));
+        $entradaMeses = $this->normalizarEntradaMeses($d['entrada_meses_json'] ?? ($d['entrada_meses'] ?? null), $entradaNum);
+        $mesesCalendario = array_values(array_filter($entradaMeses, static fn ($m) => (int) $m >= 1 && (int) $m <= 12));
+        $entradaMesI = $mesesCalendario !== [] ? min($mesesCalendario) : (int) ($d['entrada_mes_inicio'] ?? 0);
+        $entradaMesF = $mesesCalendario !== [] ? max($mesesCalendario) : (int) ($d['entrada_mes_fim'] ?? 0);
+
+        $numParcelas = max(1, min(13, (int) ($d['num_parcelas'] ?? 1)));
+
+        $comEntrada = in_array($categoria, ['mensalidade', 'matricula'], true);
+        // 12x sem pagamento inicial: não grava entrada. Com saldo de 11 e entrada
+        // ligada, num_parcelas também chega 12, mas o valor e a quantidade vêm preenchidos.
+        $entradaInformada = $valorEntrada !== null || $entradaNum > 0;
+        if ($categoria === 'mensalidade' && $numParcelas === 12 && !$entradaInformada) {
+            $valorEntrada = null;
+            $entradaNum = 0;
+            $entradaMesI = 0;
+            $entradaMesF = 0;
+            $entradaMeses = [];
+            $anoCobranca = 'ano_letivo';
+        }
+        if (!$comEntrada) {
+            $permiteDesconto = 1;
+            $valorEntrada = null;
+            $anoCobranca = 'ano_letivo';
+            $entradaNum = 0;
+            $entradaMesI = 0;
+            $entradaMesF = 0;
+            $entradaMeses = [];
+        }
+
+        // Entrada ligada e valor vazio: uma cota da anuidade (valor ÷ N).
+        if ($categoria === 'mensalidade' && $valorBase > 0 && $valorEntrada === null && ($numParcelas > 12 || $entradaNum > 0)) {
+            $valorEntrada = round($valorBase / $numParcelas, 2);
+            if ($entradaNum <= 0) {
+                $entradaNum = 1;
+                $entradaMeses = $this->normalizarEntradaMeses(null, $entradaNum);
+                $mesesCalendario = array_values(array_filter(
+                    $entradaMeses,
+                    static fn ($m) => (int) $m >= 1 && (int) $m <= 12
+                ));
+                $entradaMesI = $mesesCalendario !== [] ? min($mesesCalendario) : 0;
+                $entradaMesF = $mesesCalendario !== [] ? max($mesesCalendario) : 0;
+            }
+        }
+
+        return [
+            'categoria' => $categoria,
+            'descricao' => (string) ($d['descricao'] ?? ''),
+            'valor_base' => $valorBase,
+            'valor_entrada' => $valorEntrada,
+            'entrada_num_parcelas' => $entradaNum > 0 ? $entradaNum : null,
+            'entrada_mes_inicio' => ($entradaMesI >= 1 && $entradaMesI <= 12) ? $entradaMesI : null,
+            'entrada_mes_fim' => ($entradaMesF >= 1 && $entradaMesF <= 12) ? $entradaMesF : null,
+            'entrada_meses' => $entradaMeses !== [] ? json_encode(array_values($entradaMeses), JSON_UNESCAPED_UNICODE) : null,
+            'num_parcelas' => $numParcelas,
+            'mes_inicio' => max(1, min(12, (int) ($d['mes_inicio'] ?? 1))),
+            'mes_fim' => (int) ($d['mes_fim'] ?? $d['mes_inicio'] ?? 1) ?: null,
+            'ano_cobranca' => $anoCobranca,
+            'permite_desconto' => $permiteDesconto,
+            'dia_vencimento' => (int) ($d['dia_vencimento'] ?? 0) ?: null,
+            'fornecedor_externo' => !empty($d['fornecedor_externo']) ? 1 : 0,
+            'nome_instituicao' => trim((string) ($d['nome_instituicao'] ?? '')) ?: null,
+            'unidade_id' => (int) ($d['unidade_id'] ?? 0) ?: null,
+            'ordem' => (int) ($d['ordem'] ?? 0),
+        ];
+    }
+
+    /**
+     * Lista de meses da entrada: 0 = Entrada/reserva, 1–12 = mês civil.
+     *
+     * @return list<int>
+     */
+    private function normalizarEntradaMeses(mixed $raw, int $entradaNum): array
+    {
+        if ($entradaNum <= 0) {
+            return [];
+        }
+        if (is_string($raw) && trim($raw) !== '') {
+            $decoded = json_decode($raw, true);
+            $raw = is_array($decoded) ? $decoded : [];
+        }
+        if (!is_array($raw)) {
+            $raw = [];
+        }
+        $out = [];
+        foreach ($raw as $m) {
+            $n = (int) $m;
+            if ($n === 0 || ($n >= 1 && $n <= 12)) {
+                $out[] = $n;
+            }
+            if (count($out) >= $entradaNum) {
+                break;
+            }
+        }
+        if ($out === []) {
+            // Padrão: 1ª = Entrada; se 13, preenche Jan–Dez; senão só Entrada.
+            $out = [0];
+            if ($entradaNum >= 13) {
+                for ($i = 1; $i <= 12; $i++) {
+                    $out[] = $i;
+                }
+            } elseif ($entradaNum > 1) {
+                for ($i = 1; $i < $entradaNum; $i++) {
+                    $out[] = min(12, $i);
+                }
+            }
+        }
+        if (!isset($out[0]) || (int) $out[0] !== 0) {
+            array_unshift($out, 0);
+        }
+        $out[0] = 0;
+        while (count($out) > $entradaNum) {
+            array_pop($out);
+        }
+        while (count($out) < $entradaNum) {
+            $out[] = 0;
+        }
+        // Garante meses únicos após a entrada (troca duplicatas pelo próximo livre).
+        $usados = [];
+        foreach ($out as $i => $m) {
+            if ($i === 0) {
+                continue;
+            }
+            $m = (int) $m;
+            if ($m < 1 || $m > 12 || isset($usados[$m])) {
+                for ($c = 1; $c <= 12; $c++) {
+                    if (!isset($usados[$c])) {
+                        $m = $c;
+                        break;
+                    }
+                }
+            }
+            $usados[$m] = true;
+            $out[$i] = $m;
+        }
+        return array_values(array_map('intval', $out));
+    }
+
+    private function temColunaItem(string $coluna): bool
+    {
+        if (array_key_exists($coluna, $this->cacheColunasItem)) {
+            return $this->cacheColunasItem[$coluna];
+        }
+        try {
+            $row = $this->db->fetch('SHOW COLUMNS FROM finance_plan_items LIKE ?', [$coluna]);
+            $this->cacheColunasItem[$coluna] = !empty($row);
+        } catch (\Throwable $e) {
+            $this->cacheColunasItem[$coluna] = false;
+        }
+        return $this->cacheColunasItem[$coluna];
     }
 
     public function removeItem(int $planId, int $itemId): bool
