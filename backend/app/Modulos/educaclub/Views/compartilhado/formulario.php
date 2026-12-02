@@ -24,8 +24,8 @@ if ($bloqueada) {
     $comentariosMarcados = false;
 }
 ?>
-<link rel="stylesheet" href="<?= URL ?>/static/css/educaclub.css?v=2">
-<script src="<?= URL ?>/static/js/educaclub-form.js?v=2" defer></script>
+<link rel="stylesheet" href="<?= URL ?>/static/css/educaclub.css?v=3">
+<script src="<?= URL ?>/static/js/educaclub-form.js?v=3" defer></script>
 <a href="<?= htmlspecialchars($base) ?>" class="ec-fundo" aria-label="Fechar"></a>
 <aside class="ec-gaveta" aria-labelledby="ec-gaveta-titulo">
     <div class="ec-gaveta-topo">
@@ -161,27 +161,39 @@ if ($bloqueada) {
                 <label class="block text-sm font-medium text-gray-700 mb-1" for="texto">Texto</label>
                 <textarea id="texto" name="texto" rows="5" class="w-full px-4 py-2 border border-gray-300 rounded-lg"><?= htmlspecialchars((string) ($publicacao['texto'] ?? '')) ?></textarea>
             </div>
+            <?php
+            $fotosSalvas = [];
+            foreach (($publicacao['midias'] ?? []) as $midia) {
+                if (($midia['tipo'] ?? 'foto') !== 'foto') {
+                    continue;
+                }
+                $fotosSalvas[] = [
+                    'id' => (int) $midia['id'],
+                    'src' => $base . '/midia/' . (int) $midia['id'],
+                ];
+            }
+            ?>
             <div class="mb-6">
-                <label class="block text-sm font-medium text-gray-700 mb-1" for="fotos">Fotografias</label>
-                <input id="fotos" type="file" name="fotos[]" accept="image/*" capture="environment" multiple class="w-full text-sm">
-                <p class="text-xs text-gray-500 mt-1">Pode escolher várias. Elas aparecem em carrossel. A localização da foto é removida antes de guardar.</p>
+                <p class="block text-sm font-medium text-gray-700 mb-2">Fotografias</p>
+                <label class="ec-soltar" data-soltar>
+                    <input id="fotos" type="file" name="fotos[]" accept="image/*" multiple>
+                    <span class="ec-soltar-texto">
+                        <strong>Arraste as fotos aqui</strong>
+                        <span>ou clique para escolher várias. Dá para acrescentar mais em seguida.</span>
+                    </span>
+                </label>
+                <p class="text-xs text-gray-500 mt-2">Arraste as miniaturas para definir a ordem do carrossel. A primeira é a capa. A localização da foto é removida antes de guardar.</p>
+                <p class="text-xs text-gray-500 mt-1" data-fotos-resumo hidden></p>
                 <div id="ec-fotos-previa" class="ec-previa"></div>
+                <div id="ec-faixa"></div>
+                <div id="ec-remover"></div>
+                <script type="application/json" id="ec-fotos-salvas"><?= json_encode($fotosSalvas, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS) ?></script>
             </div>
             <div class="mb-6">
                 <label class="block text-sm font-medium text-gray-700 mb-1" for="videos">Vídeos</label>
                 <input id="videos" type="file" name="videos[]" accept="video/mp4,video/webm,video/quicktime" multiple class="w-full text-sm">
                 <p class="text-xs text-gray-500 mt-1">Até 100 MB e 3 minutos. O vídeo aparece depois do processamento.</p>
             </div>
-            <?php if (!empty($publicacao['midias'])): ?>
-                <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
-                    <?php foreach ($publicacao['midias'] as $midia): ?>
-                        <label class="text-xs text-gray-600">
-                            <img src="<?= htmlspecialchars($base . '/midia/' . (int) $midia['id']) ?>" alt="" class="w-full h-24 object-cover rounded-lg mb-1">
-                            <input type="checkbox" name="remover_midia[]" value="<?= (int) $midia['id'] ?>"> Remover
-                        </label>
-                    <?php endforeach; ?>
-                </div>
-            <?php endif; ?>
         </div>
     </section>
 
@@ -194,14 +206,43 @@ if ($bloqueada) {
             </div>
         </div>
         <div class="p-5">
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-48 overflow-y-auto mb-6">
-                <?php foreach ($alunos as $aluno): ?>
-                    <label class="flex items-center gap-2 text-sm">
-                        <input type="checkbox" name="alunos_identificaveis[]" value="<?= (int) $aluno['id'] ?>" <?= in_array((int) $aluno['id'], array_map('intval', $alunos_marcados ?? []), true) ? 'checked' : '' ?>>
-                        <?= htmlspecialchars((string) $aluno['nome']) ?>
-                        <span class="text-gray-400"><?= htmlspecialchars((string) ($aluno['turma_nome'] ?? '')) ?></span>
-                    </label>
-                <?php endforeach; ?>
+            <?php
+            $alunosPorTurma = [];
+            foreach ($alunos as $aluno) {
+                $turma = trim((string) ($aluno['turma_nome'] ?? ''));
+                $alunosPorTurma[$turma !== '' ? $turma : 'Sem turma'][] = $aluno;
+            }
+            $marcados = array_map('intval', $alunos_marcados ?? []);
+            ?>
+            <div class="ec-alunos" data-alunos>
+                <div class="ec-alunos-topo">
+                    <input type="search" data-busca-aluno placeholder="Buscar aluno ou turma" aria-label="Buscar aluno ou turma">
+                    <span data-contagem>0 marcados</span>
+                </div>
+                <div class="ec-alunos-acoes">
+                    <button type="button" data-marcar>Marcar visíveis</button>
+                    <button type="button" data-limpar>Limpar</button>
+                </div>
+                <div class="ec-alunos-lista">
+                    <?php if ($alunosPorTurma === []): ?>
+                        <p class="ec-alunos-vazio">Nenhum aluno disponível para marcar.</p>
+                    <?php endif; ?>
+                    <?php foreach ($alunosPorTurma as $turma => $grupo): ?>
+                        <div class="ec-turma-grupo" data-grupo>
+                            <label class="ec-turma-titulo">
+                                <input type="checkbox" data-marcar-grupo>
+                                <span><?= htmlspecialchars($turma) ?></span>
+                            </label>
+                            <?php foreach ($grupo as $aluno): ?>
+                                <?php $nomeAluno = (string) $aluno['nome']; ?>
+                                <label class="ec-aluno" data-nome="<?= htmlspecialchars(mb_strtolower($nomeAluno . ' ' . $turma, 'UTF-8')) ?>">
+                                    <input type="checkbox" name="alunos_identificaveis[]" value="<?= (int) $aluno['id'] ?>" <?= in_array((int) $aluno['id'], $marcados, true) ? 'checked' : '' ?>>
+                                    <span class="ec-aluno-nome"><?= htmlspecialchars($nomeAluno) ?></span>
+                                </label>
+                            <?php endforeach; ?>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
             </div>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
                 <label class="inline-flex items-center gap-2 text-sm">

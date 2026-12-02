@@ -11,6 +11,233 @@
         });
     }
 
+    function montarFotos(form) {
+        var fotos = form.querySelector('#fotos');
+        var previa = form.querySelector('#ec-fotos-previa');
+        var faixa = form.querySelector('#ec-faixa');
+        var removidas = form.querySelector('#ec-remover');
+        var resumo = form.querySelector('[data-fotos-resumo]');
+        var zona = form.querySelector('[data-soltar]');
+        var origem = document.getElementById('ec-fotos-salvas');
+        if (!fotos || !previa || !faixa || !removidas) {
+            return;
+        }
+        var fila = [];
+        if (origem) {
+            try {
+                JSON.parse(origem.textContent || '[]').forEach(function (item) {
+                    if (item && item.id && item.src) {
+                        fila.push({ tipo: 'salva', id: item.id, src: item.src });
+                    }
+                });
+            } catch (e) {
+                fila = [];
+            }
+        }
+
+        function desenhar() {
+            previa.replaceChildren();
+            fila.forEach(function (item, indice) {
+                var cartao = document.createElement('div');
+                cartao.className = 'ec-foto' + (indice === 0 ? ' is-capa' : '');
+                cartao.draggable = true;
+                cartao.setAttribute('data-i', String(indice));
+                var img = document.createElement('img');
+                img.alt = '';
+                img.src = item.tipo === 'nova' ? item.url : item.src;
+                var selo = document.createElement('span');
+                selo.className = 'ec-foto-selo';
+                selo.textContent = String(indice + 1);
+                var tirar = document.createElement('button');
+                tirar.type = 'button';
+                tirar.className = 'ec-foto-tirar';
+                tirar.setAttribute('aria-label', 'Remover foto');
+                tirar.textContent = '×';
+                tirar.addEventListener('pointerdown', function (evento) {
+                    evento.stopPropagation();
+                });
+                tirar.addEventListener('click', function (evento) {
+                    evento.preventDefault();
+                    evento.stopPropagation();
+                    if (item.tipo === 'salva') {
+                        var oculto = document.createElement('input');
+                        oculto.type = 'hidden';
+                        oculto.name = 'remover_midia[]';
+                        oculto.value = String(item.id);
+                        removidas.appendChild(oculto);
+                    } else if (item.url) {
+                        URL.revokeObjectURL(item.url);
+                    }
+                    fila.splice(indice, 1);
+                    desenhar();
+                });
+                cartao.addEventListener('dragstart', function (evento) {
+                    cartao.classList.add('is-dragging');
+                    evento.dataTransfer.effectAllowed = 'move';
+                    evento.dataTransfer.setData('text/plain', String(indice));
+                });
+                cartao.addEventListener('dragend', function () {
+                    var ordem = [];
+                    previa.querySelectorAll('.ec-foto').forEach(function (el) {
+                        var atual = fila[Number(el.getAttribute('data-i'))];
+                        if (atual) {
+                            ordem.push(atual);
+                        }
+                    });
+                    if (ordem.length === fila.length) {
+                        fila = ordem;
+                    }
+                    desenhar();
+                });
+                cartao.addEventListener('dragover', function (evento) {
+                    evento.preventDefault();
+                    var arrastado = previa.querySelector('.ec-foto.is-dragging');
+                    if (!arrastado || arrastado === cartao) {
+                        return;
+                    }
+                    var rect = cartao.getBoundingClientRect();
+                    var antes = evento.clientX < rect.left + rect.width / 2;
+                    previa.insertBefore(arrastado, antes ? cartao : cartao.nextSibling);
+                });
+                cartao.appendChild(img);
+                cartao.appendChild(selo);
+                cartao.appendChild(tirar);
+                previa.appendChild(cartao);
+            });
+            if (resumo) {
+                resumo.hidden = fila.length === 0;
+                resumo.textContent = fila.length === 1
+                    ? '1 foto na publicação'
+                    : fila.length + ' fotos na publicação';
+            }
+        }
+
+        function acrescentar(lista) {
+            Array.prototype.forEach.call(lista || [], function (arquivo) {
+                if (!arquivo.type || arquivo.type.indexOf('image/') !== 0) {
+                    return;
+                }
+                fila.push({ tipo: 'nova', file: arquivo, url: URL.createObjectURL(arquivo) });
+            });
+            fotos.value = '';
+            desenhar();
+        }
+
+        fotos.addEventListener('change', function () {
+            acrescentar(fotos.files);
+        });
+        if (zona) {
+            fotos.addEventListener('dragover', function (evento) {
+                evento.preventDefault();
+                zona.classList.add('is-over');
+            });
+            fotos.addEventListener('dragleave', function () {
+                zona.classList.remove('is-over');
+            });
+            fotos.addEventListener('drop', function () {
+                zona.classList.remove('is-over');
+            });
+        }
+        form.addEventListener('submit', function () {
+            var dados = new DataTransfer();
+            var indiceNova = 0;
+            faixa.replaceChildren();
+            fila.forEach(function (item) {
+                var campo = document.createElement('input');
+                campo.type = 'hidden';
+                campo.name = 'faixa[]';
+                if (item.tipo === 'nova') {
+                    dados.items.add(item.file);
+                    campo.value = 'nova:' + indiceNova;
+                    indiceNova += 1;
+                } else {
+                    campo.value = 'salva:' + item.id;
+                }
+                faixa.appendChild(campo);
+            });
+            fotos.files = dados.files;
+        });
+        desenhar();
+    }
+
+    function montarAlunos(form) {
+        var caixa = form.querySelector('[data-alunos]');
+        if (!caixa) {
+            return;
+        }
+        var campo = caixa.querySelector('[data-busca-aluno]');
+        var contagem = caixa.querySelector('[data-contagem]');
+        var linhas = caixa.querySelectorAll('.ec-aluno');
+        var grupos = caixa.querySelectorAll('[data-grupo]');
+
+        function atualizar() {
+            var termo = campo ? campo.value.trim().toLocaleLowerCase('pt-BR') : '';
+            var marcados = 0;
+            linhas.forEach(function (linha) {
+                var nome = linha.getAttribute('data-nome') || '';
+                var visivel = termo === '' || nome.indexOf(termo) !== -1;
+                linha.classList.toggle('is-off', !visivel);
+                if (linha.querySelector('input').checked) {
+                    marcados += 1;
+                }
+            });
+            grupos.forEach(function (grupo) {
+                var visiveis = grupo.querySelectorAll('.ec-aluno:not(.is-off)');
+                grupo.classList.toggle('is-off', visiveis.length === 0);
+                var grupoBox = grupo.querySelector('[data-marcar-grupo]');
+                if (!grupoBox) {
+                    return;
+                }
+                var checados = 0;
+                visiveis.forEach(function (linha) {
+                    if (linha.querySelector('input').checked) {
+                        checados += 1;
+                    }
+                });
+                grupoBox.checked = visiveis.length > 0 && checados === visiveis.length;
+                grupoBox.indeterminate = checados > 0 && checados < visiveis.length;
+            });
+            if (contagem) {
+                contagem.textContent = marcados === 1 ? '1 marcado' : marcados + ' marcados';
+            }
+        }
+
+        if (campo) {
+            campo.addEventListener('input', atualizar);
+        }
+        caixa.addEventListener('change', function (evento) {
+            var alvo = evento.target;
+            if (alvo && alvo.hasAttribute('data-marcar-grupo')) {
+                var grupo = alvo.closest('[data-grupo]');
+                grupo.querySelectorAll('.ec-aluno:not(.is-off) input').forEach(function (input) {
+                    input.checked = alvo.checked;
+                });
+            }
+            atualizar();
+        });
+        var marcar = caixa.querySelector('[data-marcar]');
+        var limpar = caixa.querySelector('[data-limpar]');
+        if (marcar) {
+            marcar.addEventListener('click', function () {
+                linhas.forEach(function (linha) {
+                    if (!linha.classList.contains('is-off')) {
+                        linha.querySelector('input').checked = true;
+                    }
+                });
+                atualizar();
+            });
+        }
+        if (limpar) {
+            limpar.addEventListener('click', function () {
+                linhas.forEach(function (linha) {
+                    linha.querySelector('input').checked = false;
+                });
+                atualizar();
+            });
+        }
+        atualizar();
+    }
+
     document.querySelectorAll('[data-educaclub-form]').forEach(function (form) {
         if (form.getAttribute('data-pronto') === '1') {
             return;
@@ -22,23 +249,8 @@
                 sincronizar(form);
             }
         });
-        var fotos = form.querySelector('#fotos');
-        var previa = form.querySelector('#ec-fotos-previa');
-        if (!fotos || !previa) {
-            return;
-        }
-        fotos.addEventListener('change', function () {
-            previa.replaceChildren();
-            Array.prototype.forEach.call(fotos.files || [], function (arquivo) {
-                if (!arquivo.type || arquivo.type.indexOf('image/') !== 0) {
-                    return;
-                }
-                var img = document.createElement('img');
-                img.alt = '';
-                img.src = URL.createObjectURL(arquivo);
-                previa.appendChild(img);
-            });
-        });
+        montarFotos(form);
+        montarAlunos(form);
     });
 
     document.querySelectorAll('[data-carrossel]').forEach(function (caixa) {

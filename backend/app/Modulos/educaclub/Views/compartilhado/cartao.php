@@ -35,8 +35,8 @@ $nomesStatus = [
     'arquivada' => 'Arquivada',
 ];
 ?>
-<link rel="stylesheet" href="<?= URL ?>/static/css/educaclub.css?v=2">
-<script src="<?= URL ?>/static/js/educaclub-form.js?v=2" defer></script>
+<link rel="stylesheet" href="<?= URL ?>/static/css/educaclub.css?v=3">
+<script src="<?= URL ?>/static/js/educaclub-form.js?v=3" defer></script>
 <article class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
     <div class="p-5">
         <div class="flex items-start justify-between gap-3">

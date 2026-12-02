@@ -296,12 +296,14 @@ class EducaClubPublicacaoService
             }
             $this->registrarEvento($id, $atual['status'] ?? null, $status['status'], $autor);
             $this->removerMidias($id, (array) ($post['remover_midia'] ?? []));
+            $novasFotos = [];
             if (!empty($config['fotos_habilitadas'])) {
-                $this->anexarFotos($id, $publicos, $arquivos, $config, $alunosFoto);
+                $novasFotos = $this->anexarFotos($id, $publicos, $arquivos, $config, $alunosFoto);
             } elseif ($this->contarArquivos($arquivos) > 0) {
                 throw new \InvalidArgumentException('O envio de fotografias está desligado nesta escola.');
             }
             $this->anexarVideos($id, $publicos, $videos, $config, $alunosFoto);
+            $this->ordenarFaixa($id, (array) ($post['faixa'] ?? []), $novasFotos);
             $this->vincularAlunosNasMidias($id, $alunosFoto);
             if ($status['status'] === 'publicada' && !empty($dados['enviar_notificacao'])) {
                 $this->notificacao->enfileirar($id);
@@ -734,8 +736,9 @@ class EducaClubPublicacaoService
 
     /**
      * @param list<array{tipo: string, referencia_id: int, referencia_texto: string}> $publicos
+     * @return list<int> ids das fotos novas, na ordem em que chegaram
      */
-    private function anexarFotos(int $publicacaoId, array $publicos, array $arquivos, array $config, array $alunosFoto): void
+    private function anexarFotos(int $publicacaoId, array $publicos, array $arquivos, array $config, array $alunosFoto): array
     {
         $existentes = (int) ($this->db->fetch(
             'SELECT COUNT(*) AS c FROM educaclub_midias WHERE publicacao_id = :id',
@@ -748,6 +751,7 @@ class EducaClubPublicacaoService
         }
         $ano = $this->anoLetivoDosPublicos($publicos);
         $ordem = $existentes;
+        $ids = [];
         foreach ($novos as $arquivo) {
             $guardado = $this->midia->guardar($publicacaoId, $ano, $arquivo, (int) ($config['max_foto_mb'] ?? 15));
             $midiaId = (int) $this->db->insert(
@@ -767,12 +771,82 @@ class EducaClubPublicacaoService
                     'capa' => $ordem === 0 ? 1 : 0,
                 ]
             );
+            $ids[] = $midiaId;
             foreach ($alunosFoto as $alunoId) {
                 $this->db->insert(
                     'INSERT IGNORE INTO educaclub_midia_alunos (midia_id, aluno_id) VALUES (:midia_id, :aluno_id)',
                     ['midia_id' => $midiaId, 'aluno_id' => $alunoId]
                 );
             }
+            $ordem++;
+        }
+
+        return $ids;
+    }
+
+    /**
+     * A faixa vem da gaveta: "salva:ID" para foto que já existe e "nova:INDICE" para arquivo novo.
+     *
+     * @param list<int|string> $faixa
+     * @param list<int> $novasFotos
+     */
+    private function ordenarFaixa(int $publicacaoId, array $faixa, array $novasFotos): void
+    {
+        $tokens = [];
+        foreach ($faixa as $token) {
+            if (preg_match('/^(salva|nova):(\d+)$/', (string) $token, $encontrado) === 1) {
+                $tokens[] = [$encontrado[1], (int) $encontrado[2]];
+            }
+        }
+        if ($tokens === []) {
+            return;
+        }
+        $fotos = $this->db->fetchAll(
+            "SELECT id FROM educaclub_midias WHERE publicacao_id = :id AND tipo = 'foto' ORDER BY ordem, id",
+            ['id' => $publicacaoId]
+        );
+        $porId = [];
+        foreach ($fotos as $foto) {
+            $porId[(int) $foto['id']] = true;
+        }
+        $sequencia = [];
+        foreach ($tokens as [$tipo, $valor]) {
+            $midiaId = $tipo === 'nova' ? (int) ($novasFotos[$valor] ?? 0) : $valor;
+            if ($midiaId > 0 && isset($porId[$midiaId]) && !isset($sequencia[$midiaId])) {
+                $sequencia[$midiaId] = true;
+            }
+        }
+        foreach (array_keys($porId) as $midiaId) {
+            if (!isset($sequencia[$midiaId])) {
+                $sequencia[$midiaId] = true;
+            }
+        }
+        $ordem = 0;
+        foreach (array_keys($sequencia) as $midiaId) {
+            $this->db->update(
+                'UPDATE educaclub_midias SET ordem = :ordem, capa = :capa WHERE id = :id AND publicacao_id = :publicacao_id',
+                [
+                    'ordem' => $ordem,
+                    'capa' => $ordem === 0 ? 1 : 0,
+                    'id' => $midiaId,
+                    'publicacao_id' => $publicacaoId,
+                ]
+            );
+            $ordem++;
+        }
+        $videos = $this->db->fetchAll(
+            "SELECT id FROM educaclub_midias WHERE publicacao_id = :id AND tipo = 'video' ORDER BY ordem, id",
+            ['id' => $publicacaoId]
+        );
+        foreach ($videos as $video) {
+            $this->db->update(
+                'UPDATE educaclub_midias SET ordem = :ordem, capa = 0 WHERE id = :id AND publicacao_id = :publicacao_id',
+                [
+                    'ordem' => $ordem,
+                    'id' => (int) $video['id'],
+                    'publicacao_id' => $publicacaoId,
+                ]
+            );
             $ordem++;
         }
     }
