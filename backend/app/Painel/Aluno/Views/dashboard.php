@@ -282,7 +282,7 @@ $fmtContagem = static function ($valor): string {
         <span class="mt-2 text-xs font-medium text-amber-600 group-hover:text-amber-700 transition-colors self-end">Abrir mural &rarr;</span>
     </a>
 
-    <a href="<?= URL ?>/notas-boletins#boletim" class="group bg-white rounded-xl sm:rounded-2xl shadow-md hover:shadow-lg transition-shadow p-4 sm:p-6 border-l-4 border-emerald-500 overflow-hidden flex flex-col">
+    <a href="<?= URL ?>/notas-boletins#notas" class="group bg-white rounded-xl sm:rounded-2xl shadow-md hover:shadow-lg transition-shadow p-4 sm:p-6 border-l-4 border-emerald-500 overflow-hidden flex flex-col">
         <div class="flex flex-row items-start justify-between gap-2 flex-shrink-0">
             <div class="min-w-0">
                 <p class="text-xs sm:text-sm font-medium text-gray-500 uppercase tracking-wide leading-tight">Resultados</p>

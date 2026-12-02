@@ -9,25 +9,16 @@ if (isset($portalColag)) {
 
 <div class="max-w-7xl mx-auto p-6">
     <div class="mb-6">
-        <h1 class="text-3xl font-bold text-gray-900 mb-2">Boletim, notas e provas</h1>
-        <p class="text-gray-600">Acompanhe o boletim, as notas e as provas de <?= $nomeAluno ?>.</p>
+        <h1 class="text-3xl font-bold text-gray-900 mb-2">Notas e boletim</h1>
+        <p class="text-gray-600">Acompanhe as notas e o boletim de <?= $nomeAluno ?>.</p>
     </div>
 
     <div class="flex gap-2 border-b border-gray-200 mb-6" role="tablist">
-        <button type="button" data-aba-portal="boletim" class="aba-portal px-4 py-2 text-sm font-semibold border-b-2 -mb-px" role="tab">Boletim</button>
         <button type="button" data-aba-portal="notas" class="aba-portal px-4 py-2 text-sm font-semibold border-b-2 -mb-px" role="tab">Notas</button>
-        <button type="button" data-aba-portal="provas" class="aba-portal px-4 py-2 text-sm font-semibold border-b-2 -mb-px" role="tab">Provas</button>
+        <button type="button" data-aba-portal="boletim" class="aba-portal px-4 py-2 text-sm font-semibold border-b-2 -mb-px" role="tab">Boletim</button>
     </div>
 
-    <div data-painel-portal="boletim" id="boletim">
-        <?php if (isset($portalColag)): ?>
-        <?php $somentePortal = 'boletim'; include $pastaColag . 'portal.php'; ?>
-        <?php else: ?>
-        <?php require \App\Core\ViewPaths::partial('boletim_portal.php'); ?>
-        <?php endif; ?>
-    </div>
-
-    <div data-painel-portal="notas" id="notas" class="hidden">
+    <div data-painel-portal="notas" id="notas">
         <?php if (isset($portalColag)): ?>
         <?php $somentePortal = 'notas'; include $pastaColag . 'portal.php'; ?>
         <?php else: ?>
@@ -42,10 +33,12 @@ if (isset($portalColag)) {
         <?php endif; ?>
     </div>
 
-    <div data-painel-portal="provas" class="hidden">
-        <div class="bg-white rounded-2xl shadow-sm border border-gray-200 p-6">
-            <?php require \App\Core\ViewPaths::partial('provas_matriz_blocos.php'); ?>
-        </div>
+    <div data-painel-portal="boletim" id="boletim" class="hidden">
+        <?php if (isset($portalColag)): ?>
+        <?php $somentePortal = 'boletim'; include $pastaColag . 'portal.php'; ?>
+        <?php else: ?>
+        <?php require \App\Core\ViewPaths::partial('boletim_portal.php'); ?>
+        <?php endif; ?>
     </div>
 </div>
 <script>
@@ -67,7 +60,7 @@ if (isset($portalColag)) {
     }
     botoes.forEach(function (btn) {
         btn.addEventListener('click', function () {
-            var aba = btn.getAttribute('data-aba-portal') || 'boletim';
+            var aba = btn.getAttribute('data-aba-portal') || 'notas';
             abrir(aba);
             if (history.replaceState) {
                 history.replaceState(null, '', '#' + aba);
@@ -75,6 +68,6 @@ if (isset($portalColag)) {
         });
     });
     var hash = (location.hash || '').replace('#', '');
-    abrir(hash === 'notas' || hash === 'provas' ? hash : 'boletim');
+    abrir(hash === 'boletim' ? 'boletim' : 'notas');
 })();
 </script>
