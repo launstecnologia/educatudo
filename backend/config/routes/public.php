@@ -1,5 +1,7 @@
 <?php
 // Rotas públicas (sem autenticação)
+// Prévia visual do menu do aluno. Sem login e sem ação de verdade.
+$router->get('/v2', 'Public/PreviaMenuAlunoController@mostrar');
 $router->get('/creditos/asaas/checkout', 'Master/MasterCreditosCheckoutController@iniciar');
 $router->post('/creditos/asaas/checkout', 'Master/MasterCreditosCheckoutController@iniciar');
 $router->get('/', 'Auth/AuthController@loginAluno');
