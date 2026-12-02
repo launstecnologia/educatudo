@@ -548,8 +548,13 @@ class AnoLetivoController extends BaseController
             return;
         }
         try {
-            $this->service->cadastrar($this->dadosDoPost());
-            $this->json(['success' => true, 'message' => 'Ano letivo cadastrado com sucesso.']);
+            $criado = $this->service->cadastrar($this->dadosDoPost());
+            $this->json([
+                'success' => true,
+                'message' => 'Ano letivo cadastrado com sucesso.',
+                'id' => (int) ($criado['id'] ?? 0),
+                'ano' => (int) ($criado['ano'] ?? 0),
+            ]);
         } catch (\InvalidArgumentException $e) {
             $this->json(['error' => $e->getMessage()], 400);
         } catch (\RuntimeException $e) {

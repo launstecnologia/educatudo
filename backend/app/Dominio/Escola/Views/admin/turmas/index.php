@@ -23,11 +23,41 @@ $filtros = is_array($filtros ?? null) ? $filtros : [];
 $filtroAnoId = (int) ($filtros['ano_letivo_id'] ?? 0);
 $filtroSerieId = (int) ($filtros['serie_id'] ?? 0);
 $filtroCursoId = (int) ($filtros['curso_novo_id'] ?? 0);
+$podeCriarAnoLetivo = !empty($pode_criar_ano_letivo);
+$anoLetivoSugerido = (int) ($ano_letivo_sugerido ?? 0);
+$anoTodos = !empty($ano_todos);
 $filtrosAtivosCount = 0;
-foreach ([$filtroAnoId, $filtroSerieId, $filtroCursoId] as $fv) {
+foreach ([$filtroSerieId, $filtroCursoId] as $fv) {
     if ($fv > 0) {
         $filtrosAtivosCount++;
     }
+}
+$anoContextoRotulo = 0;
+foreach ($anosFiltro as $al) {
+    if ((int) ($al['id'] ?? 0) === $filtroAnoId) {
+        $anoContextoRotulo = (int) ($al['ano'] ?? 0);
+        break;
+    }
+}
+$anosBarra = $anosFiltro;
+usort($anosBarra, static function ($a, $b): int {
+    return ((int) ($a['ano'] ?? 0)) <=> ((int) ($b['ano'] ?? 0));
+});
+$montarLinkAno = static function (int $id) use ($filtroSerieId, $filtroCursoId): string {
+    $q = ['ano_letivo_id' => $id];
+    if ($filtroSerieId > 0) {
+        $q['serie_id'] = $filtroSerieId;
+    }
+    if ($filtroCursoId > 0) {
+        $q['curso_id'] = $filtroCursoId;
+    }
+    return URL . '/admin/turmas?' . http_build_query($q);
+};
+$limparFiltrosHref = URL . '/admin/turmas';
+if ($filtroAnoId > 0) {
+    $limparFiltrosHref .= '?ano_letivo_id=' . $filtroAnoId;
+} elseif ($anoTodos) {
+    $limparFiltrosHref .= '?ano_letivo_id=0';
 }
 
 $turnos = [
@@ -38,7 +68,9 @@ $turnos = [
 ];
 
 $page_header_title = 'Turmas';
-$page_header_subtitle = 'Gerencie as turmas da escola';
+$page_header_subtitle = $anoContextoRotulo > 0
+    ? 'Turmas de ' . $anoContextoRotulo
+    : 'Gerencie as turmas da escola';
 $trilhaItens = \App\Helpers\TrilhaAdmin::montar('/admin/turmas', 'Turmas');
 ob_start();
 ?>
@@ -83,6 +115,41 @@ $page_header_actions = ob_get_clean();
         <div class="flex items-center justify-end gap-3 flex-shrink-0 ml-auto">
             <?= $page_header_actions ?>
         </div>
+        <?php endif; ?>
+    </div>
+</div>
+
+<div class="bg-white rounded-xl shadow-sm border border-gray-200 px-5 py-4 mb-6">
+    <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+        <div class="min-w-0">
+            <p class="text-sm font-medium text-gray-900">Ano letivo</p>
+            <p class="text-xs text-gray-500 mt-0.5">Crie o ano antes das turmas. Um ano pode continuar em aula enquanto você monta o seguinte.</p>
+            <?php if ($anosBarra !== []): ?>
+            <div class="mt-3 flex flex-wrap gap-2">
+                <?php foreach ($anosBarra as $al): ?>
+                <?php $anoIdBarra = (int) $al['id']; ?>
+                <a href="<?= htmlspecialchars($montarLinkAno($anoIdBarra)) ?>"
+                   <?php if ($filtroAnoId === $anoIdBarra): ?>aria-current="page"<?php endif; ?>
+                   class="inline-flex items-center px-3 py-1.5 rounded-lg text-sm font-medium transition-colors <?= $filtroAnoId === $anoIdBarra ? 'bg-primary text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200' ?>">
+                    <?= (int) $al['ano'] ?>
+                </a>
+                <?php endforeach; ?>
+                <?php if (count($anosBarra) > 1): ?>
+                <a href="<?= htmlspecialchars($montarLinkAno(0)) ?>"
+                   <?php if ($filtroAnoId === 0): ?>aria-current="page"<?php endif; ?>
+                   class="inline-flex items-center px-3 py-1.5 rounded-lg text-sm font-medium transition-colors <?= $filtroAnoId === 0 ? 'bg-primary text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200' ?>">
+                    Todos
+                </a>
+                <?php endif; ?>
+            </div>
+            <?php endif; ?>
+        </div>
+        <?php if ($podeCriarAnoLetivo): ?>
+        <button type="button" data-csp-click="abrirCriacaoAnoLetivo"
+                class="shrink-0 inline-flex items-center justify-center px-4 py-2.5 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 transition-colors">
+            <i class="fa-solid fa-plus mr-2 text-gray-500"></i>
+            Novo ano
+        </button>
         <?php endif; ?>
     </div>
 </div>
@@ -145,10 +212,25 @@ $page_header_actions = ob_get_clean();
                         <i class="fa-solid fa-users-rectangle text-4xl text-gray-300 mb-4"></i>
                         <?php if ($filtrosAtivosCount > 0): ?>
                         <p>Nenhuma turma encontrada com esses filtros</p>
-                        <a href="<?= URL ?>/admin/turmas"
+                        <a href="<?= htmlspecialchars($limparFiltrosHref) ?>"
                            class="mt-4 inline-flex items-center px-4 py-2.5 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 transition-colors">
                             Limpar filtros
                         </a>
+                        <?php elseif ($anoContextoRotulo > 0): ?>
+                        <p>Nenhuma turma em <?= (int) $anoContextoRotulo ?></p>
+                        <p class="mt-1 text-sm text-gray-500">As turmas dos outros anos continuam em andamento.</p>
+                        <button type="button" data-csp-click="openTurmaDrawer"
+                           class="btn-primary-custom mt-4 inline-flex items-center px-4 py-2.5 rounded-lg text-sm font-semibold transition-colors shadow-sm hover:opacity-90">
+                            <i class="fa-solid fa-plus mr-2"></i>
+                            Nova Turma
+                        </button>
+                        <?php elseif ($podeCriarAnoLetivo && $anosBarra === []): ?>
+                        <p>Crie o ano letivo antes de cadastrar as turmas</p>
+                        <button type="button" data-csp-click="abrirCriacaoAnoLetivo"
+                           class="btn-primary-custom mt-4 inline-flex items-center px-4 py-2.5 rounded-lg text-sm font-semibold transition-colors shadow-sm hover:opacity-90">
+                            <i class="fa-solid fa-plus mr-2"></i>
+                            Novo ano
+                        </button>
                         <?php else: ?>
                         <p>Nenhuma turma cadastrada</p>
                         <button type="button" data-csp-click="openTurmaDrawer"
@@ -281,7 +363,7 @@ $page_header_actions = ob_get_clean();
                 <div class="relative">
                     <select id="filtro_ano_letivo_id" name="ano_letivo_id"
                             class="select-reset w-full px-3 py-2 pr-10 border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
-                        <option value="">Todos</option>
+                        <option value="0" <?= $filtroAnoId === 0 ? 'selected' : '' ?>>Todos</option>
                         <?php foreach ($anosFiltro as $al): ?>
                         <option value="<?= (int) $al['id'] ?>" <?= $filtroAnoId === (int) $al['id'] ? 'selected' : '' ?>>
                             <?= (int) $al['ano'] ?>
@@ -359,7 +441,7 @@ $page_header_actions = ob_get_clean();
             <?php endif; ?>
         </div>
         <div class="px-6 py-4 border-t border-gray-200 flex gap-3 bg-gray-50">
-            <a href="<?= URL ?>/admin/turmas"
+            <a href="<?= htmlspecialchars($limparFiltrosHref) ?>"
                class="flex-1 inline-flex items-center justify-center px-4 py-2.5 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 transition-colors">
                 Limpar
             </a>
@@ -406,6 +488,11 @@ $page_header_actions = ob_get_clean();
                             </option>
                             <?php endforeach; ?>
                         </select>
+                        <?php if ($podeCriarAnoLetivo): ?>
+                        <button type="button" data-csp-click="abrirCriacaoAnoLetivo" class="mt-1 text-xs font-medium text-blue-700 hover:text-blue-800">
+                            Criar ano letivo
+                        </button>
+                        <?php endif; ?>
                     </div>
                     <div>
                         <label for="tu_curso_novo_id" class="block text-sm font-medium text-gray-700 mb-1">Curso <span class="text-red-500">*</span></label>
@@ -767,6 +854,15 @@ function atualizarSerieFiltro() {
 
 atualizarSerieFiltro();
 
+function abrirCriacaoAnoLetivo() {
+    if (typeof openAnoLetivoDrawer !== 'function') {
+        return;
+    }
+    closeTurmaDrawer();
+    closeFilterDrawer();
+    openAnoLetivoDrawer();
+}
+
 // Vindo da página de detalhe da turma (?edit=ID) — abre o offcanvas já em modo edição.
 (function () {
     var params = new URLSearchParams(window.location.search);
@@ -796,6 +892,12 @@ function toggleStatus(id, newStatus) {
     .catch(function () { alert('Erro de conexão. Tente novamente.'); });
 }
 </script>
+<?php if ($podeCriarAnoLetivo): ?>
+<?php
+$anoLetivoDestinoAposSalvar = URL . '/admin/turmas';
+include __DIR__ . '/../ano-letivo/_drawer.php';
+?>
+<?php endif; ?>
 <?php if (($user['perfil_admin'] ?? '') === 'dev'): ?>
 <?php
 $trilha_log_id = 'trilhaTurmas';

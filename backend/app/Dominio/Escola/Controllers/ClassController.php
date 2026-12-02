@@ -49,8 +49,30 @@ class ClassController extends BaseController
         $page = max(1, (int)($_GET['page'] ?? 1));
         $offset = ($page - 1) * $perPage;
 
+        $anoInformado = array_key_exists('ano_letivo_id', $_GET);
+        $anosFiltro = $this->turmaModel->getAnosLetivoNovo();
+        try {
+            $todosAnos = $this->db->fetchAll('SELECT id, ano, ativo FROM ano_letivo ORDER BY ano DESC') ?: [];
+            if ($todosAnos !== []) {
+                $anosFiltro = $todosAnos;
+            }
+        } catch (\Throwable $e) {
+            // Mantém só os ativos do formulário.
+        }
+
+        $anoCivil = (int) date('Y');
+        $anoLetivoIdAtual = (int) ($this->turmaModel->getAnoLetivoIdByAno($anoCivil) ?? 0);
+        $anoContextoId = $anoInformado ? max(0, (int) $_GET['ano_letivo_id']) : 0;
+        if (!$anoInformado) {
+            if ($anoLetivoIdAtual > 0) {
+                $anoContextoId = $anoLetivoIdAtual;
+            } elseif ($anosFiltro !== []) {
+                $anoContextoId = (int) ($anosFiltro[0]['id'] ?? 0);
+            }
+        }
+
         $filtros = [
-            'ano_letivo_id' => max(0, (int) ($_GET['ano_letivo_id'] ?? 0)),
+            'ano_letivo_id' => $anoContextoId,
             'serie_id' => max(0, (int) ($_GET['serie_id'] ?? 0)),
             'curso_novo_id' => max(0, (int) ($_GET['curso_id'] ?? $_GET['curso_novo_id'] ?? 0)),
         ];
@@ -105,24 +127,33 @@ class ClassController extends BaseController
             }
             $seriesPorCurso[$cid][] = $s;
         }
-        $anoAtual = (int)date('Y');
-        $anoLetivoId = $this->turmaModel->getAnoLetivoIdByAno($anoAtual);
+        $anoLetivoIdFormulario = $anoContextoId > 0
+            ? $anoContextoId
+            : ($anoLetivoIdAtual > 0 ? $anoLetivoIdAtual : (int) ($anosFiltro[0]['id'] ?? 0));
+        $anosFormulario = $this->turmaModel->getAnosLetivoNovo();
+        if ($anoLetivoIdFormulario > 0) {
+            $anoNoFormulario = false;
+            foreach ($anosFormulario as $al) {
+                if ((int) ($al['id'] ?? 0) === $anoLetivoIdFormulario) {
+                    $anoNoFormulario = true;
+                    break;
+                }
+            }
+            if (!$anoNoFormulario) {
+                foreach ($anosFiltro as $al) {
+                    if ((int) ($al['id'] ?? 0) === $anoLetivoIdFormulario) {
+                        $anosFormulario[] = ['id' => (int) $al['id'], 'ano' => (int) $al['ano']];
+                        break;
+                    }
+                }
+            }
+        }
         $matrizesEmUso = [];
         if ($this->db->fetch("SHOW COLUMNS FROM turmas LIKE 'matriz_curricular_id'") !== false) {
             $matrizesEmUso = array_column(
                 $this->db->fetchAll("SELECT DISTINCT matriz_curricular_id FROM turmas WHERE matriz_curricular_id IS NOT NULL"),
                 'matriz_curricular_id'
             );
-        }
-
-        $anosFiltro = $this->turmaModel->getAnosLetivoNovo();
-        try {
-            $todosAnos = $this->db->fetchAll('SELECT id, ano FROM ano_letivo ORDER BY ano DESC') ?: [];
-            if ($todosAnos !== []) {
-                $anosFiltro = $todosAnos;
-            }
-        } catch (\Throwable $e) {
-            // Mantém só os ativos do formulário.
         }
 
         $data = [
@@ -139,10 +170,13 @@ class ClassController extends BaseController
             'seriesPorCurso' => $seriesPorCurso,
             'seriesNovo' => $seriesNovo,
             'matrizesPorSerie' => $this->matrizesPorSerie($matrizesEmUso),
-            'anosLetivo' => $this->turmaModel->getAnosLetivoNovo(),
+            'anosLetivo' => $anosFormulario,
             'anosFiltro' => $anosFiltro,
             'salas' => (new Sala())->getAll(true),
-            'ano_letivo_id' => $anoLetivoId,
+            'ano_letivo_id' => $anoLetivoIdFormulario,
+            'ano_todos' => $anoInformado && $anoContextoId === 0,
+            'pode_criar_ano_letivo' => $this->podeCriarAnoLetivo($user),
+            'ano_letivo_sugerido' => $this->sugerirProximoAnoLetivo($anosFiltro, $anoCivil),
             'filtros' => $filtros,
         ];
 
@@ -1096,6 +1130,36 @@ class ClassController extends BaseController
         }
         fclose($out);
         exit;
+    }
+
+    private function podeCriarAnoLetivo(?array $user): bool
+    {
+        if (!is_array($user) || !$this->db->tableExists('ano_letivo')) {
+            return false;
+        }
+        $perms = \App\Core\AdminPermissionMatrix::effectivePermissionsForUser($this->db, $user);
+        return \App\Core\AdminPermissionMatrix::can($perms, 'ano_letivo', 'alterar');
+    }
+
+    /**
+     * Próximo ano ainda não cadastrado, a partir do ano civil seguinte.
+     *
+     * @param list<array<string, mixed>> $anos
+     */
+    private function sugerirProximoAnoLetivo(array $anos, int $anoCivil): int
+    {
+        $existentes = [];
+        foreach ($anos as $al) {
+            $numero = (int) ($al['ano'] ?? 0);
+            if ($numero > 0) {
+                $existentes[$numero] = true;
+            }
+        }
+        $sugerido = max(2000, $anoCivil + 1);
+        while ($sugerido < 2100 && isset($existentes[$sugerido])) {
+            $sugerido++;
+        }
+        return $sugerido;
     }
 
     /**
