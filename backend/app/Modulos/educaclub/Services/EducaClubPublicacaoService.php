@@ -3,6 +3,7 @@
 namespace App\Modulos\EducaClub\Services;
 
 use App\Core\Database;
+use App\Helpers\AvatarUrlHelper;
 use App\Policies\EducaClubAcessoPolicy;
 
 /**
@@ -460,7 +461,9 @@ class EducaClubPublicacaoService
             $id = (int) $row['id'];
             $row['midias'] = $porMidia[$id] ?? [];
             $row['publicos'] = $porPublico[$id] ?? [];
-            $row['autor_nome'] = $autores[$row['autor_tipo'] . ':' . $row['autor_id']] ?? 'Escola';
+            $autor = $autores[$row['autor_tipo'] . ':' . $row['autor_id']] ?? null;
+            $row['autor_nome'] = is_array($autor) ? ($autor['nome'] ?? 'Escola') : 'Escola';
+            $row['autor_foto'] = is_array($autor) ? ($autor['foto'] ?? null) : null;
             $row['categoria'] = $categorias[(int) ($row['categoria_id'] ?? 0)] ?? null;
             $row['midia_base'] = $midiaBase;
             $saida[] = $row;
@@ -1049,7 +1052,7 @@ class EducaClubPublicacaoService
 
     /**
      * @param list<array<string, mixed>> $rows
-     * @return array<string, string>
+     * @return array<string, array{nome: string, foto: ?string}>
      */
     private function nomesAutores(array $rows): array
     {
@@ -1065,17 +1068,41 @@ class EducaClubPublicacaoService
         $nomes = [];
         if ($professores !== []) {
             [$marcas, $params] = $this->inNomeado('prof', array_values(array_unique($professores)));
-            foreach ($this->db->fetchAll("SELECT id, nome FROM professores WHERE id IN ({$marcas})", $params) as $row) {
-                $nomes['professor:' . $row['id']] = (string) $row['nome'];
+            foreach ($this->db->fetchAll("SELECT id, nome, avatar_url FROM professores WHERE id IN ({$marcas})", $params) as $row) {
+                $nomes['professor:' . $row['id']] = [
+                    'nome' => (string) $row['nome'],
+                    'foto' => $this->fotoAutor($row['avatar_url'] ?? null),
+                ];
             }
         }
         if ($admins !== []) {
             [$marcas, $params] = $this->inNomeado('adm', array_values(array_unique($admins)));
-            foreach ($this->db->fetchAll("SELECT id, nome FROM usuarios WHERE id IN ({$marcas})", $params) as $row) {
-                $nomes['admin:' . $row['id']] = (string) $row['nome'];
+            foreach ($this->db->fetchAll("SELECT id, nome, avatar_url FROM usuarios WHERE id IN ({$marcas})", $params) as $row) {
+                $nomes['admin:' . $row['id']] = [
+                    'nome' => (string) $row['nome'],
+                    'foto' => $this->fotoAutor($row['avatar_url'] ?? null),
+                ];
             }
         }
         return $nomes;
+    }
+
+    private function fotoAutor(mixed $url): ?string
+    {
+        $url = trim((string) $url);
+        if ($url === '') {
+            return null;
+        }
+        $caminho = parse_url($url, PHP_URL_PATH);
+        $caminho = is_string($caminho) && $caminho !== '' ? $caminho : $url;
+        if (str_contains($caminho, '/uploads/professores/') || str_starts_with($caminho, 'professores/')) {
+            $arquivo = basename($caminho);
+            if ($arquivo !== '' && $arquivo !== '.' && $arquivo !== '..') {
+                $url = '/media/serve?type=professores&key=' . rawurlencode($arquivo);
+            }
+        }
+
+        return AvatarUrlHelper::normalizeAdminAvatarUrl($url);
     }
 
     /**

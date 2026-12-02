@@ -41,7 +41,13 @@ $nomesStatus = [
     <div class="p-5">
         <div class="flex items-start justify-between gap-3">
             <div class="flex min-w-0 gap-3">
-                <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-teal-700 text-sm font-bold text-white"><?= htmlspecialchars($inicial) ?></span>
+                <span class="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-teal-700 text-sm font-bold text-white">
+                    <?php if (!empty($item['autor_foto'])): ?>
+                        <img src="<?= htmlspecialchars((string) $item['autor_foto']) ?>" alt="" class="h-11 w-11 object-cover" width="44" height="44">
+                    <?php else: ?>
+                        <?= htmlspecialchars($inicial) ?>
+                    <?php endif; ?>
+                </span>
                 <div class="min-w-0">
                 <p class="font-semibold text-gray-900"><?= htmlspecialchars((string) ($item['autor_nome'] ?? 'Escola')) ?></p>
                 <p class="text-sm text-gray-500 mt-0.5">

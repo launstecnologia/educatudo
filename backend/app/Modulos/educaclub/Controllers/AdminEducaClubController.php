@@ -40,11 +40,12 @@ class AdminEducaClubController extends BaseController
             'categoria_id' => (int) ($_GET['categoria_id'] ?? 0),
         ];
         $lista = $this->service->listarAdmin($filtros, $pagina);
+        $publicacoes = $this->service->hidratar($lista['itens'], URL . '/admin/educaclub/midia');
         $this->viewWithLayout('admin', 'admin/educaclub/index', [
             'title' => 'EducaClub',
             'current_page' => 'educaclub',
             'user' => $this->auth->getUser(),
-            'publicacoes' => $this->service->hidratar($lista['itens'], URL . '/admin/educaclub/midia'),
+            'publicacoes' => (new EducaClubInteracaoService())->anexar($publicacoes, null),
             'pagina' => $lista['pagina'],
             'paginas' => $lista['paginas'],
             'total' => $lista['total'],
@@ -79,6 +80,23 @@ class AdminEducaClubController extends BaseController
     public function atualizar($id): void
     {
         $this->gravar((int) $id);
+    }
+
+    public function interacoes($id): void
+    {
+        $publicacao = $this->service->porId((int) $id);
+        if (!$publicacao || ($publicacao['status'] ?? '') === 'excluida') {
+            $this->setFlashMessage('Publicação não encontrada.', 'error');
+            $this->redirect(URL . '/admin/educaclub');
+        }
+        $hidratada = $this->service->hidratar([$publicacao], URL . '/admin/educaclub/midia');
+        $this->viewWithLayout('admin', 'admin/educaclub/interacoes', [
+            'title' => 'Interações',
+            'current_page' => 'educaclub',
+            'user' => $this->auth->getUser(),
+            'publicacao' => $hidratada[0] ?? $publicacao,
+            'painel' => (new EducaClubInteracaoService())->painel((int) $id),
+        ]);
     }
 
     public function excluir($id): void

@@ -257,6 +257,16 @@ class EducaClubInteracaoService
         ) as $row) {
             $comentarios[(int) $row['publicacao_id']] = (int) $row['total'];
         }
+        $comentariosGestao = [];
+        foreach ($this->db->fetchAll(
+            "SELECT publicacao_id, COUNT(*) AS total
+             FROM educaclub_comentarios
+             WHERE status <> 'excluido' AND publicacao_id IN ({$marcas})
+             GROUP BY publicacao_id",
+            $params
+        ) as $row) {
+            $comentariosGestao[(int) $row['publicacao_id']] = (int) $row['total'];
+        }
         $views = [];
         foreach ($this->db->fetchAll(
             "SELECT publicacao_id, COUNT(*) AS total
@@ -283,6 +293,7 @@ class EducaClubInteracaoService
             $item['reacoes'] = $reacoes[$id] ?? [];
             $item['reacao_minha'] = $minhas[$id] ?? null;
             $item['comentarios_total'] = $comentarios[$id] ?? 0;
+            $item['comentarios_gestao'] = $comentariosGestao[$id] ?? 0;
             $item['visualizacoes'] = $views[$id] ?? 0;
         }
         unset($item);
@@ -425,6 +436,139 @@ class EducaClubInteracaoService
             'Nova resposta no EducaClub.',
             '/educaclub?publicacao=' . $publicacaoId
         );
+    }
+
+    /**
+     * Quem viu, reagiu e comentou. A coordenação vê o nome de cada pessoa.
+     *
+     * @return array{viram: list<array<string, string>>, reacoes: list<array<string, string>>, comentarios: list<array<string, string>>}
+     */
+    public function painel(int $publicacaoId): array
+    {
+        $vistas = $this->db->fetchAll(
+            'SELECT usuario_tipo, usuario_id, created_at
+             FROM educaclub_visualizacoes
+             WHERE publicacao_id = :id
+             ORDER BY created_at DESC',
+            ['id' => $publicacaoId]
+        );
+        $reacoes = $this->db->fetchAll(
+            'SELECT usuario_tipo, usuario_id, tipo, created_at
+             FROM educaclub_reacoes
+             WHERE publicacao_id = :id
+             ORDER BY created_at DESC',
+            ['id' => $publicacaoId]
+        );
+        $comentarios = $this->db->fetchAll(
+            "SELECT autor_tipo, autor_id, texto, status, created_at
+             FROM educaclub_comentarios
+             WHERE publicacao_id = :id AND status <> 'excluido'
+             ORDER BY created_at DESC",
+            ['id' => $publicacaoId]
+        );
+        $nomes = $this->nomesPessoas(array_merge(
+            $vistas,
+            $reacoes,
+            array_map(static function (array $comentario): array {
+                return [
+                    'usuario_tipo' => $comentario['autor_tipo'],
+                    'usuario_id' => $comentario['autor_id'],
+                ];
+            }, $comentarios)
+        ));
+        $rotulos = [
+            'curtir' => 'Curtiu',
+            'amei' => 'Amei',
+            'parabens' => 'Parabéns',
+            'incrivel' => 'Incrível',
+        ];
+        $statusComentario = [
+            'publicado' => 'Publicado',
+            'aguardando' => 'Aguardando',
+            'rejeitado' => 'Rejeitado',
+        ];
+        $viram = [];
+        foreach ($vistas as $linha) {
+            $viram[] = [
+                'nome' => $this->nomePessoa($nomes, (string) $linha['usuario_tipo'], (int) $linha['usuario_id']),
+                'quando' => (string) $linha['created_at'],
+            ];
+        }
+        $listaReacoes = [];
+        foreach ($reacoes as $linha) {
+            $tipo = (string) $linha['tipo'];
+            $listaReacoes[] = [
+                'nome' => $this->nomePessoa($nomes, (string) $linha['usuario_tipo'], (int) $linha['usuario_id']),
+                'tipo' => $rotulos[$tipo] ?? $tipo,
+                'quando' => (string) $linha['created_at'],
+            ];
+        }
+        $listaComentarios = [];
+        foreach ($comentarios as $linha) {
+            $status = (string) $linha['status'];
+            $listaComentarios[] = [
+                'nome' => $this->nomePessoa($nomes, (string) $linha['autor_tipo'], (int) $linha['autor_id']),
+                'texto' => (string) $linha['texto'],
+                'status' => $statusComentario[$status] ?? $status,
+                'quando' => (string) $linha['created_at'],
+            ];
+        }
+
+        return [
+            'viram' => $viram,
+            'reacoes' => $listaReacoes,
+            'comentarios' => $listaComentarios,
+        ];
+    }
+
+    /**
+     * @param list<array<string, mixed>> $linhas
+     * @return array<string, string>
+     */
+    private function nomesPessoas(array $linhas): array
+    {
+        $porTipo = ['responsavel' => [], 'professor' => [], 'admin' => []];
+        foreach ($linhas as $linha) {
+            $tipo = (string) ($linha['usuario_tipo'] ?? '');
+            $id = (int) ($linha['usuario_id'] ?? 0);
+            if ($id <= 0 || !isset($porTipo[$tipo])) {
+                continue;
+            }
+            $porTipo[$tipo][] = $id;
+        }
+        $nomes = [];
+        $tabelas = [
+            'responsavel' => 'responsaveis',
+            'professor' => 'professores',
+            'admin' => 'usuarios',
+        ];
+        foreach ($tabelas as $tipo => $tabela) {
+            $ids = array_values(array_unique($porTipo[$tipo]));
+            if ($ids === []) {
+                continue;
+            }
+            [$marcas, $params] = $this->inNomeado('pess', $ids);
+            foreach ($this->db->fetchAll("SELECT id, nome FROM {$tabela} WHERE id IN ({$marcas})", $params) as $row) {
+                $nomes[$tipo . ':' . (int) $row['id']] = (string) $row['nome'];
+            }
+        }
+
+        return $nomes;
+    }
+
+    /** @param array<string, string> $nomes */
+    private function nomePessoa(array $nomes, string $tipo, int $id): string
+    {
+        $chave = $tipo . ':' . $id;
+        $nome = trim((string) ($nomes[$chave] ?? ''));
+        if ($nome !== '') {
+            return $nome;
+        }
+        return match ($tipo) {
+            'professor' => 'Professor',
+            'admin' => 'Coordenação',
+            default => 'Responsável',
+        };
     }
 
     /**

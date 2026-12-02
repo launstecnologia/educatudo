@@ -9,6 +9,7 @@ $router->get('/admin/educaclub', 'Modulos/educaclub/AdminEducaClubController@ind
 $router->get('/admin/educaclub/criar', 'Modulos/educaclub/AdminEducaClubController@criar');
 $router->post('/admin/educaclub/salvar', 'Modulos/educaclub/AdminEducaClubController@salvar');
 $router->get('/admin/educaclub/{id}/editar', 'Modulos/educaclub/AdminEducaClubController@editar');
+$router->get('/admin/educaclub/{id}/interacoes', 'Modulos/educaclub/AdminEducaClubController@interacoes');
 $router->post('/admin/educaclub/{id}/atualizar', 'Modulos/educaclub/AdminEducaClubController@atualizar');
 $router->post('/admin/educaclub/{id}/excluir', 'Modulos/educaclub/AdminEducaClubController@excluir');
 $router->get('/admin/educaclub/configuracoes', 'Modulos/educaclub/AdminEducaClubController@configuracoes');
