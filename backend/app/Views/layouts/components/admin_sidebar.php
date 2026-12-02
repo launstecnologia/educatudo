@@ -162,6 +162,7 @@
             'z_configuracao', 'dev', 'layout_sistema', 'unidades', 'maintenance_panel', 'settings', 'ui_modelos', 'layouts_documentos',
             'documentos_institucionais', 'assinatura_digital', 'modelos_documentos',
             'tudicoins_escola', 'creditos_pacotes', 'zerar_popular_educa', 'reiniciar_homologacoes_educa',
+            'educa_site',
         ], true);
         $boletimNestedOpen = in_array($cp, ['boletim_config', 'boletim_guia'], true);
         $estruturaNestedOpen = in_array($cp, [
@@ -194,32 +195,27 @@
             'finance_inadimplencia', 'finance_settings', 'financeiro',
         ];
         $finItems = [
-            ['url' => '/admin/finance/reports/balanco', 'label' => 'Balanço Patrimonial', 'page' => 'finance_balanco', 'icon' => 'fa-scale-balanced'],
+            // Ordem por fluxo: visão → cadastro → operação → acompanhamento → config.
+            // Temporário: Balanço, DFC, DLPA, DMPL, DRE e Fluxo de Caixa ocultos do menu.
+            ['url' => '/admin/finance', 'label' => 'Dashboard', 'page' => 'finance', 'icon' => 'fa-gauge-high'],
+            ['url' => '/admin/finance/plans', 'label' => 'Planos educacionais', 'page' => 'finance_plans', 'icon' => 'fa-layer-group'],
+            ['url' => '/admin/finance/discount-rules', 'label' => 'Descontos', 'page' => 'finance_discounts', 'icon' => 'fa-percent'],
+            ['url' => '/admin/finance/contracts', 'label' => 'Contratos', 'page' => 'finance_contracts', 'icon' => 'fa-file-contract'],
             [
                 'url' => '/admin/finance/charges',
-                'label' => 'Cobranças Avulsas',
+                'label' => 'Cobrança',
                 'page' => 'finance_charges',
                 'icon' => 'fa-bolt',
-                'children' => [
-                    ['url' => '/admin/finance/charges/batch', 'label' => 'Nova em Lote', 'page' => 'finance_charge_batch'],
-                ],
+                'also_active' => ['finance_charge_batch'],
             ],
-            ['url' => '/admin/finance/settings', 'label' => 'Configurações', 'page' => 'finance_settings', 'icon' => 'fa-sliders'],
             ['url' => '/admin/finance/bills', 'label' => 'Contas a Pagar', 'page' => 'finance_bills', 'icon' => 'fa-file-invoice-dollar'],
-            ['url' => '/admin/finance/contracts', 'label' => 'Contratos', 'page' => 'finance_contracts', 'icon' => 'fa-file-contract'],
-            ['url' => '/admin/finance', 'label' => 'Dashboard', 'page' => 'finance', 'icon' => 'fa-gauge-high'],
-            ['url' => '/admin/finance/discount-rules', 'label' => 'Descontos', 'page' => 'finance_discounts', 'icon' => 'fa-percent'],
-            ['url' => '/admin/finance/reports/dfc', 'label' => 'DFC', 'page' => 'finance_dfc', 'icon' => 'fa-arrow-right-arrow-left'],
-            ['url' => '/admin/finance/reports/dlpa', 'label' => 'DLPA', 'page' => 'finance_dlpa', 'icon' => 'fa-trophy'],
-            ['url' => '/admin/finance/reports/dmpl', 'label' => 'DMPL', 'page' => 'finance_dmpl', 'icon' => 'fa-table'],
-            ['url' => '/admin/finance/reports/dre', 'label' => 'DRE', 'page' => 'finance_dre', 'icon' => 'fa-chart-bar'],
-            ['url' => '/admin/finance/cashflow', 'label' => 'Fluxo de Caixa', 'page' => 'finance_cashflow', 'icon' => 'fa-water'],
             ['url' => '/admin/finance/report/inadimplencia', 'label' => 'Inadimplência', 'page' => 'finance_inadimplencia', 'icon' => 'fa-chart-line'],
-            ['url' => '/admin/finance/plans', 'label' => 'Planos e Preços', 'page' => 'finance_plans', 'icon' => 'fa-layer-group'],
+            ['url' => '/admin/finance/settings', 'label' => 'Configurações', 'page' => 'finance_settings', 'icon' => 'fa-sliders'],
         ];
         $renderFinNav = static function (array $items, string $cpFin) use ($cobrancasNestedOpen): void {
             foreach ($items as $fi) {
-                $active = $cpFin === $fi['page'];
+                $alsoActive = $fi['also_active'] ?? [];
+                $active = $cpFin === $fi['page'] || in_array($cpFin, $alsoActive, true);
                 $children = $fi['children'] ?? [];
                 $childActive = false;
                 foreach ($children as $ch) {
@@ -264,9 +260,21 @@
         ?>
         <nav class="admin-sidebar-nav space-y-0.5">
             <?php if (($user['perfil_admin'] ?? '') === 'financeiro'): ?>
+                <?php if ($showDashboardMenu): ?>
+                <a href="<?= URL ?>/admin/dashboard" class="flex items-center px-4 py-3 <?= ($current_page ?? '') === 'dashboard' ? 'text-white bg-white/20' : 'text-purple-100 hover:bg-white/20 hover:text-white' ?> rounded-xl transition-all duration-200">
+                    <i class="fa-solid fa-gauge-high w-5 h-5 mr-3"></i>
+                    <span class="sidebar-text">Dashboard</span>
+                </a>
+                <?php endif; ?>
+                <?php if (\App\Core\FeatureGate::isModuleEnabled('educashop') && $canViewSidebar(['educashop'])): ?>
+                <a href="<?= URL ?>/admin/educashop" class="flex items-center px-4 py-3 <?= str_starts_with((string) $cp, 'educashop') ? 'text-white bg-white/20' : 'text-purple-100 hover:bg-white/20 hover:text-white' ?> rounded-xl transition-all duration-200" data-sidebar-item="educashop">
+                    <i class="fa-solid fa-store w-5 h-5 mr-3"></i>
+                    <span class="sidebar-text">EducaShop</span>
+                </a>
+                <?php endif; ?>
                 <?php if (!class_exists('LayoutHelper') || \App\Core\LayoutHelper::isModuleEnabled('financeiro')): ?>
                 <div class="menu-group">
-                    <div class="flex items-center rounded-xl <?= ($current_page ?? '') === 'financeiro' ? 'bg-white/20' : '' ?>">
+                    <div class="flex items-center rounded-xl <?= ($current_page ?? '') === 'financeiro' || in_array($cp, $finPages, true) ? 'bg-white/20' : '' ?>">
                         <a href="<?= URL ?>/admin/financeiro-escolar" class="flex-1 flex items-center px-4 py-3 text-purple-100 hover:bg-white/20 hover:text-white rounded-xl transition-all duration-200">
                             <i class="fa-regular fa-money-bill-1 w-5 h-5 mr-3"></i>
                             <span class="sidebar-text">Financeiro</span>
@@ -310,6 +318,37 @@
             </a>
             <?php endif; ?>
         </nav>
+        <script>
+        (function () {
+            var nav = document.querySelector('.admin-sidebar-nav');
+            if (!nav) return;
+            var children = Array.prototype.slice.call(nav.children);
+            if (children.length < 2) return;
+            function labelOf(el) {
+                var t = el.querySelector(':scope > .sidebar-text, :scope > div > a > .sidebar-text, :scope > a > .sidebar-text');
+                return (t ? t.textContent : el.textContent || '').replace(/\s+/g, ' ').trim();
+            }
+            function isSair(el) {
+                var href = (el.getAttribute && el.getAttribute('href')) || '';
+                return /logout/i.test(href) || /^sair$/i.test(labelOf(el));
+            }
+            function isDashboard(el) {
+                return /^dashboard$/i.test(labelOf(el));
+            }
+            var dash = [];
+            var sair = [];
+            var meio = [];
+            children.forEach(function (el) {
+                if (isDashboard(el)) dash.push(el);
+                else if (isSair(el)) sair.push(el);
+                else meio.push(el);
+            });
+            meio.sort(function (a, b) {
+                return labelOf(a).localeCompare(labelOf(b), 'pt-BR', { sensitivity: 'base' });
+            });
+            dash.concat(meio, sair).forEach(function (el) { nav.appendChild(el); });
+        })();
+        </script>
     </div>
 </aside>
 
@@ -916,6 +955,7 @@ document.addEventListener('DOMContentLoaded', function() {
         'ui_modelos': 'z-configuracao',
         'zerar_popular_educa': 'z-configuracao',
         'reiniciar_homologacoes_educa': 'z-configuracao',
+        'educa_site': 'z-configuracao',
     };
     if (autoOpenMap[currentPage]) {
         let group = autoOpenMap[currentPage];
@@ -929,6 +969,15 @@ document.addEventListener('DOMContentLoaded', function() {
             ? 'financeiro'
             : 'financeiro-escolar';
         localStorage.setItem(`menu-${finGroup}-expanded`, 'true');
+    } else if (String(currentPage).indexOf('educashop') === 0) {
+        // EducaShop é item de 1º nível — não herda submenu do Financeiro.
+        ['financeiro', 'financeiro-escolar'].forEach(function (g) {
+            localStorage.setItem('menu-' + g + '-expanded', 'false');
+            const submenu = document.getElementById(g + '-submenu');
+            const arrow = document.getElementById(g + '-arrow');
+            if (submenu) submenu.classList.add('hidden');
+            if (arrow) arrow.style.transform = 'rotate(0deg)';
+        });
     }
 
     const nestedAutoOpenMap = {
@@ -1000,10 +1049,21 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     });
 
-    if (typeof restaurarScrollSidebar === 'function') {
+    const paginaEducaShop = String(currentPage).indexOf('educashop') === 0;
+    if (!paginaEducaShop && typeof restaurarScrollSidebar === 'function') {
         restaurarScrollSidebar();
         requestAnimationFrame(restaurarScrollSidebar);
     }
+
+    // Item ativo (EducaShop etc.) fica visível — não fica “sumido” com Financeiro aberto.
+    requestAnimationFrame(function () {
+        const ativo = document.querySelector(
+            '.admin-sidebar-nav a[data-sidebar-item="educashop"].bg-white\\/20, .admin-sidebar-nav > a.bg-white\\/20'
+        );
+        if (ativo && typeof ativo.scrollIntoView === 'function') {
+            ativo.scrollIntoView({ block: 'center', inline: 'nearest' });
+        }
+    });
 });
 
 // Toggle menu group function

@@ -428,3 +428,12 @@ if ($secAlmoxarifadoOk || $secPatrimonioOk):
     </div>
 </div>
 <?php endif; ?>
+<?php
+$chavesBiblioteca = ['biblioteca', 'biblioteca_acervo', 'biblioteca_exemplares', 'biblioteca_circulacao', 'biblioteca_reservas', 'biblioteca_pendencias', 'biblioteca_inventario', 'biblioteca_relatorios', 'biblioteca_configuracoes'];
+if ($secCan($chavesBiblioteca) && (!class_exists('LayoutHelper') || \App\Core\LayoutHelper::isModuleEnabled('biblioteca'))):
+?>
+<a href="<?= $urlBase ?>/admin/biblioteca" class="<?= $linkCls(str_starts_with((string) $cur, 'biblioteca')) ?>">
+    <i class="fa-solid fa-book w-5 h-5 mr-3"></i>
+    <span class="sidebar-text">Biblioteca</span>
+</a>
+<?php endif; ?>

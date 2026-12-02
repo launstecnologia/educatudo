@@ -415,10 +415,17 @@ $conteudoMaterialOn = !class_exists('LayoutHelper') || \App\Core\LayoutHelper::i
 </div>
 <?php endif; ?>
 
+<?php if (\App\Core\FeatureGate::isModuleEnabled('educashop') && $canViewSidebar(['educashop'])): ?>
+<a href="<?= URL ?>/admin/educashop" class="flex items-center px-4 py-3 <?= str_starts_with((string) $cp, 'educashop') ? 'text-white bg-white/20' : 'text-purple-100 hover:bg-white/20 hover:text-white' ?> rounded-xl transition-all duration-200" data-sidebar-item="educashop">
+    <i class="fa-solid fa-store w-5 h-5 mr-3"></i>
+    <span class="sidebar-text">EducaShop</span>
+</a>
+<?php endif; ?>
+
 <!-- Financeiro -->
 <?php if (!class_exists('LayoutHelper') || \App\Core\LayoutHelper::isModuleEnabled('financeiro')): ?>
 <div class="menu-group">
-    <div class="flex items-center rounded-xl <?= $cp === 'financeiro' ? 'bg-white/20' : '' ?>">
+    <div class="flex items-center rounded-xl <?= ($cp === 'financeiro' || in_array($cp, $finPages, true)) ? 'bg-white/20' : '' ?>">
         <a href="<?= URL ?>/admin/financeiro-escolar" class="flex-1 flex items-center px-4 py-3 text-purple-100 hover:bg-white/20 hover:text-white rounded-xl transition-all duration-200">
             <i class="fa-regular fa-money-bill-1 w-5 h-5 mr-3"></i>
             <span class="sidebar-text">Financeiro</span>
@@ -540,6 +547,21 @@ $urlRecursosEscolares = $canViewSidebar(['almoxarifado'])
             <span class="sidebar-text text-sm">Patrimônio</span>
         </a>
         <?php endif; ?>
+    </div>
+</div>
+<?php endif; ?>
+
+<?php
+$chavesBiblioteca = ['biblioteca', 'biblioteca_acervo', 'biblioteca_exemplares', 'biblioteca_circulacao', 'biblioteca_reservas', 'biblioteca_pendencias', 'biblioteca_inventario', 'biblioteca_relatorios', 'biblioteca_configuracoes'];
+$bibliotecaAberta = str_starts_with((string) $cp, 'biblioteca');
+if (\App\Core\FeatureGate::isModuleEnabled('biblioteca') && $canViewSidebar($chavesBiblioteca)):
+?>
+<div class="menu-group">
+    <div class="flex items-center rounded-xl <?= $bibliotecaAberta ? 'bg-white/20' : '' ?>">
+        <a href="<?= URL ?>/admin/biblioteca" class="flex-1 flex items-center px-4 py-3 text-purple-100 hover:bg-white/20 hover:text-white rounded-xl transition-all duration-200">
+            <i class="fa-solid fa-book w-5 h-5 mr-3"></i>
+            <span class="sidebar-text">Biblioteca</span>
+        </a>
     </div>
 </div>
 <?php endif; ?>
@@ -734,6 +756,12 @@ $urlRecursosEscolares = $canViewSidebar(['almoxarifado'])
         </button>
     </div>
     <div id="z-configuracao-submenu" class="<?= $zConfigOpen ? '' : 'hidden' ?> ml-4 mt-1 space-y-1 border-l-2 border-white/20 pl-2">
+        <?php if ($modOn('educa_site') && $canViewSidebar(['educa_site'])): ?>
+        <a href="<?= URL ?>/admin/educa-site" class="<?= $linkCls($cp === 'educa_site') ?>">
+            <i class="fa-solid fa-globe w-4 h-4 mr-3"></i>
+            <span class="sidebar-text text-sm">Educa Site</span>
+        </a>
+        <?php endif; ?>
         <?php if (!class_exists('LayoutHelper') || \App\Core\LayoutHelper::isModuleEnabled('documentos_institucionais')): ?>
         <div class="flex items-center rounded-lg <?= $cp === 'documentos_institucionais' ? 'bg-white/20' : '' ?>">
             <a href="<?= URL ?>/admin/documentos-institucionais" class="flex-1 <?= $linkCls($cp === 'documentos_institucionais') ?>">
