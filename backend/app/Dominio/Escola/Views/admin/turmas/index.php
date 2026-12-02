@@ -265,10 +265,14 @@ $page_header_actions = ob_get_clean();
                             echo 'Ilimitado';
                         } else {
                             $ocup = (int) ($vr['ocupadas'] ?? 0);
+                            $res = (int) ($vr['reservadas'] ?? 0);
                             $tot = (int) ($vr['vagas'] ?? 0);
                             $fila = (int) ($vr['fila'] ?? 0);
                             $cls = !empty($vr['lotada']) ? 'text-red-700 font-semibold' : 'text-gray-700';
-                            echo '<span class="' . $cls . '" title="Matrículas ativas / capacidade. A coluna Alunos também conta vínculo sem matrícula ativa.">' . $ocup . '/' . $tot . '</span>';
+                            echo '<span class="' . $cls . '" title="Alunos na turma / capacidade.">' . $ocup . '/' . $tot . '</span>';
+                            if ($res > 0) {
+                                echo ' <span class="text-xs text-amber-700">+' . $res . ' reserva</span>';
+                            }
                             if ($fila > 0) {
                                 echo ' <span class="text-xs text-purple-700">+' . $fila . ' fila</span>';
                             }

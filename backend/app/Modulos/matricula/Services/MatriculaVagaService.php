@@ -74,19 +74,74 @@ class MatriculaVagaService
         return (int) ($row['total'] ?? 0);
     }
 
-    public function contarReservadas(int $turmaId): int
+    /**
+     * Status que seguram vaga: legado + esteira (de vaga_reservada até contrato_assinado).
+     *
+     * @return list<string>
+     */
+    public static function statusQueReservam(): array
+    {
+        return array_values(array_unique(array_merge(self::STATUS_RESERVA, MatriculaEsteiraEstados::STATUS_OCUPA_VAGA)));
+    }
+
+    public function contarReservadas(int $turmaId, ?int $ignorarProcessoId = null): int
     {
         if ($turmaId <= 0 || !$this->temTabela('matricula_processos')) {
             return 0;
         }
-        $ph = implode(',', array_fill(0, count(self::STATUS_RESERVA), '?'));
-        $params = array_merge([$turmaId], self::STATUS_RESERVA);
+        $status = self::statusQueReservam();
+        $ph = implode(',', array_fill(0, count($status), '?'));
+        $params = array_merge([$turmaId], $status);
+        if ($ignorarProcessoId !== null && $ignorarProcessoId > 0) {
+            $params[] = $ignorarProcessoId;
+            $row = $this->db->fetch(
+                "SELECT COUNT(*) AS total FROM matricula_processos
+                 WHERE turma_id = ? AND status IN ($ph) AND id <> ?
+                   AND (
+                        aluno_id IS NULL
+                        OR NOT EXISTS (
+                            SELECT 1 FROM matricula m
+                            WHERE m.aluno_id = matricula_processos.aluno_id
+                              AND m.turma_id = matricula_processos.turma_id
+                              AND m.status = 'ativa' AND m.data_saida IS NULL
+                        )
+                   )",
+                $params
+            );
+            return (int) ($row['total'] ?? 0);
+        }
         $row = $this->db->fetch(
             "SELECT COUNT(*) AS total FROM matricula_processos
-             WHERE turma_id = ? AND status IN ($ph)",
+             WHERE turma_id = ? AND status IN ($ph)
+               AND (
+                    aluno_id IS NULL
+                    OR NOT EXISTS (
+                        SELECT 1 FROM matricula m
+                        WHERE m.aluno_id = matricula_processos.aluno_id
+                          AND m.turma_id = matricula_processos.turma_id
+                          AND m.status = 'ativa' AND m.data_saida IS NULL
+                    )
+               )",
             $params
         );
         return (int) ($row['total'] ?? 0);
+    }
+
+    /**
+     * Há vaga para este processo, sem contar a reserva dele mesmo. Trava a turma: chamar dentro de transação.
+     */
+    public function temVagaParaProcesso(int $turmaId, int $processoId): bool
+    {
+        if ($turmaId <= 0) {
+            return true;
+        }
+        $this->travarTurma($turmaId);
+        $vagas = $this->capacidade($turmaId);
+        if ($vagas === null) {
+            return true;
+        }
+        $usadas = $this->contarOcupadas($turmaId) + $this->contarReservadas($turmaId, $processoId);
+        return $vagas - $usadas > 0;
     }
 
     public function contarFila(int $turmaId): int

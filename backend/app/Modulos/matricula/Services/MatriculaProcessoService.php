@@ -63,8 +63,11 @@ class MatriculaProcessoService
         ];
     }
 
-    public function podeTransicionar(string $de, string $para): bool
+    public function podeTransicionar(string $de, string $para, ?string $fluxo = null): bool
     {
+        if ($fluxo === MatriculaEsteiraEstados::FLUXO) {
+            return MatriculaEsteiraEstados::podeTransicionar($de, $para);
+        }
         $mapa = self::transicoesPermitidas();
         $de = strtolower(trim($de));
         $para = strtolower(trim($para));
@@ -160,8 +163,9 @@ class MatriculaProcessoService
      * @param array<string,mixed> $input
      * @param array<string,mixed> $files  $_FILES
      */
-    public function criarCaptacaoInteresse(array $input, array $files = []): int
+    public function criarCaptacaoInteresse(array $input, array $files = [], bool $naEsteira = false): int
     {
+        $naEsteira = $naEsteira && $this->model->temColuna('fluxo');
         $alunoNome = mb_substr(trim((string) ($input['aluno_nome'] ?? '')), 0, 255);
         if ($alunoNome === '') {
             throw new \InvalidArgumentException('Informe o nome do aluno.');
@@ -254,9 +258,14 @@ class MatriculaProcessoService
 
         $this->validarUploadsCaptacao($files['arquivo'] ?? []);
 
-        $id = $this->model->create([
+        $dadosEsteira = $naEsteira ? [
+            'fluxo' => MatriculaEsteiraEstados::FLUXO,
+            'etapa_alterada_em' => date('Y-m-d H:i:s'),
+        ] : [];
+
+        $id = $this->model->create($dadosEsteira + [
             'tipo' => 'nova',
-            'status' => 'rascunho',
+            'status' => $naEsteira ? MatriculaEsteiraEstados::VISITA_REGISTRADA : 'rascunho',
             'origem' => 'site',
             'aluno_nome' => $alunoNome,
             'aluno_data_nasc' => $dataNasc,
@@ -286,6 +295,9 @@ class MatriculaProcessoService
 
         $this->gravarResponsaveisCaptacao($id, $responsaveis);
         $this->anexarDocumentosCaptacao($id, $files['arquivo'] ?? [], $input['tipo_documento'] ?? []);
+        if ($naEsteira) {
+            $this->model->transition($id, MatriculaEsteiraEstados::VISITA_REGISTRADA, null, 'captacao_site');
+        }
 
         return $id;
     }
@@ -356,12 +368,18 @@ class MatriculaProcessoService
      * @param array<string,mixed> $filesField  $_FILES['arquivo']
      * @param mixed $tipos
      */
-    public function anexarDocumentosCaptacao(int $enrollmentId, array $filesField, $tipos): int
+    public function anexarDocumentosCaptacao(int $enrollmentId, array $filesField, $tipos, array $tiposExtras = []): int
     {
         if (!$this->model->temTabelaDocumentos() || $filesField === []) {
             return 0;
         }
         $tiposOk = ['rg', 'cpf', 'comprovante_residencia', 'historico', 'certidao', 'declaracao_transferencia', 'outro'];
+        foreach ($tiposExtras as $extra) {
+            $extra = (string) $extra;
+            if (preg_match('/^[a-z0-9_]{1,80}$/', $extra)) {
+                $tiposOk[] = $extra;
+            }
+        }
         $tiposLista = is_array($tipos) ? array_values($tipos) : [];
 
         $names = $filesField['name'] ?? [];
@@ -383,7 +401,7 @@ class MatriculaProcessoService
         }
 
         $pendentes = [];
-        $maxArquivos = 8;
+        $maxArquivos = 15;
         $finfo = new \finfo(FILEINFO_MIME_TYPE);
         $allowed = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
         foreach ($names as $i => $nomeOriginal) {
@@ -747,9 +765,22 @@ class MatriculaProcessoService
             }
 
             // Schema real de finance_plan_items não tem coluna status em todos os tenants.
+            $colsExtras = '';
+            try {
+                foreach ([
+                    'valor_entrada', 'entrada_num_parcelas', 'entrada_mes_inicio', 'entrada_mes_fim',
+                    'ano_cobranca', 'permite_desconto',
+                ] as $col) {
+                    if ($this->db->fetch('SHOW COLUMNS FROM finance_plan_items LIKE ?', [$col])) {
+                        $colsExtras .= ', ' . $col;
+                    }
+                }
+            } catch (\Throwable $e) {
+                $colsExtras = '';
+            }
             $itens = $this->db->fetchAll(
                 "SELECT id, plan_id, categoria, descricao, valor_base, num_parcelas,
-                        mes_inicio, mes_fim, dia_vencimento, ordem
+                        mes_inicio, mes_fim, dia_vencimento, ordem{$colsExtras}
                  FROM finance_plan_items
                  WHERE plan_id = ?
                  ORDER BY ordem ASC, id ASC",
@@ -771,6 +802,52 @@ class MatriculaProcessoService
                 $it['num_parcelas'] = (int) ($it['num_parcelas'] ?? 1);
                 $np = max(1, $it['num_parcelas']);
                 $it['valor_parcela'] = $np > 0 ? round($it['valor_base'] / $np, 2) : $it['valor_base'];
+                $entrada = isset($it['valor_entrada']) && $it['valor_entrada'] !== null
+                    ? (float) $it['valor_entrada']
+                    : null;
+                $it['valor_entrada'] = ($entrada !== null && $entrada > 0) ? round($entrada, 2) : null;
+                $it['ano_cobranca'] = in_array((string) ($it['ano_cobranca'] ?? ''), ['ano_letivo', 'ano_anterior'], true)
+                    ? (string) $it['ano_cobranca']
+                    : 'ano_letivo';
+                $it['permite_desconto'] = !array_key_exists('permite_desconto', $it) || !empty($it['permite_desconto']);
+                $it['entrada_num_parcelas'] = isset($it['entrada_num_parcelas']) && (int) $it['entrada_num_parcelas'] > 0
+                    ? (int) $it['entrada_num_parcelas']
+                    : null;
+                $it['entrada_mes_inicio'] = isset($it['entrada_mes_inicio']) && (int) $it['entrada_mes_inicio'] > 0
+                    ? (int) $it['entrada_mes_inicio']
+                    : null;
+                $it['entrada_mes_fim'] = isset($it['entrada_mes_fim']) && (int) $it['entrada_mes_fim'] > 0
+                    ? (int) $it['entrada_mes_fim']
+                    : null;
+                $mesesRaw = $it['entrada_meses'] ?? null;
+                if (is_string($mesesRaw) && trim($mesesRaw) !== '') {
+                    $decoded = json_decode($mesesRaw, true);
+                    $mesesRaw = is_array($decoded) ? $decoded : [];
+                }
+                $mesesNorm = [];
+                if (is_array($mesesRaw)) {
+                    foreach ($mesesRaw as $m) {
+                        $n = (int) $m;
+                        if ($n === 0 || ($n >= 1 && $n <= 12)) {
+                            $mesesNorm[] = $n;
+                        }
+                    }
+                }
+                $it['entrada_meses'] = $mesesNorm;
+                // Reserva: item de taxa OU mensalidade com valor_entrada configurado.
+                if ($cat === 'matricula') {
+                    if ($it['valor_entrada'] !== null) {
+                        $it['valor_cobrado_reserva'] = $it['valor_entrada'];
+                    } elseif ($np <= 1) {
+                        $it['valor_cobrado_reserva'] = $it['valor_base'];
+                    } else {
+                        $it['valor_cobrado_reserva'] = $it['valor_parcela'];
+                    }
+                } elseif ($cat === 'mensalidade' && $it['valor_entrada'] !== null) {
+                    $it['valor_cobrado_reserva'] = $it['valor_entrada'];
+                } else {
+                    $it['valor_cobrado_reserva'] = null;
+                }
             }
             unset($it);
 
@@ -1400,7 +1477,9 @@ class MatriculaProcessoService
                 'contrato_hash' => $hash,
             ];
             $stAtual = (string) ($enrollment['status'] ?? '');
-            if (!in_array($stAtual, ['confirmada', 'enturmada', 'cancelada'], true)
+            $ehEsteira = ($enrollment['fluxo'] ?? '') === MatriculaEsteiraEstados::FLUXO;
+            if (!$ehEsteira
+                && !in_array($stAtual, ['confirmada', 'enturmada', 'cancelada'], true)
                 && empty($enrollment['assinado_em'])) {
                 $upd['status'] = 'aguardando_assinatura';
             }
@@ -1835,6 +1914,112 @@ class MatriculaProcessoService
         }
     }
 
+    public function htmlLogoEscola(): string
+    {
+        return $this->logoHtmlEscola($this->getEscola());
+    }
+
+    /** Logo para PDF: a do layout da escola, inclusive quando o arquivo está em storage/files. */
+    public function htmlLogoDocumento(): string
+    {
+        $html = $this->htmlLogoEscola();
+        if ($html !== '') {
+            return $html;
+        }
+        $src = $this->dataUriLogoLayout();
+        if ($src === '') {
+            return '';
+        }
+        $alt = htmlspecialchars((string) ($this->getEscola()['nome'] ?? 'Logo'), ENT_QUOTES, 'UTF-8');
+        $esc = htmlspecialchars($src, ENT_QUOTES, 'UTF-8');
+        return '<img src="' . $esc . '" alt="' . $alt . '" style="max-height:72px;max-width:220px;width:auto;height:auto;">';
+    }
+
+    private function dataUriLogoLayout(): string
+    {
+        $url = $this->urlLogoParaNavegador();
+        $query = parse_url($url, PHP_URL_QUERY);
+        if (!is_string($query) || $query === '') {
+            return '';
+        }
+        parse_str($query, $q);
+        $type = (string) ($q['type'] ?? '');
+        $key = (string) ($q['key'] ?? '');
+        $tenant = strtolower((string) ($q['tenant'] ?? ''));
+        if ($type !== 'layout' || !preg_match('/^[a-z0-9][a-z0-9_-]*$/', $tenant) || !preg_match('/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/', $key)) {
+            return '';
+        }
+        $base = defined('BASE_PATH') ? BASE_PATH : dirname(__DIR__, 4);
+        $dir = realpath($base . '/storage/files/' . $tenant . '/layout');
+        $full = realpath($base . '/storage/files/' . $tenant . '/layout/' . $key);
+        if ($dir === false || $full === false || !is_file($full) || !is_readable($full)) {
+            return '';
+        }
+        if (!str_starts_with($full, $dir . DIRECTORY_SEPARATOR) || filesize($full) > 2 * 1024 * 1024) {
+            return '';
+        }
+        $mime = 'image/png';
+        if (function_exists('finfo_open')) {
+            $finfo = finfo_open(FILEINFO_MIME_TYPE);
+            if ($finfo) {
+                $detected = finfo_file($finfo, $full);
+                finfo_close($finfo);
+                if (is_string($detected) && str_starts_with($detected, 'image/')) {
+                    $mime = $detected;
+                }
+            }
+        }
+        if (!in_array($mime, ['image/png', 'image/jpeg', 'image/gif', 'image/webp'], true)) {
+            return '';
+        }
+        $bin = file_get_contents($full);
+        if ($bin === false || $bin === '') {
+            return '';
+        }
+        return 'data:' . $mime . ';base64,' . base64_encode($bin);
+    }
+
+    /**
+     * URL da logo para a página pública. O navegador carrega a imagem;
+     * aceita o caminho relativo do layout (/media/serve) e http(s) sem credencial na URL.
+     */
+    public function urlLogoParaNavegador(): string
+    {
+        $url = '';
+        if (class_exists(\App\Core\LayoutHelper::class)) {
+            $url = trim((string) \App\Core\LayoutHelper::getDocumentLogoUrl());
+        }
+        if ($url === '') {
+            $url = trim((string) ($this->getEscola()['logo_url'] ?? ''));
+        }
+        return $this->srcLogoNavegador($url);
+    }
+
+    private function srcLogoNavegador(string $url): string
+    {
+        if ($url === '') {
+            return '';
+        }
+        $lower = strtolower($url);
+        if (str_starts_with($lower, 'javascript:') || str_starts_with($lower, 'file:') || str_starts_with($lower, 'vbscript:')) {
+            return '';
+        }
+        if (str_starts_with($lower, 'data:')) {
+            return preg_match('#^data:image/(png|jpe?g|gif|webp);base64,#i', $url) ? $url : '';
+        }
+        if (str_starts_with($url, '/') && !str_starts_with($url, '//')) {
+            return $url;
+        }
+        if (!preg_match('#^https?://#i', $url)) {
+            return '';
+        }
+        $partes = parse_url($url);
+        if (!is_array($partes) || empty($partes['host']) || isset($partes['user']) || isset($partes['pass'])) {
+            return '';
+        }
+        return $url;
+    }
+
     private function logoHtmlEscola(array $escola): string
     {
         $src = $this->resolverSrcLogoSeguro(trim((string) ($escola['logo_url'] ?? '')));
@@ -2143,6 +2328,16 @@ HTML;
     {
         $id = (int) $enrollment['id'];
         $hash = hash('sha256', ($enrollment['contrato_hash'] ?? '') . $ip . date('c'));
+        // Na esteira o status anda pela máquina própria (assinado_familia via OTP); aqui só registra quem assinou.
+        if (($enrollment['fluxo'] ?? '') === MatriculaEsteiraEstados::FLUXO) {
+            $this->model->update($id, [
+                'assinado_em' => date('Y-m-d H:i:s'),
+                'assinante_ip' => $ip,
+                'assinante_nome' => $nomeAssinante,
+                'contrato_hash' => $hash,
+            ]);
+            return;
+        }
         $upd = [
             'status' => 'confirmada',
             'assinado_em' => date('Y-m-d H:i:s'),
@@ -2227,6 +2422,10 @@ HTML;
             throw new \InvalidArgumentException('Processo de matrícula não encontrado.');
         }
 
+        if (($enrollment['fluxo'] ?? '') === MatriculaEsteiraEstados::FLUXO) {
+            throw new \InvalidArgumentException('Este processo está na Esteira de Matrícula. Efetive pela esteira.');
+        }
+
         $turmaId = (int) ($enrollment['turma_id'] ?? 0);
         $anoLetivoId = (int) ($enrollment['ano_letivo_id'] ?? 0);
         if ($turmaId <= 0 || $anoLetivoId <= 0) {
@@ -2304,6 +2503,104 @@ HTML;
             'mensagem' => ($criadoAluno ? 'Aluno cadastrado e enturmado. ' : 'Vínculo acadêmico criado. ')
                 . 'Ficha: /admin/students/' . $alunoId,
             'criado_aluno' => $criadoAluno,
+        ];
+    }
+
+    /**
+     * Handoff da esteira: aluno, responsável e vínculo `matricula` ativo na turma.
+     * Não decide vaga (o processo já a reservou). Chamar dentro de transação; idempotente.
+     *
+     * @return array{aluno_id:int,criado_aluno:bool,matricula_id:?int}
+     */
+    /**
+     * Coloca o aluno na turma assim que a vaga está garantida, para a capacidade ir fechando.
+     * Idempotente. Não exige o cadastro completo da efetivação.
+     */
+    public function ocuparVagaNaTurma(int $processoId): bool
+    {
+        $proc = $this->model->findById($processoId);
+        if (!$proc) {
+            return false;
+        }
+        if ((int) ($proc['turma_id'] ?? 0) <= 0 || (int) ($proc['ano_letivo_id'] ?? 0) <= 0) {
+            return false;
+        }
+        if (trim((string) ($proc['aluno_nome'] ?? '')) === '' && (int) ($proc['aluno_id'] ?? 0) <= 0) {
+            return false;
+        }
+        $r = $this->vincularAlunoDoProcessoNaTurma($proc);
+        $this->model->update($processoId, [
+            'aluno_id' => $r['aluno_id'],
+            'matricula_id' => $r['matricula_id'],
+        ]);
+        return true;
+    }
+
+    /** Tira o aluno da turma se a matrícula da esteira não chegou a ser efetivada. */
+    public function liberarOcupacaoDaTurma(int $processoId): void
+    {
+        $proc = $this->model->findById($processoId);
+        if (!$proc || ($proc['status'] ?? '') === MatriculaEsteiraEstados::MATRICULA_EFETIVADA) {
+            return;
+        }
+        $alunoId = (int) ($proc['aluno_id'] ?? 0);
+        $turmaId = (int) ($proc['turma_id'] ?? 0);
+        if ($alunoId <= 0 || $turmaId <= 0) {
+            return;
+        }
+        $this->db->update(
+            "UPDATE matricula
+             SET status = 'concluido', data_saida = CURDATE()
+             WHERE aluno_id = ? AND turma_id = ? AND status = 'ativa' AND data_saida IS NULL",
+            [$alunoId, $turmaId]
+        );
+        $this->db->update(
+            'UPDATE alunos SET turma_id = NULL WHERE id = ? AND turma_id = ?',
+            [$alunoId, $turmaId]
+        );
+        try {
+            $this->db->update(
+                'UPDATE alunos_turmas_historico SET data_fim = CURDATE()
+                 WHERE aluno_id = ? AND turma_id = ? AND data_fim IS NULL',
+                [$alunoId, $turmaId]
+            );
+        } catch (\Throwable $e) {
+            error_log('[Matricula] histórico ao sair da turma: ' . $e->getMessage());
+        }
+    }
+
+    public function vincularAlunoDoProcessoNaTurma(array $enrollment): array
+    {
+        $turmaId = (int) ($enrollment['turma_id'] ?? 0);
+        $anoLetivoId = (int) ($enrollment['ano_letivo_id'] ?? 0);
+        if ($turmaId <= 0 || $anoLetivoId <= 0) {
+            throw new \InvalidArgumentException('Defina turma e ano letivo no processo antes de efetivar.');
+        }
+
+        $criadoAluno = false;
+        $alunoId = $this->garantirAlunoDoProcesso($enrollment, $criadoAluno);
+        $this->aplicarCensoNoAluno($alunoId, $enrollment);
+        $this->vincularResponsavelDoProcesso($alunoId, $enrollment, true);
+
+        $existente = $this->db->fetch(
+            "SELECT id FROM matricula
+             WHERE aluno_id = :aid AND turma_id = :tid AND ano_letivo_id = :ano
+               AND status = 'ativa' AND data_saida IS NULL
+             LIMIT 1",
+            ['aid' => $alunoId, 'tid' => $turmaId, 'ano' => $anoLetivoId]
+        );
+        if (!$existente) {
+            (new AlunoMovimentacaoService())->vincularAlunoTurma($alunoId, $turmaId, $anoLetivoId, true, date('Y-m-d'));
+            $existente = $this->db->fetch(
+                'SELECT id FROM matricula WHERE aluno_id = :aid AND turma_id = :tid AND ano_letivo_id = :ano LIMIT 1',
+                ['aid' => $alunoId, 'tid' => $turmaId, 'ano' => $anoLetivoId]
+            );
+        }
+
+        return [
+            'aluno_id' => $alunoId,
+            'criado_aluno' => $criadoAluno,
+            'matricula_id' => $existente ? (int) $existente['id'] : null,
         ];
     }
 

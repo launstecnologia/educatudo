@@ -352,9 +352,22 @@ class MatriculaAdminController extends \App\Core\BaseController
             $vagasResumo = (new MatriculaVagaService($this->db))->resumo($turmaId);
         }
 
-        $this->viewWithLayout('admin', 'admin/matricula/show', [
-            'title' => 'Matrícula #' . $id . ' — EducaTudo',
-            'current_page' => 'enrollment',
+        $blocoEsteira = [];
+        if (($enrollment['fluxo'] ?? '') === \App\Modulos\Matricula\Services\MatriculaEsteiraEstados::FLUXO) {
+            try {
+                $blocoEsteira = (new \App\Modulos\Matricula\Services\MatriculaEsteiraTelasService($this->db))->blocoProcesso($enrollment);
+            } catch (\Throwable $e) {
+                error_log('[MatriculaAdmin::show] bloco esteira: ' . $e->getMessage());
+            }
+        }
+
+        $this->viewWithLayout('admin', 'admin/matricula/show', $blocoEsteira + [
+            'title' => (($enrollment['fluxo'] ?? '') === \App\Modulos\Matricula\Services\MatriculaEsteiraEstados::FLUXO
+                ? 'Processo #'
+                : 'Matrícula #') . $id . ' — EducaTudo',
+            'current_page' => (($enrollment['fluxo'] ?? '') === \App\Modulos\Matricula\Services\MatriculaEsteiraEstados::FLUXO)
+                ? 'matricula_esteira'
+                : 'enrollment',
             'user' => $this->auth->getUser(),
             'enrollment' => $enrollment,
             'audit' => $this->model->getAuditTrail($id),
@@ -555,6 +568,14 @@ class MatriculaAdminController extends \App\Core\BaseController
             $this->redirect('/admin/enrollment');
             return;
         }
+        if (($enrollment['fluxo'] ?? '') === \App\Modulos\Matricula\Services\MatriculaEsteiraEstados::FLUXO) {
+            $this->redirectWithMsg(
+                '/admin/matricula/' . $id,
+                'Contratos da esteira usam o assinador interno. Use Preparar contrato na Esteira.',
+                'error'
+            );
+            return;
+        }
 
         $statusAtual = (string) ($enrollment['status'] ?? '');
         if (in_array($statusAtual, ['enturmada', 'cancelada'], true)) {
@@ -668,6 +689,14 @@ class MatriculaAdminController extends \App\Core\BaseController
             $this->redirect('/admin/enrollment');
             return;
         }
+        if (($enrollment['fluxo'] ?? '') === \App\Modulos\Matricula\Services\MatriculaEsteiraEstados::FLUXO) {
+            $this->redirectWithMsg(
+                '/admin/matricula/' . $id,
+                'ZapSign não se aplica a processos da Esteira de Matrícula.',
+                'error'
+            );
+            return;
+        }
         $zs = new ZapSignService($this->db);
         $result = $zs->sincronizarDocumentoMatricula($enrollment);
         $type = !empty($result['ok']) ? 'success' : 'error';
@@ -690,6 +719,12 @@ class MatriculaAdminController extends \App\Core\BaseController
 
         $user = $this->auth->getUser();
         $statusAtual = (string) ($enrollment['status'] ?? '');
+
+        if (($enrollment['fluxo'] ?? '') === \App\Modulos\Matricula\Services\MatriculaEsteiraEstados::FLUXO) {
+            $this->redirect('/admin/matricula/esteira/' . $id . '/analise?msg='
+                . rawurlencode('Este processo anda pela Esteira de Matrícula.') . '&status_type=error');
+            return;
+        }
 
         // Atalhos de enturmação
         if ($novoStatus === 'enturmada' || ($_POST['acao'] ?? '') === 'enturmar_apos_assinatura' || ($_POST['acao'] ?? '') === 'efetivar_sem_assinatura') {
@@ -720,6 +755,14 @@ class MatriculaAdminController extends \App\Core\BaseController
         $proc = $this->model->findById($id);
         if (!$proc) {
             $this->redirect('/admin/enrollment');
+            return;
+        }
+        if (($proc['fluxo'] ?? '') === \App\Modulos\Matricula\Services\MatriculaEsteiraEstados::FLUXO) {
+            $this->redirectWithMsg(
+                '/admin/matricula/' . $id,
+                'Use Encerrar na Esteira de Matrícula para este processo.',
+                'error'
+            );
             return;
         }
         $user = $this->auth->getUser();

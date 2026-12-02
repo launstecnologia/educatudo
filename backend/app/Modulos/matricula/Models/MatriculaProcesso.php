@@ -208,7 +208,8 @@ class MatriculaProcesso
             'pagamento_status', 'pagante_modo', 'documento_assinatura_codigo',
             'contrato_assinado_path',
             'campanha_id', 'fila_posicao', 'entrou_fila_em', 'reserva_ate',
-            'aluno_nome_mae', 'aluno_nome_pai', 'aluno_codigo_inep', 'aluno_cor_raca', 'aluno_nacionalidade',
+            'aluno_nome_mae', 'aluno_nome_pai', 'guarda_json', 'saude_json', 'aluno_codigo_inep', 'aluno_cor_raca', 'aluno_nacionalidade',
+            'fluxo', 'etapa_alterada_em', 'responsavel_usuario_id', 'visita_em', 'visita_atendente_id',
         ];
         foreach ($optional as $col) {
             if (array_key_exists($col, $data) && $this->temColuna($col)) {
@@ -257,7 +258,10 @@ class MatriculaProcesso
             'zapsign_status', 'zapsign_enviado_em',
             'observacoes', 'expira_em', 'origem', 'tipo',
             'campanha_id', 'fila_posicao', 'entrou_fila_em', 'reserva_ate',
-            'aluno_nome_mae', 'aluno_nome_pai', 'aluno_codigo_inep', 'aluno_cor_raca', 'aluno_nacionalidade',
+            'aluno_nome_mae', 'aluno_nome_pai', 'guarda_json', 'saude_json', 'aluno_codigo_inep', 'aluno_cor_raca', 'aluno_nacionalidade',
+            'fluxo', 'etapa_alterada_em', 'responsavel_usuario_id', 'visita_em', 'visita_atendente_id',
+            'token_familia', 'token_familia_expira_em', 'termo_assinado_em', 'ficha_enviada_em',
+            'motivo_encerramento', 'encerrado_em', 'matricula_id', 'efetivado_em',
         ];
         $sets = [];
         $params = [];
@@ -292,15 +296,122 @@ class MatriculaProcesso
     public function transition(int $id, string $newStatus, ?array $user = null, string $acao = ''): void
     {
         $current = $this->db->fetch('SELECT status FROM matricula_processos WHERE id = ?', [$id]);
-        $this->db->update('UPDATE matricula_processos SET status = ? WHERE id = ?', [$newStatus, $id]);
+        $mudouEtapa = ($current['status'] ?? null) !== $newStatus;
+        if ($mudouEtapa && $this->temColuna('etapa_alterada_em')) {
+            $this->db->update(
+                'UPDATE matricula_processos SET status = ?, etapa_alterada_em = NOW() WHERE id = ?',
+                [$newStatus, $id]
+            );
+        } else {
+            $this->db->update('UPDATE matricula_processos SET status = ? WHERE id = ?', [$newStatus, $id]);
+        }
+        $this->registrarAuditoria($id, $current['status'] ?? null, $newStatus, $user, $acao);
+    }
+
+    /**
+     * Troca o status só se ele ainda for $de (evita corrida entre dois cliques/abas).
+     */
+    public function transicionarSeStatus(int $id, string $de, string $para, ?array $user = null, string $acao = ''): bool
+    {
+        $sql = $this->temColuna('etapa_alterada_em')
+            ? 'UPDATE matricula_processos SET status = :para, etapa_alterada_em = NOW() WHERE id = :id AND status = :de'
+            : 'UPDATE matricula_processos SET status = :para WHERE id = :id AND status = :de';
+        $afetados = (int) $this->db->update($sql, ['para' => $para, 'id' => $id, 'de' => $de]);
+        if ($afetados <= 0) {
+            return false;
+        }
+        $this->registrarAuditoria($id, $de, $para, $user, $acao);
+        return true;
+    }
+
+    public function findByTokenFamilia(string $token): ?array
+    {
+        $token = trim($token);
+        if ($token === '' || !$this->temColuna('token_familia')) {
+            return null;
+        }
+        $row = $this->db->fetch(
+            "SELECT e.*, al.ano AS ano_letivo_nome, t.nome AS turma_nome, t.serie AS turma_serie
+             FROM matricula_processos e
+             LEFT JOIN ano_letivo al ON al.id = e.ano_letivo_id
+             LEFT JOIN turmas t      ON t.id  = e.turma_id
+             WHERE e.token_familia = :token
+               AND (e.token_familia_expira_em IS NULL OR e.token_familia_expira_em > NOW())
+             LIMIT 1",
+            ['token' => $token]
+        );
+        return $row ?: null;
+    }
+
+    /**
+     * Processos da esteira para o Kanban.
+     *
+     * @param array{q?:string,ano_letivo_id?:int,turma_id?:int,responsavel_usuario_id?:int} $filtros
+     * @param list<string> $estados
+     */
+    public function listarParaKanban(array $estados, array $filtros = [], int $limite = 500): array
+    {
+        if ($estados === [] || !$this->temColuna('fluxo')) {
+            return [];
+        }
+        $where = ["e.fluxo = 'esteira'"];
+        $params = [];
+        $placeholders = [];
+        foreach (array_values($estados) as $i => $estado) {
+            $placeholders[] = ':st' . $i;
+            $params['st' . $i] = $estado;
+        }
+        $where[] = 'e.status IN (' . implode(',', $placeholders) . ')';
+
+        if (!empty($filtros['ano_letivo_id'])) {
+            $where[] = 'e.ano_letivo_id = :ano';
+            $params['ano'] = (int) $filtros['ano_letivo_id'];
+        }
+        if (!empty($filtros['turma_id'])) {
+            $where[] = 'e.turma_id = :turma';
+            $params['turma'] = (int) $filtros['turma_id'];
+        }
+        if (!empty($filtros['responsavel_usuario_id'])) {
+            $where[] = 'e.responsavel_usuario_id = :resp_uid';
+            $params['resp_uid'] = (int) $filtros['responsavel_usuario_id'];
+        }
+        if (!empty($filtros['campanha_id']) && $this->temColuna('campanha_id')) {
+            $where[] = 'e.campanha_id = :campanha';
+            $params['campanha'] = (int) $filtros['campanha_id'];
+        }
+        $q = trim((string) ($filtros['q'] ?? ''));
+        if ($q !== '') {
+            $where[] = '(e.aluno_nome LIKE :q1 OR e.resp_nome LIKE :q2 OR e.resp_telefone LIKE :q3)';
+            $like = '%' . $q . '%';
+            $params['q1'] = $like;
+            $params['q2'] = $like;
+            $params['q3'] = $like;
+        }
+
+        return $this->db->fetchAll(
+            'SELECT e.id, e.status, e.aluno_nome, e.resp_nome, e.resp_telefone, e.resp_email, e.visita_em,
+                    e.turma_id, e.ano_letivo_id, e.reserva_ate, e.etapa_alterada_em, e.created_at, e.updated_at,
+                    e.responsavel_usuario_id, e.motivo_encerramento, e.encerrado_em,
+                    t.nome AS turma_nome, t.serie AS turma_serie
+             FROM matricula_processos e
+             LEFT JOIN turmas t ON t.id = e.turma_id
+             WHERE ' . implode(' AND ', $where) . '
+             ORDER BY COALESCE(e.etapa_alterada_em, e.created_at) ASC
+             LIMIT ' . max(1, min(2000, $limite)),
+            $params
+        ) ?: [];
+    }
+
+    private function registrarAuditoria(int $id, ?string $de, string $para, ?array $user, string $acao): void
+    {
         $this->db->insert(
             'INSERT INTO matricula_processos_auditorias
              (enrollment_id, status_de, status_para, acao, usuario_id, usuario_nome, ip)
              VALUES (?,?,?,?,?,?,?)',
             [
                 $id,
-                $current['status'] ?? null,
-                $newStatus,
+                $de,
+                $para,
                 $acao ?: null,
                 $user['id'] ?? null,
                 $user['nome'] ?? null,

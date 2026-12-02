@@ -71,7 +71,7 @@ class MatriculaPublicoController extends \App\Core\BaseController
         $nomeEscola = $escola['nome'] ?? 'EducaTudo';
 
         try {
-            $this->service->criarCaptacaoInteresse($_POST, $_FILES);
+            $this->service->criarCaptacaoInteresse($_POST, $_FILES, true);
         } catch (\InvalidArgumentException $e) {
             $this->renderModuloView('interesse', $this->dadosFormularioCaptacao($escola, $nomeEscola, $_POST, [$e->getMessage()]));
             return;

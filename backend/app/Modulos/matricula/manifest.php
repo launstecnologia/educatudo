@@ -6,7 +6,7 @@
 return [
     'chave' => 'matricula',
     'namespace' => 'App\\Modulos\\Matricula',
-    'label' => 'Processo de Matrícula',
+    'label' => 'Esteira de Matrícula',
     'grupo' => 'secretaria',
     'feature_keys' => [
         'admin' => 'processo_matricula',
@@ -23,9 +23,16 @@ return [
         '/admin/enrollment' => 'processo_matricula',
         '/admin/matricula' => 'processo_matricula',
         '/matricula/interesse' => 'processo_matricula',
+        '/matricula/f' => 'processo_matricula',
+        '/matricula/assinar' => 'processo_matricula',
     ],
     'menu' => [
         'admin' => [
+            [
+                'label' => 'Esteira de Matrícula',
+                'path' => '/admin/matricula/esteira',
+                'feature_key' => 'processo_matricula',
+            ],
             [
                 'label' => 'Matrículas',
                 'path' => '/admin/enrollment',

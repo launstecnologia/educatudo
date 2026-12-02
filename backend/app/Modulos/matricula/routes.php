@@ -6,6 +6,53 @@
  * @var Router $router
  */
 
+// Esteira de Matrícula (só PT). Rotas literais vencem /admin/matricula/{id} pela ordenação do Router.
+$esteira = 'Modulos/matricula/MatriculaEsteiraAdminController@';
+$router->get('/admin/matricula/esteira', $esteira . 'kanban');
+$router->get('/admin/matricula/esteira/cards', $esteira . 'cards');
+$router->get('/admin/matricula/esteira/agenda', $esteira . 'agendaListar');
+$router->post('/admin/matricula/esteira/agenda', $esteira . 'agendaAlternar');
+$router->post('/admin/matricula/esteira/leads', $esteira . 'leadStore');
+$router->post('/admin/matricula/esteira/{id}/agendar', $esteira . 'leadAgendar');
+$router->get('/admin/matricula/esteira/visita/nova', $esteira . 'visitaForm');
+$router->post('/admin/matricula/esteira/visita', $esteira . 'visitaStore');
+$router->get('/admin/matricula/esteira/{id}/visita/dados', $esteira . 'visitaDados');
+$router->post('/admin/matricula/esteira/{id}/visita', $esteira . 'visitaUpdate');
+$router->get('/admin/matricula/esteira/{id}/resumo', $esteira . 'resumo');
+$router->get('/admin/matricula/esteira/aprovacoes', $esteira . 'aprovacoes');
+$router->post('/admin/matricula/esteira/aprovacoes/{aprovacaoId}/decidir', $esteira . 'decidirAprovacao');
+$router->post('/admin/matricula/esteira/{id}/mover', $esteira . 'mover');
+$router->post('/admin/matricula/esteira/{id}/status', $esteira . 'transicionar');
+$router->post('/admin/matricula/esteira/{id}/aprovacoes', $esteira . 'solicitarAprovacao');
+$router->post('/admin/matricula/esteira/{id}/termo', $esteira . 'enviarTermo');
+$router->post('/admin/matricula/esteira/{id}/ficha', $esteira . 'liberarFicha');
+$router->get('/admin/matricula/esteira/{id}/analise', $esteira . 'analise');
+$router->post('/admin/matricula/esteira/{id}/analise/aprovar', $esteira . 'aprovarAnalise');
+$router->post('/admin/matricula/esteira/{id}/pendencias', $esteira . 'abrirPendencias');
+$router->post('/admin/matricula/esteira/{id}/pendencias/{pendenciaId}/resolver', $esteira . 'resolverPendencia');
+$router->post('/admin/matricula/esteira/{id}/contrato', $esteira . 'gerarContrato');
+$router->post('/admin/matricula/esteira/{id}/contrato/enviar', $esteira . 'enviarContrato');
+$router->post('/admin/matricula/esteira/{id}/contrato/confirmar', $esteira . 'confirmarContrato');
+$router->post('/admin/matricula/esteira/{id}/efetivar', $esteira . 'efetivar');
+$router->post('/admin/matricula/esteira/{id}/encerrar', $esteira . 'encerrar');
+$router->post('/admin/matricula/esteira/{id}/reabrir', $esteira . 'reabrir');
+$router->post('/admin/matricula/esteira/{id}/responsavel', $esteira . 'atribuirResponsavel');
+$router->get('/admin/matricula/esteira/{id}/interacoes', $esteira . 'interacoes');
+$router->post('/admin/matricula/esteira/{id}/interacoes', $esteira . 'registrarInteracao');
+$router->get('/admin/matricula/esteira/{id}/assinaturas/{assinaturaId}/{qual}', $esteira . 'baixarAssinatura');
+$router->get('/admin/matricula/esteira/{id}/documentos/{documentoId}', $esteira . 'baixarDocumento');
+$router->get('/admin/matricula/esteira/{id}/dados', $esteira . 'dados');
+// URLs usadas pelas telas (show.php, análise e fila de aprovações)
+$router->post('/admin/matricula/esteira/{id}/termo/enviar', $esteira . 'enviarTermo');
+$router->post('/admin/matricula/esteira/{id}/entrada/pix', $esteira . 'gerarPixEntrada');
+$router->post('/admin/matricula/esteira/{id}/entrada/forma', $esteira . 'definirFormaEntrada');
+$router->post('/admin/matricula/esteira/{id}/entrada/pagar', $esteira . 'marcarEntradaPaga');
+$router->post('/admin/matricula/esteira/{id}/ficha/liberar', $esteira . 'liberarFicha');
+$router->post('/admin/matricula/esteira/{id}/contrato/preparar', $esteira . 'enviarContrato');
+$router->post('/admin/matricula/esteira/{id}/analise/pendencia', $esteira . 'pendenciaAnalise');
+$router->post('/admin/matricula/esteira/{id}/desconto/aprovar', $esteira . 'aprovarDesconto');
+$router->post('/admin/matricula/esteira/{id}/desconto/recusar', $esteira . 'recusarDesconto');
+
 // Alias PT + legado EN (/admin/enrollment)
 foreach (['/admin/enrollment', '/admin/matricula'] as $base) {
     $router->get($base, 'Modulos/matricula/MatriculaAdminController@index');

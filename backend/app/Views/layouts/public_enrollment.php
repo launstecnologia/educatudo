@@ -10,13 +10,33 @@
 </head>
 <body class="bg-gray-50 min-h-screen flex flex-col">
 
-<header class="bg-white border-b border-gray-200 py-4 px-6 flex items-center gap-3">
-    <i class="fa-solid fa-graduation-cap text-blue-600 text-2xl"></i>
-    <span class="font-bold text-gray-800 text-lg"><?= htmlspecialchars($nomeEscola ?? 'EducaTudo') ?></span>
+<?php
+$logoSrc = is_string($logo_src ?? null) ? trim($logo_src) : '';
+$nomeCabecalho = trim((string) ($escola_nome ?? $nomeEscola ?? ''));
+if ($logoSrc === '') {
+    try {
+        $escolaLayout = new \App\Modulos\Matricula\Services\MatriculaProcessoService();
+        $logoSrc = $escolaLayout->urlLogoParaNavegador();
+        if ($nomeCabecalho === '') {
+            $nomeCabecalho = trim((string) ($escolaLayout->getEscola()['nome'] ?? ''));
+        }
+    } catch (\Throwable $e) {
+        $logoSrc = '';
+    }
+}
+?>
+<header class="pt-8 pb-2 px-4 text-center">
+    <?php if ($logoSrc !== ''): ?>
+    <img src="<?= htmlspecialchars($logoSrc, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($nomeCabecalho !== '' ? $nomeCabecalho : 'Logo da escola', ENT_QUOTES, 'UTF-8') ?>"
+         style="display:block;margin:0 auto 12px;max-height:88px;max-width:240px;width:auto;height:auto;object-fit:contain;">
+    <?php endif; ?>
+    <?php if ($nomeCabecalho !== ''): ?>
+    <p class="text-sm font-semibold text-gray-800"><?= htmlspecialchars($nomeCabecalho, ENT_QUOTES, 'UTF-8') ?></p>
+    <?php endif; ?>
 </header>
 
 <main class="flex-1 flex items-start justify-center py-10 px-4">
-    <div class="w-full max-w-3xl">
+    <div class="w-full <?= htmlspecialchars((string) ($larguraPublica ?? 'max-w-3xl'), ENT_QUOTES, 'UTF-8') ?>">
         <?php if (isset($error)): ?>
         <div class="bg-red-50 border border-red-200 text-red-700 rounded-2xl p-8 text-center">
             <i class="fa-solid fa-circle-exclamation text-4xl mb-4 block"></i>
@@ -39,7 +59,7 @@
 </main>
 
 <footer class="py-4 text-center text-xs text-gray-400 border-t border-gray-100">
-    EducaTudo — Sistema de Gestão Escolar
+    <?= htmlspecialchars($nomeCabecalho !== '' ? $nomeCabecalho : 'EducaTudo', ENT_QUOTES, 'UTF-8') ?>
 </footer>
 
 </body>

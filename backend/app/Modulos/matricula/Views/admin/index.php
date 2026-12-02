@@ -40,6 +40,9 @@ ob_start(); ?>
 <a href="<?= URL ?>/admin/enrollment/score" class="btn-secondary text-sm">
     <i class="fa-solid fa-chart-line mr-1.5"></i> Score
 </a>
+<a href="<?= URL ?>/admin/matricula/esteira" class="btn-secondary text-sm">
+    <i class="fa-solid fa-table-columns mr-1.5"></i> Esteira
+</a>
 <a href="<?= URL ?>/admin/enrollment/create" class="btn-primary text-sm">
     <i class="fa-solid fa-plus mr-1.5"></i> Nova Matrícula
 </a>

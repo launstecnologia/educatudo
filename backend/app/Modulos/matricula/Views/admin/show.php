@@ -63,8 +63,30 @@ if ($cobrancasShow === [] && !empty($enrollment['finance_plan_id'])) {
     ];
 }
 
-$page_header_title    = 'Matrícula #' . (int)$enrollment['id'];
-$page_header_subtitle = ($tipoLabel[$enrollment['tipo']] ?? '') . ' — ' . ($enrollment['aluno_nome'] ?? '');
+$ehEsteira = (($enrollment['fluxo'] ?? 'legado') === 'esteira');
+$statusEsteiraAtual = (string) ($enrollment['status'] ?? '');
+$estadosReservaVisita = [
+    'visita_registrada', 'aguardando_aprovacao', 'termo_enviado', 'vaga_reservada',
+];
+$faseReservaVisita = $ehEsteira && in_array($statusEsteiraAtual, $estadosReservaVisita, true);
+// Enturmar/efetivar só importa depois da análise — não assusta na visita/reserva.
+$mostrarAlertaEnturmar = !$faseReservaVisita && !empty($faltando_enturmar)
+    && !in_array($statusEsteiraAtual, ['reserva_expirada', 'desistencia', 'nao_aprovada', 'cancelada'], true);
+
+if ($faseReservaVisita) {
+    $page_header_title = 'Processo #' . (int) $enrollment['id'];
+    $page_header_subtitle = 'Reserva de vaga — ' . ($enrollment['aluno_nome'] ?? 'sem nome');
+} elseif ($ehEsteira && $statusEsteiraAtual === 'matricula_efetivada') {
+    $page_header_title = 'Matrícula #' . (int) $enrollment['id'];
+    $page_header_subtitle = ($tipoLabel[$enrollment['tipo']] ?? 'Matrícula') . ' — ' . ($enrollment['aluno_nome'] ?? '');
+} elseif ($ehEsteira) {
+    $page_header_title = 'Processo #' . (int) $enrollment['id'];
+    $page_header_subtitle = ($enrollment['aluno_nome'] ?? '') . ' · Esteira de Matrícula';
+} else {
+    $page_header_title = 'Matrícula #' . (int) $enrollment['id'];
+    $page_header_subtitle = ($tipoLabel[$enrollment['tipo']] ?? '') . ' — ' . ($enrollment['aluno_nome'] ?? '');
+}
+
 $passoFaltando = 1;
 foreach ($faltando_enturmar as $campoFalta) {
     $campoFalta = (string) $campoFalta;
@@ -85,9 +107,10 @@ $editUrl = URL . '/admin/enrollment/' . (int)$enrollment['id'] . '/edit';
 if (!empty($faltando_enturmar)) {
     $editUrl .= '?passo=' . (int) $passoFaltando;
 }
-$podeEditarProcesso = !in_array($enrollment['status'] ?? '', ['enturmada', 'cancelada'], true);
+$podeEditarProcesso = !in_array($enrollment['status'] ?? '', ['enturmada', 'cancelada', 'matricula_efetivada'], true);
 $alunoIdFicha = (int) ($enrollment['aluno_id'] ?? 0);
 $mostrarVidaEscolar = $alunoIdFicha > 0 && (!class_exists('LayoutHelper') || \App\Core\LayoutHelper::isModuleEnabled('vida_escolar'));
+$urlVoltarLista = $ehEsteira ? (URL . '/admin/matricula/esteira') : (URL . '/admin/enrollment');
 ob_start(); ?>
 <?php if ($alunoIdFicha > 0): ?>
 <a href="<?= URL ?>/admin/students/<?= $alunoIdFicha ?>" class="btn-secondary text-sm">
@@ -99,12 +122,12 @@ ob_start(); ?>
 </a>
 <?php endif; ?>
 <?php endif; ?>
-<?php if ($podeEditarProcesso): ?>
+<?php if ($podeEditarProcesso && !$faseReservaVisita): ?>
 <a href="<?= $esc($editUrl) ?>" class="btn-secondary text-sm">
     <i class="fa-solid fa-pen mr-1.5"></i> Editar
 </a>
 <?php endif; ?>
-<a href="<?= URL ?>/admin/enrollment" class="btn-secondary text-sm">← Voltar</a>
+<a href="<?= $esc($urlVoltarLista) ?>" class="btn-secondary text-sm">← Voltar</a>
 <?php $page_header_actions = ob_get_clean();
 include __DIR__ . '/../../../../Views/admin/_partials/page_header_list.php'; ?>
 
@@ -114,7 +137,7 @@ include __DIR__ . '/../../../../Views/admin/_partials/page_header_list.php'; ?>
 </div>
 <?php endif; ?>
 
-<?php if (!empty($faltando_enturmar)): ?>
+<?php if ($mostrarAlertaEnturmar): ?>
 <div class="mb-4 p-4 rounded-xl text-sm bg-red-50 text-red-800 border border-red-200">
     <p class="font-semibold mb-1"><i class="fa-solid fa-triangle-exclamation mr-1"></i> Campos faltando para enturmar</p>
     <ul class="list-disc ml-5 space-y-0.5">
@@ -149,7 +172,13 @@ include __DIR__ . '/../../../../Views/admin/_partials/page_header_list.php'; ?>
 </div>
 <?php endif; ?>
 
-<?php if ($mostrarContratoCard): ?>
+<?php
+if ($ehEsteira):
+    include __DIR__ . '/esteira/_bloco_processo.php';
+endif;
+?>
+
+<?php if (!$ehEsteira && $mostrarContratoCard): ?>
 <?php
     $contratosProcesso = $contratos_processo ?? [];
     $tiposContratoLabels = [
@@ -334,7 +363,7 @@ include __DIR__ . '/../../../../Views/admin/_partials/page_header_list.php'; ?>
                 </form>
                 <?php endif; ?>
 
-                <?php if ($podeEnturmar): ?>
+                <?php if (!$ehEsteira && $podeEnturmar): ?>
                 <form method="POST" action="<?= URL ?>/admin/enrollment/<?= (int)$enrollment['id'] ?>/status" class="inline"
                       data-csp-confirm="Enturmar este aluno?">
                     <input type="hidden" name="_token" value="<?= $esc($csrf_token) ?>">
@@ -345,7 +374,7 @@ include __DIR__ . '/../../../../Views/admin/_partials/page_header_list.php'; ?>
                 </form>
                 <?php endif; ?>
 
-                <?php if ($zapsign_ativo && !empty($enrollment['zapsign_doc_token'])): ?>
+                <?php if (!$ehEsteira && $zapsign_ativo && !empty($enrollment['zapsign_doc_token'])): ?>
                 <form method="POST" action="<?= URL ?>/admin/enrollment/<?= (int)$enrollment['id'] ?>/zapsign/sincronizar" class="inline">
                     <input type="hidden" name="_token" value="<?= $esc($csrf_token) ?>">
                     <button type="submit" class="text-xs text-indigo-700 border border-indigo-200 rounded-lg px-3 py-1.5 hover:bg-indigo-50 transition">
@@ -354,7 +383,7 @@ include __DIR__ . '/../../../../Views/admin/_partials/page_header_list.php'; ?>
                 </form>
                 <?php endif; ?>
 
-                <?php if ($enrollment['status'] !== 'cancelada'): ?>
+                <?php if (!$ehEsteira && $enrollment['status'] !== 'cancelada'): ?>
                 <form method="POST" action="<?= URL ?>/admin/enrollment/<?= (int)$enrollment['id'] ?>/cancelar" class="inline"
                       data-csp-confirm="Cancelar esta matrícula?">
                     <input type="hidden" name="_token" value="<?= $esc($csrf_token) ?>">
