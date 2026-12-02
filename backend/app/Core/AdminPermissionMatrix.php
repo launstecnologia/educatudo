@@ -99,7 +99,11 @@ class AdminPermissionMatrix
             'planos_aula' => ['label' => 'Planos de Aula', 'prefixes' => ['/admin/planos-aula']],
             'ava' => ['label' => 'AVA / EAD', 'prefixes' => ['/admin/ava']],
 
-            'financeiro_dashboard' => ['label' => 'Dashboard', 'prefixes' => ['/admin/financeiro']],
+            'financeiro_dashboard' => ['label' => 'Financeiro Escolar', 'prefixes' => [
+                '/admin/financeiro-escolar',
+                '/admin/finance',
+                '/admin/financeiro',
+            ]],
             'financeiro_relatorio_pagantes' => ['label' => 'Relatório Pagantes', 'prefixes' => ['/admin/financeiro/relatorio-pagantes']],
 
             'faltas' => ['label' => 'Faltas', 'prefixes' => ['/admin/faltas', '/admin/faltas/lancar', '/admin/frequencia']],
@@ -423,15 +427,21 @@ class AdminPermissionMatrix
             ];
         }
 
+        // Prefixo mais longo vence (ex.: /admin/financeiro/relatorio-pagantes
+        // não cai no genérico /admin/financeiro).
         $moduleKey = null;
+        $melhorTamanho = -1;
         foreach (self::moduleCatalog() as $key => $def) {
             foreach ($def['prefixes'] as $prefix) {
                 if ($prefix === '' || str_contains($prefix, '%')) {
                     continue;
                 }
                 if ($path === $prefix || str_starts_with($path, $prefix . '/')) {
-                    $moduleKey = $key;
-                    break 2;
+                    $tamanho = strlen($prefix);
+                    if ($tamanho > $melhorTamanho) {
+                        $melhorTamanho = $tamanho;
+                        $moduleKey = $key;
+                    }
                 }
             }
         }
