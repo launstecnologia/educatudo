@@ -887,6 +887,8 @@ class ResultadoAcademico
         $anoFiltro = ($anoLetivo !== null && $anoLetivo > 0) ? $anoLetivo : 0;
 
         $temChamada = $this->tabelaExiste('alunos_turma_chamada');
+        $porMatricula = [];
+        $porChamada = [];
 
         // 1) Matrícula do ano (fechamento: inclui inativo no cadastro)
         if ($anoFiltro > 0 && $this->tabelaExiste('matricula') && $this->tabelaExiste('ano_letivo')) {
@@ -912,17 +914,14 @@ class ResultadoAcademico
                  {$ordem}",
                 ['turma_id' => $turmaId, 'ano' => $anoFiltro]
             ) ?: [];
-            if ($porMatricula !== []) {
-                return $this->filtrarAlunosMatriculaAno($this->deduplicarAlunos($porMatricula));
-            }
         }
 
-        // 2) Chamada da turma no ano (seed ET25 / diário)
+        // 2) Lista de chamada do ano (entrada tardia / "Último" entra mesmo sem matrícula no filtro)
         if ($anoFiltro > 0 && $temChamada && $this->tabelaExiste('ano_letivo')) {
             $porChamada = $this->db->fetchAll(
                 "SELECT a.id, a.nome, a.ra, a.ativo,
                         CASE WHEN IFNULL(c.marcado_tr, 0) = 1 THEN 1 ELSE 0 END AS transferido,
-                        c.numero_chamada
+                        c.numero_chamada, c.entrada_tardia
                  FROM alunos_turma_chamada c
                  INNER JOIN ano_letivo al ON al.id = c.ano_letivo_id
                  INNER JOIN alunos a ON a.id = c.aluno_id
@@ -931,9 +930,14 @@ class ResultadoAcademico
                  ORDER BY COALESCE(c.numero_chamada, 99999) ASC, a.nome ASC",
                 ['turma_id' => $turmaId, 'ano' => $anoFiltro]
             ) ?: [];
-            if ($porChamada !== []) {
-                return $this->filtrarAlunosMatriculaAno($this->deduplicarAlunos($porChamada));
-            }
+        }
+
+        if ($porMatricula !== [] || $porChamada !== []) {
+            return $this->filtrarAlunosMatriculaAno(
+                $this->ordenarPorNumeroChamada(
+                    $this->mesclarAlunosMatriculaChamada($porMatricula, $porChamada)
+                )
+            );
         }
 
         // Ano pedido diferente do ano da turma e sem vínculo → vazio
@@ -1000,6 +1004,79 @@ class ResultadoAcademico
         }
 
         return $this->filtrarAlunosMatriculaAno($this->deduplicarAlunos(array_merge($atuais, $saidos)));
+    }
+
+    /**
+     * Une matrícula e lista de chamada: quem está só na chamada (ex.: entrada tardia)
+     * também entra no fechamento/ata, com a numeração oficial da turma.
+     *
+     * @param list<array<string,mixed>> $matricula
+     * @param list<array<string,mixed>> $chamada
+     * @return list<array<string,mixed>>
+     */
+    private function mesclarAlunosMatriculaChamada(array $matricula, array $chamada): array
+    {
+        $porId = [];
+        foreach ($matricula as $aluno) {
+            if (!is_array($aluno)) {
+                continue;
+            }
+            $id = (int) ($aluno['id'] ?? 0);
+            if ($id <= 0) {
+                continue;
+            }
+            $porId[$id] = $aluno;
+        }
+        foreach ($chamada as $aluno) {
+            if (!is_array($aluno)) {
+                continue;
+            }
+            $id = (int) ($aluno['id'] ?? 0);
+            if ($id <= 0) {
+                continue;
+            }
+            $numero = (int) ($aluno['numero_chamada'] ?? 0);
+            if (isset($porId[$id])) {
+                if ($numero > 0) {
+                    $porId[$id]['numero_chamada'] = $numero;
+                }
+                if (!empty($aluno['transferido'])) {
+                    $porId[$id]['transferido'] = 1;
+                }
+                if (array_key_exists('entrada_tardia', $aluno)) {
+                    $porId[$id]['entrada_tardia'] = (int) ($aluno['entrada_tardia'] ?? 0);
+                }
+                continue;
+            }
+            $porId[$id] = $aluno;
+        }
+
+        return array_values($porId);
+    }
+
+    /**
+     * @param list<array<string,mixed>> $alunos
+     * @return list<array<string,mixed>>
+     */
+    private function ordenarPorNumeroChamada(array $alunos): array
+    {
+        usort($alunos, static function (array $a, array $b): int {
+            $na = (int) ($a['numero_chamada'] ?? 0);
+            $nb = (int) ($b['numero_chamada'] ?? 0);
+            if ($na > 0 && $nb > 0 && $na !== $nb) {
+                return $na <=> $nb;
+            }
+            if ($na > 0 && $nb <= 0) {
+                return -1;
+            }
+            if ($nb > 0 && $na <= 0) {
+                return 1;
+            }
+
+            return strcasecmp((string) ($a['nome'] ?? ''), (string) ($b['nome'] ?? ''));
+        });
+
+        return $alunos;
     }
 
     /**
