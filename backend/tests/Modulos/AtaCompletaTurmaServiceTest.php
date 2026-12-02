@@ -222,6 +222,50 @@ final class AtaCompletaTurmaServiceTest extends TestCase
         $this->assertSame(6.5, $svc::mediaAnualDoBoletim([7.0, 7.5, 5.5, 6.5]));
     }
 
+    public function testAlunoSemBoletimGeradoEntraNaAtaComAMediaDoBoletim(): void
+    {
+        $svc = \App\Modulos\Fechamento\Services\ResultadoHomologacaoService::class;
+        $componentes = [
+            ['id' => 2, 'nome' => 'Matemática'],
+            ['id' => 1, 'nome' => 'Língua Portuguesa'],
+        ];
+        $porAluno = [
+            46 => [
+                'matemática' => ['nome' => 'Matemática', 'materia_id' => 2, 'media' => 10.0],
+            ],
+        ];
+        $completo = $svc::incluirAlunosSemBoletimGerado($porAluno, [46, 50], $componentes);
+
+        $this->assertSame(10.0, $completo[46]['matemática']['media']);
+        $this->assertNull($completo[50]['matemática']['media']);
+        $this->assertSame('Língua Portuguesa', $completo[50]['língua portuguesa']['nome']);
+        $this->assertSame(2, $completo[50]['matemática']['materia_id']);
+
+        $comps = [
+            ['materia_id' => 2, 'materia_nome' => 'Matemática', 'media' => null, 'media_final' => null, 'ordem' => 1],
+            ['materia_id' => 1, 'materia_nome' => 'Língua Portuguesa', 'media_final' => 9.5, 'ordem' => 2],
+        ];
+        $this->assertTrue($svc::componentesTemMediaVazia($comps));
+        $preenchidos = $svc::preencherMediasVazias($comps, [
+            'matemática' => 7.5,
+            'língua portuguesa' => 1.0,
+        ]);
+        $this->assertSame(7.5, $preenchidos[0]['media']);
+        $this->assertSame(7.5, $preenchidos[0]['media_final']);
+        $this->assertSame(9.5, $preenchidos[1]['media_final']);
+        $this->assertFalse($svc::componentesTemMediaVazia($preenchidos));
+
+        $linha = $this->linha(50, 'Maria Eduarda Fracarolli', 'aprovado', 'Aprovado', null, null);
+        $linha['componentes'] = $preenchidos;
+        $linha['regra'] = ['media_minima' => 6];
+        $html = (new AtaCompletaTurmaService())->html($this->contexto([$linha], 0));
+
+        $this->assertStringContainsString('Maria Eduarda Fracarolli', $html);
+        $this->assertStringContainsString('>7,5<', $html);
+        $this->assertStringContainsString('>9,5<', $html);
+        $this->assertStringContainsString('>P<', $html);
+    }
+
     public function testPlanilhaRepeteAGradeDaAta(): void
     {
         $linha = $this->linha(1, 'Ana Silva', 'aprovado', 'Aprovado', 8.4, null);

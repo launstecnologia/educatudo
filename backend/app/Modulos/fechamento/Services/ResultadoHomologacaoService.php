@@ -71,7 +71,21 @@ class ResultadoHomologacaoService
         $periodo = $this->resolverPeriodo($anoLetivo, $periodoTipo, $periodoNumero);
         $config = $this->model->getConfigFechamento();
         $alunos = $this->model->alunosDaTurma($turmaId, $anoLetivo);
-        $notas = $this->notasDoBoletim($turmaId, $anoLetivo, $periodoTipo, $periodoNumero, $somenteResumo);
+        $alunoIds = [];
+        foreach ($alunos as $alunoDaTurma) {
+            $idAluno = (int) ($alunoDaTurma['id'] ?? 0);
+            if ($idAluno > 0) {
+                $alunoIds[$idAluno] = $idAluno;
+            }
+        }
+        $notas = $this->notasDoBoletim(
+            $turmaId,
+            $anoLetivo,
+            $periodoTipo,
+            $periodoNumero,
+            $somenteResumo,
+            array_values($alunoIds)
+        );
         $freqs = $this->frequenciasPorAluno($turmaId, $periodo['inicio'], $periodo['fim']);
         $conselho = $this->conselhoDaTurma($turmaId, $anoLetivo, $periodoTipo, $periodoNumero);
         $homologados = $this->indexarPorAluno(
@@ -585,10 +599,22 @@ class ResultadoHomologacaoService
                     $alunoSnap['numero_chamada'] = $nChamada;
                 }
                 if ($alunoSnap !== []) {
+                    if ((int) ($alunoSnap['id'] ?? 0) <= 0) {
+                        $alunoSnap['id'] = (int) ($aluno['id'] ?? 0);
+                    }
                     $snap['aluno'] = $alunoSnap;
                 } else {
                     $snap['aluno'] = $aluno;
                 }
+                if ($this->periodoAnual($periodo)) {
+                    $snap = $this->completarLinhaComBoletimColag(
+                        $snap,
+                        (int) ($turma['id'] ?? 0),
+                        $anoLetivo,
+                        $notas
+                    );
+                }
+
                 return $snap;
             }
         }
@@ -892,7 +918,7 @@ class ResultadoHomologacaoService
     /**
      * @return array{componentes:list<array{id:?int,nome:string}>,por_aluno:array<int,array<string,array<string,mixed>>>,nota_minima:float}
      */
-    private function notasDoBoletim(int $turmaId, int $anoLetivo, string $periodoTipo, int $periodoNumero, bool $somenteResumo = false): array
+    private function notasDoBoletim(int $turmaId, int $anoLetivo, string $periodoTipo, int $periodoNumero, bool $somenteResumo = false, array $alunoIds = []): array
     {
         $vazio = ['componentes' => [], 'por_aluno' => [], 'nota_minima' => 6.0];
         if (!$this->model->tabelaExiste('boletim_resultados_gerados') || !$this->model->tabelaExiste('boletim_regras')) {
@@ -993,6 +1019,7 @@ class ResultadoHomologacaoService
             // O painel pede só o resumo de todas as turmas. O demonstrativo Colag
             // é pesado e trava a lista; a ata e a turma pedem a média completa.
             if (!$somenteResumo && Boletim26ColagService::ativo()) {
+                $porAluno = self::incluirAlunosSemBoletimGerado($porAluno, $alunoIds, $componentes);
                 $porAluno = $this->aplicarMediasDoBoletimColag($porAluno, $turmaId, $anoLetivo);
             }
         }
@@ -1083,6 +1110,136 @@ class ResultadoHomologacaoService
     }
 
     /**
+     * Quem está na ata e não tem boletim gerado entra com as mesmas matérias da turma.
+     * A média do Colag preenche essas células em seguida.
+     *
+     * @param array<int, array<string, array<string,mixed>>> $porAluno
+     * @param list<int> $alunoIds
+     * @param list<array<string,mixed>> $componentes
+     * @return array<int, array<string, array<string,mixed>>>
+     */
+    public static function incluirAlunosSemBoletimGerado(array $porAluno, array $alunoIds, array $componentes): array
+    {
+        $modelo = [];
+        foreach ($componentes as $comp) {
+            if (!is_array($comp)) {
+                continue;
+            }
+            $nome = trim((string) ($comp['nome'] ?? ''));
+            if ($nome === '') {
+                continue;
+            }
+            $chave = mb_strtolower($nome);
+            if (isset($modelo[$chave])) {
+                continue;
+            }
+            $modelo[$chave] = [
+                'nome' => $nome,
+                'materia_id' => isset($comp['id']) && $comp['id'] !== null ? (int) $comp['id'] : ($comp['materia_id'] ?? null),
+                'media' => null,
+                'recuperacao' => null,
+                'media_antes_rec' => null,
+            ];
+        }
+        if ($modelo === []) {
+            return $porAluno;
+        }
+        foreach ($alunoIds as $alunoId) {
+            $alunoId = (int) $alunoId;
+            if ($alunoId <= 0) {
+                continue;
+            }
+            $atual = $porAluno[$alunoId] ?? null;
+            if (is_array($atual) && $atual !== []) {
+                continue;
+            }
+            $porAluno[$alunoId] = $modelo;
+        }
+
+        return $porAluno;
+    }
+
+    /**
+     * Há componente sem nota numérica, ou a linha ainda não tem componentes.
+     *
+     * @param list<array<string,mixed>> $comps
+     */
+    public static function componentesTemMediaVazia(array $comps): bool
+    {
+        if ($comps === []) {
+            return true;
+        }
+        foreach ($comps as $comp) {
+            if (!is_array($comp)) {
+                continue;
+            }
+            if (!is_numeric($comp['media_final'] ?? null) && !is_numeric($comp['media'] ?? null)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Preenche só a célula vazia. Nota já gravada no snapshot permanece.
+     *
+     * @param list<array<string,mixed>> $comps
+     * @param array<string, float|int|string|null> $mediasPorNome
+     * @param list<array<string,mixed>> $catalogo
+     * @return list<array<string,mixed>>
+     */
+    public static function preencherMediasVazias(array $comps, array $mediasPorNome, array $catalogo = []): array
+    {
+        $temComp = false;
+        foreach ($comps as $comp) {
+            if (is_array($comp)) {
+                $temComp = true;
+                break;
+            }
+        }
+        if (!$temComp && $catalogo !== []) {
+            $comps = [];
+            $ordem = 0;
+            foreach ($catalogo as $item) {
+                if (!is_array($item)) {
+                    continue;
+                }
+                $nome = trim((string) ($item['nome'] ?? $item['materia_nome'] ?? ''));
+                if ($nome === '') {
+                    continue;
+                }
+                $ordem++;
+                $id = (int) ($item['id'] ?? $item['materia_id'] ?? 0);
+                $comps[] = [
+                    'materia_id' => $id > 0 ? $id : null,
+                    'materia_nome' => $nome,
+                    'media' => null,
+                    'media_final' => null,
+                    'ordem' => $ordem,
+                ];
+            }
+        }
+        foreach ($comps as $i => $comp) {
+            if (!is_array($comp)) {
+                continue;
+            }
+            if (is_numeric($comp['media_final'] ?? null) || is_numeric($comp['media'] ?? null)) {
+                continue;
+            }
+            $nome = mb_strtolower(trim((string) ($comp['materia_nome'] ?? $comp['nome'] ?? '')));
+            if ($nome === '' || !array_key_exists($nome, $mediasPorNome) || !is_numeric($mediasPorNome[$nome])) {
+                continue;
+            }
+            $media = (float) $mediasPorNome[$nome];
+            $comps[$i]['media'] = $media;
+            $comps[$i]['media_final'] = $media;
+        }
+
+        return $comps;
+    }
+
+    /**
      * A coluna Média do detalhe do aluno vem do resultado Colag de cada bimestre.
      * A média gravada no boletim gerado é outra conta e não pode ir para a ata.
      *
@@ -1107,23 +1264,7 @@ class ResultadoHomologacaoService
                 if (!is_array($cel)) {
                     continue;
                 }
-                $notas = [];
-                $mid = (int) ($cel['materia_id'] ?? 0);
-                $nome = (string) ($cel['nome'] ?? '');
-                $nomeColag = $this->nomeNoBoletimColag($nome);
-                for ($bimestre = 1; $bimestre <= 4; $bimestre++) {
-                    $nota = $colag->buscarResultado($mapa, $bimestre, 0, $nomeColag);
-                    if ($nota === null && $nomeColag !== $nome) {
-                        $nota = $colag->buscarResultado($mapa, $bimestre, 0, $nome);
-                    }
-                    if ($nota === null && $mid > 0) {
-                        $nota = $colag->buscarResultado($mapa, $bimestre, $mid, '');
-                    }
-                    if ($nota !== null) {
-                        $notas[] = $nota;
-                    }
-                }
-                $media = self::mediaAnualDoBoletim($notas);
+                $media = $this->mediaAnualColag($colag, $mapa, $cel);
                 $porAluno[$alunoId][$chave]['media'] = $media;
                 $porAluno[$alunoId][$chave]['recuperacao'] = null;
                 $porAluno[$alunoId][$chave]['media_antes_rec'] = null;
@@ -1149,6 +1290,149 @@ class ResultadoHomologacaoService
         }
 
         return $nome;
+    }
+
+    /**
+     * @param array<string,mixed> $periodo
+     */
+    private function periodoAnual(array $periodo): bool
+    {
+        $tipo = (string) ($periodo['tipo'] ?? 'ano');
+        $numero = (int) ($periodo['numero'] ?? 0);
+
+        return !($tipo === 'bimestre' && $numero >= 1 && $numero <= 4);
+    }
+
+    /**
+     * Snapshot homologado sem nota usa a mesma média do boletim Colag.
+     *
+     * @param array<string,mixed> $linha
+     * @param array{componentes?:list<array<string,mixed>>,por_aluno?:array<int,array<string,array<string,mixed>>>} $notas
+     * @return array<string,mixed>
+     */
+    private function completarLinhaComBoletimColag(array $linha, int $turmaId, int $anoLetivo, array $notas): array
+    {
+        if (!Boletim26ColagService::ativo() || $turmaId <= 0) {
+            return $linha;
+        }
+        $alunoId = (int) ($linha['aluno']['id'] ?? 0);
+        if ($alunoId <= 0) {
+            return $linha;
+        }
+        $comps = is_array($linha['componentes'] ?? null) ? $linha['componentes'] : [];
+        if (!self::componentesTemMediaVazia($comps)) {
+            return $linha;
+        }
+        $medias = $this->mediasColagJaCalculadas($notas, $alunoId);
+        if ($medias === [] && $comps !== []) {
+            $medias = $this->mediasColagCalculadas($alunoId, $turmaId, $anoLetivo, $comps);
+        }
+        if ($medias === []) {
+            return $linha;
+        }
+        $catalogo = is_array($notas['componentes'] ?? null) ? $notas['componentes'] : [];
+        $linha['componentes'] = self::preencherMediasVazias($comps, $medias, $catalogo);
+
+        return $linha;
+    }
+
+    /**
+     * @param array{por_aluno?:array<int,array<string,array<string,mixed>>>} $notas
+     * @return array<string, float>
+     */
+    private function mediasColagJaCalculadas(array $notas, int $alunoId): array
+    {
+        $porAluno = is_array($notas['por_aluno'][$alunoId] ?? null) ? $notas['por_aluno'][$alunoId] : [];
+        $medias = [];
+        foreach ($porAluno as $cel) {
+            if (!is_array($cel) || !is_numeric($cel['media'] ?? null)) {
+                continue;
+            }
+            $nome = mb_strtolower(trim((string) ($cel['nome'] ?? '')));
+            if ($nome !== '') {
+                $medias[$nome] = (float) $cel['media'];
+            }
+        }
+
+        return $medias;
+    }
+
+    /**
+     * @param list<array<string,mixed>> $comps
+     * @return array<string, float>
+     */
+    private function mediasColagCalculadas(int $alunoId, int $turmaId, int $anoLetivo, array $comps): array
+    {
+        try {
+            $colag = new Boletim26ColagService();
+            $mapa = $colag->resultadosPorBimestre($alunoId, $turmaId, $anoLetivo, true);
+        } catch (\Throwable $e) {
+            error_log('ResultadoHomologacaoService::mediasColagCalculadas: ' . $e->getMessage());
+
+            return [];
+        }
+        if (!$this->mapaColagTemResultado($mapa)) {
+            return [];
+        }
+        $medias = [];
+        foreach ($comps as $comp) {
+            if (!is_array($comp)) {
+                continue;
+            }
+            if (is_numeric($comp['media_final'] ?? null) || is_numeric($comp['media'] ?? null)) {
+                continue;
+            }
+            $media = $this->mediaAnualColag($colag, $mapa, $comp);
+            if ($media === null) {
+                continue;
+            }
+            $nome = mb_strtolower(trim((string) ($comp['materia_nome'] ?? $comp['nome'] ?? '')));
+            if ($nome !== '') {
+                $medias[$nome] = $media;
+            }
+        }
+
+        return $medias;
+    }
+
+    /**
+     * @param array<int, array<string, float>> $mapa
+     */
+    private function mapaColagTemResultado(array $mapa): bool
+    {
+        foreach ($mapa as $porChave) {
+            if (is_array($porChave) && $porChave !== []) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param array<int, array<string, float>> $mapa
+     * @param array<string,mixed> $cel
+     */
+    private function mediaAnualColag(Boletim26ColagService $colag, array $mapa, array $cel): ?float
+    {
+        $notas = [];
+        $mid = (int) ($cel['materia_id'] ?? 0);
+        $nome = (string) ($cel['nome'] ?? $cel['materia_nome'] ?? '');
+        $nomeColag = $this->nomeNoBoletimColag($nome);
+        for ($bimestre = 1; $bimestre <= 4; $bimestre++) {
+            $nota = $colag->buscarResultado($mapa, $bimestre, 0, $nomeColag);
+            if ($nota === null && $nomeColag !== $nome) {
+                $nota = $colag->buscarResultado($mapa, $bimestre, 0, $nome);
+            }
+            if ($nota === null && $mid > 0) {
+                $nota = $colag->buscarResultado($mapa, $bimestre, $mid, '');
+            }
+            if ($nota !== null) {
+                $notas[] = $nota;
+            }
+        }
+
+        return self::mediaAnualDoBoletim($notas);
     }
 
     /**
