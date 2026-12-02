@@ -461,10 +461,14 @@ class Boletim26ColagService
             $status = strtoupper((string) ($aluno['status'] ?? ''));
             if (!isset($porAluno[$id])) {
                 $porAluno[$id] = [
+                    'id' => $id,
                     'nome' => $nome,
+                    'numero_chamada' => (int) ($aluno['numero_chamada'] ?? 0),
                     'transferido' => str_contains($status, 'TRANSFER'),
                     'materias' => [],
                 ];
+            } elseif ((int) ($porAluno[$id]['numero_chamada'] ?? 0) <= 0) {
+                $porAluno[$id]['numero_chamada'] = (int) ($aluno['numero_chamada'] ?? 0);
             }
             foreach ($this->resultadosBimestraisDoRelatorio($relatorio) as $materia => $info) {
                 $bims = is_array($info['bimestres'] ?? null) ? $info['bimestres'] : [];
@@ -519,7 +523,9 @@ class Boletim26ColagService
             }
             $linhas[] = [
                 'aluno' => [
+                    'id' => (int) ($aluno['id'] ?? 0),
                     'nome' => $aluno['nome'],
+                    'numero_chamada' => (int) ($aluno['numero_chamada'] ?? 0),
                     'transferido' => $aluno['transferido'],
                 ],
                 'situacao' => $aluno['transferido']
@@ -528,10 +534,24 @@ class Boletim26ColagService
                 'componentes' => $componentes,
             ];
         }
-        usort($linhas, static fn (array $a, array $b): int => strcasecmp(
-            (string) ($a['aluno']['nome'] ?? ''),
-            (string) ($b['aluno']['nome'] ?? '')
-        ));
+        usort($linhas, static function (array $a, array $b): int {
+            $na = (int) ($a['aluno']['numero_chamada'] ?? 0);
+            $nb = (int) ($b['aluno']['numero_chamada'] ?? 0);
+            if ($na > 0 && $nb > 0 && $na !== $nb) {
+                return $na <=> $nb;
+            }
+            if ($na > 0 && $nb <= 0) {
+                return -1;
+            }
+            if ($nb > 0 && $na <= 0) {
+                return 1;
+            }
+
+            return strcasecmp(
+                (string) ($a['aluno']['nome'] ?? ''),
+                (string) ($b['aluno']['nome'] ?? '')
+            );
+        });
 
         return $linhas;
     }
@@ -1125,7 +1145,21 @@ class Boletim26ColagService
                 $alunos[] = $aluno;
             }
         }
-        usort($alunos, static fn (array $a, array $b): int => strcasecmp((string) $a['nome'], (string) $b['nome']));
+        usort($alunos, static function (array $a, array $b): int {
+            $na = (int) ($a['numero_chamada'] ?? 0);
+            $nb = (int) ($b['numero_chamada'] ?? 0);
+            if ($na > 0 && $nb > 0 && $na !== $nb) {
+                return $na <=> $nb;
+            }
+            if ($na > 0 && $nb <= 0) {
+                return -1;
+            }
+            if ($nb > 0 && $na <= 0) {
+                return 1;
+            }
+
+            return strcasecmp((string) $a['nome'], (string) $b['nome']);
+        });
 
         return $alunos;
     }
@@ -1504,7 +1538,7 @@ class Boletim26ColagService
     }
 
     /**
-     * @return list<array{id:int,nome:string,ra:string}>
+     * @return list<array{id:int,nome:string,ra:string,status:string,numero_chamada:int}>
      */
     private function alunosDaTurma(int $turmaId): array
     {
@@ -1513,6 +1547,7 @@ class Boletim26ColagService
         } catch (\Throwable $e) {
             return [];
         }
+        $mapaChamada = $this->mapaNumeroChamada($turmaId);
         $out = [];
         foreach ($rows as $row) {
             $id = (int) ($row['id'] ?? 0);
@@ -1524,10 +1559,76 @@ class Boletim26ColagService
                 'nome' => trim((string) ($row['nome'] ?? '')),
                 'ra' => trim((string) ($row['ra'] ?? $row['matricula'] ?? '')),
                 'status' => (string) ($row['status'] ?? ''),
+                'numero_chamada' => (int) ($mapaChamada[$id] ?? 0),
             ];
         }
+        usort($out, static function (array $a, array $b): int {
+            $na = (int) ($a['numero_chamada'] ?? 0);
+            $nb = (int) ($b['numero_chamada'] ?? 0);
+            if ($na > 0 && $nb > 0 && $na !== $nb) {
+                return $na <=> $nb;
+            }
+            if ($na > 0 && $nb <= 0) {
+                return -1;
+            }
+            if ($nb > 0 && $na <= 0) {
+                return 1;
+            }
+
+            return strcasecmp((string) $a['nome'], (string) $b['nome']);
+        });
 
         return $out;
+    }
+
+    /**
+     * Numeração da lista de chamada da turma (ano da turma ou mais recente).
+     *
+     * @return array<int,int> aluno_id => numero_chamada
+     */
+    private function mapaNumeroChamada(int $turmaId): array
+    {
+        if ($turmaId <= 0) {
+            return [];
+        }
+        try {
+            $db = Database::getInstance();
+            $anoTurma = (int) (($db->fetch(
+                'SELECT ano_letivo FROM turmas WHERE id = :id LIMIT 1',
+                ['id' => $turmaId]
+            ) ?: [])['ano_letivo'] ?? 0);
+            if ($anoTurma > 0) {
+                $rows = $db->fetchAll(
+                    'SELECT c.aluno_id, c.numero_chamada
+                     FROM alunos_turma_chamada c
+                     INNER JOIN ano_letivo al ON al.id = c.ano_letivo_id
+                     WHERE c.turma_id = :turma
+                       AND CAST(al.ano AS UNSIGNED) = :ano',
+                    ['turma' => $turmaId, 'ano' => $anoTurma]
+                ) ?: [];
+            } else {
+                $rows = $db->fetchAll(
+                    'SELECT c.aluno_id, c.numero_chamada
+                     FROM alunos_turma_chamada c
+                     WHERE c.turma_id = :turma
+                     ORDER BY c.ano_letivo_id DESC, c.id DESC',
+                    ['turma' => $turmaId]
+                ) ?: [];
+            }
+        } catch (\Throwable $e) {
+            return [];
+        }
+        $mapa = [];
+        foreach ($rows as $row) {
+            $alunoId = (int) ($row['aluno_id'] ?? 0);
+            $numero = (int) ($row['numero_chamada'] ?? 0);
+            if ($alunoId <= 0 || $numero <= 0 || isset($mapa[$alunoId])) {
+                continue;
+            }
+            $mapa[$alunoId] = $numero;
+        }
+
+        return $mapa;
     }
 
     /**
@@ -3308,7 +3409,8 @@ class Boletim26ColagService
             }
             $xml .= '</Row>';
             foreach ($alunos as $indice => $aluno) {
-                $numero = $indice + 1;
+                $nChamada = (int) ($aluno['numero_chamada'] ?? 0);
+                $numero = $nChamada > 0 ? $nChamada : ($indice + 1);
                 $bimestres = is_array($aluno['bimestres'] ?? null) ? $aluno['bimestres'] : [];
                 $mediaTexto = (string) ($aluno['media_texto'] ?? '');
                 $arredTexto = (string) ($aluno['media_arred_texto'] ?? '');
@@ -3404,6 +3506,7 @@ class Boletim26ColagService
                 }
                 $porTurma[$chaveTurma]['materias'][$materia][] = [
                     'nome' => $nomeAluno,
+                    'numero_chamada' => (int) ($aluno['numero_chamada'] ?? 0),
                     'bimestres' => $bimNormalizados,
                     'media_texto' => number_format(round($media, 1, PHP_ROUND_HALF_UP), 1, ',', ''),
                     'media_arred_texto' => number_format($mediaArred, 1, ',', ''),
@@ -3420,7 +3523,21 @@ class Boletim26ColagService
             $nomesMaterias = $this->ordenarNomesMaterias(array_keys($materias));
             foreach ($nomesMaterias as $materia) {
                 $alunos = is_array($materias[$materia] ?? null) ? $materias[$materia] : [];
-                usort($alunos, static fn (array $a, array $b): int => strcasecmp((string) $a['nome'], (string) $b['nome']));
+                usort($alunos, static function (array $a, array $b): int {
+                    $na = (int) ($a['numero_chamada'] ?? 0);
+                    $nb = (int) ($b['numero_chamada'] ?? 0);
+                    if ($na > 0 && $nb > 0 && $na !== $nb) {
+                        return $na <=> $nb;
+                    }
+                    if ($na > 0 && $nb <= 0) {
+                        return -1;
+                    }
+                    if ($nb > 0 && $na <= 0) {
+                        return 1;
+                    }
+
+                    return strcasecmp((string) $a['nome'], (string) $b['nome']);
+                });
                 $chaveMateria = $this->chaveOrdem((string) $materia);
                 $saida[] = [
                     'turma' => $nomeTurma,

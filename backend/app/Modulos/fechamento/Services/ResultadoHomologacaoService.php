@@ -578,6 +578,17 @@ class ResultadoHomologacaoService
                 if (!isset($snap['notas_completas'])) {
                     $snap['notas_completas'] = true;
                 }
+                // Numeração da chamada é viva na turma; não fica presa ao snapshot antigo.
+                $alunoSnap = is_array($snap['aluno'] ?? null) ? $snap['aluno'] : [];
+                $nChamada = (int) ($aluno['numero_chamada'] ?? 0);
+                if ($nChamada > 0) {
+                    $alunoSnap['numero_chamada'] = $nChamada;
+                }
+                if ($alunoSnap !== []) {
+                    $snap['aluno'] = $alunoSnap;
+                } else {
+                    $snap['aluno'] = $aluno;
+                }
                 return $snap;
             }
         }

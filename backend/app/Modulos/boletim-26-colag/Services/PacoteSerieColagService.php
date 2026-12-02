@@ -117,7 +117,11 @@ class PacoteSerieColagService
             if (str_contains($st, 'TRANSFER') || str_contains($st, 'TR')) {
                 $status = 'TR';
             }
-            $alunosMap[$nomeAluno] = ['nome' => $nomeAluno, 'status' => $status];
+            $alunosMap[$nomeAluno] = [
+                'nome' => $nomeAluno,
+                'status' => $status,
+                'numero_chamada' => (int) ($alunoRow['numero_chamada'] ?? 0),
+            ];
 
             foreach (is_array($relatorio['demonstrativos'] ?? null) ? $relatorio['demonstrativos'] : [] as $demo) {
                 if (!empty($demo['titulo'])) {
@@ -192,12 +196,34 @@ class PacoteSerieColagService
                     'aprovado' => $aprovado,
                     'precisa' => $precisa,
                 ];
-                $alunosMap[$nome] = $alunosMap[$nome] ?? ['nome' => $nome, 'status' => 'MAT'];
+                if (!isset($alunosMap[$nome])) {
+                    $alunosMap[$nome] = [
+                        'nome' => $nome,
+                        'status' => 'MAT',
+                        'numero_chamada' => (int) ($aluno['numero_chamada'] ?? 0),
+                    ];
+                } elseif ((int) ($alunosMap[$nome]['numero_chamada'] ?? 0) <= 0) {
+                    $alunosMap[$nome]['numero_chamada'] = (int) ($aluno['numero_chamada'] ?? 0);
+                }
             }
         }
 
         $alunos = array_values($alunosMap);
-        usort($alunos, static fn (array $a, array $b): int => strcasecmp((string) $a['nome'], (string) $b['nome']));
+        usort($alunos, static function (array $a, array $b): int {
+            $na = (int) ($a['numero_chamada'] ?? 0);
+            $nb = (int) ($b['numero_chamada'] ?? 0);
+            if ($na > 0 && $nb > 0 && $na !== $nb) {
+                return $na <=> $nb;
+            }
+            if ($na > 0 && $nb <= 0) {
+                return -1;
+            }
+            if ($nb > 0 && $na <= 0) {
+                return 1;
+            }
+
+            return strcasecmp((string) $a['nome'], (string) $b['nome']);
+        });
         $materias = $this->ordenarMaterias(array_values($materiasMap));
         $siglas = [];
         foreach ($materias as $materia) {
@@ -361,7 +387,7 @@ class PacoteSerieColagService
             $arredTxt = $this->fmt((float) $info['arred']);
             $status = $aprovado ? 'APRO' : $arredTxt;
             $xml .= $this->row([
-                (string) $n,
+                $this->numeroChamada($aluno, $n),
                 $nome,
                 isset($bims[1]) ? $this->fmt((float) $bims[1]) : '',
                 isset($bims[2]) ? $this->fmt((float) $bims[2]) : '',
@@ -481,7 +507,7 @@ class PacoteSerieColagService
         $n = 1;
         foreach ($dados['alunos'] as $aluno) {
             $nome = (string) $aluno['nome'];
-            $celulas = [$nome, (string) $n];
+            $celulas = [$nome, $this->numeroChamada($aluno, $n)];
             foreach ($dados['materias'] as $materia) {
                 $info = $dados['anuais'][$materia][$nome] ?? null;
                 if ($info === null) {
@@ -520,7 +546,7 @@ class PacoteSerieColagService
         $n = 1;
         foreach ($dados['alunos'] as $aluno) {
             $nome = (string) $aluno['nome'];
-            $celulas = [$nome, (string) $n];
+            $celulas = [$nome, $this->numeroChamada($aluno, $n)];
             $todasApro = true;
             foreach ($dados['materias'] as $materia) {
                 $info = $dados['anuais'][$materia][$nome] ?? null;
@@ -568,7 +594,7 @@ class PacoteSerieColagService
         $n = 1;
         foreach ($dados['alunos'] as $aluno) {
             $nome = (string) $aluno['nome'];
-            $celulas = [$nome, (string) $n];
+            $celulas = [$nome, $this->numeroChamada($aluno, $n)];
             $temNota = false;
             $todasApro = true;
             foreach ($materias as $materia) {
@@ -590,6 +616,16 @@ class PacoteSerieColagService
         $xml .= '</Table></Worksheet>';
 
         return $xml;
+    }
+
+    /**
+     * @param array<string,mixed> $aluno
+     */
+    private function numeroChamada(array $aluno, int $fallback): string
+    {
+        $n = (int) ($aluno['numero_chamada'] ?? 0);
+
+        return (string) ($n > 0 ? $n : $fallback);
     }
 
     /**

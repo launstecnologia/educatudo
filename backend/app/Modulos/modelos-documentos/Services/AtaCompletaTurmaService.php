@@ -685,20 +685,67 @@ class AtaCompletaTurmaService
         if (class_exists(\Collator::class)) {
             $collator = new \Collator('pt_BR');
             usort($unicas, static function (array $a, array $b) use ($collator): int {
+                $cmpNum = self::compararNumeroChamada($a, $b);
+                if ($cmpNum !== 0) {
+                    return $cmpNum;
+                }
                 $na = (string) ($a['aluno']['nome'] ?? '');
                 $nb = (string) ($b['aluno']['nome'] ?? '');
-
                 $cmp = $collator->compare($na, $nb);
 
                 return $cmp === false ? 0 : $cmp;
             });
         } else {
             usort($unicas, static function (array $a, array $b): int {
+                $cmpNum = self::compararNumeroChamada($a, $b);
+                if ($cmpNum !== 0) {
+                    return $cmpNum;
+                }
+
                 return strnatcasecmp((string) ($a['aluno']['nome'] ?? ''), (string) ($b['aluno']['nome'] ?? ''));
             });
         }
 
         return $unicas;
+    }
+
+    /**
+     * Ordena pela numeração da lista de chamada da turma.
+     * Quem não tem número vai para o fim.
+     *
+     * @param array<string,mixed> $a
+     * @param array<string,mixed> $b
+     */
+    private static function compararNumeroChamada(array $a, array $b): int
+    {
+        $na = (int) ($a['aluno']['numero_chamada'] ?? 0);
+        $nb = (int) ($b['aluno']['numero_chamada'] ?? 0);
+        if ($na > 0 && $nb > 0) {
+            return $na <=> $nb;
+        }
+        if ($na > 0) {
+            return -1;
+        }
+        if ($nb > 0) {
+            return 1;
+        }
+
+        return 0;
+    }
+
+    /**
+     * Nº da ata = número da chamada; se faltar, usa a posição na lista.
+     *
+     * @param array<string,mixed> $linha
+     */
+    private function numeroDaLinha(array $linha, int $fallback): string
+    {
+        $n = (int) (($linha['aluno']['numero_chamada'] ?? 0));
+        if ($n <= 0) {
+            $n = $fallback;
+        }
+
+        return $n > 0 ? (string) $n : '';
     }
 
     /**
@@ -1069,7 +1116,7 @@ class AtaCompletaTurmaService
             $transferido = !empty($aluno['transferido']) || in_array($situacao, ['transferido', 'transferencia'], true);
             $html .= '<tr>'
                 . '<td class="nome">' . $this->e($aluno['nome'] ?? '') . '</td>'
-                . '<td class="num">' . $i . '</td>';
+                . '<td class="num">' . $this->e($this->numeroDaLinha($linha, $i)) . '</td>';
             foreach ($grupo as $comp) {
                 $html .= '<td class="nota">' . $this->e($this->textoDaDisciplina($linha, $comp, $transferido)) . '</td>';
             }
@@ -1107,7 +1154,7 @@ class AtaCompletaTurmaService
             $aluno = is_array($linha['aluno'] ?? null) ? $linha['aluno'] : [];
             $situacao = strtolower(trim((string) ($linha['situacao'] ?? '')));
             $transferido = !empty($aluno['transferido']) || in_array($situacao, ['transferido', 'transferencia'], true);
-            $row = [(string) ($aluno['nome'] ?? ''), (string) $i];
+            $row = [(string) ($aluno['nome'] ?? ''), $this->numeroDaLinha($linha, $i)];
             foreach ($componentes as $comp) {
                 $row[] = $this->textoDaDisciplina($linha, $comp, $transferido);
             }
@@ -1156,7 +1203,7 @@ class AtaCompletaTurmaService
                 $aluno = is_array($linha['aluno'] ?? null) ? $linha['aluno'] : [];
                 $situacao = strtolower(trim((string) ($linha['situacao'] ?? '')));
                 $transferido = !empty($aluno['transferido']) || in_array($situacao, ['transferido', 'transferencia'], true);
-                $row = [(string) ($aluno['nome'] ?? ''), (string) $i];
+                $row = [(string) ($aluno['nome'] ?? ''), $this->numeroDaLinha($linha, $i)];
                 foreach ($componentes as $comp) {
                     $row[] = $this->textoDaDisciplina($linha, $comp, $transferido);
                 }

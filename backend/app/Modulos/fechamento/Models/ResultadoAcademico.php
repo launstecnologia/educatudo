@@ -886,18 +886,30 @@ class ResultadoAcademico
         $anoTurma = $this->anoDaTurma($turmaId);
         $anoFiltro = ($anoLetivo !== null && $anoLetivo > 0) ? $anoLetivo : 0;
 
+        $temChamada = $this->tabelaExiste('alunos_turma_chamada');
+
         // 1) Matrícula do ano (fechamento: inclui inativo no cadastro)
         if ($anoFiltro > 0 && $this->tabelaExiste('matricula') && $this->tabelaExiste('ano_letivo')) {
+            $joinChamada = $temChamada
+                ? 'LEFT JOIN alunos_turma_chamada c
+                      ON c.aluno_id = a.id AND c.turma_id = m.turma_id AND c.ano_letivo_id = m.ano_letivo_id'
+                : '';
+            $selectChamada = $temChamada ? 'c.numero_chamada' : 'NULL AS numero_chamada';
+            $ordem = $temChamada
+                ? 'ORDER BY COALESCE(c.numero_chamada, 99999) ASC, a.nome ASC'
+                : 'ORDER BY a.nome ASC';
             $porMatricula = $this->db->fetchAll(
                 "SELECT a.id, a.nome, a.ra, a.ativo, m.status AS matricula_status,
-                        CASE WHEN m.status = 'transferido' THEN 1 ELSE 0 END AS transferido
+                        CASE WHEN m.status = 'transferido' THEN 1 ELSE 0 END AS transferido,
+                        {$selectChamada}
                  FROM matricula m
                  INNER JOIN ano_letivo al ON al.id = m.ano_letivo_id
                  INNER JOIN alunos a ON a.id = m.aluno_id
+                 {$joinChamada}
                  WHERE m.turma_id = :turma_id
                    AND CAST(al.ano AS UNSIGNED) = :ano
                    AND m.status IN ('ativa', 'concluido', 'transferido')
-                 ORDER BY a.nome ASC",
+                 {$ordem}",
                 ['turma_id' => $turmaId, 'ano' => $anoFiltro]
             ) ?: [];
             if ($porMatricula !== []) {
@@ -906,16 +918,17 @@ class ResultadoAcademico
         }
 
         // 2) Chamada da turma no ano (seed ET25 / diário)
-        if ($anoFiltro > 0 && $this->tabelaExiste('alunos_turma_chamada') && $this->tabelaExiste('ano_letivo')) {
+        if ($anoFiltro > 0 && $temChamada && $this->tabelaExiste('ano_letivo')) {
             $porChamada = $this->db->fetchAll(
                 "SELECT a.id, a.nome, a.ra, a.ativo,
-                        CASE WHEN IFNULL(c.marcado_tr, 0) = 1 THEN 1 ELSE 0 END AS transferido
+                        CASE WHEN IFNULL(c.marcado_tr, 0) = 1 THEN 1 ELSE 0 END AS transferido,
+                        c.numero_chamada
                  FROM alunos_turma_chamada c
                  INNER JOIN ano_letivo al ON al.id = c.ano_letivo_id
                  INNER JOIN alunos a ON a.id = c.aluno_id
                  WHERE c.turma_id = :turma_id
                    AND CAST(al.ano AS UNSIGNED) = :ano
-                 ORDER BY a.nome ASC",
+                 ORDER BY COALESCE(c.numero_chamada, 99999) ASC, a.nome ASC",
                 ['turma_id' => $turmaId, 'ano' => $anoFiltro]
             ) ?: [];
             if ($porChamada !== []) {
@@ -929,12 +942,26 @@ class ResultadoAcademico
         }
 
         // 3) Fallback: alunos vinculados à turma (ativos e inativos — fechamento)
+        $anoChamada = $anoFiltro > 0 ? $anoFiltro : $anoTurma;
+        $joinChamadaAtual = '';
+        $selectChamadaAtual = 'NULL AS numero_chamada';
+        $ordemAtual = 'ORDER BY a.nome ASC';
+        $paramsAtuais = ['turma_id' => $turmaId];
+        if ($temChamada && $anoChamada > 0 && $this->tabelaExiste('ano_letivo')) {
+            $joinChamadaAtual = 'LEFT JOIN ano_letivo al_ch ON CAST(al_ch.ano AS UNSIGNED) = :ano_ch
+                 LEFT JOIN alunos_turma_chamada c
+                   ON c.aluno_id = a.id AND c.turma_id = a.turma_id AND c.ano_letivo_id = al_ch.id';
+            $selectChamadaAtual = 'c.numero_chamada';
+            $ordemAtual = 'ORDER BY COALESCE(c.numero_chamada, 99999) ASC, a.nome ASC';
+            $paramsAtuais['ano_ch'] = $anoChamada;
+        }
         $atuais = $this->db->fetchAll(
-            "SELECT a.id, a.nome, a.ra, a.ativo, 0 AS transferido
+            "SELECT a.id, a.nome, a.ra, a.ativo, 0 AS transferido, {$selectChamadaAtual}
              FROM alunos a
+             {$joinChamadaAtual}
              WHERE a.turma_id = :turma_id
-             ORDER BY a.nome ASC",
-            ['turma_id' => $turmaId]
+             {$ordemAtual}",
+            $paramsAtuais
         ) ?: [];
 
         $saidos = [];
@@ -949,13 +976,25 @@ class ResultadoAcademico
             if ($this->tabelaExiste('matricula')) {
                 $paramsSaidos['turma_tr'] = $turmaId;
             }
+            $joinChamadaSaidos = '';
+            $selectChamadaSaidos = 'NULL AS numero_chamada';
+            $ordemSaidos = 'ORDER BY a.nome ASC';
+            if ($temChamada && $anoChamada > 0 && $this->tabelaExiste('ano_letivo')) {
+                $joinChamadaSaidos = 'LEFT JOIN ano_letivo al_ch ON CAST(al_ch.ano AS UNSIGNED) = :ano_ch
+                 LEFT JOIN alunos_turma_chamada c
+                   ON c.aluno_id = a.id AND c.turma_id = h.turma_id AND c.ano_letivo_id = al_ch.id';
+                $selectChamadaSaidos = 'c.numero_chamada';
+                $ordemSaidos = 'ORDER BY COALESCE(c.numero_chamada, 99999) ASC, a.nome ASC';
+                $paramsSaidos['ano_ch'] = $anoChamada;
+            }
             $saidos = $this->db->fetchAll(
-                "SELECT a.id, a.nome, a.ra, a.ativo, {$transferidoExpr} AS transferido
+                "SELECT a.id, a.nome, a.ra, a.ativo, {$transferidoExpr} AS transferido, {$selectChamadaSaidos}
                  FROM alunos_turmas_historico h
                  INNER JOIN alunos a ON a.id = h.aluno_id
+                 {$joinChamadaSaidos}
                  WHERE h.turma_id = :turma_id AND h.data_fim IS NOT NULL
                    AND (a.turma_id IS NULL OR a.turma_id <> :turma_id2)
-                 ORDER BY a.nome ASC",
+                 {$ordemSaidos}",
                 $paramsSaidos
             ) ?: [];
         }
