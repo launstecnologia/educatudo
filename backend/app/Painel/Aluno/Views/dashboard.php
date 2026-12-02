@@ -241,11 +241,10 @@ $sliderModulosDescontinuados = ['chat_tudinha', 'chat_tudinha_2'];
 
 <?php if ($dashVisivel('acoes')): ?>
 <?php $abrirBlocoDash('acoes'); ?>
-<!-- Cards: Jornadas abertas + Mural + Provas (+ Jornada de redação na X da Questão) -->
+<!-- Cards: Jornadas abertas + Mural + Resultados (+ Jornada de redação na X da Questão) -->
 <?php
 $jornadasAbertas = $jornadas_abertas_count ?? null;
 $muralNaoLidos = $mural_recados_nao_lidos_count ?? null;
-$provasDisponiveisAgora = $provas_disponiveis_agora_count ?? null;
 $dashboardAcaoCards = !empty($dashboard_acao_cards);
 $jornadaRedacaoPendentes = $jornada_redacao_pendentes_count ?? null;
 $acaoCardsGridClass = $dashboardAcaoCards ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4' : 'grid-cols-1 sm:grid-cols-3';
@@ -283,18 +282,17 @@ $fmtContagem = static function ($valor): string {
         <span class="mt-2 text-xs font-medium text-amber-600 group-hover:text-amber-700 transition-colors self-end">Abrir mural &rarr;</span>
     </a>
 
-    <a href="<?= URL ?>/aluno/provas" class="group bg-white rounded-xl sm:rounded-2xl shadow-md hover:shadow-lg transition-shadow p-4 sm:p-6 border-l-4 border-emerald-500 overflow-hidden flex flex-col">
+    <a href="<?= URL ?>/notas-boletins#boletim" class="group bg-white rounded-xl sm:rounded-2xl shadow-md hover:shadow-lg transition-shadow p-4 sm:p-6 border-l-4 border-emerald-500 overflow-hidden flex flex-col">
         <div class="flex flex-row items-start justify-between gap-2 flex-shrink-0">
             <div class="min-w-0">
-                <p class="text-xs sm:text-sm font-medium text-gray-500 uppercase tracking-wide leading-tight"><?= $dashboardAcaoCards ? 'Provas online' : 'Provas agora' ?></p>
-                <p class="text-xl sm:text-3xl font-bold text-gray-900 mt-0.5 sm:mt-1<?= $countClass ?>" id="dash-card-provas"><?= htmlspecialchars($fmtContagem($provasDisponiveisAgora)) ?></p>
+                <p class="text-xs sm:text-sm font-medium text-gray-500 uppercase tracking-wide leading-tight">Resultados</p>
             </div>
             <div class="w-9 h-9 sm:w-12 sm:h-12 bg-emerald-100 rounded-lg sm:rounded-xl flex items-center justify-center flex-shrink-0">
-                <svg class="w-4 h-4 sm:w-6 sm:h-6 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6l4 2m5-2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                <svg class="w-4 h-4 sm:w-6 sm:h-6 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-6m3 6V7m3 10v-4m4 6H5a2 2 0 01-2-2V5a2 2 0 012-2h14a2 2 0 012 2v12a2 2 0 01-2 2z"></path></svg>
             </div>
         </div>
-        <p class="mt-3 text-xs text-gray-500">Provas disponíveis neste momento</p>
-        <span class="mt-2 text-xs font-medium text-emerald-600 group-hover:text-emerald-700 transition-colors self-end">Ir para provas &rarr;</span>
+        <p class="mt-3 text-xs text-gray-500">Notas e boletim</p>
+        <span class="mt-auto pt-2 text-xs font-medium text-emerald-600 group-hover:text-emerald-700 transition-colors self-end">Abrir resultados &rarr;</span>
     </a>
 
     <?php if ($dashboardAcaoCards): ?>
@@ -310,41 +308,6 @@ $fmtContagem = static function ($valor): string {
         </div>
         <p class="mt-3 text-xs text-gray-500">Redações disponíveis para escrever agora</p>
         <span class="mt-2 text-xs font-medium text-rose-600 group-hover:text-rose-700 transition-colors self-end">Abrir jornada &rarr;</span>
-    </a>
-    <?php endif; ?>
-</div>
-<?php $fecharBlocoDash(); ?>
-<?php endif; ?>
-
-<?php if ($dashVisivel('atalhos')): ?>
-<?php $abrirBlocoDash('atalhos'); ?>
-<!-- Quick links: Flashcards + Mural -->
-<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 mb-6 md:mb-8">
-    <a href="<?= URL ?>/flashcards" class="group flex items-center gap-3 sm:gap-4 p-4 sm:p-5 bg-white rounded-xl sm:rounded-2xl shadow-md border border-gray-100 hover:shadow-lg hover:border-gray-200 transition-all duration-200 text-left">
-        <div class="w-12 h-12 sm:w-14 sm:h-14 rounded-xl sm:rounded-2xl bg-indigo-100 text-indigo-600 flex items-center justify-center text-xl sm:text-2xl group-hover:scale-105 transition-transform flex-shrink-0">🃏</div>
-        <div class="flex-1 min-w-0">
-            <p class="font-semibold text-gray-900 group-hover:text-indigo-600 transition-colors text-sm sm:text-base">Flashcards</p>
-            <p class="text-xs sm:text-sm text-gray-500 mt-0.5">Histórico e criar baralhos com a <?= htmlspecialchars(\App\Core\LayoutHelper::getIaName()) ?></p>
-        </div>
-        <svg class="w-5 h-5 text-gray-400 group-hover:text-indigo-500 group-hover:translate-x-1 transition-all flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
-    </a>
-    <?php if (!empty($mural_recados_count)): ?>
-    <a href="<?= URL ?>/mural-recados" class="group flex items-center gap-3 sm:gap-4 p-4 sm:p-5 bg-white rounded-xl sm:rounded-2xl shadow-md border border-gray-100 hover:shadow-lg transition-all duration-200 text-left" style="border-left: 4px solid <?= htmlspecialchars($primaryHex) ?>">
-        <div class="w-12 h-12 sm:w-14 sm:h-14 rounded-xl sm:rounded-2xl flex items-center justify-center text-xl sm:text-2xl flex-shrink-0 group-hover:scale-105 transition-transform" style="background-color: <?= htmlspecialchars($primaryHex) ?>20; color: <?= htmlspecialchars($primaryHex) ?>">📌</div>
-        <div class="flex-1 min-w-0">
-            <p class="font-semibold text-sm sm:text-base text-gray-900 group-hover:opacity-90 transition-opacity" style="color: <?= htmlspecialchars($primaryHex) ?>">Mural de Recados</p>
-            <p class="text-xs sm:text-sm text-gray-500 mt-0.5" id="dashboard-mural-total-label"><?= (int)$mural_recados_count === 1 ? '1 recado' : (int)$mural_recados_count . ' recados' ?></p>
-        </div>
-        <svg class="w-5 h-5 flex-shrink-0 group-hover:translate-x-1 transition-transform" style="color: <?= htmlspecialchars($primaryHex) ?>" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
-    </a>
-    <?php elseif ($dashboardAsync): ?>
-    <a href="<?= URL ?>/mural-recados" id="dashboard-mural-quick-link" class="hidden group flex items-center gap-3 sm:gap-4 p-4 sm:p-5 bg-white rounded-xl sm:rounded-2xl shadow-md border border-gray-100 hover:shadow-lg transition-all duration-200 text-left" style="border-left: 4px solid <?= htmlspecialchars($primaryHex) ?>">
-        <div class="w-12 h-12 sm:w-14 sm:h-14 rounded-xl sm:rounded-2xl flex items-center justify-center text-xl sm:text-2xl flex-shrink-0 group-hover:scale-105 transition-transform" style="background-color: <?= htmlspecialchars($primaryHex) ?>20; color: <?= htmlspecialchars($primaryHex) ?>">📌</div>
-        <div class="flex-1 min-w-0">
-            <p class="font-semibold text-sm sm:text-base text-gray-900 group-hover:opacity-90 transition-opacity" style="color: <?= htmlspecialchars($primaryHex) ?>">Mural de Recados</p>
-            <p class="text-xs sm:text-sm text-gray-500 mt-0.5" id="dashboard-mural-total-label">—</p>
-        </div>
-        <svg class="w-5 h-5 flex-shrink-0 group-hover:translate-x-1 transition-transform" style="color: <?= htmlspecialchars($primaryHex) ?>" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
     </a>
     <?php endif; ?>
 </div>

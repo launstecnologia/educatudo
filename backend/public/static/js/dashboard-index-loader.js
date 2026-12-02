@@ -21,7 +21,7 @@
     }
 
     function setSkeletonLoading() {
-        ['dash-card-jornadas', 'dash-card-mural', 'dash-card-provas', 'dash-card-redacao'].forEach(function (id) {
+        ['dash-card-jornadas', 'dash-card-mural', 'dash-card-redacao'].forEach(function (id) {
             var el = document.getElementById(id);
             if (el) {
                 el.textContent = '—';
@@ -93,7 +93,6 @@
             var cards = data.cards || {};
             setCount('dash-card-jornadas', cards.jornadas_abertas ?? 0);
             setCount('dash-card-mural', cards.mural_nao_lidos ?? 0);
-            setCount('dash-card-provas', cards.provas_disponiveis ?? 0);
             if (document.getElementById('dash-card-redacao')) {
                 setCount('dash-card-redacao', cards.jornada_redacao_pendentes ?? 0);
             }
@@ -105,7 +104,7 @@
             }
         })
         .catch(function () {
-            ['dash-card-jornadas', 'dash-card-mural', 'dash-card-provas', 'dash-card-redacao'].forEach(function (id) {
+            ['dash-card-jornadas', 'dash-card-mural', 'dash-card-redacao'].forEach(function (id) {
                 var el = document.getElementById(id);
                 if (el) {
                     el.textContent = '0';
