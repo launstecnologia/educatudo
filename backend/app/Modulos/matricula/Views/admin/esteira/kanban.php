@@ -62,17 +62,15 @@ $classeInput = 'w-full border border-gray-300 rounded-lg px-3 py-2 text-sm bg-wh
 $page_header_title    = 'Esteira de Matrícula';
 $page_header_subtitle = 'Do lead à matrícula efetivada, em um só quadro.';
 $page_header_icon     = 'fa-solid fa-diagram-next';
-ob_start(); ?>
+ob_start();
+include __DIR__ . '/../_nav.php';
+?>
 <a href="<?= $esc($urlAprovacoes) ?>" class="relative <?= $classeOutline ?>">
     <i class="fa-solid fa-percent mr-2 text-gray-500"></i>
     Aprovações
     <?php if ($aprovacoesPendentes > 0): ?>
     <span class="ml-2 inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full bg-blue-600 text-white text-xs font-semibold"><?= $aprovacoesPendentes ?></span>
     <?php endif; ?>
-</a>
-<a href="<?= $esc($urlLista) ?>" class="<?= $classeOutline ?>">
-    <i class="fa-solid fa-list mr-2 text-gray-500"></i>
-    Lista clássica
 </a>
 <button type="button" data-csp-click="openAgendaDrawer"
         class="<?= $classeOutline ?>">

@@ -8,9 +8,9 @@ $anos_letivos = $anos_letivos ?? [];
 
 $page_header_title    = 'Rematrícula em lote';
 $page_header_subtitle = 'Gere processos de rematrícula para vários alunos de uma turma.';
-ob_start(); ?>
-<a href="<?= URL ?>/admin/enrollment" class="btn-secondary text-sm">← Matrículas</a>
-<?php $page_header_actions = ob_get_clean();
+ob_start();
+include __DIR__ . '/_nav.php';
+$page_header_actions = ob_get_clean();
 include __DIR__ . '/../../../../Views/admin/_partials/page_header_list.php'; ?>
 
 <?php if (!empty($status_message)): ?>

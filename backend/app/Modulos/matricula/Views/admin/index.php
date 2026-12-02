@@ -24,25 +24,9 @@ $statusLabels = [
 
 $page_header_title    = 'Matrículas';
 $page_header_subtitle = 'Gerencie matrículas, rematrículas e contratos.';
-ob_start(); ?>
-<a href="<?= URL ?>/admin/enrollment/config" class="btn-secondary text-sm">
-    <i class="fa-solid fa-gear mr-1.5"></i> Configuração
-</a>
-<a href="<?= URL ?>/admin/enrollment/campanhas" class="btn-secondary text-sm">
-    <i class="fa-solid fa-bullhorn mr-1.5"></i> Campanhas
-</a>
-<a href="<?= URL ?>/admin/enrollment/virada" class="btn-secondary text-sm">
-    <i class="fa-solid fa-arrow-right-arrow-left mr-1.5"></i> Virada de ano
-</a>
-<a href="<?= URL ?>/admin/enrollment/rematricula-lote" class="btn-secondary text-sm">
-    <i class="fa-solid fa-users mr-1.5"></i> Rematrícula em lote
-</a>
-<a href="<?= URL ?>/admin/enrollment/score" class="btn-secondary text-sm">
-    <i class="fa-solid fa-chart-line mr-1.5"></i> Score
-</a>
-<a href="<?= URL ?>/admin/matricula/esteira" class="btn-secondary text-sm">
-    <i class="fa-solid fa-table-columns mr-1.5"></i> Esteira
-</a>
+ob_start();
+include __DIR__ . '/_nav.php';
+?>
 <a href="<?= URL ?>/admin/enrollment/create" class="btn-primary text-sm">
     <i class="fa-solid fa-plus mr-1.5"></i> Nova Matrícula
 </a>

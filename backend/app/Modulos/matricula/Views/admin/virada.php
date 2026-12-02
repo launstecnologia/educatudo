@@ -7,9 +7,9 @@ $ano_destino_id = (int) ($ano_destino_id ?? 0);
 
 $page_header_title = 'Virada de ano';
 $page_header_subtitle = 'Clone turmas do ano atual para o próximo, com sucessão de série.';
-ob_start(); ?>
-<a href="<?= URL ?>/admin/enrollment" class="btn-secondary text-sm">← Matrículas</a>
-<?php $page_header_actions = ob_get_clean();
+ob_start();
+include __DIR__ . '/_nav.php';
+$page_header_actions = ob_get_clean();
 include __DIR__ . '/../../../../Views/admin/_partials/page_header_list.php'; ?>
 
 <?php if (!empty($status_message)): ?>

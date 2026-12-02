@@ -808,7 +808,7 @@ class MatriculaAdminController extends \App\Core\BaseController
 
         $this->viewWithLayout('admin', 'admin/matricula/rematricula-lote', [
             'title' => 'Rematrícula em lote — EducaTudo',
-            'current_page' => 'enrollment',
+            'current_page' => 'enrollment_rematricula',
             'user' => $this->auth->getUser(),
             'anos_letivos' => $this->service->getAnosLetivos(),
             'turmas' => $this->service->getTurmas(),
@@ -1133,7 +1133,7 @@ class MatriculaAdminController extends \App\Core\BaseController
 
         $this->viewWithLayout('admin', 'admin/matricula/score', [
             'title' => 'Score de Rematrícula — EducaTudo',
-            'current_page' => 'enrollment',
+            'current_page' => 'enrollment_score',
             'user' => $this->auth->getUser(),
             'alunos' => $alunos,
             'resumo' => $resumo,

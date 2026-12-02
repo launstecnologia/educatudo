@@ -463,10 +463,10 @@ $conteudoMaterialOn = !class_exists('LayoutHelper') || \App\Core\LayoutHelper::i
         </a>
         <?php endif; ?>
         <?php if (class_exists('LayoutHelper') && \App\Core\LayoutHelper::isModuleEnabled('processo_matricula')): ?>
-        <div class="flex items-center rounded-lg <?= $cp === 'enrollment' ? 'bg-white/20' : '' ?>">
+        <div class="flex items-center rounded-lg <?= in_array($cp, ['enrollment', 'enrollment_config', 'enrollment_rematricula', 'enrollment_virada', 'enrollment_score', 'matricula_esteira'], true) ? 'bg-white/20' : '' ?>">
             <a href="<?= URL ?>/admin/enrollment" class="flex-1 <?= $linkCls($cp === 'enrollment') ?>">
                 <i class="fa-solid fa-file-signature w-4 h-4 mr-3 flex-shrink-0"></i>
-                <span class="sidebar-text text-sm">Matrículas</span>
+                <span class="sidebar-text text-sm">Matrícula</span>
             </a>
             <button type="button" data-csp-click="toggleNestedMenu" data-csp-arg="matriculas" class="px-2 py-2 text-purple-100 hover:text-white transition-colors" title="Expandir submenu">
                 <svg id="matriculas-arrow" class="w-3 h-3 transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -476,11 +476,23 @@ $conteudoMaterialOn = !class_exists('LayoutHelper') || \App\Core\LayoutHelper::i
         </div>
         <div id="matriculas-nested" class="<?= $matriculasNestedOpen ? '' : 'hidden' ?> ml-6 mt-1 space-y-1 border-l border-white/20 pl-2">
             <?php if ($canViewSidebar(['processos_matricula'])): ?>
+            <a href="<?= URL ?>/admin/matricula/esteira" class="<?= $linkCls($cp === 'matricula_esteira') ?>">
+                <span class="sidebar-text text-sm">Esteira</span>
+            </a>
             <a href="<?= URL ?>/admin/enrollment" class="<?= $linkCls($cp === 'enrollment') ?>">
-                <span class="sidebar-text text-sm">Nova Matrícula</span>
+                <span class="sidebar-text text-sm">Matrícula</span>
+            </a>
+            <a href="<?= URL ?>/admin/enrollment/rematricula-lote" class="<?= $linkCls($cp === 'enrollment_rematricula') ?>">
+                <span class="sidebar-text text-sm">Rematrícula</span>
+            </a>
+            <a href="<?= URL ?>/admin/enrollment/virada" class="<?= $linkCls($cp === 'enrollment_virada') ?>">
+                <span class="sidebar-text text-sm">Virada de ano</span>
+            </a>
+            <a href="<?= URL ?>/admin/enrollment/score" class="<?= $linkCls($cp === 'enrollment_score') ?>">
+                <span class="sidebar-text text-sm">Score</span>
             </a>
             <a href="<?= URL ?>/admin/enrollment/config" class="<?= $linkCls($cp === 'enrollment_config') ?>">
-                <span class="sidebar-text text-sm">Configuração de Matrícula</span>
+                <span class="sidebar-text text-sm">Configurações</span>
             </a>
             <?php endif; ?>
             <?php if ($canViewSidebar(['transferencia'])): ?>

@@ -137,6 +137,7 @@
         ], true);
         $secretariaNavOpen = in_array($cp, [
             'gestao_escolar', 'secretaria', 'censo_escolar', 'enrollment', 'enrollment_config',
+            'enrollment_rematricula', 'enrollment_virada', 'enrollment_score', 'matricula_esteira',
             'paineis_documentos', 'carteirinha', 'relatorio_completo',
         ], true) || $curMovimentacao;
         $paineisOpen = in_array($cp, [
@@ -183,7 +184,10 @@
         $notificacoesNestedOpen = in_array($cp, ['notifications', 'notificacoes-push'], true);
         $diarioNestedOpen = in_array($cp, ['diario_classe', 'faltas', 'presenca'], true);
         $documentosNestedOpen = in_array($cp, ['documentos_institucionais', 'assinatura_digital', 'modelos_documentos'], true);
-        $matriculasNestedOpen = in_array($cp, ['enrollment', 'enrollment_config'], true) || $curMovimentacao;
+        $matriculasNestedOpen = in_array($cp, [
+            'enrollment', 'enrollment_config', 'enrollment_rematricula', 'enrollment_virada',
+            'enrollment_score', 'matricula_esteira',
+        ], true) || $curMovimentacao;
         $recursosEscolaresOpen = in_array($cp, ['almoxarifado', 'patrimonio'], true);
         $tudicoinsNestedOpen = in_array($cp, ['tudicoins_escola', 'creditos_pacotes'], true);
         $vidaEscolarNestedOpen = in_array($cp, ['vida_escolar', 'vida_escolar_oficios'], true);
@@ -911,6 +915,10 @@ document.addEventListener('DOMContentLoaded', function() {
         'censo_escolar': 'secretaria',
         'enrollment': 'secretaria',
         'enrollment_config': 'secretaria',
+        'enrollment_rematricula': 'secretaria',
+        'enrollment_virada': 'secretaria',
+        'enrollment_score': 'secretaria',
+        'matricula_esteira': 'secretaria',
         'students_remanejamento': 'secretaria',
         'students_transferencia_escolar': 'secretaria',
         'vida_escolar': 'secretaria',

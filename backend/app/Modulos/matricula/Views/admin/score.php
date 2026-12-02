@@ -8,7 +8,9 @@ $faixaColors = [
 
 $page_header_title    = 'Score de Rematrícula';
 $page_header_subtitle = 'Propensão por aluno para o ciclo ' . (int)$ciclo . '.';
-ob_start(); ?>
+ob_start();
+include __DIR__ . '/_nav.php';
+?>
 <form method="POST" action="<?= URL ?>/admin/enrollment/score/recalcular" class="inline">
     <input type="hidden" name="_token" value="<?= $esc($csrf_token ?? '') ?>">
     <input type="hidden" name="ciclo" value="<?= (int)$ciclo ?>">
@@ -16,7 +18,6 @@ ob_start(); ?>
         <i class="fa-solid fa-rotate mr-1.5"></i> Recalcular
     </button>
 </form>
-<a href="<?= URL ?>/admin/enrollment" class="btn-secondary text-sm">← Matrículas</a>
 <?php $page_header_actions = ob_get_clean();
 include __DIR__ . '/../../../../Views/admin/_partials/page_header_list.php'; ?>
 

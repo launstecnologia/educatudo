@@ -35,7 +35,7 @@ class MatriculaViradaAdminController extends \App\Core\BaseController
         }
         $this->viewWithLayout('admin', 'admin/matricula/virada', [
             'title' => 'Virada de ano — EducaTudo',
-            'current_page' => 'enrollment',
+            'current_page' => 'enrollment_virada',
             'user' => $this->auth->getUser(),
             'anos_letivos' => $this->processoService->getAnosLetivos(),
             'ano_origem_id' => $anoOrigem,

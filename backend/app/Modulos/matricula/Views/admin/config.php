@@ -6,11 +6,12 @@ $pagante_modos = $pagante_modos ?? [];
 
 $page_header_title    = 'Configuração de Matrícula';
 $page_header_subtitle = 'Documentos, regras de contrato e pagantes.';
-ob_start(); ?>
+ob_start();
+include __DIR__ . '/_nav.php';
+?>
 <a href="<?= URL ?>/admin/configuracao/assinatura-digital" class="btn-secondary text-sm">
     <i class="fa-solid fa-pen-nib mr-1.5"></i> Assinatura Digital
 </a>
-<a href="<?= URL ?>/admin/enrollment" class="btn-secondary text-sm">← Matrículas</a>
 <?php $page_header_actions = ob_get_clean();
 include __DIR__ . '/../../../../Views/admin/_partials/page_header_list.php'; ?>
 
