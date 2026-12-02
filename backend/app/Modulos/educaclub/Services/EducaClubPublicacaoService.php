@@ -508,6 +508,7 @@ class EducaClubPublicacaoService
         return [
             'id' => (int) $item['id'],
             'author_name' => (string) $item['autor_nome'],
+            'author_photo' => $item['autor_foto'] ?? null,
             'classes' => $turmas,
             'student_classes' => $filhos,
             'published_at' => $item['publicada_em'],
