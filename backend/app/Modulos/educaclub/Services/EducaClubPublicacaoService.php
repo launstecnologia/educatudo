@@ -246,8 +246,9 @@ class EducaClubPublicacaoService
                 'texto' => $texto,
                 'alcance' => $alcance,
                 'status' => $status['status'],
-                'permite_comentarios' => !empty($post['permite_comentarios']) ? 1 : 0,
-                'permite_reacoes' => !empty($post['permite_reacoes']) ? 1 : 0,
+                'permite_comentarios' => $this->opcaoSocial($post, 'permite_comentarios'),
+                'permite_reacoes' => $this->opcaoSocial($post, 'permite_reacoes'),
+                'interacoes_bloqueadas' => $this->interacoesBloqueadas($post),
                 'enviar_notificacao' => !empty($post['enviar_notificacao']) ? 1 : 0,
                 'fixada' => ($autor['tipo'] === 'admin' && !empty($post['fixada'])) ? 1 : 0,
                 'data_atividade' => $this->dataOuNula($post['data_atividade'] ?? ''),
@@ -260,6 +261,7 @@ class EducaClubPublicacaoService
                     'UPDATE educaclub_publicacoes SET
                         categoria_id = :categoria_id, titulo = :titulo, texto = :texto, alcance = :alcance,
                         status = :status, permite_comentarios = :permite_comentarios, permite_reacoes = :permite_reacoes,
+                        interacoes_bloqueadas = :interacoes_bloqueadas,
                         enviar_notificacao = :enviar_notificacao, fixada = :fixada, data_atividade = :data_atividade,
                         agendada_para = :agendada_para, publicada_em = :publicada_em
                      WHERE id = :id',
@@ -273,10 +275,10 @@ class EducaClubPublicacaoService
                 $id = (int) $this->db->insert(
                     'INSERT INTO educaclub_publicacoes
                         (autor_tipo, autor_id, categoria_id, titulo, texto, alcance, status, permite_comentarios,
-                         permite_reacoes, enviar_notificacao, fixada, data_atividade, agendada_para, publicada_em)
+                         permite_reacoes, interacoes_bloqueadas, enviar_notificacao, fixada, data_atividade, agendada_para, publicada_em)
                      VALUES
                         (:autor_tipo, :autor_id, :categoria_id, :titulo, :texto, :alcance, :status, :permite_comentarios,
-                         :permite_reacoes, :enviar_notificacao, :fixada, :data_atividade, :agendada_para, :publicada_em)',
+                         :permite_reacoes, :interacoes_bloqueadas, :enviar_notificacao, :fixada, :data_atividade, :agendada_para, :publicada_em)',
                     $dados
                 );
             }
@@ -468,9 +470,25 @@ class EducaClubPublicacaoService
     {
         $turmas = [];
         foreach ($item['publicos'] as $publico) {
-            if ($publico['tipo'] === 'turma' && !empty($publico['turma_nome'])) {
-                $turmas[] = ['id' => (int) $publico['referencia_id'], 'name' => (string) $publico['turma_nome']];
+            $nome = $this->rotuloPublico($publico);
+            if ($nome === '') {
+                continue;
             }
+            $turmas[] = [
+                'id' => (int) ($publico['referencia_id'] ?? 0),
+                'name' => $nome,
+            ];
+        }
+        $filhos = [];
+        foreach ($item['filhos_turma'] ?? [] as $filho) {
+            $turma = trim((string) ($filho['turma_nome'] ?? ''));
+            if ($turma === '') {
+                continue;
+            }
+            $filhos[] = [
+                'name' => (string) ($filho['nome'] ?? ''),
+                'class_name' => $turma,
+            ];
         }
         $midias = [];
         foreach ($item['midias'] as $midia) {
@@ -486,6 +504,7 @@ class EducaClubPublicacaoService
             'id' => (int) $item['id'],
             'author_name' => (string) $item['autor_nome'],
             'classes' => $turmas,
+            'student_classes' => $filhos,
             'published_at' => $item['publicada_em'],
             'category' => $categoria ? [
                 'id' => (int) $categoria['id'],
@@ -500,8 +519,8 @@ class EducaClubPublicacaoService
             'my_reaction' => $item['reacao_minha'] ?? null,
             'comments_count' => (int) ($item['comentarios_total'] ?? 0),
             'views' => (int) ($item['visualizacoes'] ?? 0),
-            'comments_open' => empty($item['interacoes_bloqueadas']) && !empty($item['permite_comentarios']),
-            'reactions_open' => empty($item['interacoes_bloqueadas']) && !empty($item['permite_reacoes']),
+            'comments_open' => EducaClubInteracaoService::aceita($item, 'permite_comentarios'),
+            'reactions_open' => EducaClubInteracaoService::aceita($item, 'permite_reacoes'),
         ];
     }
 
@@ -1042,6 +1061,41 @@ class EducaClubPublicacaoService
             return null;
         }
         return $valor;
+    }
+
+    /** @param array<string, mixed> $post */
+    private function opcaoSocial(array $post, string $campo): int
+    {
+        if (empty($post['social_definido'])) {
+            return 1;
+        }
+        return !empty($post[$campo]) ? 1 : 0;
+    }
+
+    /** @param array<string, mixed> $post */
+    private function interacoesBloqueadas(array $post): int
+    {
+        if (empty($post['social_definido'])) {
+            return 0;
+        }
+        return (empty($post['permite_reacoes']) && empty($post['permite_comentarios'])) ? 1 : 0;
+    }
+
+    /** @param array<string, mixed> $publico */
+    private function rotuloPublico(array $publico): string
+    {
+        $tipo = (string) ($publico['tipo'] ?? '');
+        if ($tipo === 'turma' && !empty($publico['turma_nome'])) {
+            return (string) $publico['turma_nome'];
+        }
+        if ($tipo === 'escola') {
+            return 'Toda a escola';
+        }
+        if ($tipo === 'aluno') {
+            return 'Aluno específico';
+        }
+        $texto = trim((string) ($publico['referencia_texto'] ?? ''));
+        return $texto;
     }
 
     private function cor(string $cor): string

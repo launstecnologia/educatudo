@@ -4,8 +4,8 @@ $reacoes = is_array($item['reacoes'] ?? null) ? $item['reacoes'] : [];
 $baseInteracao = (string) ($base ?? '');
 ?>
 <div class="px-5 py-4 border-t border-gray-100 space-y-3">
-    <?php $podeReagir = !empty($item['permite_reacoes']) && !empty($configuracao['reacoes_habilitadas']); ?>
-    <?php $podeComentar = !empty($item['permite_comentarios']) && (($configuracao['comentarios_modo'] ?? 'desligado') !== 'desligado'); ?>
+    <?php $podeReagir = \App\Modulos\EducaClub\Services\EducaClubInteracaoService::aceita($item, 'permite_reacoes'); ?>
+    <?php $podeComentar = \App\Modulos\EducaClub\Services\EducaClubInteracaoService::aceita($item, 'permite_comentarios'); ?>
     <?php if ($podeReagir): ?>
     <div class="flex flex-wrap gap-2 text-sm">
         <?php foreach ($rotulos as $tipo => $rotulo): ?>

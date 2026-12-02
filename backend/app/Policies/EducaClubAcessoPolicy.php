@@ -141,6 +141,27 @@ class EducaClubAcessoPolicy
      * @param array<string, mixed> $publicacao
      * @param list<array<string, mixed>> $alunosContexto
      */
+    /**
+     * Filhos deste responsável que a publicação alcança, para mostrar a turma no feed.
+     *
+     * @param list<array<string, mixed>> $publicos
+     * @param list<array<string, mixed>> $alunos
+     * @return list<array<string, mixed>>
+     */
+    public function filhosCobertos(array $publicos, array $alunos): array
+    {
+        $saida = [];
+        foreach ($alunos as $aluno) {
+            foreach ($publicos as $publico) {
+                if ($this->publicoCobreAluno($publico, $aluno)) {
+                    $saida[] = $aluno;
+                    break;
+                }
+            }
+        }
+        return $saida;
+    }
+
     public function publicacaoVisivelParaAlunos(array $publicacao, array $alunosContexto): bool
     {
         if (($publicacao['status'] ?? '') !== 'publicada' || !empty($publicacao['excluida_em'])) {

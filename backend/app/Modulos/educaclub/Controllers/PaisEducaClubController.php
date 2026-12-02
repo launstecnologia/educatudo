@@ -57,6 +57,7 @@ class PaisEducaClubController extends BaseController
         );
         foreach ($publicacoes as &$publicacao) {
             $publicacao['comentarios'] = $interacao->listarComentarios((int) $publicacao['id'], $usuario);
+            $publicacao['filhos_turma'] = $this->service->acesso()->filhosCobertos($publicacao['publicos'] ?? [], $alunos);
         }
         unset($publicacao);
         $interacao->registrarVisualizacoes(

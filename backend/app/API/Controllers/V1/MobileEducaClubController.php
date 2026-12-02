@@ -49,7 +49,10 @@ class MobileEducaClubController extends BaseController
         $itens = $interacao->anexar($this->service->hidratar($feed['itens'], ''), $usuario);
         $interacao->registrarVisualizacoes(array_map(static fn ($item) => (int) $item['id'], $itens), 'responsavel', $responsavelId);
         $this->json([
-            'data' => array_map(fn (array $item) => $this->service->serializarApi($item), $itens),
+            'data' => array_map(function (array $item) use ($alunos) {
+                $item['filhos_turma'] = $this->service->acesso()->filhosCobertos($item['publicos'] ?? [], $alunos);
+                return $this->service->serializarApi($item);
+            }, $itens),
             'meta' => ['next_cursor' => $feed['proximo_cursor']],
         ]);
     }

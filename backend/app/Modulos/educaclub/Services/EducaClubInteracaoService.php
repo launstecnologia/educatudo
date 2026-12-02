@@ -13,6 +13,21 @@ class EducaClubInteracaoService
 {
     public const REACOES = ['curtir', 'amei', 'parabens', 'incrivel'];
 
+    /**
+     * Publicação antiga saiu sem os campos de curtir/comentar. Os dois desligados
+     * e sem bloqueio continuam aceitando interação.
+     */
+    public static function aceita(array $publicacao, string $campo): bool
+    {
+        if (!empty($publicacao['interacoes_bloqueadas'])) {
+            return false;
+        }
+        if (empty($publicacao['permite_reacoes']) && empty($publicacao['permite_comentarios'])) {
+            return true;
+        }
+        return !empty($publicacao[$campo]);
+    }
+
     private $db;
     private EducaClubAcessoPolicy $acesso;
     private EducaClubPublicacaoService $publicacoes;
@@ -33,7 +48,7 @@ class EducaClubInteracaoService
             throw new \InvalidArgumentException('Reação inválida.');
         }
         $publicacao = $this->exigirInteracao($usuario, $publicacaoId, $alunosContexto, 'reacao');
-        if (empty($publicacao['permite_reacoes'])) {
+        if (!self::aceita($publicacao, 'permite_reacoes')) {
             throw new \InvalidArgumentException('Esta publicação não aceita reações.');
         }
         $this->db->query(
@@ -71,7 +86,7 @@ class EducaClubInteracaoService
     public function comentar(array $usuario, int $publicacaoId, string $texto, ?int $paiId, array $alunosContexto): int
     {
         $publicacao = $this->exigirInteracao($usuario, $publicacaoId, $alunosContexto, 'comentario');
-        if (empty($publicacao['permite_comentarios'])) {
+        if (!self::aceita($publicacao, 'permite_comentarios')) {
             throw new \InvalidArgumentException('Esta publicação não aceita comentários.');
         }
         $texto = $this->texto($texto);
@@ -325,13 +340,6 @@ class EducaClubInteracaoService
         $publicacao = $this->exigirVisivel($usuario, $publicacaoId, $alunos);
         if (!empty($publicacao['interacoes_bloqueadas'])) {
             throw new \InvalidArgumentException('As interações desta publicação estão bloqueadas.');
-        }
-        $config = $this->publicacoes->configuracao();
-        if ($canal === 'reacao' && empty($config['reacoes_habilitadas'])) {
-            throw new \InvalidArgumentException('As reações estão desligadas nesta escola.');
-        }
-        if ($canal === 'comentario' && ($config['comentarios_modo'] ?? 'desligado') === 'desligado') {
-            throw new \InvalidArgumentException('Os comentários estão desligados nesta escola.');
         }
         return $publicacao;
     }

@@ -15,26 +15,39 @@ foreach (($publicacao['publicos'] ?? []) as $publico) {
 }
 $alcance = (string) ($publicacao['alcance'] ?? 'turma');
 $acao = $publicacao ? $base . '/' . (int) $publicacao['id'] . '/atualizar' : $base . '/salvar';
+$bloqueada = !empty($publicacao['interacoes_bloqueadas']);
+$legadoSocial = $publicacao && empty($publicacao['permite_reacoes']) && empty($publicacao['permite_comentarios']) && !$bloqueada;
+$reacoesMarcadas = !$publicacao || $legadoSocial || !empty($publicacao['permite_reacoes']);
+$comentariosMarcados = !$publicacao || $legadoSocial || !empty($publicacao['permite_comentarios']);
+if ($bloqueada) {
+    $reacoesMarcadas = false;
+    $comentariosMarcados = false;
+}
 ?>
-<div class="mb-8">
-    <div class="flex justify-between items-center gap-4">
+<link rel="stylesheet" href="<?= URL ?>/static/css/educaclub.css?v=2">
+<script src="<?= URL ?>/static/js/educaclub-form.js?v=2" defer></script>
+<a href="<?= htmlspecialchars($base) ?>" class="ec-fundo" aria-label="Fechar"></a>
+<aside class="ec-gaveta" aria-labelledby="ec-gaveta-titulo">
+    <div class="ec-gaveta-topo">
         <div>
-            <h2 class="text-2xl font-bold text-gray-900 mb-2"><?= $publicacao ? 'Editar publicação' : 'Nova publicação' ?></h2>
-            <p class="text-gray-600">Conte a atividade da turma. Os responsáveis só veem o que estiver publicado.</p>
+            <h2 id="ec-gaveta-titulo" class="text-xl font-bold text-gray-900"><?= $publicacao ? 'Editar publicação' : 'Nova publicação' ?></h2>
+            <p class="text-sm text-gray-500">Confirme a turma e conte a atividade. Várias fotos viram um carrossel.</p>
         </div>
-        <a href="<?= htmlspecialchars($base) ?>" class="text-gray-600 hover:text-gray-900">← Voltar</a>
+        <a href="<?= htmlspecialchars($base) ?>" class="text-gray-400 hover:text-gray-600 p-1" aria-label="Fechar">
+            <i class="fa-solid fa-xmark text-xl"></i>
+        </a>
     </div>
-</div>
-
-<form method="post" action="<?= htmlspecialchars($acao) ?>" enctype="multipart/form-data" class="space-y-6 w-full">
+<form method="post" action="<?= htmlspecialchars($acao) ?>" enctype="multipart/form-data" class="ec-gaveta-form" data-educaclub-form>
     <input type="hidden" name="_token" value="<?= htmlspecialchars((string) ($csrf_token ?? '')) ?>">
+    <input type="hidden" name="social_definido" value="1">
+    <div class="ec-gaveta-corpo">
 
     <section class="rounded-xl border border-gray-200 bg-white shadow-sm w-full overflow-hidden">
         <div class="flex items-center gap-3 border-b border-gray-200 bg-gray-50 px-5 py-4">
             <span class="flex h-7 w-7 items-center justify-center rounded-full bg-teal-600 text-sm font-semibold text-white">1</span>
             <div>
-                <p class="text-sm font-semibold text-gray-900">Público</p>
-                <p class="text-sm text-gray-500">Quem pode ver esta atividade.</p>
+                <p class="text-sm font-semibold text-gray-900">Confirme a turma</p>
+                <p class="text-sm text-gray-500">O responsável vê a turma do filho nesta publicação.</p>
             </div>
         </div>
         <div class="p-5 space-y-4">
@@ -50,19 +63,22 @@ $acao = $publicacao ? $base . '/' . (int) $publicacao['id'] . '/atualizar' : $ba
                     <label class="inline-flex items-center gap-2"><input type="radio" name="alcance" value="escola" <?= $alcance === 'escola' ? 'checked' : '' ?>> Toda a escola</label>
                 <?php endif; ?>
             </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-64 overflow-y-auto">
-                <?php foreach ($turmas as $turma): ?>
-                    <label class="flex items-center gap-2 text-sm text-gray-800">
-                        <input type="checkbox" name="turmas[]" value="<?= (int) $turma['id'] ?>" <?= $alcance === 'turma' && in_array((int) $turma['id'], $selecionados, true) ? 'checked' : '' ?>>
-                        <?= htmlspecialchars((string) $turma['nome']) ?>
-                    </label>
-                <?php endforeach; ?>
-                <?php if ($turmas === []): ?>
-                    <p class="text-sm text-gray-500">Nenhuma turma disponível.</p>
-                <?php endif; ?>
+            <div data-painel="turma">
+                <p class="text-sm font-medium text-gray-700 mb-2">Marque a turma do aluno</p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-64 overflow-y-auto">
+                    <?php foreach ($turmas as $turma): ?>
+                        <label class="flex items-center gap-2 text-sm text-gray-800">
+                            <input type="checkbox" name="turmas[]" value="<?= (int) $turma['id'] ?>" <?= $alcance === 'turma' && in_array((int) $turma['id'], $selecionados, true) ? 'checked' : '' ?>>
+                            <?= htmlspecialchars((string) $turma['nome']) ?>
+                        </label>
+                    <?php endforeach; ?>
+                    <?php if ($turmas === []): ?>
+                        <p class="text-sm text-gray-500">Nenhuma turma disponível.</p>
+                    <?php endif; ?>
+                </div>
             </div>
             <?php if (!empty($permite_individual)): ?>
-                <div>
+                <div data-painel="aluno">
                     <p class="text-sm font-medium text-gray-700 mb-2">Alunos que podem ver</p>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-40 overflow-y-auto">
                         <?php foreach ($alunos as $aluno): ?>
@@ -76,7 +92,7 @@ $acao = $publicacao ? $base . '/' . (int) $publicacao['id'] . '/atualizar' : $ba
             <?php endif; ?>
             <?php if (!empty($permite_escola) && $series !== []): ?>
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <div>
+                    <div data-painel="serie">
                         <p class="text-sm font-medium text-gray-700 mb-2">Séries</p>
                         <?php foreach ($series as $serie): ?>
                             <label class="flex items-center gap-2 text-sm mb-1">
@@ -86,22 +102,28 @@ $acao = $publicacao ? $base . '/' . (int) $publicacao['id'] . '/atualizar' : $ba
                         <?php endforeach; ?>
                     </div>
                     <div>
-                        <p class="text-sm font-medium text-gray-700 mb-2">Cursos e etapas</p>
+                        <div data-painel="curso">
+                        <p class="text-sm font-medium text-gray-700 mb-2">Cursos</p>
                         <?php foreach ($cursos as $curso): ?>
                             <label class="flex items-center gap-2 text-sm mb-1">
                                 <input type="checkbox" name="cursos[]" value="<?= (int) $curso['id'] ?>" <?= $alcance === 'curso' && in_array((int) $curso['id'], $selecionados, true) ? 'checked' : '' ?>>
                                 <?= htmlspecialchars((string) $curso['nome']) ?>
                             </label>
                         <?php endforeach; ?>
+                        </div>
+                        <div data-painel="etapa">
+                        <p class="text-sm font-medium text-gray-700 mb-2 mt-4">Etapas</p>
                         <?php foreach ($etapas as $etapa): ?>
                             <label class="flex items-center gap-2 text-sm mb-1">
                                 <input type="checkbox" name="publicos_texto[]" value="<?= htmlspecialchars((string) $etapa['tipo_ensino']) ?>">
                                 <?= htmlspecialchars((string) $etapa['tipo_ensino']) ?>
                             </label>
                         <?php endforeach; ?>
+                        </div>
                     </div>
                 </div>
             <?php endif; ?>
+            <p data-painel="escola" class="text-sm text-gray-600">Todos os responsáveis da escola veem esta publicação. A turma de cada filho aparece no feed.</p>
         </div>
     </section>
 
@@ -142,7 +164,8 @@ $acao = $publicacao ? $base . '/' . (int) $publicacao['id'] . '/atualizar' : $ba
             <div class="mb-6">
                 <label class="block text-sm font-medium text-gray-700 mb-1" for="fotos">Fotografias</label>
                 <input id="fotos" type="file" name="fotos[]" accept="image/*" capture="environment" multiple class="w-full text-sm">
-                <p class="text-xs text-gray-500 mt-1">A localização da foto é removida antes de guardar.</p>
+                <p class="text-xs text-gray-500 mt-1">Pode escolher várias. Elas aparecem em carrossel. A localização da foto é removida antes de guardar.</p>
+                <div id="ec-fotos-previa" class="ec-previa"></div>
             </div>
             <div class="mb-6">
                 <label class="block text-sm font-medium text-gray-700 mb-1" for="videos">Vídeos</label>
@@ -194,11 +217,22 @@ $acao = $publicacao ? $base . '/' . (int) $publicacao['id'] . '/atualizar' : $ba
                     <input type="checkbox" name="fixada" value="1" <?= !empty($publicacao['fixada']) ? 'checked' : '' ?>> Fixar no feed
                 </label>
             <?php endif; ?>
-            <div class="flex flex-wrap justify-end gap-3">
-                <button type="submit" name="acao" value="rascunho" class="px-4 py-2 rounded-lg border border-gray-300 text-sm font-medium">Salvar rascunho</button>
-                <button type="submit" name="acao" value="agendar" class="px-4 py-2 rounded-lg border border-gray-300 text-sm font-medium">Agendar</button>
-                <button type="submit" name="acao" value="publicar" class="btn-primary-custom px-4 py-2 rounded-lg text-sm font-semibold">Publicar</button>
+            <div class="flex flex-wrap gap-4 text-sm mb-6">
+                <label class="inline-flex items-center gap-2">
+                    <input type="checkbox" name="permite_reacoes" value="1" <?= $reacoesMarcadas ? 'checked' : '' ?>> Permitir curtidas
+                </label>
+                <label class="inline-flex items-center gap-2">
+                    <input type="checkbox" name="permite_comentarios" value="1" <?= $comentariosMarcados ? 'checked' : '' ?>> Permitir comentários
+                </label>
             </div>
         </div>
     </section>
+    </div>
+    <div class="ec-gaveta-rodape">
+        <a href="<?= htmlspecialchars($base) ?>" class="px-6 py-2.5 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50">Cancelar</a>
+        <button type="submit" name="acao" value="rascunho" class="px-4 py-2.5 rounded-lg border border-gray-300 text-sm font-medium">Rascunho</button>
+        <button type="submit" name="acao" value="agendar" class="px-4 py-2.5 rounded-lg border border-gray-300 text-sm font-medium">Agendar</button>
+        <button type="submit" name="acao" value="publicar" class="btn-primary-custom px-6 py-2.5 rounded-lg text-sm font-semibold">Publicar</button>
+    </div>
 </form>
+</aside>
