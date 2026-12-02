@@ -29,6 +29,8 @@
     </div>
 </div>
 
+<?php include __DIR__ . '/../partials/aviso-liberacao-aluno.php'; ?>
+
 <style>
 .select-safari-sem-icone {
     -webkit-appearance: none;

@@ -11,12 +11,13 @@ use App\Models\Exams\Exam;
 use App\Core\LayoutHelper;
 use App\Core\RedisCache;
 use App\Modulos\Mural\Services\MuralRecadoService;
+use App\Modulos\Jornadas\Services\JornadaLiberacaoService;
 
 class DashboardAlunoService
 {
     private const CACHE_TTL = 30;
-    /** v2: contagens do mural alinhadas a MuralRecadoService (portal). */
-    private const CACHE_VERSAO = 'v2';
+    /** v3: jornadas abertas só entram se estiverem liberadas (bloco e exercício). */
+    private const CACHE_VERSAO = 'v3';
 
     /** @var mixed */
     private $db;
@@ -115,6 +116,7 @@ class DashboardAlunoService
                AND (j.status = 'ativa' OR j.status = 'em_andamento' OR j.status IS NULL OR j.status = '')
                AND (j.status != 'pausada' OR j.status IS NULL)
                AND (j.ativo = 1 OR j.ativo IS NULL)
+               AND " . JornadaLiberacaoService::sqlWhereLiberada('j') . "
              ORDER BY j.created_at DESC
              LIMIT 50",
             ['turma_id' => $turmaId, 'aluno_id' => $alunoId]

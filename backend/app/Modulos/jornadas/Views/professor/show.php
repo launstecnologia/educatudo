@@ -84,6 +84,8 @@
     </span>
 </div>
 
+<?php include __DIR__ . '/../partials/aviso-liberacao-aluno.php'; ?>
+
 <!-- Dashboard de Exercícios -->
 <div class="mb-8 bg-gradient-to-br from-blue-50 to-indigo-50 rounded-xl shadow-lg border border-blue-200 p-6">
     <div class="flex flex-col gap-4 mb-6 sm:flex-row sm:items-center sm:justify-between">

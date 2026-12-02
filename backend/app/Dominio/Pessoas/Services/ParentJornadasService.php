@@ -10,6 +10,7 @@ namespace App\Dominio\Pessoas\Services;
 use App\Core\AlunoTurmaHelper;
 use App\Core\Database;
 use App\Models\Education\JourneyBoletimLancamento;
+use App\Modulos\Jornadas\Services\JornadaLiberacaoService;
 
 class ParentJornadasService
 {
@@ -166,8 +167,13 @@ class ParentJornadasService
             $porId = $this->indexarPorId($porId, $this->buscarPorIds($faltandoProgresso, $cols));
         }
 
+        $pendencias = (new JornadaLiberacaoService($this->db))->pendenciasPorJornada(array_keys($porId));
         $out = [];
         foreach ($porId as $j) {
+            $jid = (int) ($j['id'] ?? 0);
+            if (!empty($pendencias[$jid])) {
+                continue;
+            }
             if ($this->alunoElegivel($this->normalizarCandidata($j), $turmaIds, $idsProgresso)) {
                 $out[] = $j;
             }

@@ -13,6 +13,7 @@ use App\Core\Database;
 use App\Core\JornadaExercicioAvaliacao;
 use App\Services\JornadasRelatorioService;
 use App\Core\PeriodoLetivo;
+use App\Modulos\Jornadas\Services\JornadaLiberacaoService;
 
 if (!class_exists(__NAMESPACE__ . '\\AdminJourneyController', false)) {
 class AdminJourneyController extends BaseController
@@ -277,6 +278,8 @@ class AdminJourneyController extends BaseController
             "SELECT DISTINCT tipo_ensino as tipo_ensino FROM turmas WHERE tipo_ensino IS NOT NULL AND tipo_ensino != '' ORDER BY tipo_ensino ASC"
         );
         
+        (new JornadaLiberacaoService($this->db))->anexarNasJornadas($jornadas);
+
         $data = [
             'title' => 'Gestão de Jornadas - EducaTudo',
             'user' => $user,
@@ -660,6 +663,7 @@ class AdminJourneyController extends BaseController
             'title' => $jornada['titulo'] . ' - Admin - EducaTudo',
             'user' => $user,
             'jornada' => $jornada,
+            'pendencias_liberacao' => (new JornadaLiberacaoService($this->db))->pendencias((int) $jornada['id']),
             'aulas' => $aulas,
             'exercicios' => $exercicios,
             'alunos' => $alunos,
@@ -1507,6 +1511,14 @@ class AdminJourneyController extends BaseController
         }
         
         try {
+            if ($novo_status === 'ativa') {
+                $liberacao = new JornadaLiberacaoService($this->db);
+                $pendencias = $liberacao->pendencias((int) $jornada_id);
+                if ($pendencias !== []) {
+                    $this->json(['error' => $liberacao->mensagemBloqueio($pendencias)], 400);
+                }
+            }
+
             $warnings = [];
             if ($novo_status === 'ativa') {
                 $modulos = $this->db->fetchAll(
@@ -1879,7 +1891,11 @@ class AdminJourneyController extends BaseController
                 ]
             );
             
-            $this->json(['success' => true, 'message' => 'Jornada criada com sucesso', 'jornada_id' => $jornadaId]);
+            $this->json([
+                'success' => true,
+                'message' => 'Jornada criada. Ela só aparece para o aluno depois de ter um bloco. Se o bloco for de exercícios, publique pelo menos um exercício.',
+                'jornada_id' => $jornadaId,
+            ]);
             
         } catch (\Exception $e) {
             $this->json(['error' => $e->getMessage()], 400);
@@ -2171,6 +2187,7 @@ class AdminJourneyController extends BaseController
             'title' => 'Gerenciar Módulos - ' . $jornada['titulo'] . ' - Admin - EducaTudo',
             'user' => $user,
             'jornada' => $jornada,
+            'pendencias_liberacao' => (new JornadaLiberacaoService($this->db))->pendencias((int) $jornada['id']),
             'aulas' => $aulas,
             'current_page' => 'journeys',
             'csrf_token' => $this->generateCsrfToken(),

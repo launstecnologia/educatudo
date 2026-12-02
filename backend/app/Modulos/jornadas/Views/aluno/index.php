@@ -3,6 +3,12 @@
     <div class="mb-6">
         <h1 class="text-3xl font-bold text-gray-900">Minhas Jornadas 📚</h1>
         <p class="text-gray-600 mt-2">Acompanhe suas trilhas de aprendizado e progresso</p>
+        <?php if (!empty($_SESSION['error_message'])): ?>
+            <div class="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                <?= htmlspecialchars((string) $_SESSION['error_message']) ?>
+            </div>
+            <?php unset($_SESSION['error_message']); ?>
+        <?php endif; ?>
     </div>
 
     <?php

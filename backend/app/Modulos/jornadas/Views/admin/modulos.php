@@ -23,6 +23,8 @@
     </div>
 </div>
 
+<?php include __DIR__ . '/../partials/aviso-liberacao-aluno.php'; ?>
+
 <!-- Adicionar Novo Módulo -->
 <div class="bg-white rounded-xl shadow-lg p-6 mb-6 border border-purple-200">
     <h3 class="text-lg font-semibold text-gray-900 mb-4">Adicionar Novo Módulo</h3>

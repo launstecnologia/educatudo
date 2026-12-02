@@ -17,6 +17,7 @@ use App\Services\MediaStorageService;
 use App\Services\OpenAIService;
 use App\Core\PeriodoLetivo;
 use App\Dominio\Pessoas\Services\AlunoTurmaResolver;
+use App\Modulos\Jornadas\Services\JornadaLiberacaoService;
 
 if (!class_exists(__NAMESPACE__ . '\\TeacherJourneyController', false)) {
 class TeacherJourneyController extends BaseController
@@ -408,6 +409,7 @@ class TeacherJourneyController extends BaseController
         );
         
         $stats['total_alunos'] = (int)($totalAlunosUnicos['total'] ?? 0);
+        (new JornadaLiberacaoService($this->db))->anexarNasJornadas($jornadas);
         
         $data = [
             'title' => 'Minhas Jornadas - EducaTudo',
@@ -788,7 +790,11 @@ class TeacherJourneyController extends BaseController
                 ]
             );
             
-            $this->json(['success' => true, 'message' => 'Jornada criada com sucesso', 'jornada_id' => $jornadaId]);
+            $this->json([
+                'success' => true,
+                'message' => 'Jornada criada. Ela só aparece para o aluno depois de ter um bloco. Se o bloco for de exercícios, publique pelo menos um exercício.',
+                'jornada_id' => $jornadaId,
+            ]);
             
         } catch (\Exception $e) {
             $this->json(['error' => $e->getMessage()], 400);
@@ -1112,9 +1118,12 @@ class TeacherJourneyController extends BaseController
                 }
             }
             
+            $pendenciasLiberacao = (new JornadaLiberacaoService($this->db))->pendencias((int) $jornada['id']);
+
             $data = [
                 'title' => $jornada['titulo'] . ' - EducaTudo',
                 'jornada' => $jornada,
+                'pendencias_liberacao' => $pendenciasLiberacao,
                 'aulas' => $aulas,
                 'exercicios' => $exercicios,
                 'duvidas' => $duvidas,
@@ -2442,6 +2451,14 @@ class TeacherJourneyController extends BaseController
                 throw new \Exception('Jornada não encontrada');
             }
             
+            if (in_array($novoStatus, ['em_andamento', 'ativa'], true)) {
+                $liberacao = new JornadaLiberacaoService($this->db);
+                $pendencias = $liberacao->pendencias((int) $jornadaId);
+                if ($pendencias !== []) {
+                    throw new \Exception($liberacao->mensagemBloqueio($pendencias));
+                }
+            }
+
             // Verifica módulos sem conteúdo ao ativar
             $warnings = [];
             if ($novoStatus === 'em_andamento') {
@@ -6991,6 +7008,7 @@ Retorne APENAS um JSON válido no seguinte formato:
             'title' => 'Gerenciar Módulos - ' . $jornada['titulo'] . ' - EducaTudo',
             'user' => $user,
             'jornada' => $jornada,
+            'pendencias_liberacao' => (new JornadaLiberacaoService($this->db))->pendencias((int) $jornada['id']),
             'current_page' => 'journeys',
             'csrf_token' => $this->generateCsrfToken(),
         ];
@@ -9166,7 +9184,7 @@ Formato: \Texto corrido, sem títulos ou subtítulos, em parágrafos bem estrutu
             if ($tipoModulo === 'exercicios') {
                 $exercicios = $b['exercicios'] ?? [];
                 if (!is_array($exercicios) || empty($exercicios)) {
-                    $warnings[] = "blocos[$i] tipo exercícios sem itens";
+                    throw new \Exception("blocos[$i] é de exercícios e precisa ter pelo menos um exercício");
                 } else {
                     foreach ($exercicios as $jIdx => $ex) {
                         if (!is_array($ex)) throw new \Exception("blocos[$i].exercicios[$jIdx] inválido");

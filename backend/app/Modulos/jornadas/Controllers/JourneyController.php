@@ -17,6 +17,7 @@ use App\Core\JornadaStatusHelper;
 use App\Core\LayoutHelper;
 use App\Core\Logger;
 use App\Core\RedisCache;
+use App\Modulos\Jornadas\Services\JornadaLiberacaoService;
 if (!class_exists(__NAMESPACE__ . '\\JourneyController', false)) {
 class JourneyController extends BaseController
 {
@@ -672,6 +673,15 @@ class JourneyController extends BaseController
         $tsInicio = $this->timestampInicioJornada($jornada);
         if ($tsInicio !== false && time() < $tsInicio) {
             throw new \Exception('Esta jornada ainda não está disponível. Ela estará disponível a partir de ' . date('d/m/Y H:i', $tsInicio) . '.');
+        }
+
+        $jornadaId = (int) ($jornada['jornada_id'] ?? 0);
+        if ($jornadaId <= 0) {
+            $jornadaId = (int) ($jornada['id'] ?? 0);
+        }
+        $liberacao = new JornadaLiberacaoService($this->db);
+        if ($jornadaId > 0 && !$liberacao->liberada($jornadaId)) {
+            throw new \Exception($liberacao->mensagemAluno());
         }
     }
 
@@ -1442,6 +1452,7 @@ class JourneyController extends BaseController
             ) jpa_mod ON jpa_mod.jornada_id = j.id
             WHERE {$whereSql}
               AND COALESCE(j.ativo, 1) = 1
+              AND " . JornadaLiberacaoService::sqlWhereLiberada('j') . "
             ORDER BY j.created_at DESC
         ";
     }
@@ -1827,6 +1838,15 @@ class JourneyController extends BaseController
             }
         }
         
+        if (!$preview) {
+            $liberacao = new JornadaLiberacaoService($this->db);
+            if (!$liberacao->liberada((int) $id)) {
+                $_SESSION['error_message'] = $liberacao->mensagemAluno();
+                $this->redirect('/jornadas');
+                return;
+            }
+        }
+
         // Verifica se a jornada já pode ser iniciada (agora >= data_inicio + hora_inicio) — não em preview
         if (!$preview && $dataInicio) {
             $tsInicio = $this->timestampInicioJornada($jornada);

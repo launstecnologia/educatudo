@@ -56,6 +56,8 @@
     </span>
 </div>
 
+<?php include __DIR__ . '/../partials/aviso-liberacao-aluno.php'; ?>
+
 <!-- Stats Overview -->
 <div class="grid grid-cols-1 sm:grid-cols-3 gap-6 mb-6">
     <div class="bg-white rounded-xl shadow-lg p-6 border border-purple-200">

@@ -18,6 +18,7 @@ use App\Modulos\GrupoSeb\Services\GrupoSebService;
 use App\Modulos\Provas\Services\ProvasPendentesAlunoService;
 use App\Dominio\Pessoas\Services\AlunoLimiteDiarioService;
 use App\Modulos\Mural\Services\MuralRecadoService;
+use App\Modulos\Jornadas\Services\JornadaLiberacaoService;
 use App\Modulos\Redacoes\Services\RedacaoAlunoLegadoService;
 use App\Services\StudentAgendaService;
 if (!class_exists(__NAMESPACE__ . '\\StudentController', false)) {
@@ -1162,6 +1163,7 @@ if (!class_exists(__NAMESPACE__ . '\\StudentController', false)) {
              LEFT JOIN materias m ON j.materia_id = m.id
              WHERE (j.turma_id = :turma_id OR (j.estrutura IS NOT NULL AND j.estrutura != ''))
                AND (j.ativo = 1 OR j.ativo IS NULL)
+               AND " . JornadaLiberacaoService::sqlWhereLiberada('j') . "
              ORDER BY j.created_at DESC",
             ['turma_id' => $turmaId]
         );
@@ -2544,6 +2546,7 @@ if (!class_exists(__NAMESPACE__ . '\\StudentController', false)) {
                  AND (j.status = 'ativa' OR j.status = 'em_andamento' OR j.status IS NULL OR j.status = '')
                  AND (j.status != 'pausada' OR j.status IS NULL)
                  AND (j.ativo = 1 OR j.ativo IS NULL)
+                 AND " . JornadaLiberacaoService::sqlWhereLiberada('j') . "
              ORDER BY j.created_at DESC
              LIMIT 30",
             $params
@@ -2621,6 +2624,7 @@ if (!class_exists(__NAMESPACE__ . '\\StudentController', false)) {
                AND (j.status = 'ativa' OR j.status = 'em_andamento' OR j.status IS NULL OR j.status = '')
                AND (j.status != 'pausada' OR j.status IS NULL)
                AND (j.ativo = 1 OR j.ativo IS NULL)
+               AND " . JornadaLiberacaoService::sqlWhereLiberada('j') . "
              ORDER BY j.created_at DESC
              LIMIT 200",
             [

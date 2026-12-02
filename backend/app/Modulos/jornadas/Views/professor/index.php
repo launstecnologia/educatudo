@@ -186,6 +186,11 @@ include $ui . '/offcanvas.php';
                             ?>
                         </span>
                     </div>
+                    <?php if (!empty($jornada['pendencias_liberacao'])): ?>
+                        <div class="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                            Não liberada para o aluno. <?= htmlspecialchars(implode(' ', $jornada['pendencias_liberacao'])) ?>
+                        </div>
+                    <?php endif; ?>
                     
                     <?php if (!empty($jornada['descricao'])): ?>
                         <p class="text-sm text-gray-600 line-clamp-2"><?= htmlspecialchars($jornada['descricao']) ?></p>

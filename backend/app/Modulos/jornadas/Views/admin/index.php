@@ -206,6 +206,9 @@ $periodoFiltro = \App\Core\PeriodoLetivo::doAno((int) date('Y'));
                                 ?>
                                 <?= $prof ?> — <?= $materia ?>
                             </div>
+                            <?php if (!empty($journey['pendencias_liberacao'])): ?>
+                                <div class="text-xs text-amber-800 mt-1">Não liberada para o aluno. <?= htmlspecialchars(implode(' ', $journey['pendencias_liberacao'])) ?></div>
+                            <?php endif; ?>
                         </td>
                         <td class="px-6 py-4 text-sm text-gray-900">
                             <?php 
