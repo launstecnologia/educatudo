@@ -65,6 +65,7 @@ class MatriculaEsteiraTelasService
             'campanhas' => $this->campanhas(),
             'turmas' => $this->turmas(),
             'cursos' => $this->cursosComSeriesETurmas(),
+            'anos_letivos' => $this->esteira->getProcessoService()->getAnosLetivos(),
             'planos_financeiros' => $this->planosComResumo(),
             'descontos' => $this->esteira->getProcessoService()->listarRegrasDesconto(),
             'aprovacoes_pendentes' => count((new MatriculaAprovacao($this->db))->listar('pendente')),
@@ -603,6 +604,7 @@ class MatriculaEsteiraTelasService
             $out[] = [
                 'id' => (int) ($plano['id'] ?? 0),
                 'nome' => (string) ($plano['nome'] ?? ('Plano #' . (int) ($plano['id'] ?? 0))),
+                'ano_letivo_id' => (int) ($plano['ano_letivo_id'] ?? 0),
                 'total' => round($total, 2),
                 'mensal' => $parcela,
                 'num_parcelas' => $npMen,
@@ -622,6 +624,8 @@ class MatriculaEsteiraTelasService
                     'entrada_mes_inicio' => isset($it['entrada_mes_inicio']) ? (int) $it['entrada_mes_inicio'] : null,
                     'entrada_mes_fim' => isset($it['entrada_mes_fim']) ? (int) $it['entrada_mes_fim'] : null,
                     'entrada_meses' => self::decodificarEntradaMeses($it['entrada_meses'] ?? null),
+                    'dia_vencimento' => (int) ($it['dia_vencimento'] ?? 0),
+                    'ano_letivo' => (int) ($plano['ano_letivo'] ?? 0),
                     'ano_cobranca' => (string) ($it['ano_cobranca'] ?? 'ano_letivo'),
                     'permite_desconto' => !empty($it['permite_desconto']),
                 ], $itens),
@@ -694,6 +698,7 @@ class MatriculaEsteiraTelasService
             $cursos[$cursoId]['series'][$serieKey]['turmas'][] = [
                 'id' => (int) $t['id'],
                 'nome' => (string) $t['nome'],
+                'ano_letivo_id' => (int) ($t['ano_letivo_id'] ?? 0),
                 'total' => isset($vagas['vagas']) ? $vagas['vagas'] : null,
                 'ocupadas' => $vagas
                     ? (int) ($vagas['ocupadas'] ?? 0) + (int) ($vagas['reservadas'] ?? 0)
@@ -724,25 +729,43 @@ class MatriculaEsteiraTelasService
         $base = $this->esteira->getProcessoService()->getTurmas();
         $temCursoNovo = false;
         $temSerieId = false;
+        $temAnoLetivo = false;
         try {
             $temCursoNovo = (bool) $this->db->fetch('SHOW COLUMNS FROM turmas LIKE ?', ['curso_novo_id']);
             $temSerieId = (bool) $this->db->fetch('SHOW COLUMNS FROM turmas LIKE ?', ['serie_id']);
+            $temAnoLetivo = (bool) $this->db->fetch('SHOW COLUMNS FROM turmas LIKE ?', ['ano_letivo_id']);
         } catch (\Throwable $e) {
             // ok
         }
         if (!$temCursoNovo && !$temSerieId) {
-            return array_map(static function (array $t): array {
+            $anosPorTurma = [];
+            if ($temAnoLetivo) {
+                try {
+                    $rowsAno = $this->db->fetchAll('SELECT id, ano_letivo_id FROM turmas WHERE ativo = 1') ?: [];
+                    foreach ($rowsAno as $rowAno) {
+                        $anosPorTurma[(int) ($rowAno['id'] ?? 0)] = (int) ($rowAno['ano_letivo_id'] ?? 0);
+                    }
+                } catch (\Throwable $e) {
+                    $anosPorTurma = [];
+                }
+            }
+            return array_map(static function (array $t) use ($anosPorTurma): array {
                 $serie = (string) ($t['serie'] ?? '');
+                $id = (int) ($t['id'] ?? 0);
                 return $t + [
                     'serie_nome' => $serie,
                     'serie_id' => 0,
                     'curso_id' => 0,
                     'curso_nome' => self::inferirCursoDaSerieTexto($serie),
+                    'ano_letivo_id' => $anosPorTurma[$id] ?? (int) ($t['ano_letivo_id'] ?? 0),
                 ];
             }, $base);
         }
 
         $sql = 'SELECT t.id, t.nome, t.serie';
+        if ($temAnoLetivo) {
+            $sql .= ', t.ano_letivo_id';
+        }
         if ($temSerieId) {
             $sql .= ', t.serie_id, s.nome AS serie_nome_join, s.curso_id AS serie_curso_id';
         }
@@ -785,6 +808,7 @@ class MatriculaEsteiraTelasService
                 'serie_id' => (int) ($r['serie_id'] ?? 0),
                 'curso_id' => $cursoId,
                 'curso_nome' => $cursoNome,
+                'ano_letivo_id' => (int) ($r['ano_letivo_id'] ?? $baseRow['ano_letivo_id'] ?? 0),
                 'vagas_resumo' => $baseRow['vagas_resumo'] ?? null,
             ];
         }

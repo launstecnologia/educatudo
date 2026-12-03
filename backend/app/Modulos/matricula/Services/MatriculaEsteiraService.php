@@ -84,10 +84,8 @@ class MatriculaEsteiraService
             throw new \InvalidArgumentException('Informe ao menos um aluno.');
         }
 
-        $anoLetivoId = (int) ($input['ano_letivo_id'] ?? 0);
-        if ($anoLetivoId > 0 && !$this->db->fetch('SELECT id FROM ano_letivo WHERE id = :id', ['id' => $anoLetivoId])) {
-            throw new \InvalidArgumentException('Ano letivo inválido.');
-        }
+        $anoLetivoId = $this->exigirAnoLetivo((int) ($input['ano_letivo_id'] ?? 0));
+        $input['ano_letivo_id'] = $anoLetivoId;
 
         $visitaEm = trim((string) ($input['visita_em'] ?? ''));
         $visitaEm = $visitaEm !== '' ? str_replace('T', ' ', $visitaEm) : date('Y-m-d H:i:s');
@@ -116,88 +114,6 @@ class MatriculaEsteiraService
             throw new \InvalidArgumentException('Campanha inválida.');
         }
 
-        $planoId = (int) ($input['plan_id'] ?? $input['finance_plan_id'] ?? 0);
-        $descontoIdsForm = $this->filtrarDescontosAtivos(
-            $input['discount_rule_ids'] ?? ($input['desconto_rule_ids'] ?? [])
-        );
-        $cobrancas = $this->processoService->extrairCobrancasDoPost($input);
-        if ($cobrancas === [] && $planoId > 0) {
-            $cobrancas[] = [
-                'tipo' => 'mensalidade',
-                'plan_id' => $planoId,
-                'desconto_rule_ids' => $descontoIdsForm,
-            ];
-        }
-        // Garante cobrança de entrada/matrícula com parcelamento livre da visita.
-        if ($planoId > 0) {
-            $parcelasEntrada = $this->extrairParcelasEntradaDoInput($input);
-            $totalEntradaVisita = $this->extrairTotalEntradaDoInput($input);
-            $detalhe = $this->processoService->listarItensPlano($planoId);
-            $itemEntrada = $this->resolverItemEntradaPlano($detalhe['itens'] ?? [], false);
-            // Só gera cobrança de entrada se o plano tiver entrada/matrícula OU a visita informar total/parcelas.
-            $temEntradaPlano = $itemEntrada !== null && (
-                (string) ($itemEntrada['categoria'] ?? '') === 'matricula'
-                || (float) ($itemEntrada['valor_entrada'] ?? 0) > 0
-                || (float) ($itemEntrada['valor_cobrado_reserva'] ?? 0) > 0
-            );
-            $jsonEntrada = $input['entrada_parcelas_json'] ?? null;
-            $visitaDefiniuEntrada = is_string($jsonEntrada) && trim($jsonEntrada) !== '';
-            // A visita manda na condição: total zero e sem parcelas não cobra entrada, mesmo com valor no plano.
-            $semEntradaNestaVisita = $visitaDefiniuEntrada && $totalEntradaVisita <= 0 && $parcelasEntrada === [];
-            if (!$semEntradaNestaVisita && ($temEntradaPlano || $totalEntradaVisita > 0 || $parcelasEntrada !== [])) {
-                if ($itemEntrada === null) {
-                    $itemEntrada = $this->resolverItemEntradaPlano($detalhe['itens'] ?? [], true);
-                }
-                if ($itemEntrada !== null && ($temEntradaPlano || $totalEntradaVisita > 0)) {
-                    $cobEntrada = $this->montarCobrancaEntrada(
-                        $planoId,
-                        $itemEntrada,
-                        $descontoIdsForm,
-                        $parcelasEntrada,
-                        $totalEntradaVisita
-                    );
-                    if ((float) ($cobEntrada['valor_total'] ?? 0) > 0 || (float) ($cobEntrada['valor'] ?? 0) > 0) {
-                        $substituida = false;
-                        foreach ($cobrancas as $i => $cob) {
-                            if (($cob['tipo'] ?? '') === 'matricula') {
-                                $cobrancas[$i] = $cobEntrada;
-                                $substituida = true;
-                                break;
-                            }
-                        }
-                        if (!$substituida) {
-                            $cobrancas[] = $cobEntrada;
-                        }
-                    }
-                }
-            }
-        }
-        foreach ($cobrancas as &$cob) {
-            $plano = $this->processoService->listarItensPlano((int) ($cob['plan_id'] ?? 0));
-            if (empty($plano['plano']) || !(int) ($plano['plano']['ativo'] ?? 0)) {
-                throw new \InvalidArgumentException('Plano financeiro inválido ou inativo.');
-            }
-            $cob['desconto_rule_ids'] = $this->filtrarDescontosAtivos($cob['desconto_rule_ids'] ?? []);
-            if (($cob['tipo'] ?? '') === 'mensalidade' && $descontoIdsForm !== []) {
-                $cob['desconto_rule_ids'] = array_values(array_unique(array_merge(
-                    $cob['desconto_rule_ids'],
-                    $descontoIdsForm
-                )));
-            }
-        }
-        unset($cob);
-        if ($planoId <= 0 && $cobrancas !== []) {
-            foreach ($cobrancas as $cob) {
-                if (($cob['tipo'] ?? '') === 'mensalidade') {
-                    $planoId = (int) ($cob['plan_id'] ?? 0);
-                    break;
-                }
-            }
-            if ($planoId <= 0) {
-                $planoId = (int) ($cobrancas[0]['plan_id'] ?? 0);
-            }
-        }
-
         $obsBase = mb_substr(trim((string) ($input['observacoes'] ?? '')), 0, 1800);
         $nota = trim((string) ($input['nota_visita'] ?? ''));
         $ids = [];
@@ -206,10 +122,22 @@ class MatriculaEsteiraService
         try {
             foreach ($alunos as $idx => $aluno) {
                 $turmaId = (int) ($aluno['turma_id'] ?? 0);
-                if ($turmaId > 0 && !$this->db->fetch('SELECT id FROM turmas WHERE id = :id AND ativo = 1', ['id' => $turmaId])) {
-                    throw new \InvalidArgumentException('Turma inválida para o aluno ' . ($idx + 1) . '.');
+                if ($turmaId > 0) {
+                    $turmaRow = $this->db->fetch(
+                        'SELECT id, ano_letivo_id FROM turmas WHERE id = :id AND ativo = 1',
+                        ['id' => $turmaId]
+                    );
+                    if (!$turmaRow) {
+                        throw new \InvalidArgumentException('Turma inválida para o aluno ' . ($idx + 1) . '.');
+                    }
+                    $anoTurma = (int) ($turmaRow['ano_letivo_id'] ?? 0);
+                    $anoEscolhido = (int) ($input['ano_letivo_id'] ?? 0);
+                    if ($anoEscolhido > 0 && $anoTurma > 0 && $anoTurma !== $anoEscolhido) {
+                        throw new \InvalidArgumentException('A turma do aluno ' . ($idx + 1) . ' não é do ano letivo selecionado.');
+                    }
                 }
                 $serieId = (int) ($aluno['serie_id'] ?? 0);
+                [$planoId, $cobrancas] = $this->cobrancasDaVisitaDoAluno($aluno, $input);
                 $id = $this->processos->create([
                     'tipo' => $tipo,
                     'status' => MatriculaEsteiraEstados::VISITA_REGISTRADA,
@@ -304,17 +232,42 @@ class MatriculaEsteiraService
 
         $descontoIds = [];
         $entradaParcelas = [];
+        $acordos = [];
         $cobrancas = $proc['finance_cobrancas'] ?? null;
         if (is_string($cobrancas)) {
             $cobrancas = json_decode($cobrancas, true);
         }
         if (is_array($cobrancas)) {
             foreach ($cobrancas as $cob) {
-                if (($cob['tipo'] ?? '') === 'mensalidade' && !empty($cob['desconto_rule_ids']) && is_array($cob['desconto_rule_ids'])) {
-                    $descontoIds = array_values(array_filter(array_map('intval', $cob['desconto_rule_ids'])));
+                if (!is_array($cob)) {
+                    continue;
                 }
-                if (($cob['tipo'] ?? '') === 'matricula' && !empty($cob['parcelas']) && is_array($cob['parcelas'])) {
-                    $entradaParcelas = array_values($cob['parcelas']);
+                $pid = (int) ($cob['plan_id'] ?? 0);
+                if ($pid <= 0) {
+                    continue;
+                }
+                if (!isset($acordos[$pid])) {
+                    $acordos[$pid] = [
+                        'plan_id' => $pid,
+                        'tipo' => (string) ($cob['tipo'] ?? ''),
+                        'desconto_rule_ids' => [],
+                        'entrada_parcelas' => [],
+                    ];
+                }
+                if (($cob['tipo'] ?? '') === 'matricula') {
+                    if (!empty($cob['parcelas']) && is_array($cob['parcelas'])) {
+                        $entradaParcelas = array_values($cob['parcelas']);
+                        $acordos[$pid]['entrada_parcelas'] = $entradaParcelas;
+                    }
+                    continue;
+                }
+                $acordos[$pid]['tipo'] = (string) ($cob['tipo'] ?? '');
+                if (!empty($cob['desconto_rule_ids']) && is_array($cob['desconto_rule_ids'])) {
+                    $idsDesc = array_values(array_filter(array_map('intval', $cob['desconto_rule_ids'])));
+                    $acordos[$pid]['desconto_rule_ids'] = $idsDesc;
+                    if (($cob['tipo'] ?? '') === 'mensalidade' && $descontoIds === []) {
+                        $descontoIds = $idsDesc;
+                    }
                 }
             }
         }
@@ -337,12 +290,14 @@ class MatriculaEsteiraService
             'curso_id' => $cursoId,
             'serie_id' => $serieId,
             'turma_id' => $turmaId,
+            'ano_letivo_id' => (int) ($proc['ano_letivo_id'] ?? 0),
             'campanha_id' => (int) ($proc['campanha_id'] ?? 0),
             'visita_em' => $visitaEm,
             'observacoes' => (string) ($proc['observacoes'] ?? ''),
             'plan_id' => (int) ($proc['finance_plan_id'] ?? 0),
             'discount_rule_ids' => $descontoIds,
             'entrada_parcelas' => $entradaParcelas,
+            'acordos' => array_values($acordos),
             'url_ficha' => MatriculaEsteiraEmailService::baseUrl() . '/admin/matricula/' . (int) $proc['id'],
         ];
     }
@@ -396,8 +351,20 @@ class MatriculaEsteiraService
         }
         $aluno = $alunos[0];
         $turmaId = (int) ($aluno['turma_id'] ?? 0);
-        if ($turmaId > 0 && !$this->db->fetch('SELECT id FROM turmas WHERE id = :id AND ativo = 1', ['id' => $turmaId])) {
-            throw new \InvalidArgumentException('Turma inválida.');
+        $anoEscolhido = $this->exigirAnoLetivo((int) ($input['ano_letivo_id'] ?? 0));
+        $input['ano_letivo_id'] = $anoEscolhido;
+        if ($turmaId > 0) {
+            $turmaRow = $this->db->fetch(
+                'SELECT id, ano_letivo_id FROM turmas WHERE id = :id AND ativo = 1',
+                ['id' => $turmaId]
+            );
+            if (!$turmaRow) {
+                throw new \InvalidArgumentException('Turma inválida.');
+            }
+            $anoTurma = (int) ($turmaRow['ano_letivo_id'] ?? 0);
+            if ($anoEscolhido > 0 && $anoTurma > 0 && $anoTurma !== $anoEscolhido) {
+                throw new \InvalidArgumentException('A turma não é do ano letivo selecionado.');
+            }
         }
         $serieId = (int) ($aluno['serie_id'] ?? 0);
         if ($serieId <= 0 && $turmaId > 0) {
@@ -417,62 +384,7 @@ class MatriculaEsteiraService
         }
         $visitaEm = date('Y-m-d H:i:s', (int) strtotime($visitaEm));
 
-        $planoId = (int) ($input['plan_id'] ?? $input['finance_plan_id'] ?? 0);
-        $descontoIdsForm = [];
-        if (is_array($input['discount_rule_ids'] ?? null)) {
-            $ativos = [];
-            foreach ($this->processoService->listarRegrasDesconto() as $regra) {
-                $ativos[(int) ($regra['id'] ?? 0)] = true;
-            }
-            foreach ($input['discount_rule_ids'] as $rid) {
-                $rid = (int) $rid;
-                if ($rid > 0 && isset($ativos[$rid])) {
-                    $descontoIdsForm[] = $rid;
-                }
-            }
-            $descontoIdsForm = array_values(array_unique($descontoIdsForm));
-        }
-
-        $cobrancas = [];
-        if ($planoId > 0) {
-            $detalhe = $this->processoService->listarItensPlano($planoId);
-            if (empty($detalhe['plano']) || !(int) ($detalhe['plano']['ativo'] ?? 0)) {
-                throw new \InvalidArgumentException('Plano financeiro inválido ou inativo.');
-            }
-            $cobrancas[] = [
-                'tipo' => 'mensalidade',
-                'plan_id' => $planoId,
-                'desconto_rule_ids' => $descontoIdsForm,
-            ];
-            $parcelasEntrada = $this->extrairParcelasEntradaDoInput($input);
-            $totalEntradaVisita = $this->extrairTotalEntradaDoInput($input);
-            $itemEntrada = $this->resolverItemEntradaPlano($detalhe['itens'] ?? [], false);
-            $temEntradaPlano = $itemEntrada !== null && (
-                (string) ($itemEntrada['categoria'] ?? '') === 'matricula'
-                || (float) ($itemEntrada['valor_entrada'] ?? 0) > 0
-                || (float) ($itemEntrada['valor_cobrado_reserva'] ?? 0) > 0
-            );
-            $jsonEntrada = $input['entrada_parcelas_json'] ?? null;
-            $visitaDefiniuEntrada = is_string($jsonEntrada) && trim($jsonEntrada) !== '';
-            $semEntradaNestaVisita = $visitaDefiniuEntrada && $totalEntradaVisita <= 0 && $parcelasEntrada === [];
-            if (!$semEntradaNestaVisita && ($temEntradaPlano || $totalEntradaVisita > 0 || $parcelasEntrada !== [])) {
-                if ($itemEntrada === null) {
-                    $itemEntrada = $this->resolverItemEntradaPlano($detalhe['itens'] ?? [], true);
-                }
-                if ($itemEntrada !== null) {
-                    $cob = $this->montarCobrancaEntrada(
-                        $planoId,
-                        $itemEntrada,
-                        $descontoIdsForm,
-                        $parcelasEntrada,
-                        $totalEntradaVisita
-                    );
-                    if ((float) ($cob['valor_total'] ?? 0) > 0 || (float) ($cob['valor'] ?? 0) > 0) {
-                        $cobrancas[] = $cob;
-                    }
-                }
-            }
-        }
+        [$planoId, $cobrancas] = $this->cobrancasDaVisitaDoAluno($aluno, $input);
 
         $upd = [
             'resp_nome' => $respNome,
@@ -484,6 +396,7 @@ class MatriculaEsteiraService
             'aluno_data_nasc' => ($aluno['data_nasc'] ?? '') !== '' ? $aluno['data_nasc'] : null,
             'turma_id' => $turmaId > 0 ? $turmaId : null,
             'serie_id' => $serieId > 0 ? $serieId : null,
+            'ano_letivo_id' => $anoEscolhido > 0 ? $anoEscolhido : null,
             'campanha_id' => $campanhaId > 0 ? $campanhaId : null,
             'visita_em' => $visitaEm,
             'observacoes' => mb_substr(trim((string) ($input['observacoes'] ?? '')), 0, 1800) ?: null,
@@ -592,6 +505,9 @@ class MatriculaEsteiraService
                     'turma_id' => (int) ($row['turma_id'] ?? 0),
                     'serie_id' => $serieId > 0 ? $serieId : 0,
                     'escola_origem' => mb_substr(trim((string) ($row['escola_origem'] ?? '')), 0, 255),
+                    'plan_ids' => is_array($row['plan_ids'] ?? null) ? $row['plan_ids'] : [],
+                    'descontos' => is_array($row['descontos'] ?? null) ? $row['descontos'] : [],
+                    'entrada_json' => is_array($row['entrada_json'] ?? null) ? $row['entrada_json'] : [],
                 ];
             }
         }
@@ -1347,6 +1263,155 @@ class MatriculaEsteiraService
      * @param mixed $ids
      * @return list<int>
      */
+    /**
+     * A visita só segue sem ano quando a escola ainda não tem ano letivo ativo.
+     */
+    private function exigirAnoLetivo(int $anoLetivoId): int
+    {
+        $temAtivo = false;
+        try {
+            $temAtivo = (bool) $this->db->fetch('SHOW COLUMNS FROM ano_letivo LIKE ?', ['ativo']);
+        } catch (\Throwable $e) {
+            return $anoLetivoId > 0 ? $anoLetivoId : 0;
+        }
+        $sqlAtivos = $temAtivo
+            ? 'SELECT id FROM ano_letivo WHERE ativo = 1 LIMIT 1'
+            : 'SELECT id FROM ano_letivo LIMIT 1';
+        try {
+            $temAno = (bool) $this->db->fetch($sqlAtivos);
+        } catch (\Throwable $e) {
+            return $anoLetivoId > 0 ? $anoLetivoId : 0;
+        }
+        if (!$temAno) {
+            return 0;
+        }
+        if ($anoLetivoId <= 0) {
+            throw new \InvalidArgumentException('Selecione o ano letivo.');
+        }
+        $sql = $temAtivo
+            ? 'SELECT id FROM ano_letivo WHERE id = :id AND ativo = 1'
+            : 'SELECT id FROM ano_letivo WHERE id = :id';
+        if (!$this->db->fetch($sql, ['id' => $anoLetivoId])) {
+            throw new \InvalidArgumentException('Ano letivo inválido.');
+        }
+        return $anoLetivoId;
+    }
+
+    /**
+     * Planos e descontos deste filho. Cada plano guarda só os descontos marcados nele.
+     *
+     * @param array<string,mixed> $aluno
+     * @param array<string,mixed> $input
+     * @return array{0:int,1:list<array<string,mixed>>}
+     */
+    private function cobrancasDaVisitaDoAluno(array $aluno, array $input): array
+    {
+        $planIds = [];
+        foreach (is_array($aluno['plan_ids'] ?? null) ? $aluno['plan_ids'] : [] as $pid) {
+            $pid = (int) $pid;
+            if ($pid > 0) {
+                $planIds[$pid] = $pid;
+            }
+        }
+        $descontosPorPlano = is_array($aluno['descontos'] ?? null) ? $aluno['descontos'] : [];
+        $entradasPorPlano = is_array($aluno['entrada_json'] ?? null) ? $aluno['entrada_json'] : [];
+        $legado = $planIds === [];
+        if ($legado) {
+            $pid = (int) ($input['plan_id'] ?? $input['finance_plan_id'] ?? 0);
+            if ($pid > 0) {
+                $planIds[$pid] = $pid;
+                $descontosPorPlano[$pid] = $input['discount_rule_ids'] ?? ($input['desconto_rule_ids'] ?? []);
+                if (isset($input['entrada_parcelas_json'])) {
+                    $entradasPorPlano[$pid] = $input['entrada_parcelas_json'];
+                }
+            }
+        }
+
+        $cobrancas = [];
+        $planoPrincipal = 0;
+        foreach ($planIds as $planoId) {
+            $detalhe = $this->processoService->listarItensPlano($planoId);
+            if (empty($detalhe['plano']) || !(int) ($detalhe['plano']['ativo'] ?? 0)) {
+                throw new \InvalidArgumentException('Plano financeiro inválido ou inativo.');
+            }
+            $anoPlano = (int) ($detalhe['plano']['ano_letivo_id'] ?? 0);
+            $anoVisita = (int) ($input['ano_letivo_id'] ?? 0);
+            if ($anoPlano > 0 && $anoVisita > 0 && $anoPlano !== $anoVisita) {
+                throw new \InvalidArgumentException('O plano financeiro não é do ano letivo selecionado.');
+            }
+            $itens = $detalhe['itens'] ?? [];
+            $tipo = $this->tipoCobrancaDoPlano($itens);
+            $descRaw = $descontosPorPlano[$planoId] ?? $descontosPorPlano[(string) $planoId] ?? [];
+            $descontoIds = $this->filtrarDescontosAtivos($descRaw);
+            $cobrancas[] = [
+                'tipo' => $tipo,
+                'plan_id' => $planoId,
+                'desconto_rule_ids' => $descontoIds,
+            ];
+            if ($planoPrincipal <= 0 && $tipo === 'mensalidade') {
+                $planoPrincipal = $planoId;
+            }
+
+            $jsonEntrada = $entradasPorPlano[$planoId] ?? $entradasPorPlano[(string) $planoId] ?? null;
+            $entradaInput = ['entrada_parcelas_json' => is_string($jsonEntrada) ? $jsonEntrada : ''];
+            $parcelasEntrada = $this->extrairParcelasEntradaDoInput($entradaInput);
+            $totalEntradaVisita = $this->extrairTotalEntradaDoInput($entradaInput);
+            $itemEntrada = $this->resolverItemEntradaPlano($itens, false);
+            $temEntradaPlano = $itemEntrada !== null && (
+                (string) ($itemEntrada['categoria'] ?? '') === 'matricula'
+                || (float) ($itemEntrada['valor_entrada'] ?? 0) > 0
+                || (float) ($itemEntrada['valor_cobrado_reserva'] ?? 0) > 0
+            );
+            $visitaDefiniuEntrada = is_string($jsonEntrada) && trim($jsonEntrada) !== '';
+            $semEntradaNestaVisita = $visitaDefiniuEntrada && $totalEntradaVisita <= 0 && $parcelasEntrada === [];
+            if ($semEntradaNestaVisita || (!$temEntradaPlano && $totalEntradaVisita <= 0 && $parcelasEntrada === [])) {
+                continue;
+            }
+            if ($itemEntrada === null) {
+                $itemEntrada = $this->resolverItemEntradaPlano($itens, true);
+            }
+            if ($itemEntrada === null || (!$temEntradaPlano && $totalEntradaVisita <= 0)) {
+                continue;
+            }
+            $cobEntrada = $this->montarCobrancaEntrada(
+                $planoId,
+                $itemEntrada,
+                $descontoIds,
+                $parcelasEntrada,
+                $totalEntradaVisita
+            );
+            if ((float) ($cobEntrada['valor_total'] ?? 0) > 0 || (float) ($cobEntrada['valor'] ?? 0) > 0) {
+                $cobrancas[] = $cobEntrada;
+            }
+        }
+        if ($planoPrincipal <= 0 && $cobrancas !== []) {
+            $planoPrincipal = (int) ($cobrancas[0]['plan_id'] ?? 0);
+        }
+
+        return [$planoPrincipal, $cobrancas];
+    }
+
+    /**
+     * @param list<array<string,mixed>> $itens
+     */
+    private function tipoCobrancaDoPlano(array $itens): string
+    {
+        $cats = [];
+        foreach ($itens as $it) {
+            $cat = (string) ($it['categoria'] ?? '');
+            if ($cat !== '') {
+                $cats[$cat] = true;
+            }
+        }
+        foreach (['mensalidade', 'material_didatico', 'uniforme', 'matricula', 'taxa', 'outros'] as $pref) {
+            if (!empty($cats[$pref])) {
+                return $pref;
+            }
+        }
+
+        return 'outros';
+    }
+
     private function filtrarDescontosAtivos($ids): array
     {
         if (!is_array($ids) || $ids === []) {
@@ -1417,7 +1482,7 @@ class MatriculaEsteiraService
 
     /**
      * @param array<string,mixed> $input
-     * @return list<array{ordem:int,percentual:float,valor:float,mes:?int,na_reserva:bool}>
+     * @return list<array{ordem:int,percentual:float,valor:float,mes:?int,vencimento:?string,na_reserva:bool}>
      */
     private function extrairParcelasEntradaDoInput(array $input): array
     {
@@ -1446,6 +1511,16 @@ class MatriculaEsteiraService
             $valor = round((float) ($p['valor'] ?? 0), 2);
             $pct = round((float) ($p['percentual'] ?? 0), 2);
             $mes = (int) ($p['mes'] ?? 0);
+            $vencimento = null;
+            $vencRaw = trim((string) ($p['vencimento'] ?? ''));
+            if ($vencRaw !== '') {
+                if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $vencRaw, $partesData) !== 1
+                    || !checkdate((int) $partesData[2], (int) $partesData[3], (int) $partesData[1])) {
+                    throw new \InvalidArgumentException('Data de vencimento da entrada inválida.');
+                }
+                $vencimento = $vencRaw;
+                $mes = (int) $partesData[2];
+            }
             if ($valor <= 0 && $pct <= 0) {
                 continue;
             }
@@ -1454,6 +1529,7 @@ class MatriculaEsteiraService
                 'percentual' => max(0.0, $pct),
                 'valor' => max(0.0, $valor),
                 'mes' => ($mes >= 1 && $mes <= 12) ? $mes : null,
+                'vencimento' => $vencimento,
                 'na_reserva' => !empty($p['na_reserva']),
             ];
         }
@@ -1470,7 +1546,7 @@ class MatriculaEsteiraService
                 }
             }
         }
-        if ($idxReserva === null) {
+        if ($idxReserva === null && empty($out[0]['vencimento']) && empty($out[0]['mes'])) {
             $out[0]['na_reserva'] = true;
         }
         return array_values($out);
@@ -1528,6 +1604,7 @@ class MatriculaEsteiraService
                 'percentual' => 100.0,
                 'valor' => $totalEntrada,
                 'mes' => null,
+                'vencimento' => null,
                 'na_reserva' => true,
             ]];
         }
@@ -1587,11 +1664,11 @@ class MatriculaEsteiraService
             }
         }
         if ($valorReserva <= 0 && $parcelas !== []) {
-            $valorReserva = round((float) ($parcelas[0]['valor'] ?? 0), 2);
-            $parcelas[0]['na_reserva'] = true;
-        }
-        if ($valorReserva <= 0) {
-            $valorReserva = $totalEntrada;
+            $temVencimento = !empty($parcelas[0]['vencimento']) || !empty($parcelas[0]['mes']);
+            if (!$temVencimento) {
+                $valorReserva = round((float) ($parcelas[0]['valor'] ?? 0), 2);
+                $parcelas[0]['na_reserva'] = true;
+            }
         }
 
         $meses = [];

@@ -62,9 +62,7 @@ $classeInput = 'w-full border border-gray-300 rounded-lg px-3 py-2 text-sm bg-wh
 $page_header_title    = 'Esteira de Matrícula';
 $page_header_subtitle = 'Do lead à matrícula efetivada, em um só quadro.';
 $page_header_icon     = 'fa-solid fa-diagram-next';
-ob_start();
-include __DIR__ . '/../_nav.php';
-?>
+ob_start(); ?>
 <a href="<?= $esc($urlAprovacoes) ?>" class="relative <?= $classeOutline ?>">
     <i class="fa-solid fa-percent mr-2 text-gray-500"></i>
     Aprovações
@@ -94,6 +92,7 @@ $urlSalvarVisita = $urlSalvarVisitaCreate;
 $planosFinanceiros = $planos_financeiros ?? [];
 $descontosVisita = $descontos ?? [];
 $cursosVisita = $cursos ?? [];
+$anosLetivos = $anos_letivos ?? [];
 $parentescos = ['mae' => 'Mãe', 'pai' => 'Pai', 'avo' => 'Avó/Avô', 'tio' => 'Tia/Tio', 'responsavel_legal' => 'Responsável legal', 'outro' => 'Outro'];
 $classeCampo = 'w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500';
 $classeLabel = 'block text-sm font-medium text-gray-700 mb-1';
@@ -329,6 +328,22 @@ $classeSelect = 'select-reset w-full px-3 py-2 pr-10 border border-gray-300 roun
                         Adicionar filho
                     </button>
                 </div>
+                <?php if ($anosLetivos !== []): ?>
+                <div class="mb-4 max-w-xs">
+                    <label for="visita_ano_letivo_id" class="<?= $classeLabel ?>">Ano letivo <span class="text-red-500">*</span></label>
+                    <div class="relative">
+                        <select id="visita_ano_letivo_id" name="ano_letivo_id" required class="<?= $classeSelect ?>">
+                            <option value="">Selecione</option>
+                            <?php foreach ($anosLetivos as $ano): ?>
+                            <?php if (array_key_exists('ativo', $ano) && (int) $ano['ativo'] !== 1) { continue; } ?>
+                            <option value="<?= (int) ($ano['id'] ?? 0) ?>"><?= $esc((string) ($ano['ano'] ?? '')) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                        <svg class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                    </div>
+                    <p class="text-xs text-gray-500 mt-1">As turmas e os planos são deste ano. A matrícula entra nele.</p>
+                </div>
+                <?php endif; ?>
                 <div id="visita-alunos" class="space-y-4"></div>
                 <template id="visita-aluno-template">
                     <div class="visita-aluno-card rounded-xl border border-gray-200 bg-gray-50/50 p-4" data-aluno-card>
@@ -386,13 +401,15 @@ $classeSelect = 'select-reset w-full px-3 py-2 pr-10 border border-gray-300 roun
             </section>
 
             <section class="space-y-6">
-                <div>
-                    <h3 class="text-lg font-semibold text-gray-900">Plano Financeiro</h3>
-                    <p class="mt-1 text-sm text-gray-500">Selecione o plano do contrato.</p>
-                </div>
-
                 <?php if ($planosFinanceiros !== []): ?>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-stretch" id="visita-planos-grid">
+                <div id="visita-acordos" class="space-y-6"></div>
+                <template id="visita-acordo-tpl">
+                <div class="visita-acordo space-y-4" data-acordo>
+                    <div>
+                        <h3 class="text-lg font-semibold text-gray-900" data-acordo-titulo>Plano financeiro</h3>
+                        <p class="mt-1 text-sm text-gray-500">Marque um ou mais planos. O desconto de cada plano é separado: o material pode ficar sem desconto ou com outro.</p>
+                    </div>
+                <div class="space-y-3">
                     <?php foreach ($planosFinanceiros as $idx => $plano):
                         $total = (float) ($plano['total'] ?? 0);
                         $mensal = (float) ($plano['mensal'] ?? 0);
@@ -404,77 +421,130 @@ $classeSelect = 'select-reset w-full px-3 py-2 pr-10 border border-gray-300 roun
                             ENT_QUOTES,
                             'UTF-8'
                         );
-                        $checked = $idx === 0;
+                        $temEntradaPlano = false;
+                        foreach ($plano['itens'] ?? [] as $itPlano) {
+                            if (($itPlano['categoria'] ?? '') === 'matricula'
+                                || (float) ($itPlano['valor_entrada'] ?? 0) > 0
+                                || (int) ($itPlano['entrada_num_parcelas'] ?? 0) > 0) {
+                                $temEntradaPlano = true;
+                                break;
+                            }
+                        }
+                        $rotuloParcela = $temMensalidade ? 'parcela da mensalidade' : 'parcela';
+                        $rotuloQtd = $temMensalidade ? ($qtdMensal . 'x mensalidade') : ($qtdMensal . 'x');
                     ?>
-                    <label class="visita-plan-card h-full border-2 rounded-xl p-4 cursor-pointer hover:border-green-400 transition <?= $checked ? 'border-green-500 bg-green-50' : 'border-gray-200' ?>"
+                    <div class="visita-plano-bloco rounded-xl border border-gray-200" data-plan-id="<?= (int) $plano['id'] ?>" data-ano-letivo-id="<?= (int) ($plano['ano_letivo_id'] ?? 0) ?>">
+                    <label class="visita-plan-card block border-2 border-transparent rounded-xl p-4 cursor-pointer hover:border-green-400 transition border-gray-200"
                            data-total="<?= $total ?>"
                            data-mensal="<?= $mensal ?>"
                            data-num-parcelas="<?= $numP ?>"
                            data-qtd-mensal="<?= $qtdMensal ?>"
+                           data-tem-entrada="<?= $temEntradaPlano ? '1' : '0' ?>"
                            data-plan-items='<?= $itensJson ?>'>
-                        <input type="radio" name="plan_id" value="<?= (int) $plano['id'] ?>" class="sr-only" <?= $checked ? 'checked' : '' ?> required>
+                        <input type="checkbox" value="<?= (int) $plano['id'] ?>" class="visita-plano-check sr-only">
                         <div class="font-semibold text-gray-800 text-sm mb-1"><?= $esc($plano['nome'] ?? ('Plano #' . (int) $plano['id'])) ?></div>
                         <?php if ($temMensalidade || $mensal > 0): ?>
                         <div class="text-xl font-bold text-gray-900">R$ <?= number_format($mensal, 2, ',', '.') ?></div>
-                        <div class="text-xs text-gray-400">parcela da mensalidade</div>
+                        <div class="text-xs text-gray-400"><?= $esc($rotuloParcela) ?></div>
                         <?php endif; ?>
                         <div class="mt-1 text-xs text-gray-500">Total anual: R$ <?= number_format($total, 2, ',', '.') ?></div>
-                        <div class="text-xs text-gray-400"><?= $qtdMensal ?>x mensalidade</div>
+                        <div class="text-xs text-gray-400"><?= $esc($rotuloQtd) ?></div>
                     </label>
+                    <div class="visita-negociacao hidden border-t border-gray-100 p-4 space-y-4">
+                        <div class="visita-plan-detail hidden bg-gray-50 rounded-xl p-4 text-sm border border-gray-200">
+                            <h4 class="font-semibold text-gray-700 mb-2">Itens incluídos no plano</h4>
+                            <div class="visita-plan-detail-items space-y-1"></div>
+                            <div class="flex justify-between font-semibold text-gray-800 border-t border-gray-200 mt-2 pt-2">
+                                <span>Total</span><span class="visita-plan-detail-total">—</span>
+                            </div>
+                        </div>
+                        <div class="visita-entrada-box hidden rounded-xl border border-indigo-100 bg-indigo-50/40 p-4 space-y-3">
+                            <div class="flex flex-wrap items-start justify-between gap-3">
+                                <div class="min-w-0">
+                                    <h4 class="font-semibold text-indigo-900">Pagamento da entrada</h4>
+                                    <p class="text-xs text-indigo-800/80 mt-0.5">Só deste plano. Altere o total, as parcelas e a data de vencimento. Total zero não cobra entrada.</p>
+                                </div>
+                                <div class="flex items-end gap-2">
+                                    <div>
+                                        <span class="block text-xs font-medium text-indigo-900 mb-1">Total (R$)</span>
+                                        <input type="text" inputmode="decimal" class="visita-entrada-total w-36 border border-indigo-200 rounded-lg px-3 py-1.5 text-sm font-semibold text-indigo-950 bg-white">
+                                    </div>
+                                    <div>
+                                        <span class="block text-xs font-medium text-indigo-900 mb-1">Parcelas</span>
+                                        <input type="number" min="1" max="13" value="1" class="visita-entrada-qtd w-20 border border-indigo-200 rounded-lg px-2 py-1.5 text-sm bg-white">
+                                    </div>
+                                </div>
+                            </div>
+                            <input type="hidden" class="visita-entrada-json" value="">
+                            <div class="overflow-x-auto">
+                                <table class="min-w-full text-sm">
+                                    <thead>
+                                        <tr class="text-left text-xs text-gray-500">
+                                            <th class="py-1 pr-2 font-medium">#</th>
+                                            <th class="py-1 pr-2 font-medium w-20">%</th>
+                                            <th class="py-1 pr-2 font-medium w-28">Valor</th>
+                                            <th class="py-1 pr-2 font-medium w-40">Vencimento</th>
+                                            <th class="py-1 pr-2 font-medium">Paga na reserva</th>
+                                            <th class="py-1 font-medium"></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="visita-entrada-body"></tbody>
+                                </table>
+                            </div>
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <button type="button" class="text-sm font-medium text-indigo-800 hover:text-indigo-950"
+                                        data-csp-click="visitaEntradaAdicionarParcela" data-csp-pass="el">
+                                    <i class="fa-solid fa-plus mr-1"></i>Adicionar parcela
+                                </button>
+                                <p class="visita-entrada-soma text-xs text-gray-600">Soma: 0% · R$ 0,00</p>
+                            </div>
+                        </div>
+                        <div>
+                            <h4 class="text-sm font-semibold text-gray-900">Descontos deste plano</h4>
+                            <p class="mt-1 text-xs text-gray-500">Não marca nenhum se este plano não tem desconto. O próximo percentual incide no que sobrou.</p>
+                        </div>
+                        <?php if ($descontosVisita !== []): ?>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <?php foreach ($descontosVisita as $d):
+                                if (($d['tipo'] ?? '') === 'irmaos') {
+                                    continue;
+                                }
+                                $isPct = ($d['calculo'] ?? '') === 'percentual';
+                                $valorLabel = $isPct
+                                    ? rtrim(rtrim(number_format((float) ($d['valor'] ?? 0), 2, '.', ''), '0'), '.') . '%'
+                                    : 'R$ ' . number_format((float) ($d['valor'] ?? 0), 2, ',', '.');
+                            ?>
+                            <label class="visita-discount-card h-full border-2 border-gray-200 rounded-xl p-4 cursor-pointer hover:border-green-400 transition">
+                                <input type="checkbox" value="<?= (int) $d['id'] ?>"
+                                       class="visita-desconto-check sr-only"
+                                       data-nome="<?= $esc($d['nome'] ?? 'Desconto') ?>"
+                                       data-calculo="<?= $esc($d['calculo'] ?? 'percentual') ?>"
+                                       data-valor="<?= (float) ($d['valor'] ?? 0) ?>">
+                                <div class="flex items-start justify-between gap-2 mb-1">
+                                    <div class="font-semibold text-gray-800 text-sm"><?= $esc($d['nome'] ?? '') ?></div>
+                                    <?php if (($d['tipo'] ?? '') === 'bolsa'): ?>
+                                    <span class="inline-flex px-1.5 py-0.5 text-xs rounded bg-green-100 text-green-700 shrink-0">bolsa</span>
+                                    <?php endif; ?>
+                                </div>
+                                <div class="text-xl font-bold text-gray-900"><?= $esc($valorLabel) ?></div>
+                                <div class="text-xs text-gray-400 mt-0.5">
+                                    <?= $isPct ? 'percentual em cascata' : 'valor fixo' ?>
+                                    <?php if (!empty($d['requer_aprovacao'])): ?>
+                                    · requer aprovação
+                                    <?php endif; ?>
+                                </div>
+                            </label>
+                            <?php endforeach; ?>
+                        </div>
+                        <?php else: ?>
+                        <p class="text-xs text-gray-400 italic">Nenhuma regra de desconto cadastrada.</p>
+                        <?php endif; ?>
+                    </div>
+                    </div>
                     <?php endforeach; ?>
                 </div>
-
-                <div id="visita-plan-detail" class="hidden bg-gray-50 rounded-xl p-4 text-sm border border-gray-200">
-                    <h4 class="font-semibold text-gray-700 mb-2">Itens incluídos no plano</h4>
-                    <div id="visita-plan-detail-items" class="space-y-1"></div>
-                    <div class="flex justify-between font-semibold text-gray-800 border-t border-gray-200 mt-2 pt-2">
-                        <span>Total</span><span id="visita-plan-detail-total">—</span>
-                    </div>
                 </div>
-
-                <div id="visita-entrada-box" class="hidden rounded-xl border border-indigo-100 bg-indigo-50/40 p-4 space-y-3">
-                    <div class="flex flex-wrap items-start justify-between gap-3">
-                        <div class="min-w-0">
-                            <h4 class="font-semibold text-indigo-900">Pagamento da entrada</h4>
-                            <p class="text-xs text-indigo-800/80 mt-0.5">Começa com a condição do plano. Altere o total, as parcelas e os meses se esta matrícula for diferente. Total zero não cobra entrada.</p>
-                        </div>
-                        <div class="flex items-end gap-2">
-                            <div>
-                                <label for="visita_entrada_total_input" class="block text-xs font-medium text-indigo-900 mb-1">Total (R$)</label>
-                                <input type="text" id="visita_entrada_total_input" inputmode="decimal"
-                                       class="w-36 border border-indigo-200 rounded-lg px-3 py-1.5 text-sm font-semibold text-indigo-950 bg-white">
-                            </div>
-                            <div>
-                                <label for="visita_entrada_qtd" class="block text-xs font-medium text-indigo-900 mb-1">Parcelas</label>
-                                <input type="number" id="visita_entrada_qtd" min="1" max="13" value="1"
-                                       class="w-20 border border-indigo-200 rounded-lg px-2 py-1.5 text-sm bg-white">
-                            </div>
-                        </div>
-                    </div>
-                    <input type="hidden" name="entrada_parcelas_json" id="visita_entrada_parcelas_json" value="">
-                    <div class="overflow-x-auto">
-                        <table class="min-w-full text-sm">
-                            <thead>
-                                <tr class="text-left text-xs text-gray-500">
-                                    <th class="py-1 pr-2 font-medium">#</th>
-                                    <th class="py-1 pr-2 font-medium w-20">%</th>
-                                    <th class="py-1 pr-2 font-medium w-28">Valor</th>
-                                    <th class="py-1 pr-2 font-medium w-32">Quando</th>
-                                    <th class="py-1 pr-2 font-medium">Paga na reserva</th>
-                                    <th class="py-1 font-medium"></th>
-                                </tr>
-                            </thead>
-                            <tbody id="visita-entrada-parcelas-body"></tbody>
-                        </table>
-                    </div>
-                    <div class="flex flex-wrap items-center justify-between gap-2">
-                        <button type="button" class="text-sm font-medium text-indigo-800 hover:text-indigo-950"
-                                data-csp-click="visitaEntradaAdicionarParcela">
-                            <i class="fa-solid fa-plus mr-1"></i>Adicionar parcela
-                        </button>
-                        <p id="visita-entrada-soma" class="text-xs text-gray-600">Soma: 0% · R$ 0,00</p>
-                    </div>
-                </div>
+                </template>
                 <?php else: ?>
                 <p class="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-4 py-3">
                     Nenhum plano cadastrado.
@@ -482,50 +552,6 @@ $classeSelect = 'select-reset w-full px-3 py-2 pr-10 border border-gray-300 roun
                     antes de registrar a visita.
                 </p>
                 <input type="hidden" name="plan_id" value="0">
-                <?php endif; ?>
-
-                <div>
-                    <h3 class="text-lg font-semibold text-gray-900">Descontos</h3>
-                    <p class="mt-1 text-sm text-gray-500">Selecione um ou mais. Em cascata, o próximo percentual incide no que sobrou.</p>
-                </div>
-
-                <?php if ($descontosVisita !== []): ?>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-stretch" id="visita-descontos-grid">
-                    <?php foreach ($descontosVisita as $d):
-                        if (($d['tipo'] ?? '') === 'irmaos') {
-                            continue;
-                        }
-                        $isPct = ($d['calculo'] ?? '') === 'percentual';
-                        $valorLabel = $isPct
-                            ? rtrim(rtrim(number_format((float) ($d['valor'] ?? 0), 2, '.', ''), '0'), '.') . '%'
-                            : 'R$ ' . number_format((float) ($d['valor'] ?? 0), 2, ',', '.');
-                    ?>
-                    <label class="visita-discount-card h-full border-2 border-gray-200 rounded-xl p-4 cursor-pointer hover:border-green-400 transition">
-                        <input type="checkbox" name="discount_rule_ids[]" value="<?= (int) $d['id'] ?>"
-                               class="visita-desconto-check sr-only"
-                               data-nome="<?= $esc($d['nome'] ?? 'Desconto') ?>"
-                               data-calculo="<?= $esc($d['calculo'] ?? 'percentual') ?>"
-                               data-valor="<?= (float) ($d['valor'] ?? 0) ?>">
-                        <div class="flex items-start justify-between gap-2 mb-1">
-                            <div class="font-semibold text-gray-800 text-sm"><?= $esc($d['nome'] ?? '') ?></div>
-                            <?php if (($d['tipo'] ?? '') === 'bolsa'): ?>
-                            <span class="inline-flex px-1.5 py-0.5 text-xs rounded bg-green-100 text-green-700 shrink-0">bolsa</span>
-                            <?php endif; ?>
-                        </div>
-                        <div class="text-xl font-bold text-gray-900"><?= $esc($valorLabel) ?></div>
-                        <div class="text-xs text-gray-400 mt-0.5">
-                            <?= $isPct ? 'percentual em cascata' : 'valor fixo' ?>
-                            <?php if (!empty($d['requer_aprovacao'])): ?>
-                            · requer aprovação
-                            <?php endif; ?>
-                        </div>
-                    </label>
-                    <?php endforeach; ?>
-                </div>
-                <?php else: ?>
-                <p class="text-xs text-gray-400 italic">Nenhuma regra de desconto cadastrada.
-                    <a href="<?= URL ?>/admin/finance/discount-rules" class="text-blue-600 hover:underline">Criar regras</a>
-                </p>
                 <?php endif; ?>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-5">
@@ -908,7 +934,7 @@ function visitaLimparSerieTurma(card) {
         selTurma.disabled = true;
         selTurma.value = '';
     }
-    visitaLimparBarrasVagas(card, 'Selecione o curso para ver as vagas.');
+    visitaLimparBarrasVagas(card, visitaAnoId() ? 'Selecione o curso para ver as vagas.' : 'Selecione o ano letivo para ver as turmas.');
 }
 function visitaCursoDoCard(card) {
     var selCurso = card.querySelector('[data-filtro="curso"]');
@@ -917,6 +943,26 @@ function visitaCursoDoCard(card) {
         if (String(VISITA_CURSOS[i].id) === String(cursoId)) return VISITA_CURSOS[i];
     }
     return null;
+}
+function visitaAnoId() {
+    var el = document.getElementById('visita_ano_letivo_id');
+    return el ? String(el.value || '') : '';
+}
+function visitaTurmaNoAno(turma) {
+    var ano = visitaAnoId();
+    if (!ano) return false;
+    var tAno = turma && turma.ano_letivo_id != null ? String(turma.ano_letivo_id) : '';
+    if (!tAno || tAno === '0') return true;
+    return tAno === ano;
+}
+function visitaSeriesDoAno(curso) {
+    var series = [];
+    (curso && curso.series || []).forEach(function (serie) {
+        var turmas = (serie.turmas || []).filter(visitaTurmaNoAno);
+        if (!turmas.length) return;
+        series.push({ id: serie.id, nome: serie.nome, turmas: turmas });
+    });
+    return series;
 }
 function visitaOnCursoChange(card) {
     var curso = visitaCursoDoCard(card);
@@ -927,13 +973,24 @@ function visitaOnCursoChange(card) {
     selTurma.innerHTML = '<option value="">Selecione a série</option>';
     selTurma.disabled = true;
     selTurma.value = '';
+    if (!visitaAnoId()) {
+        selSerie.disabled = true;
+        visitaLimparBarrasVagas(card, 'Selecione o ano letivo para ver as turmas.');
+        return;
+    }
     visitaLimparBarrasVagas(card, 'Selecione a série para ver as vagas.');
     if (!curso) {
         selSerie.disabled = true;
         return;
     }
+    var series = visitaSeriesDoAno(curso);
+    if (!series.length) {
+        selSerie.disabled = true;
+        visitaLimparBarrasVagas(card, 'Nenhuma turma neste ano letivo.');
+        return;
+    }
     selSerie.disabled = false;
-    (curso.series || []).forEach(function (serie) {
+    series.forEach(function (serie) {
         var opt = document.createElement('option');
         opt.value = String(serie.id);
         opt.textContent = serie.nome;
@@ -947,15 +1004,21 @@ function visitaOnSerieChange(card) {
     if (!selSerie || !selTurma) return;
     selTurma.innerHTML = '<option value="">Selecione</option>';
     selTurma.value = '';
+    if (!visitaAnoId()) {
+        selTurma.disabled = true;
+        visitaLimparBarrasVagas(card, 'Selecione o ano letivo para ver as turmas.');
+        return;
+    }
     if (!curso || !selSerie.value) {
         selTurma.disabled = true;
         visitaLimparBarrasVagas(card, 'Selecione a série para ver as vagas.');
         return;
     }
     var serie = null;
-    for (var i = 0; i < (curso.series || []).length; i++) {
-        if (String(curso.series[i].id) === String(selSerie.value)) {
-            serie = curso.series[i];
+    var seriesAno = visitaSeriesDoAno(curso);
+    for (var i = 0; i < seriesAno.length; i++) {
+        if (String(seriesAno[i].id) === String(selSerie.value)) {
+            serie = seriesAno[i];
             break;
         }
     }
@@ -1043,9 +1106,10 @@ function visitaTurmaSelecionada(card) {
     var selTurma = card.querySelector('[data-campo="turma_id"]');
     if (!curso || !selSerie || !selTurma || !selTurma.value) return null;
     var serie = null;
-    for (var i = 0; i < (curso.series || []).length; i++) {
-        if (String(curso.series[i].id) === String(selSerie.value)) {
-            serie = curso.series[i];
+    var seriesAno = visitaSeriesDoAno(curso);
+    for (var i = 0; i < seriesAno.length; i++) {
+        if (String(seriesAno[i].id) === String(selSerie.value)) {
+            serie = seriesAno[i];
             break;
         }
     }
@@ -1103,6 +1167,7 @@ function visitaReindexAlunos() {
             if (el) el.name = 'alunos[' + idx + '][' + campo + ']';
         });
     });
+    visitaSincronizarAcordos();
 }
 function visitaAdicionarAluno() {
     var tpl = document.getElementById('visita-aluno-template');
@@ -1133,7 +1198,18 @@ function visitaEscHtml(s) {
         .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 var visitaResumoEstado = { bruto: 0, parcelas: 12 };
-var visitaEntradaEstado = { total: 0, parcelas: [], ativo: false };
+var visitaEntradaEstado = { total: 0, parcelas: [], ativo: false, item: null };
+var visitaEntradaRaizAtual = null;
+function visitaEntradaUsar(neg) {
+    if (!neg) return visitaEntradaEstado;
+    if (!neg._entrada) neg._entrada = { total: 0, parcelas: [], ativo: false, item: null };
+    visitaEntradaEstado = neg._entrada;
+    visitaEntradaRaizAtual = neg;
+    return visitaEntradaEstado;
+}
+function visitaEntradaEl(sel) {
+    return visitaEntradaRaizAtual ? visitaEntradaRaizAtual.querySelector(sel) : null;
+}
 
 function visitaEntradaMesNome(m) {
     if (m === 0 || m === '0') return 'Entrada';
@@ -1178,10 +1254,37 @@ function visitaEntradaExtrairDoPlano(planItems) {
         origem: mat ? 'matricula' : 'mensalidade_entrada'
     };
 }
+function visitaEntradaNormalizarData(raw) {
+    var s = String(raw || '');
+    return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : '';
+}
+function visitaEntradaDataDoMes(mes, item) {
+    mes = parseInt(mes, 10);
+    if (!(mes >= 1 && mes <= 12)) return '';
+    var dia = parseInt(item && item.dia_vencimento, 10);
+    if (!(dia >= 1 && dia <= 31)) dia = 5;
+    var ano = parseInt(item && item.ano_letivo, 10);
+    if (!(ano >= 2000 && ano <= 2100)) ano = new Date().getFullYear();
+    if (item && item.ano_cobranca === 'ano_anterior') ano -= 1;
+    var dt = new Date(ano, mes - 1, dia);
+    if (dt.getMonth() !== mes - 1) dt = new Date(ano, mes, 0);
+    var mm = String(dt.getMonth() + 1);
+    var dd = String(dt.getDate());
+    if (mm.length < 2) mm = '0' + mm;
+    if (dd.length < 2) dd = '0' + dd;
+    return dt.getFullYear() + '-' + mm + '-' + dd;
+}
+function visitaEntradaMesDaData(iso) {
+    var s = visitaEntradaNormalizarData(iso);
+    if (!s) return 0;
+    var mes = parseInt(s.slice(5, 7), 10);
+    return (mes >= 1 && mes <= 12) ? mes : 0;
+}
 function visitaEntradaMontarPadrao(total, sugestao) {
     total = visitaEntradaArred(total);
     if (total <= 0) return [];
     var n = sugestao && sugestao.n > 0 ? Math.min(13, sugestao.n) : 1;
+    var item = sugestao && sugestao.item ? sugestao.item : null;
     var meses = (sugestao && Array.isArray(sugestao.meses) && sugestao.meses.length)
         ? sugestao.meses.slice(0, n)
         : null;
@@ -1200,10 +1303,20 @@ function visitaEntradaMontarPadrao(total, sugestao) {
     }
     while (meses.length < n) meses.push(meses.length === 0 ? 0 : Math.min(12, (meses[meses.length - 1] || 0) + 1));
     meses = meses.slice(0, n);
-    if (meses[0] !== 0) meses[0] = 0;
 
+    function linha(pct, val, mesNum) {
+        var m = parseInt(mesNum, 10) || 0;
+        if (!(m >= 1 && m <= 12)) m = 0;
+        return {
+            percentual: pct,
+            valor: val,
+            mes: m,
+            vencimento: visitaEntradaDataDoMes(m, item),
+            na_reserva: m === 0
+        };
+    }
     if (n <= 1) {
-        return [{ percentual: 100, valor: total, mes: 0, na_reserva: true }];
+        return [linha(100, total, meses[0])];
     }
     var pctBase = visitaEntradaArred(100 / n);
     var rows = [];
@@ -1214,15 +1327,15 @@ function visitaEntradaMontarPadrao(total, sugestao) {
         var val = (j === n - 1) ? visitaEntradaArred(total - somaVal) : visitaEntradaArred(total * (pct / 100));
         somaPct = visitaEntradaArred(somaPct + pct);
         somaVal = visitaEntradaArred(somaVal + val);
-        var m = parseInt(meses[j], 10);
-        if (j === 0) m = 0;
-        else if (!(m >= 1 && m <= 12)) m = Math.min(12, j);
-        rows.push({ percentual: pct, valor: val, mes: m, na_reserva: j === 0 });
+        rows.push(linha(pct, val, meses[j]));
+    }
+    if (!rows.some(function (p) { return p.na_reserva; }) && rows[0] && !rows[0].vencimento) {
+        rows[0].na_reserva = true;
     }
     return rows;
 }
 function visitaEntradaSyncHidden() {
-    var el = document.getElementById('visita_entrada_parcelas_json');
+    var el = visitaEntradaEl('.visita-entrada-json');
     if (!el) return;
     el.value = JSON.stringify({
         total: visitaEntradaEstado.total,
@@ -1231,7 +1344,8 @@ function visitaEntradaSyncHidden() {
                 ordem: idx + 1,
                 percentual: visitaEntradaArred(p.percentual),
                 valor: visitaEntradaArred(p.valor),
-                mes: parseInt(p.mes, 10) || null,
+                mes: visitaEntradaMesDaData(p.vencimento) || (parseInt(p.mes, 10) || null),
+                vencimento: visitaEntradaNormalizarData(p.vencimento) || null,
                 na_reserva: !!p.na_reserva
             };
         })
@@ -1246,7 +1360,7 @@ function visitaEntradaAtualizarSoma() {
     });
     somaPct = visitaEntradaArred(somaPct);
     somaVal = visitaEntradaArred(somaVal);
-    var el = document.getElementById('visita-entrada-soma');
+    var el = visitaEntradaEl('.visita-entrada-soma');
     if (el) {
         var ok = Math.abs(somaPct - 100) < 0.05 || Math.abs(somaVal - visitaEntradaEstado.total) < 0.05;
         el.textContent = 'Soma: ' + somaPct.toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + '% · ' + visitaBrl(somaVal);
@@ -1264,19 +1378,37 @@ function visitaEntradaParseMoeda(raw) {
 }
 function visitaEntradaRedistribuir(n) {
     n = Math.max(1, Math.min(13, parseInt(n, 10) || 1));
-    var sugestao = { n: n, mesI: 11, mesF: 12, meses: n >= 3 ? [0, 11, 12].slice(0, n) : (n === 2 ? [0, 12] : [0]) };
-    if (n > 3) {
-        sugestao.meses = [0];
-        for (var i = 1; i < n; i++) sugestao.meses.push(Math.min(12, i));
+    var anteriores = (visitaEntradaEstado.parcelas || []).slice();
+    var meses = anteriores.map(function (p) {
+        return visitaEntradaMesDaData(p.vencimento) || (parseInt(p.mes, 10) || 0);
+    });
+    while (meses.length < n) {
+        var ultimo = meses.length ? (parseInt(meses[meses.length - 1], 10) || 0) : 0;
+        meses.push(ultimo >= 1 && ultimo < 12 ? ultimo + 1 : 0);
     }
-    visitaEntradaEstado.parcelas = visitaEntradaMontarPadrao(visitaEntradaEstado.total, sugestao);
+    meses = meses.slice(0, n);
+    var novas = visitaEntradaMontarPadrao(visitaEntradaEstado.total, {
+        n: n,
+        meses: meses,
+        item: visitaEntradaEstado.item || null
+    });
+    novas.forEach(function (p, i) {
+        if (!anteriores[i]) return;
+        var venc = visitaEntradaNormalizarData(anteriores[i].vencimento);
+        if (venc) {
+            p.vencimento = venc;
+            p.mes = visitaEntradaMesDaData(venc);
+        }
+        p.na_reserva = !!anteriores[i].na_reserva;
+    });
+    visitaEntradaEstado.parcelas = novas;
     visitaEntradaRender();
 }
 function visitaEntradaRender() {
-    var box = document.getElementById('visita-entrada-box');
-    var body = document.getElementById('visita-entrada-parcelas-body');
-    var totInp = document.getElementById('visita_entrada_total_input');
-    var qtdInp = document.getElementById('visita_entrada_qtd');
+    var box = visitaEntradaEl('.visita-entrada-box');
+    var body = visitaEntradaEl('.visita-entrada-body');
+    var totInp = visitaEntradaEl('.visita-entrada-total');
+    var qtdInp = visitaEntradaEl('.visita-entrada-qtd');
     if (!box || !body) return;
     if (!(visitaEntradaEstado.ativo)) {
         box.classList.add('hidden');
@@ -1291,6 +1423,9 @@ function visitaEntradaRender() {
     if (qtdInp && document.activeElement !== qtdInp) {
         qtdInp.value = String(Math.max(1, (visitaEntradaEstado.parcelas || []).length || 1));
     }
+    if (!(visitaEntradaEstado.parcelas || []).length) {
+        visitaEntradaEstado.parcelas = [{ percentual: 0, valor: 0, mes: 0, vencimento: '', na_reserva: true }];
+    }
     body.innerHTML = '';
     (visitaEntradaEstado.parcelas || []).forEach(function (p, idx) {
         var tr = document.createElement('tr');
@@ -1299,17 +1434,10 @@ function visitaEntradaRender() {
             '<td class="py-2 pr-2 text-gray-500">' + (idx + 1) + '</td>'
             + '<td class="py-2 pr-2"><input type="number" min="0" max="100" step="0.01" data-ent-campo="percentual" data-ent-idx="' + idx + '" value="' + (p.percentual || 0) + '" class="w-20 border border-gray-300 rounded-lg px-2 py-1 text-sm bg-white"></td>'
             + '<td class="py-2 pr-2"><input type="text" data-ent-campo="valor" data-ent-idx="' + idx + '" value="' + Number(p.valor || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '" class="w-28 border border-gray-300 rounded-lg px-2 py-1 text-sm bg-white"></td>'
-            + '<td class="py-2 pr-2">' + (p.na_reserva || parseInt(p.mes, 10) === 0
-                ? '<span class="inline-flex px-2 py-1 rounded-lg bg-indigo-50 text-indigo-900 text-xs font-medium">Entrada</span>'
-                : '<select data-ent-campo="mes" data-ent-idx="' + idx + '" class="w-36 border border-gray-300 rounded-lg px-2 py-1 text-sm bg-white">'
-                    + [1,2,3,4,5,6,7,8,9,10,11,12].map(function (m) {
-                        return '<option value="' + m + '"' + (parseInt(p.mes, 10) === m ? ' selected' : '') + '>' + visitaEntradaMesNome(m) + '</option>';
-                    }).join('')
-                    + '</select>')
-            + '</td>'
-            + '<td class="py-2 pr-2"><label class="inline-flex items-center gap-1.5 text-xs text-gray-700"><input type="radio" name="visita_entrada_na_reserva" data-ent-campo="na_reserva" data-ent-idx="' + idx + '" ' + (p.na_reserva ? 'checked' : '') + '> Nesta visita</label></td>'
+            + '<td class="py-2 pr-2"><input type="date" data-ent-campo="vencimento" data-ent-idx="' + idx + '" value="' + visitaEntradaNormalizarData(p.vencimento) + '" class="border border-gray-300 rounded-lg px-2 py-1 text-sm bg-white"></td>'
+            + '<td class="py-2 pr-2"><label class="inline-flex items-center gap-1.5 text-xs text-gray-700"><input type="radio" name="' + visitaEscHtml((visitaEntradaRaizAtual && visitaEntradaRaizAtual.getAttribute('data-radio')) || 'visita_entrada_na_reserva') + '" data-ent-campo="na_reserva" data-ent-idx="' + idx + '" ' + (p.na_reserva ? 'checked' : '') + '> Nesta visita</label></td>'
             + '<td class="py-2 text-right">' + (visitaEntradaEstado.parcelas.length > 1
-                ? '<button type="button" class="text-red-600 hover:text-red-800 text-xs" data-csp-click="visitaEntradaRemoverParcela" data-csp-arg="' + idx + '">Remover</button>'
+                ? '<button type="button" class="text-red-600 hover:text-red-800 text-xs" data-csp-click="visitaEntradaRemoverParcela" data-csp-pass="el" data-csp-arg="' + idx + '">Remover</button>'
                 : '') + '</td>';
         body.appendChild(tr);
     });
@@ -1317,8 +1445,11 @@ function visitaEntradaRender() {
 }
 function visitaEntradaAplicarDoPlano(planItems, parcelasSalvas) {
     var info = visitaEntradaExtrairDoPlano(planItems);
-    var temPlano = (planItems || []).length > 0;
-    visitaEntradaEstado.ativo = temPlano || !!(info.origem || (info.total > 0) || (parcelasSalvas && parcelasSalvas.length));
+    visitaEntradaEstado.item = info.sugestao && info.sugestao.item ? info.sugestao.item : null;
+    var cardEntrada = visitaEntradaRaizAtual ? visitaEntradaRaizAtual.closest('.visita-plano-bloco') : null;
+    var cardPlano = cardEntrada ? cardEntrada.querySelector('.visita-plan-card') : null;
+    var permiteEntrada = !cardPlano || cardPlano.getAttribute('data-tem-entrada') !== '0';
+    visitaEntradaEstado.ativo = permiteEntrada && !!(info.origem || (info.total > 0) || (parcelasSalvas && parcelasSalvas.length));
     if (!visitaEntradaEstado.ativo) {
         visitaEntradaEstado.total = 0;
         visitaEntradaEstado.parcelas = [];
@@ -1330,61 +1461,83 @@ function visitaEntradaAplicarDoPlano(planItems, parcelasSalvas) {
         visitaEntradaEstado.parcelas = parcelasSalvas.map(function (p, idx) {
             var val = visitaEntradaArred(p.valor);
             somaSalva += val;
+            var venc = visitaEntradaNormalizarData(p.vencimento);
+            var mes = parseInt(p.mes, 10) || 0;
+            if (!venc && mes >= 1 && mes <= 12) {
+                venc = visitaEntradaDataDoMes(mes, info.sugestao && info.sugestao.item);
+            }
+            if (venc) mes = visitaEntradaMesDaData(venc);
             return {
                 percentual: visitaEntradaArred(p.percentual),
                 valor: val,
-                mes: (p.na_reserva || parseInt(p.mes, 10) === 0) ? 0 : (parseInt(p.mes, 10) || 11),
-                na_reserva: p.na_reserva === true || (p.na_reserva == null && idx === 0)
+                mes: mes,
+                vencimento: venc,
+                na_reserva: p.na_reserva === true
             };
         });
         visitaEntradaEstado.total = info.total > 0 ? info.total : visitaEntradaArred(somaSalva);
-        var temReserva = visitaEntradaEstado.parcelas.some(function (p) { return p.na_reserva; });
-        if (!temReserva && visitaEntradaEstado.parcelas[0]) {
-            visitaEntradaEstado.parcelas[0].na_reserva = true;
-            visitaEntradaEstado.parcelas[0].mes = 0;
-        }
     } else {
         visitaEntradaEstado.total = info.total;
         visitaEntradaEstado.parcelas = visitaEntradaMontarPadrao(info.total, info.sugestao);
     }
     visitaEntradaRender();
 }
-function visitaEntradaAdicionarParcela() {
+function visitaEntradaAdicionarParcela(el) {
+    var neg = (el && el.closest) ? el.closest('.visita-negociacao') : visitaEntradaRaizAtual;
+    if (neg) visitaEntradaUsar(neg);
     if (!visitaEntradaEstado.ativo) return;
     if ((visitaEntradaEstado.parcelas || []).length >= 13) return;
     visitaEntradaEstado.parcelas.push({
         percentual: 0,
         valor: 0,
-        mes: 12,
+        mes: 0,
+        vencimento: '',
         na_reserva: false
     });
     visitaEntradaRender();
 }
 function visitaEntradaAplicarNovoTotal(novoTotal) {
     visitaEntradaEstado.total = visitaEntradaArred(novoTotal);
-    var n = Math.max(1, (visitaEntradaEstado.parcelas || []).length || 1);
-    var meses = (visitaEntradaEstado.parcelas || []).map(function (p) {
-        return p.na_reserva ? 0 : (parseInt(p.mes, 10) || 0);
+    var anteriores = visitaEntradaEstado.parcelas || [];
+    var n = Math.max(1, anteriores.length || 1);
+    var meses = anteriores.map(function (p) {
+        return visitaEntradaMesDaData(p.vencimento) || (parseInt(p.mes, 10) || 0);
     });
-    visitaEntradaEstado.parcelas = visitaEntradaMontarPadrao(visitaEntradaEstado.total, {
-        n: n, meses: meses, mesI: 11, mesF: 12
+    var novas = visitaEntradaMontarPadrao(visitaEntradaEstado.total, {
+        n: n, meses: meses, mesI: 11, mesF: 12, item: visitaEntradaEstado.item || null
     });
+    novas.forEach(function (p, i) {
+        if (!anteriores[i]) return;
+        var venc = visitaEntradaNormalizarData(anteriores[i].vencimento);
+        if (venc) {
+            p.vencimento = venc;
+            p.mes = visitaEntradaMesDaData(venc);
+        }
+        p.na_reserva = !!anteriores[i].na_reserva;
+    });
+    visitaEntradaEstado.parcelas = novas;
     visitaEntradaRender();
 }
 document.addEventListener('change', function (ev) {
     var t = ev.target;
-    if (!t || !t.id) return;
-    if (t.id === 'visita_entrada_total_input') {
+    if (!t || !t.classList) return;
+    if (t.classList.contains('visita-entrada-total')) {
+        var negTotal = t.closest('.visita-negociacao');
+        if (negTotal) visitaEntradaUsar(negTotal);
         visitaEntradaAplicarNovoTotal(visitaEntradaParseMoeda(t.value));
         return;
     }
-    if (t.id === 'visita_entrada_qtd') {
+    if (t.classList.contains('visita-entrada-qtd')) {
+        var negQtd = t.closest('.visita-negociacao');
+        if (negQtd) visitaEntradaUsar(negQtd);
         visitaEntradaRedistribuir(t.value);
     }
 });
 document.addEventListener('blur', function (ev) {
     var t = ev.target;
-    if (!t || t.id !== 'visita_entrada_total_input') return;
+    if (!t || !t.classList || !t.classList.contains('visita-entrada-total')) return;
+    var negBlur = t.closest('.visita-negociacao');
+    if (negBlur) visitaEntradaUsar(negBlur);
     visitaEntradaAplicarNovoTotal(visitaEntradaParseMoeda(t.value));
 }, true);
 function visitaEntradaRecalcularDemais(idxEditado) {
@@ -1428,8 +1581,15 @@ function visitaEntradaRecalcularDemais(idxEditado) {
         pctEditado.value = String(editada.percentual);
     }
 }
-function visitaEntradaRemoverParcela(idx) {
-    idx = parseInt(idx, 10);
+function visitaEntradaRemoverParcela(elOuIdx) {
+    var idx;
+    if (elOuIdx && elOuIdx.closest) {
+        var negRem = elOuIdx.closest('.visita-negociacao');
+        if (negRem) visitaEntradaUsar(negRem);
+        idx = parseInt(elOuIdx.getAttribute('data-csp-arg'), 10);
+    } else {
+        idx = parseInt(elOuIdx, 10);
+    }
     if (!visitaEntradaEstado.parcelas || visitaEntradaEstado.parcelas.length <= 1) return;
     visitaEntradaEstado.parcelas.splice(idx, 1);
     if (!visitaEntradaEstado.parcelas.some(function (p) { return p.na_reserva; })) {
@@ -1440,6 +1600,11 @@ function visitaEntradaRemoverParcela(idx) {
 document.addEventListener('input', function (ev) {
     var t = ev.target;
     if (!t || !t.getAttribute) return;
+    if (t.getAttribute('data-campo') === 'nome') {
+        visitaSincronizarAcordos();
+    }
+    var negInput = t.closest ? t.closest('.visita-negociacao') : null;
+    if (negInput) visitaEntradaUsar(negInput);
     var campo = t.getAttribute('data-ent-campo');
     if (!campo) return;
     var idx = parseInt(t.getAttribute('data-ent-idx'), 10);
@@ -1455,20 +1620,24 @@ document.addEventListener('input', function (ev) {
         p.valor = visitaEntradaArred(parseFloat(raw) || 0);
         p.percentual = total > 0 ? visitaEntradaArred((p.valor / total) * 100) : 0;
         visitaEntradaRecalcularDemais(idx);
-    } else if (campo === 'mes') {
-        p.mes = Math.max(1, Math.min(12, parseInt(t.value, 10) || 1));
+    } else if (campo === 'vencimento') {
+        p.vencimento = visitaEntradaNormalizarData(t.value);
+        p.mes = visitaEntradaMesDaData(p.vencimento);
     }
     visitaEntradaAtualizarSoma();
 });
 document.addEventListener('change', function (ev) {
     var t = ev.target;
     if (!t || !t.getAttribute) return;
+    var negChange = t.closest ? t.closest('.visita-negociacao') : null;
+    if (negChange) visitaEntradaUsar(negChange);
     var campo = t.getAttribute('data-ent-campo');
-    if (campo === 'mes') {
-        var idxMes = parseInt(t.getAttribute('data-ent-idx'), 10);
-        var pMes = visitaEntradaEstado.parcelas[idxMes];
-        if (pMes && !pMes.na_reserva) {
-            pMes.mes = Math.max(1, Math.min(12, parseInt(t.value, 10) || 1));
+    if (campo === 'vencimento') {
+        var idxData = parseInt(t.getAttribute('data-ent-idx'), 10);
+        var pData = visitaEntradaEstado.parcelas[idxData];
+        if (pData) {
+            pData.vencimento = visitaEntradaNormalizarData(t.value);
+            pData.mes = visitaEntradaMesDaData(pData.vencimento);
             visitaEntradaSyncHidden();
         }
         return;
@@ -1477,9 +1646,8 @@ document.addEventListener('change', function (ev) {
     var idx = parseInt(t.getAttribute('data-ent-idx'), 10);
     (visitaEntradaEstado.parcelas || []).forEach(function (p, i) {
         p.na_reserva = i === idx;
-        if (p.na_reserva) p.mes = 0;
     });
-    visitaEntradaRender();
+    visitaEntradaSyncHidden();
 });
 
 function visitaCollectDescontos() {
@@ -1518,22 +1686,43 @@ function visitaCalcCascata(bruto, descontos) {
     return { liquido: saldo, desconto: totalDesc, linhas: linhas };
 }
 function visitaAtualizarResumo() {
-    var bruto = Math.max(0, Number(visitaResumoEstado.bruto) || 0);
-    var parcelas = Math.max(1, parseInt(visitaResumoEstado.parcelas, 10) || 1);
-    var tot = visitaCalcCascata(bruto, visitaCollectDescontos());
-    var mensal = parcelas > 0 ? (tot.liquido / parcelas) : tot.liquido;
-
+    var liquido = 0;
+    var desc = 0;
+    var planos = 0;
+    document.querySelectorAll('#visita-acordos .visita-plano-bloco').forEach(function (bloco) {
+        var chk = bloco.querySelector('.visita-plano-check');
+        if (!chk || !chk.checked) return;
+        var card = bloco.querySelector('.visita-plan-card');
+        var total = parseFloat((card && card.dataset.total) || '0') || 0;
+        var descontos = [];
+        bloco.querySelectorAll('.visita-desconto-check:checked').forEach(function (el) {
+            descontos.push({
+                nome: el.getAttribute('data-nome') || 'Desconto',
+                calculo: el.getAttribute('data-calculo') || 'percentual',
+                valor: parseFloat(el.getAttribute('data-valor') || '0') || 0
+            });
+        });
+        var tot = visitaCalcCascata(total, descontos);
+        liquido += tot.liquido;
+        desc += tot.desconto;
+        planos += 1;
+    });
+    var nFilhos = document.querySelectorAll('#visita-acordos [data-acordo]').length;
     var elLiq = document.getElementById('visita-pv-liquido');
     var elParc = document.getElementById('visita-pv-parcelas');
     var elDescTot = document.getElementById('visita-pv-desconto-total');
-    if (elLiq) elLiq.textContent = visitaBrl(tot.liquido);
-    if (elParc) elParc.textContent = bruto > 0 ? ('parcela da mensalidade ' + visitaBrl(mensal)) : '—';
+    if (elLiq) elLiq.textContent = visitaBrl(liquido);
+    if (elParc) {
+        elParc.textContent = planos > 0
+            ? (planos + (planos === 1 ? ' plano' : ' planos') + (nFilhos > 1 ? (' · ' + nFilhos + ' filhos') : ''))
+            : '—';
+    }
     if (elDescTot) {
-        elDescTot.textContent = tot.desconto > 0 ? ('− ' + visitaBrl(tot.desconto)) : '';
-        elDescTot.classList.toggle('hidden', !(tot.desconto > 0));
+        elDescTot.textContent = desc > 0 ? ('− ' + visitaBrl(desc)) : '';
+        elDescTot.classList.toggle('hidden', !(desc > 0));
         var sep = elDescTot.previousElementSibling;
         if (sep && sep.classList.contains('text-gray-400')) {
-            sep.classList.toggle('hidden', !(tot.desconto > 0));
+            sep.classList.toggle('hidden', !(desc > 0));
         }
     }
 }
@@ -1548,20 +1737,30 @@ function visitaSyncDiscountCard(card) {
         card.classList.add('border-gray-200');
     }
 }
-function visitaAplicarPlano(card) {
-    if (!card) return;
-    document.querySelectorAll('.visita-plan-card').forEach(function (c) {
-        c.classList.remove('border-green-500', 'bg-green-50');
-        c.classList.add('border-gray-200');
-    });
-    card.classList.remove('border-gray-200');
-    card.classList.add('border-green-500', 'bg-green-50');
-    var radio = card.querySelector('input[type=radio]');
-    if (radio) radio.checked = true;
-
-    var detail = document.getElementById('visita-plan-detail');
-    var itemsEl = document.getElementById('visita-plan-detail-items');
-    var totalEl = document.getElementById('visita-plan-detail-total');
+function visitaAplicarSelecaoPlano(bloco) {
+    if (!bloco) return;
+    var card = bloco.querySelector('.visita-plan-card');
+    var chk = bloco.querySelector('.visita-plano-check');
+    var neg = bloco.querySelector('.visita-negociacao');
+    var on = !!(chk && chk.checked);
+    if (card) {
+        card.classList.toggle('border-green-500', on);
+        card.classList.toggle('bg-green-50', on);
+        card.classList.toggle('border-gray-200', !on);
+    }
+    if (neg) neg.classList.toggle('hidden', !on);
+    if (!on || !neg || !card) {
+        visitaAtualizarResumo();
+        return;
+    }
+    visitaEntradaUsar(neg);
+    if (neg.getAttribute('data-aplicado') === '1' && !bloco._entradaSalva) {
+        visitaAtualizarResumo();
+        return;
+    }
+    var detail = neg.querySelector('.visita-plan-detail');
+    var itemsEl = neg.querySelector('.visita-plan-detail-items');
+    var totalEl = neg.querySelector('.visita-plan-detail-total');
     var total = parseFloat(card.dataset.total || '0');
     var parcelas = parseInt(card.dataset.numParcelas || '12', 10) || 12;
     visitaResumoEstado.bruto = total;
@@ -1600,8 +1799,9 @@ function visitaAplicarPlano(card) {
             }).join('');
             if (totalEl) totalEl.textContent = visitaBrl(total);
             detail.classList.toggle('hidden', !(planItems && planItems.length));
-            visitaEntradaAplicarDoPlano(planItems, card._entradaParcelasSalvas || null);
-            card._entradaParcelasSalvas = null;
+            visitaEntradaAplicarDoPlano(planItems, bloco._entradaSalva || null);
+            bloco._entradaSalva = null;
+            neg.setAttribute('data-aplicado', '1');
         } catch (e) {
             detail.classList.add('hidden');
             visitaEntradaAplicarDoPlano([], null);
@@ -1609,27 +1809,153 @@ function visitaAplicarPlano(card) {
     } else if (detail) {
         detail.classList.add('hidden');
         visitaEntradaAplicarDoPlano([], null);
+        neg.setAttribute('data-aplicado', '1');
     }
     visitaAtualizarResumo();
 }
+function visitaAplicarPlano(card) {
+    var bloco = card && card.closest ? card.closest('.visita-plano-bloco') : null;
+    if (!bloco) return;
+    var chk = bloco.querySelector('.visita-plano-check');
+    if (chk) chk.checked = true;
+    visitaAplicarSelecaoPlano(bloco);
+}
+function visitaGarantirAcordo(card) {
+    if (card._acordo && card._acordo.isConnected !== false) return card._acordo;
+    var tpl = document.getElementById('visita-acordo-tpl');
+    if (!tpl) return null;
+    var frag = tpl.content.cloneNode(true);
+    var acordo = frag.querySelector('[data-acordo]');
+    card._acordo = acordo;
+    var primeiro = acordo.querySelector('.visita-plano-check');
+    return acordo;
+}
+function visitaSincronizarAcordos() {
+    var host = document.getElementById('visita-acordos');
+    if (!host) return;
+    var cards = Array.prototype.slice.call(document.querySelectorAll('#visita-alunos [data-aluno-card]'));
+    var vivos = {};
+    cards.forEach(function (card, idx) {
+        var acordo = visitaGarantirAcordo(card);
+        if (!acordo) return;
+        host.appendChild(acordo);
+        vivos[idx] = acordo;
+        var nomeEl = card.querySelector('[data-campo="nome"]');
+        var nome = nomeEl ? String(nomeEl.value || '').trim() : '';
+        var titulo = acordo.querySelector('[data-acordo-titulo]');
+        if (titulo) {
+            titulo.textContent = cards.length > 1
+                ? ('Acordo de ' + (nome || ('filho ' + (idx + 1))))
+                : 'Plano financeiro';
+        }
+        acordo.querySelectorAll('.visita-plano-bloco').forEach(function (bloco, j) {
+            var pid = bloco.getAttribute('data-plan-id') || '0';
+            var chk = bloco.querySelector('.visita-plano-check');
+            if (chk) chk.name = 'alunos[' + idx + '][plan_ids][]';
+            bloco.querySelectorAll('.visita-desconto-check').forEach(function (d) {
+                d.name = 'alunos[' + idx + '][descontos][' + pid + '][]';
+            });
+            var json = bloco.querySelector('.visita-entrada-json');
+            if (json) json.name = 'alunos[' + idx + '][entrada_json][' + pid + ']';
+            var neg = bloco.querySelector('.visita-negociacao');
+            if (neg) {
+                var radioNome = 'reserva_' + idx + '_' + j;
+                neg.setAttribute('data-radio', radioNome);
+                neg.querySelectorAll('[data-ent-campo="na_reserva"]').forEach(function (r) {
+                    r.name = radioNome;
+                });
+            }
+        });
+        if (!acordo.dataset.pronto && !window._visitaSemPlanoPadrao) {
+            var blocoPadrao = acordo.querySelector('.visita-plano-check:checked');
+            if (blocoPadrao) visitaAplicarSelecaoPlano(blocoPadrao.closest('.visita-plano-bloco'));
+            acordo.dataset.pronto = '1';
+        }
+    });
+    Array.prototype.slice.call(host.querySelectorAll('[data-acordo]')).forEach(function (acordo) {
+        var segue = cards.some(function (card) { return card._acordo === acordo; });
+        if (!segue) acordo.remove();
+    });
+    visitaFiltrarPlanos();
+    visitaMarcarPlanoPadraoDoAno();
+}
+function visitaFiltrarPlanos() {
+    var ano = visitaAnoId();
+    document.querySelectorAll('#visita-acordos .visita-plano-bloco').forEach(function (bloco) {
+        var pAno = bloco.getAttribute('data-ano-letivo-id') || '';
+        var ok = ano !== '' && (!pAno || pAno === '0' || pAno === ano);
+        bloco.classList.toggle('hidden', !ok);
+        if (!ok) {
+            var chk = bloco.querySelector('.visita-plano-check');
+            if (chk && chk.checked) {
+                chk.checked = false;
+                visitaAplicarSelecaoPlano(bloco);
+            }
+        }
+    });
+}
+function visitaMarcarPlanoPadraoDoAno() {
+    if (!visitaAnoId() || window._visitaSemPlanoPadrao) return;
+    document.querySelectorAll('#visita-acordos [data-acordo]').forEach(function (acordo) {
+        if (acordo.querySelector('.visita-plano-bloco:not(.hidden) .visita-plano-check:checked')) return;
+        var visivel = acordo.querySelector('.visita-plano-bloco:not(.hidden) .visita-plano-check');
+        if (!visivel) return;
+        visivel.checked = true;
+        visitaAplicarSelecaoPlano(visivel.closest('.visita-plano-bloco'));
+    });
+}
+function visitaAoMudarAno() {
+    document.querySelectorAll('#visita-alunos [data-aluno-card]').forEach(function (card) {
+        var curso = card.querySelector('[data-filtro="curso"]');
+        if (curso && curso.value) {
+            visitaOnCursoChange(card);
+            return;
+        }
+        var selSerie = card.querySelector('[data-filtro="serie"]');
+        if (selSerie) {
+            selSerie.innerHTML = '<option value="">' + (visitaAnoId() ? 'Selecione o curso' : 'Selecione o ano letivo') + '</option>';
+            selSerie.disabled = true;
+        }
+        var selTurma = card.querySelector('[data-campo="turma_id"]');
+        if (selTurma) {
+            selTurma.innerHTML = '<option value="">Selecione a série</option>';
+            selTurma.disabled = true;
+            selTurma.value = '';
+        }
+        visitaLimparBarrasVagas(card, visitaAnoId() ? 'Selecione o curso para ver as vagas.' : 'Selecione o ano letivo para ver as turmas.');
+    });
+    visitaFiltrarPlanos();
+    visitaMarcarPlanoPadraoDoAno();
+}
+function visitaAplicarAcordosSalvos(acordos) {
+    var cards = document.querySelectorAll('#visita-alunos [data-aluno-card]');
+    var card = cards[0];
+    if (!card || !card._acordo) return;
+    var acordo = card._acordo;
+    var lista = Array.isArray(acordos) ? acordos : [];
+    acordo.querySelectorAll('.visita-plano-check').forEach(function (chk) { chk.checked = false; });
+    acordo.querySelectorAll('.visita-negociacao').forEach(function (neg) {
+        neg.classList.add('hidden');
+        neg.removeAttribute('data-aplicado');
+    });
+    lista.forEach(function (a) {
+        var bloco = acordo.querySelector('.visita-plano-bloco[data-plan-id="' + String(a.plan_id) + '"]');
+        if (!bloco) return;
+        bloco._entradaSalva = a.entrada_parcelas && a.entrada_parcelas.length ? a.entrada_parcelas : null;
+        var chk = bloco.querySelector('.visita-plano-check');
+        if (chk) chk.checked = true;
+        visitaAplicarSelecaoPlano(bloco);
+        var ids = (a.desconto_rule_ids || []).map(String);
+        bloco.querySelectorAll('.visita-desconto-check').forEach(function (d) {
+            d.checked = ids.indexOf(String(d.value)) >= 0;
+            visitaSyncDiscountCard(d.closest('.visita-discount-card'));
+        });
+    });
+    acordo.dataset.pronto = '1';
+    visitaAtualizarResumo();
+}
 function visitaInitComercial() {
-    document.querySelectorAll('.visita-plan-card').forEach(function (card) {
-        card.addEventListener('click', function () {
-            visitaAplicarPlano(card);
-        });
-    });
-    document.querySelectorAll('.visita-discount-card').forEach(function (card) {
-        card.addEventListener('click', function () {
-            setTimeout(function () {
-                visitaSyncDiscountCard(card);
-                visitaAtualizarResumo();
-            }, 0);
-        });
-        visitaSyncDiscountCard(card);
-    });
-    var primeiro = document.querySelector('.visita-plan-card');
-    if (primeiro) visitaAplicarPlano(primeiro);
-    else visitaAtualizarResumo();
+    visitaAtualizarResumo();
 }
 function visitaUrlComId(tpl, id) {
     return String(tpl || '').replace('{id}', String(id));
@@ -1671,15 +1997,10 @@ function openVisitaDrawer() {
     if (form) form.reset();
     var host = document.getElementById('visita-alunos');
     if (host) host.innerHTML = '';
+    var hostAcordos = document.getElementById('visita-acordos');
+    if (hostAcordos) hostAcordos.innerHTML = '';
+    window._visitaSemPlanoPadrao = false;
     visitaAdicionarAluno();
-    document.querySelectorAll('.visita-discount-card').forEach(function (card) {
-        var chk = card.querySelector('.visita-desconto-check');
-        if (chk) chk.checked = false;
-        visitaSyncDiscountCard(card);
-    });
-    var primeiro = document.querySelector('.visita-plan-card');
-    if (primeiro) visitaAplicarPlano(primeiro);
-    else visitaAtualizarResumo();
     var data = document.getElementById('visita_em');
     if (data) data.value = new Date().toISOString().slice(0, 10);
     showVisitaDrawer();
@@ -1712,12 +2033,19 @@ function openVisitaEditar(id) {
             if (document.getElementById('visita_campanha_id')) {
                 setVal('visita_campanha_id', v.campanha_id || '');
             }
+            if (document.getElementById('visita_ano_letivo_id')) {
+                setVal('visita_ano_letivo_id', v.ano_letivo_id || '');
+            }
             visitaAplicarMascaraCampo(document.getElementById('visita_resp_telefone'));
             visitaAplicarMascaraCampo(document.getElementById('visita_resp_cpf'));
 
             var host = document.getElementById('visita-alunos');
             if (host) host.innerHTML = '';
+            var hostAcordosEdit = document.getElementById('visita-acordos');
+            if (hostAcordosEdit) hostAcordosEdit.innerHTML = '';
+            window._visitaSemPlanoPadrao = true;
             visitaAdicionarAluno();
+            window._visitaSemPlanoPadrao = false;
             var cardAluno = document.querySelector('#visita-alunos [data-aluno-card]');
             if (cardAluno) {
                 visitaPreencherCursos(cardAluno);
@@ -1742,30 +2070,15 @@ function openVisitaEditar(id) {
                 }
             }
             visitaReindexAlunos();
-
-            document.querySelectorAll('.visita-discount-card').forEach(function (card) {
-                var chk = card.querySelector('.visita-desconto-check');
-                if (!chk) return;
-                var ids = (v.discount_rule_ids || []).map(String);
-                chk.checked = ids.indexOf(String(chk.value)) >= 0;
-                visitaSyncDiscountCard(card);
-            });
-
-            var planCard = null;
-            document.querySelectorAll('.visita-plan-card').forEach(function (c) {
-                var radio = c.querySelector('input[type=radio]');
-                if (radio && String(radio.value) === String(v.plan_id || '')) planCard = c;
-            });
-            if (planCard) {
-                planCard._entradaParcelasSalvas = v.entrada_parcelas || null;
-                visitaAplicarPlano(planCard);
-            } else {
-                var primeiro = document.querySelector('.visita-plan-card');
-                if (primeiro) {
-                    primeiro._entradaParcelasSalvas = v.entrada_parcelas || null;
-                    visitaAplicarPlano(primeiro);
-                } else visitaAtualizarResumo();
+            var acordosSalvos = Array.isArray(v.acordos) ? v.acordos : [];
+            if (!acordosSalvos.length && v.plan_id) {
+                acordosSalvos = [{
+                    plan_id: v.plan_id,
+                    desconto_rule_ids: v.discount_rule_ids || [],
+                    entrada_parcelas: v.entrada_parcelas || []
+                }];
             }
+            visitaAplicarAcordosSalvos(acordosSalvos);
             showVisitaDrawer();
         })
         .catch(function () {
@@ -1803,7 +2116,8 @@ function processoRenderCronogramaEntrada(entrada) {
     var lista = document.getElementById('proc-entrada-cronograma-lista');
     if (!wrap || !lista) return;
     var parcelas = entrada && Array.isArray(entrada.parcelas) ? entrada.parcelas : [];
-    if (parcelas.length <= 1) {
+    var temData = parcelas.some(function (p) { return /^\d{4}-\d{2}-\d{2}$/.test(String(p.vencimento || '')); });
+    if (parcelas.length <= 1 && !temData) {
         wrap.classList.add('hidden');
         lista.innerHTML = '';
         return;
@@ -1811,11 +2125,17 @@ function processoRenderCronogramaEntrada(entrada) {
     lista.innerHTML = parcelas.map(function (p, idx) {
         var pct = Number(p.percentual) || 0;
         var val = Number(p.valor) || 0;
+        var iso = String(p.vencimento || '');
+        var dataTxt = /^\d{4}-\d{2}-\d{2}$/.test(iso)
+            ? iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4)
+            : '';
         var mesNum = parseInt(p.mes, 10);
         var mes = (mesNum === 0) ? 'Entrada' : processoMesNomeCurto(p.mes);
-        var quando = p.na_reserva || mesNum === 0
-            ? 'Entrada (reserva)'
-            : (mes ? mes : ('Parcela ' + (idx + 1)));
+        var quando = dataTxt
+            ? dataTxt
+            : (p.na_reserva || mesNum === 0
+                ? 'Entrada (reserva)'
+                : (mes ? mes : ('Parcela ' + (idx + 1))));
         return '<li class="flex justify-between gap-3">'
             + '<span>' + quando
             + (pct > 0 ? ' · ' + pct.toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + '%' : '')
@@ -2312,35 +2632,40 @@ window.addEventListener('esteira:abrir-card', function (ev) {
     openProcessoResumo(d);
 });
 function visitaEntradaValidarAntesSubmit() {
-    if (!visitaEntradaEstado.ativo) return true;
-    // Total zerado = sem 13ª nesta visita.
-    if (!(visitaEntradaEstado.total > 0)) {
-        visitaEntradaEstado.parcelas = [];
+    var ok = true;
+    document.querySelectorAll('#visita-acordos .visita-negociacao').forEach(function (neg) {
+        if (!ok || neg.classList.contains('hidden')) return;
+        visitaEntradaUsar(neg);
+        if (!visitaEntradaEstado.ativo) return;
+        if (!(visitaEntradaEstado.total > 0)) {
+            visitaEntradaEstado.parcelas = [];
+            visitaEntradaSyncHidden();
+            return;
+        }
         visitaEntradaSyncHidden();
-        return true;
-    }
-    visitaEntradaSyncHidden();
-    var somaPct = 0;
-    var somaVal = 0;
-    var temReserva = false;
-    (visitaEntradaEstado.parcelas || []).forEach(function (p) {
-        somaPct += Number(p.percentual) || 0;
-        somaVal += Number(p.valor) || 0;
-        if (p.na_reserva) temReserva = true;
+        var somaPct = 0;
+        var somaVal = 0;
+        var temReserva = false;
+        (visitaEntradaEstado.parcelas || []).forEach(function (p) {
+            somaPct += Number(p.percentual) || 0;
+            somaVal += Number(p.valor) || 0;
+            if (p.na_reserva) temReserva = true;
+        });
+        somaPct = visitaEntradaArred(somaPct);
+        somaVal = visitaEntradaArred(somaVal);
+        if (!temReserva) {
+            ok = false;
+            alert('Marque qual parcela da entrada será cobrada nesta visita.');
+            return;
+        }
+        var okPct = Math.abs(somaPct - 100) < 0.05;
+        var okVal = Math.abs(somaVal - visitaEntradaEstado.total) < 0.05;
+        if (!okPct && !okVal) {
+            ok = false;
+            alert('A soma das parcelas da entrada precisa fechar o total.');
+        }
     });
-    somaPct = visitaEntradaArred(somaPct);
-    somaVal = visitaEntradaArred(somaVal);
-    if (!temReserva) {
-        alert('Marque qual parcela da entrada será cobrada nesta visita.');
-        return false;
-    }
-    var okPct = Math.abs(somaPct - 100) < 0.05;
-    var okVal = Math.abs(somaVal - visitaEntradaEstado.total) < 0.05;
-    if (!okPct && !okVal) {
-        alert('A soma das parcelas da entrada precisa fechar o total.');
-        return false;
-    }
-    return true;
+    return ok;
 }
 document.addEventListener('DOMContentLoaded', function () {
     visitaInitMascaras();
@@ -2352,16 +2677,19 @@ document.addEventListener('DOMContentLoaded', function () {
                 ev.preventDefault();
                 return false;
             }
+            var semPlano = false;
+            document.querySelectorAll('#visita-acordos [data-acordo]').forEach(function (acordo) {
+                if (!acordo.querySelector('.visita-plano-check:checked')) semPlano = true;
+            });
+            if (semPlano) {
+                ev.preventDefault();
+                alert('Marque ao menos um plano em cada acordo.');
+                return false;
+            }
             var reservar = ev.submitter && ev.submitter.id === 'visita-reservar-btn';
             if (!reservar) return;
             var turma = formVisita.querySelector('[data-campo="turma_id"]');
             var email = document.getElementById('visita_resp_email');
-            var plano = formVisita.querySelector('input[name="plan_id"]:checked');
-            if (!plano) {
-                ev.preventDefault();
-                alert('Selecione o plano financeiro para reservar a vaga.');
-                return false;
-            }
             if (!turma || !turma.value) {
                 ev.preventDefault();
                 alert('Escolha a turma pretendida para reservar a vaga.');
@@ -2382,9 +2710,11 @@ document.addEventListener('change', function (ev) {
         visitaSyncDiscountCard(discCard);
         visitaAtualizarResumo();
     }
-    var planCard = ev.target.closest ? ev.target.closest('.visita-plan-card') : null;
-    if (planCard && ev.target.type === 'radio') {
-        visitaAplicarPlano(planCard);
+    if (ev.target.id === 'visita_ano_letivo_id') {
+        visitaAoMudarAno();
+    }
+    if (ev.target.classList && ev.target.classList.contains('visita-plano-check')) {
+        visitaAplicarSelecaoPlano(ev.target.closest('.visita-plano-bloco'));
     }
     var card = ev.target.closest ? ev.target.closest('[data-aluno-card]') : null;
     if (card && ev.target.getAttribute('data-filtro') === 'curso') {

@@ -361,7 +361,7 @@ class FinancePlan
             }
         }
         if ($out === []) {
-            // Padrão: 1ª = Entrada; se 13, preenche Jan–Dez; senão só Entrada.
+            // Padrão: 1ª na contratação; se 13, preenche Jan–Dez.
             $out = [0];
             if ($entradaNum >= 13) {
                 for ($i = 1; $i <= 12; $i++) {
@@ -373,23 +373,34 @@ class FinancePlan
                 }
             }
         }
-        if (!isset($out[0]) || (int) $out[0] !== 0) {
-            array_unshift($out, 0);
-        }
-        $out[0] = 0;
         while (count($out) > $entradaNum) {
             array_pop($out);
         }
         while (count($out) < $entradaNum) {
-            $out[] = 0;
+            $ocupados = [];
+            foreach ($out as $mesOcupado) {
+                $mesOcupado = (int) $mesOcupado;
+                if ($mesOcupado >= 1 && $mesOcupado <= 12) {
+                    $ocupados[$mesOcupado] = true;
+                }
+            }
+            $proximo = 1;
+            for ($c = 1; $c <= 12; $c++) {
+                if (!isset($ocupados[$c])) {
+                    $proximo = $c;
+                    break;
+                }
+            }
+            $out[] = $proximo;
         }
-        // Garante meses únicos após a entrada (troca duplicatas pelo próximo livre).
+        // 0 = na contratação. Meses 1–12 não se repetem.
         $usados = [];
         foreach ($out as $i => $m) {
-            if ($i === 0) {
+            $m = (int) $m;
+            if ($m === 0) {
+                $out[$i] = 0;
                 continue;
             }
-            $m = (int) $m;
             if ($m < 1 || $m > 12 || isset($usados[$m])) {
                 for ($c = 1; $c <= 12; $c++) {
                     if (!isset($usados[$c])) {

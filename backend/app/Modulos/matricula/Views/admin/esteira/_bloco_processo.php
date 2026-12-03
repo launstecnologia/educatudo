@@ -257,18 +257,33 @@ if ($faseReserva && $assinaturas !== []) {
                 </form>
                 <?php endif; ?>
             </div>
-            <?php if (count($parcelasEntrada) > 1): ?>
+            <?php
+                $temDataEntrada = false;
+                foreach ($parcelasEntrada as $parcData) {
+                    if (preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($parcData['vencimento'] ?? '')) === 1) {
+                        $temDataEntrada = true;
+                        break;
+                    }
+                }
+            ?>
+            <?php if (count($parcelasEntrada) > 1 || $temDataEntrada): ?>
             <div class="rounded-lg border border-indigo-100 bg-white p-3 space-y-2">
                 <p class="text-xs font-medium text-indigo-900 uppercase tracking-wide">Cronograma da entrada/matrícula</p>
                 <ul class="space-y-1.5 text-sm text-gray-700">
                     <?php foreach ($parcelasEntrada as $idxParc => $parc):
                         $mesParc = (int) ($parc['mes'] ?? 0);
                         $naReservaParc = !empty($parc['na_reserva']);
-                        $quandoParc = $naReservaParc
-                            ? 'Na reserva'
-                            : ($mesParc >= 1 && $mesParc <= 12
-                                ? ('Mês ' . $mesParc . ' (' . ($mesesCurto[$mesParc] ?? '') . ')')
-                                : ('Parcela ' . ((int) $idxParc + 1)));
+                        $vencParc = (string) ($parc['vencimento'] ?? '');
+                        $dataParc = preg_match('/^\d{4}-\d{2}-\d{2}$/', $vencParc) === 1
+                            ? substr($vencParc, 8, 2) . '/' . substr($vencParc, 5, 2) . '/' . substr($vencParc, 0, 4)
+                            : '';
+                        $quandoParc = $dataParc !== ''
+                            ? $dataParc
+                            : ($naReservaParc
+                                ? 'Na reserva'
+                                : ($mesParc >= 1 && $mesParc <= 12
+                                    ? ('Mês ' . $mesParc . ' (' . ($mesesCurto[$mesParc] ?? '') . ')')
+                                    : ('Parcela ' . ((int) $idxParc + 1))));
                         $pctParc = (float) ($parc['percentual'] ?? 0);
                     ?>
                     <li class="flex justify-between gap-3">

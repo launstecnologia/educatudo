@@ -714,7 +714,10 @@ class MatriculaProcessoService
     public function listarPlanosFinanceiros(?int $anoLetivoId = null): array
     {
         try {
-            $sql = 'SELECT id, nome, ano_letivo_id, ativo FROM finance_plans WHERE ativo = 1';
+            $sql = 'SELECT fp.id, fp.nome, fp.ano_letivo_id, fp.ativo, al.ano AS ano_letivo
+                    FROM finance_plans fp
+                    LEFT JOIN ano_letivo al ON al.id = fp.ano_letivo_id
+                    WHERE fp.ativo = 1';
             $params = [];
             if ($anoLetivoId && $anoLetivoId > 0) {
                 $sql .= ' AND (ano_letivo_id = ? OR ano_letivo_id IS NULL)';
@@ -769,7 +772,7 @@ class MatriculaProcessoService
             try {
                 foreach ([
                     'valor_entrada', 'entrada_num_parcelas', 'entrada_mes_inicio', 'entrada_mes_fim',
-                    'ano_cobranca', 'permite_desconto',
+                    'entrada_meses', 'ano_cobranca', 'permite_desconto',
                 ] as $col) {
                     if ($this->db->fetch('SHOW COLUMNS FROM finance_plan_items LIKE ?', [$col])) {
                         $colsExtras .= ', ' . $col;

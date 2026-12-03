@@ -91,8 +91,9 @@
     function garantirMeses(n) {
         if (n <= 0) { entradaMesesEstado = []; return; }
         if (!entradaMesesEstado || !entradaMesesEstado.length) entradaMesesEstado = [0];
-        if (entradaMesesEstado[0] !== 0) entradaMesesEstado.unshift(0);
-        entradaMesesEstado[0] = 0;
+        var primeiro = parseInt(entradaMesesEstado[0], 10);
+        if (primeiro !== 0 && (primeiro < 1 || primeiro > 12)) primeiro = 0;
+        entradaMesesEstado[0] = primeiro;
         var prefer = [11, 12, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
         while (entradaMesesEstado.length < n) {
             var next = 1;
@@ -103,6 +104,7 @@
         }
         while (entradaMesesEstado.length > n) entradaMesesEstado.pop();
         var usados = {};
+        if (primeiro >= 1 && primeiro <= 12) usados[primeiro] = true;
         for (var k = 1; k < entradaMesesEstado.length; k++) {
             var mes = entradaMesesEstado[k];
             if (mes < 1 || mes > 12 || usados[mes]) {
@@ -189,6 +191,18 @@
         }
         if (atual) sel.value = atual;
     }
+    function renderPrimeiroVencimento() {
+        var sel = el('pi_primeiro_venc_entrada');
+        if (!sel) return;
+        var atual = (entradaMesesEstado && entradaMesesEstado.length) ? parseInt(entradaMesesEstado[0], 10) : 0;
+        if (atual !== 0 && (atual < 1 || atual > 12)) atual = 0;
+        var ano = anoExibicao();
+        var html = '<option value="contratacao"' + (atual === 0 ? ' selected' : '') + '>Na contratação</option>';
+        for (var m = 1; m <= 12; m++) {
+            html += '<option value="' + m + '"' + (m === atual ? ' selected' : '') + '>' + dataLabel(m, ano) + '</option>';
+        }
+        sel.innerHTML = html;
+    }
     function renderParcelasEntrada(s) {
         var wrap = el('pi-entrada-meses-wrap');
         var lista = el('pi-entrada-meses-lista');
@@ -257,7 +271,8 @@
         if (s.hab) {
             var partes = dividirCentavos(s.entrada, s.nEnt);
             var ano = anoExibicao();
-            linha('Na contratação', textoBrl(partes[0] || 0));
+            var primeiro = (entradaMesesEstado && entradaMesesEstado.length) ? parseInt(entradaMesesEstado[0], 10) : 0;
+            linha(primeiro >= 1 && primeiro <= 12 ? dataLabel(primeiro, ano) : 'Na contratação', textoBrl(partes[0] || 0));
             for (var i = 1; i < s.nEnt; i++) {
                 linha(dataLabel(entradaMesesEstado[i] || 11, ano), textoBrl(partes[i] || 0));
             }
@@ -280,6 +295,7 @@
         syncOcultos(s);
         renderPeriodicidade(s);
         renderDatasAnuidade();
+        renderPrimeiroVencimento();
         renderParcelasEntrada(s);
         renderResumo(s);
         var lista = el('pi-conferir-lista');
@@ -296,6 +312,24 @@
     document.addEventListener('change', function (ev) {
         var t = ev.target;
         if (!t || !t.getAttribute) return;
+        if (t.id === 'pi_primeiro_venc_entrada') {
+            var escolhido = t.value === 'contratacao' ? 0 : (parseInt(t.value, 10) || 0);
+            if (!entradaMesesEstado.length) entradaMesesEstado = [0];
+            entradaMesesEstado[0] = escolhido;
+            if (escolhido >= 1 && escolhido <= 12) {
+                for (var j = 1; j < entradaMesesEstado.length; j++) {
+                    if (entradaMesesEstado[j] !== escolhido) continue;
+                    for (var livre = 1; livre <= 12; livre++) {
+                        if (entradaMesesEstado.indexOf(livre) < 0) {
+                            entradaMesesEstado[j] = livre;
+                            break;
+                        }
+                    }
+                }
+            }
+            atualizar();
+            return;
+        }
         var idx = t.getAttribute('data-entrada-mes-idx');
         if (idx == null) return;
         idx = parseInt(idx, 10);
@@ -390,6 +424,13 @@
         el('pi_entrada_nome').value = 'Parcela inicial';
         var np = Math.max(1, parseInt(item.num_parcelas, 10) || 1);
         var nEnt = parseInt(item.entrada_num_parcelas, 10) || 0;
+        var mesesGuardados = item.entrada_meses;
+        if (typeof mesesGuardados === 'string' && mesesGuardados.trim() !== '') {
+            try { mesesGuardados = JSON.parse(mesesGuardados); } catch (errMes) { mesesGuardados = []; }
+        }
+        if ((!nEnt || nEnt < 1) && Array.isArray(mesesGuardados) && mesesGuardados.length) {
+            nEnt = mesesGuardados.length;
+        }
         var entradaVal = (item.valor_entrada != null && Number(item.valor_entrada) > 0) ? Number(item.valor_entrada) : 0;
         var tem = entradaVal > 0 || nEnt > 0 || np > 12;
         el('pi_entrada_habilitar').checked = tem;
