@@ -45,8 +45,18 @@ class EducaShopAdminController extends \App\Controllers\Admin\AdminBaseControlle
         $user = $this->requireAuth();
         $produtoService = new EducaShopProdutoService();
         $pedidoService = new EducaShopPedidoService();
-        $produtos = $produtoService->listarAdmin();
-        $pedidos = $pedidoService->listarAdmin();
+        try {
+            $produtos = $produtoService->listarAdmin();
+            $pedidos = $pedidoService->listarAdmin();
+            $resumo = $pedidoService->resumoFinanceiro();
+        } catch (\Throwable $e) {
+            error_log('EducaShop index: ' . $e->getMessage());
+            $this->setFlashMessage(
+                'EducaShop precisa das migrations do módulo (MVP e PDV). Rode em /master/migrations.',
+                'error'
+            );
+            $this->redirect('/admin/dashboard');
+        }
         $config = $pedidoService->obterConfig();
         $this->viewWithLayout('admin', 'admin/educashop/dashboard', $this->dadosView($user, [
             'title' => 'EducaShop',
@@ -54,7 +64,7 @@ class EducaShopAdminController extends \App\Controllers\Admin\AdminBaseControlle
             'produtos' => $produtos,
             'pedidos' => array_slice($pedidos, 0, 10),
             'config' => $config,
-            'resumo_financeiro' => $pedidoService->resumoFinanceiro(),
+            'resumo_financeiro' => $resumo,
         ]));
     }
 
