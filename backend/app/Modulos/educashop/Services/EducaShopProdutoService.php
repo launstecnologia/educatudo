@@ -2,15 +2,20 @@
 
 namespace App\Modulos\EducaShop\Services;
 
+use App\Infra\Services\MediaStorageService;
 use App\Modulos\EducaShop\Models\EducaShopProdutoModel;
 
 class EducaShopProdutoService
 {
-    private EducaShopProdutoModel $model;
+    public const TIPO_MIDIA = 'educashop';
 
-    public function __construct(?EducaShopProdutoModel $model = null)
+    private EducaShopProdutoModel $model;
+    private MediaStorageService $storage;
+
+    public function __construct(?EducaShopProdutoModel $model = null, ?MediaStorageService $storage = null)
     {
         $this->model = $model ?? new EducaShopProdutoModel();
+        $this->storage = $storage ?? new MediaStorageService($this->carregarConfig());
     }
 
     public function findById(int $id): ?array
@@ -141,13 +146,32 @@ class EducaShopProdutoService
         $p['preco_reais'] = $centavos / 100;
         $p['preco_display'] = 'R$ ' . number_format($centavos / 100, 2, ',', '.');
         $p['disponivel'] = EducaShopEstoqueService::disponivel($p);
-        $img = trim((string) ($p['imagem_url'] ?? ''));
-        if ($img !== '' && str_starts_with($img, '/')) {
-            $p['imagem_src'] = rtrim((string) (defined('URL') ? URL : ''), '/') . $img;
-        } else {
-            $p['imagem_src'] = $img !== '' ? $img : null;
-        }
+        $p['imagem_src'] = self::resolverImagemSrc(trim((string) ($p['imagem_url'] ?? '')));
         return $p;
+    }
+
+    /** Resolve chave de mídia / path legado / URL absoluta para src de <img>. */
+    public static function resolverImagemSrc(string $img): ?string
+    {
+        if ($img === '') {
+            return null;
+        }
+        if (preg_match('#^https?://#i', $img)) {
+            return $img;
+        }
+        if (str_starts_with($img, '/uploads/')) {
+            return rtrim((string) (defined('URL') ? URL : ''), '/') . $img;
+        }
+        if (self::ehChaveMidia($img)) {
+            $base = rtrim((string) (defined('URL') ? URL : ''), '/');
+            $url = $base . '/media/serve?type=' . rawurlencode(self::TIPO_MIDIA) . '&key=' . rawurlencode($img);
+            $slug = defined('TENANT_SLUG') ? trim((string) TENANT_SLUG) : '';
+            if ($slug !== '' && $slug !== 'default') {
+                $url .= '&tenant=' . rawurlencode($slug);
+            }
+            return $url;
+        }
+        return null;
     }
 
     /**
@@ -181,21 +205,15 @@ class EducaShopProdutoService
         if (!isset($mapa[$mime])) {
             return ['success' => false, 'error' => 'Use JPG, PNG, WEBP ou GIF.'];
         }
-        $slug = defined('TENANT_SLUG') ? preg_replace('/[^a-zA-Z0-9_-]/', '', (string) TENANT_SLUG) : '';
-        if ($slug === '') {
-            return ['success' => false, 'error' => 'Tenant inválido para upload.'];
+        $chave = 'produtos/prod_' . bin2hex(random_bytes(12)) . '.' . $mapa[$mime];
+        if (!$this->storage->put(self::TIPO_MIDIA, $chave, $tmp, $mime)) {
+            $detalhe = $this->storage->getLastError();
+            if ($detalhe !== null && $detalhe !== '') {
+                error_log('EducaShopProdutoService guardarFoto: ' . $detalhe);
+            }
+            return ['success' => false, 'error' => 'Não foi possível guardar a foto.'];
         }
-        $relDir = 'uploads/' . $slug . '/educashop';
-        $absDir = dirname(__DIR__, 4) . '/public/' . $relDir;
-        if (!is_dir($absDir) && !mkdir($absDir, 0755, true) && !is_dir($absDir)) {
-            return ['success' => false, 'error' => 'Não foi possível criar a pasta de fotos.'];
-        }
-        $nome = 'prod_' . bin2hex(random_bytes(12)) . '.' . $mapa[$mime];
-        $abs = $absDir . '/' . $nome;
-        if (!move_uploaded_file($tmp, $abs)) {
-            return ['success' => false, 'error' => 'Não foi possível salvar a foto.'];
-        }
-        return ['success' => true, 'url' => '/' . $relDir . '/' . $nome];
+        return ['success' => true, 'url' => $chave];
     }
 
     public function slugify(string $texto): string
@@ -229,11 +247,27 @@ class EducaShopProdutoService
         if (preg_match('#^https?://#i', $url)) {
             return mb_substr($url, 0, 512);
         }
-        // Upload local: só do tenant atual
+        // Chave S3/local via MediaStorageService
+        if (self::ehChaveMidia($url)) {
+            return mb_substr($url, 0, 512);
+        }
+        // Upload local legado: só do tenant atual
         $slug = defined('TENANT_SLUG') ? preg_replace('/[^a-zA-Z0-9_-]/', '', (string) TENANT_SLUG) : '';
         if ($slug !== '' && preg_match('#^/uploads/' . preg_quote($slug, '#') . '/educashop/[a-zA-Z0-9._-]+$#', $url)) {
             return mb_substr($url, 0, 512);
         }
         return null;
+    }
+
+    private static function ehChaveMidia(string $valor): bool
+    {
+        return preg_match('#^produtos/[a-zA-Z0-9._-]+$#', $valor) === 1;
+    }
+
+    private function carregarConfig(): array
+    {
+        $caminho = dirname(__DIR__, 4) . '/config/app.php';
+        $config = is_file($caminho) ? require $caminho : [];
+        return is_array($config) ? $config : [];
     }
 }

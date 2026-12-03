@@ -48,13 +48,15 @@ class EducaShopCarrinhoService
             $quantidade = max(1, (int) ($item['quantidade'] ?? 1));
             $linha = $preco * $quantidade;
             $disp = EducaShopEstoqueService::disponivel($item);
+            $imagemRaw = trim((string) ($item['imagem_url'] ?? ''));
             $itens[] = [
                 'id' => (int) $item['id'],
                 'produto_id' => (int) $item['produto_id'],
                 'nome' => (string) $item['nome'],
                 'slug' => (string) $item['slug'],
                 'tipo' => (string) ($item['tipo'] ?? 'fisico'),
-                'imagem_url' => $item['imagem_url'] ?? null,
+                'imagem_url' => $imagemRaw !== '' ? $imagemRaw : null,
+                'imagem_src' => EducaShopProdutoService::resolverImagemSrc($imagemRaw),
                 'quantidade' => $quantidade,
                 'preco_centavos' => $preco,
                 'preco_display' => 'R$ ' . number_format($preco / 100, 2, ',', '.'),

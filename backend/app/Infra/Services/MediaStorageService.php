@@ -20,7 +20,7 @@ class MediaStorageService
     private static $localFilesTypes = ['layout', 'avatars', 'professores', 'notifications'];
 
     /** Tipos que usam S3 quando disponível, mas mantêm isolamento por tenant no fallback local */
-    private static $tenantIsolatedLocalTypes = ['dashboard_sliders', 'educaclub'];
+    private static $tenantIsolatedLocalTypes = ['dashboard_sliders', 'educa_site', 'educaclub', 'educashop'];
 
     /** Mapeamento tipo interno -> prefixo S3 (e subpasta local) */
     private static $typePrefixes = [
@@ -48,7 +48,9 @@ class MediaStorageService
         'notifications' => 'notifications',
         'simulados_questoes' => 'simulados/questoes',
         'simulados_alternativas' => 'simulados/alternativas',
+        'educa_site' => 'educa-site',
         'educaclub' => 'educaclub',
+        'educashop' => 'educashop',
     ];
 
     public function __construct(array $config)
@@ -586,46 +588,69 @@ class MediaStorageService
         string $disposition
     ): bool {
         $key = $this->normalizeKey($key);
-        if (!$this->useS3 || $key === '') {
+        if ($key === '') {
             return false;
         }
         $disposition = $disposition === 'attachment' ? 'attachment' : 'inline';
-
-        $s3Key = $this->buildS3ObjectKey($type, $key);
         $safeName = str_replace('"', '\\"', $filename);
 
-        try {
-            $result = $this->s3Client->getObject([
-                'Bucket' => $this->bucket,
-                'Key' => $s3Key,
-                'ResponseContentDisposition' => $disposition . '; filename="' . $safeName . '"',
-                'ResponseContentType' => $contentType,
-            ]);
+        if ($this->useS3 && !$this->useLocalFilesForType($type)) {
+            $s3Key = $this->buildS3ObjectKey($type, $key);
+            try {
+                $result = $this->s3Client->getObject([
+                    'Bucket' => $this->bucket,
+                    'Key' => $s3Key,
+                    'ResponseContentDisposition' => $disposition . '; filename="' . $safeName . '"',
+                    'ResponseContentType' => $contentType,
+                ]);
 
-            if (!headers_sent()) {
-                header('Content-Type: ' . $contentType);
-                header('Content-Disposition: ' . $disposition . '; filename="' . $safeName . '"');
-                header('X-Content-Type-Options: nosniff');
-                if (isset($result['ContentLength'])) {
-                    header('Content-Length: ' . (int) $result['ContentLength']);
+                if (!headers_sent()) {
+                    header('Content-Type: ' . $contentType);
+                    header('Content-Disposition: ' . $disposition . '; filename="' . $safeName . '"');
+                    header('X-Content-Type-Options: nosniff');
+                    if (isset($result['ContentLength'])) {
+                        header('Content-Length: ' . (int) $result['ContentLength']);
+                    }
+                    header('Cache-Control: private, max-age=3600');
                 }
-                header('Cache-Control: private, max-age=3600');
-            }
 
-            $body = $result['Body'] ?? null;
-            if ($body instanceof \Psr\Http\Message\StreamInterface) {
-                while (!$body->eof()) {
-                    echo $body->read(8192);
+                $body = $result['Body'] ?? null;
+                if ($body instanceof \Psr\Http\Message\StreamInterface) {
+                    while (!$body->eof()) {
+                        echo $body->read(8192);
+                    }
+                } else {
+                    echo (string) $body;
                 }
-            } else {
-                echo (string) $body;
-            }
 
-            return true;
-        } catch (\Exception $e) {
-            error_log('MediaStorageService S3 streamWithDisposition: ' . $e->getMessage());
+                return true;
+            } catch (\Exception $e) {
+                error_log('MediaStorageService S3 streamWithDisposition: ' . $e->getMessage());
+                // Continua para tentar disco local (arquivos antigos ou fallback).
+            }
+        }
+
+        // Força leitura local mesmo quando o storage ativo é S3 (arquivo legado).
+        $basePath = $this->localBasePath($type);
+        $path = $basePath . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $key);
+        if (!is_file($path) || !is_readable($path)) {
             return false;
         }
+
+        if (!headers_sent()) {
+            header('Content-Type: ' . $contentType);
+            header('Content-Disposition: ' . $disposition . '; filename="' . $safeName . '"');
+            header('X-Content-Type-Options: nosniff');
+            header('Content-Length: ' . (string) filesize($path));
+            header('Cache-Control: private, max-age=3600');
+        }
+        $fp = @fopen($path, 'rb');
+        if ($fp === false) {
+            return false;
+        }
+        fpassthru($fp);
+        fclose($fp);
+        return true;
     }
 
     /**
