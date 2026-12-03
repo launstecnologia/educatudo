@@ -129,8 +129,15 @@ class CsrfMiddleware
     private function tokenDaRequisicao(): string
     {
         $nome = (string) ($_ENV['CSRF_TOKEN_NAME'] ?? getenv('CSRF_TOKEN_NAME') ?: '_token');
-        if (isset($_POST[$nome]) && is_string($_POST[$nome])) {
+        if (isset($_POST[$nome]) && is_string($_POST[$nome]) && $_POST[$nome] !== '') {
             return $_POST[$nome];
+        }
+        // Legado: vários formulários (diário, expo-colag, documentos…) ainda usam csrf_token.
+        if ($nome !== 'csrf_token' && isset($_POST['csrf_token']) && is_string($_POST['csrf_token']) && $_POST['csrf_token'] !== '') {
+            return $_POST['csrf_token'];
+        }
+        if ($nome !== '_token' && isset($_POST['_token']) && is_string($_POST['_token']) && $_POST['_token'] !== '') {
+            return $_POST['_token'];
         }
         $header = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? $_SERVER['HTTP_X_CSRFTOKEN'] ?? '';
         if (is_string($header) && $header !== '') {

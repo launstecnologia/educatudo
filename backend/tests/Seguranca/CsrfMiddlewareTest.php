@@ -71,6 +71,24 @@ final class CsrfMiddlewareTest extends TestCase
         $this->assertSame([], $logs);
     }
 
+    public function testPostComCsrfTokenLegadoPassaEmEnforce(): void
+    {
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_SERVER['REQUEST_URI'] = '/professor/diario/salvar';
+        $_SESSION['csrf_token'] = 'diario-token';
+        $_POST['csrf_token'] = 'diario-token';
+        $logs = [];
+        $mw = new CsrfMiddleware([
+            'modo' => 'enforce',
+            'excecoes' => [],
+            'logger' => static function ($ctx) use (&$logs) {
+                $logs[] = $ctx;
+            },
+        ]);
+        $mw->handle();
+        $this->assertSame([], $logs);
+    }
+
     public function testPostSemTokenEmAuditSoRegistra(): void
     {
         $_SERVER['REQUEST_METHOD'] = 'POST';
