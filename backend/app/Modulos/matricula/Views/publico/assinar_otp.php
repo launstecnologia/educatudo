@@ -63,7 +63,8 @@ include __DIR__ . '/_familia_estilo.php';
         </div>
         <?php endif; ?>
 
-        <form method="POST" action="<?= $esc($url_confirmar ?? '') ?>" class="mt-6 space-y-4">
+        <form method="POST" action="<?= $esc($url_confirmar ?? '') ?>" class="mt-6 space-y-4"
+              data-fam-loading-texto="Confirmando a assinatura…">
             <input type="hidden" name="_token" value="<?= $esc($csrf_token ?? '') ?>">
             <label for="codigo" class="sr-only">Código de 6 dígitos</label>
             <input id="codigo" type="text" name="codigo" required autofocus
@@ -75,7 +76,8 @@ include __DIR__ . '/_familia_estilo.php';
             </button>
         </form>
 
-        <form method="POST" action="<?= $esc($url_reenviar ?? '') ?>" class="mt-4">
+        <form method="POST" action="<?= $esc($url_reenviar ?? '') ?>" class="mt-4"
+              data-fam-loading-texto="Reenviando o código…">
             <input type="hidden" name="_token" value="<?= $esc($csrf_token ?? '') ?>">
             <button type="submit" <?= $cooldown > 0 ? 'disabled' : '' ?>
                     class="text-sm font-medium fam-texto-primaria hover:underline disabled:text-gray-400 disabled:no-underline disabled:cursor-not-allowed">

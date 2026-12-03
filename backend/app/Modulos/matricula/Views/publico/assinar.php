@@ -84,7 +84,8 @@ include __DIR__ . '/_familia_estilo.php';
             </div>
             <?php endif; ?>
 
-            <form method="POST" action="<?= $esc($url_pedir_codigo ?? '') ?>" class="space-y-4 pt-2 border-t border-gray-100">
+            <form method="POST" action="<?= $esc($url_pedir_codigo ?? '') ?>" class="space-y-4 pt-2 border-t border-gray-100"
+                  data-fam-loading-texto="Enviando o código…">
                 <input type="hidden" name="_token" value="<?= $esc($csrf_token ?? '') ?>">
                 <div>
                     <label for="nome_assinante" class="block text-sm font-medium text-gray-700 mb-1.5">Seu nome completo <span class="text-red-500">*</span></label>

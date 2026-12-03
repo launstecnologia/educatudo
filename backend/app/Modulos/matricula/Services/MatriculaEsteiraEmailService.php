@@ -93,21 +93,29 @@ class MatriculaEsteiraEmailService
     {
         try {
             $nome = trim((string) ((new MatriculaProcessoService())->getEscola()['nome'] ?? ''));
-            if ($nome !== '') {
+            if ($nome !== '' && !$this->pareceMarcaPlataforma($nome)) {
                 return $nome;
             }
         } catch (\Throwable $e) {
             // fallback abaixo
         }
         try {
-            $titulo = trim((string) LayoutHelper::getSystemTitle());
-            if ($titulo !== '') {
-                return $titulo;
+            foreach (['escola_nome', 'nome_escola'] as $chave) {
+                $nome = trim((string) LayoutHelper::get($chave, ''));
+                if ($nome !== '' && !$this->pareceMarcaPlataforma($nome)) {
+                    return $nome;
+                }
             }
         } catch (\Throwable $e) {
             // fallback
         }
         return 'Escola';
+    }
+
+    private function pareceMarcaPlataforma(string $texto): bool
+    {
+        $n = mb_strtolower(trim(preg_replace('/\s+/', ' ', $texto) ?? $texto));
+        return $n === 'educatudo' || $n === 'educa tudo';
     }
 
     private function corPrimaria(): string
@@ -144,27 +152,39 @@ class MatriculaEsteiraEmailService
 
     /**
      * Logo absoluta só a partir da config da escola (nunca de input do request).
+     * Prefere a "Padrão do sistema" (documentos/PDFs) — a mesma do admin em Imagens.
      * Path relativo do tenant → baseUrl; http(s) só se o host bater com a URL da escola.
      */
     public function urlLogoAbsoluta(): string
     {
         $bruta = '';
         try {
-            foreach (['getLogoHorizontalUrl', 'getDocumentLogoUrl', 'getLogoUrl', 'getLogo1x1Url'] as $metodo) {
+            // getDocumentLogoUrl = logo_url (padrão) → horizontal → login
+            foreach (['getDocumentLogoUrl', 'getLogoUrl', 'getLogoHorizontalUrl', 'getLoginLogoUrl', 'getLogo1x1Url'] as $metodo) {
                 if (!method_exists(LayoutHelper::class, $metodo)) {
                     continue;
                 }
                 $cand = trim((string) LayoutHelper::{$metodo}());
-                if ($cand !== '') {
-                    $bruta = $cand;
-                    break;
+                if ($cand === '' || $this->ehLogoMarcaPlataforma($cand)) {
+                    continue;
                 }
+                $bruta = $cand;
+                break;
             }
         } catch (\Throwable $e) {
             return '';
         }
 
         return $this->absolutizarUrlMidia($bruta);
+    }
+
+    /** Evita embutir a marca EducaTudo quando a escola ainda tem fallback de plataforma. */
+    private function ehLogoMarcaPlataforma(string $url): bool
+    {
+        $lower = strtolower($url);
+        return str_contains($lower, 'logo-educatudo')
+            || str_contains($lower, '/assets/logos/logo-educatudo')
+            || str_contains($lower, '/static/images/logo-educatudo');
     }
 
     private function absolutizarUrlMidia(string $url): string

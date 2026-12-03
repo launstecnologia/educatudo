@@ -95,11 +95,11 @@ class MatriculaAssinaturaPublicoController extends \App\Core\BaseController
             $this->renderOk($t, $dados);
             return;
         }
+        $flash = $this->getFlashMessage();
         if ($this->dadosSessao($t) === null) {
             $this->redirect('/matricula/assinar/' . $t);
             return;
         }
-        $flash = $this->getFlashMessage();
         $tipo = is_array($flash) ? (string) ($flash['type'] ?? '') : '';
         $this->renderPublico('assinar_otp', $this->telas()->telaCodigo($dados, $t) + [
             'nomeEscola' => $this->nomeEscola(),

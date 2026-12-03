@@ -331,6 +331,21 @@ class MatriculaFichaFamiliaService
         if (!empty($dados['aluno_end_cep'])) {
             $dados['aluno_end_cep'] = preg_replace('/\D+/', '', (string) $dados['aluno_end_cep']) ?: null;
         }
+        if (
+            array_key_exists('resp_endereco_rua', $input)
+            || array_key_exists('resp_end_cep', $input)
+            || array_key_exists('resp_end_numero', $input)
+        ) {
+            $dados['resp_endereco'] = $this->processoService->montarEnderecoAluno([
+                'aluno_endereco' => (string) ($input['resp_endereco_rua'] ?? ''),
+                'aluno_end_numero' => (string) ($input['resp_end_numero'] ?? ''),
+                'aluno_end_complemento' => (string) ($input['resp_end_complemento'] ?? ''),
+                'aluno_end_bairro' => (string) ($input['resp_end_bairro'] ?? ''),
+                'aluno_end_cidade' => (string) ($input['resp_end_cidade'] ?? ''),
+                'aluno_end_uf' => (string) ($input['resp_end_uf'] ?? ''),
+                'aluno_end_cep' => (string) ($input['resp_end_cep'] ?? ''),
+            ]) ?: null;
+        }
         $guarda = $this->normalizarGuarda($input);
         if ($guarda !== null) {
             $dados['guarda_json'] = json_encode($guarda, JSON_UNESCAPED_UNICODE);
@@ -346,6 +361,9 @@ class MatriculaFichaFamiliaService
                 $this->processos->update($pid, $dados);
             }
             $responsaveis = $this->processoService->extrairResponsaveisDoPost($input);
+            foreach ($this->familiaresDoPost($input) as $familiar) {
+                $responsaveis[] = $familiar;
+            }
             $paganteExtra = $this->paganteExtraDoPost($input);
             if ($paganteExtra !== null) {
                 $responsaveis[] = $paganteExtra;
@@ -750,6 +768,250 @@ class MatriculaFichaFamiliaService
                 throw new \InvalidArgumentException('Na guarda compartilhada, informe nome e celular do outro responsável.');
             }
         }
+    }
+
+    /**
+     * Mãe, pai e responsáveis extras do passo “Família” (endereço opcional).
+     *
+     * @param array<string,mixed> $input
+     * @return list<array<string,mixed>>
+     */
+    private function familiaresDoPost(array $input): array
+    {
+        $lista = [];
+        foreach (
+            [
+                ['prefixo' => 'mae', 'vinculo' => 'mae', 'nome' => (string) ($input['aluno_nome_mae'] ?? '')],
+                ['prefixo' => 'pai', 'vinculo' => 'pai', 'nome' => (string) ($input['aluno_nome_pai'] ?? '')],
+            ] as $item
+        ) {
+            $nome = mb_substr(trim($item['nome']), 0, 150);
+            if ($nome === '') {
+                continue;
+            }
+            $lista[] = $this->montarFamiliar(
+                $nome,
+                $item['vinculo'],
+                (string) ($input[$item['prefixo'] . '_telefone'] ?? ''),
+                (string) ($input[$item['prefixo'] . '_email'] ?? ''),
+                $input,
+                $item['prefixo']
+            );
+        }
+
+        $extras = $input['familiares'] ?? [];
+        if (is_array($extras)) {
+            foreach ($extras as $extra) {
+                if (!is_array($extra)) {
+                    continue;
+                }
+                $nome = mb_substr(trim((string) ($extra['nome'] ?? '')), 0, 150);
+                if ($nome === '') {
+                    continue;
+                }
+                $vinculo = trim((string) ($extra['parentesco'] ?? $extra['tipo_vinculo'] ?? 'outro'));
+                if (!isset(self::PARENTESCOS_GUARDA[$vinculo])) {
+                    $vinculo = 'outro';
+                }
+                $lista[] = $this->montarFamiliar(
+                    $nome,
+                    $vinculo,
+                    (string) ($extra['telefone'] ?? ''),
+                    (string) ($extra['email'] ?? ''),
+                    $extra,
+                    ''
+                );
+            }
+        }
+        return $lista;
+    }
+
+    /**
+     * @param array<string,mixed> $fonte
+     * @return array<string,mixed>
+     */
+    private function montarFamiliar(string $nome, string $vinculo, string $telefone, string $email, array $fonte, string $prefixo): array
+    {
+        $chave = static function (string $campo) use ($prefixo, $fonte): string {
+            if ($prefixo !== '') {
+                return trim((string) ($fonte[$prefixo . '_' . $campo] ?? ''));
+            }
+            return trim((string) ($fonte[$campo] ?? ''));
+        };
+        $logradouro = $chave($prefixo !== '' ? 'endereco_rua' : 'endereco');
+        if ($prefixo !== '' && $logradouro === '') {
+            $logradouro = $chave('endereco');
+        }
+        $endParts = [
+            'aluno_endereco' => $logradouro,
+            'aluno_end_numero' => $chave('end_numero'),
+            'aluno_end_complemento' => $chave('end_complemento'),
+            'aluno_end_bairro' => $chave('end_bairro'),
+            'aluno_end_cidade' => $chave('end_cidade'),
+            'aluno_end_uf' => strtoupper($chave('end_uf')),
+            'aluno_end_cep' => $chave('end_cep'),
+        ];
+        $montado = $this->processoService->montarEnderecoAluno($endParts);
+        if ($logradouro === '' && $montado !== '') {
+            $logradouro = $montado;
+        }
+        $email = trim($email);
+        return [
+            'nome' => $nome,
+            'telefone' => mb_substr(trim($telefone), 0, 20) ?: null,
+            'email' => $email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL) ? mb_substr($email, 0, 150) : null,
+            'tipo_vinculo' => $vinculo,
+            'endereco' => $logradouro !== '' ? $logradouro : ($montado !== '' ? $montado : null),
+            'end_cep' => $endParts['aluno_end_cep'] !== '' ? preg_replace('/\D+/', '', $endParts['aluno_end_cep']) : null,
+            'end_numero' => $endParts['aluno_end_numero'] !== '' ? $endParts['aluno_end_numero'] : null,
+            'end_complemento' => $endParts['aluno_end_complemento'] !== '' ? $endParts['aluno_end_complemento'] : null,
+            'end_bairro' => $endParts['aluno_end_bairro'] !== '' ? $endParts['aluno_end_bairro'] : null,
+            'end_cidade' => $endParts['aluno_end_cidade'] !== '' ? $endParts['aluno_end_cidade'] : null,
+            'end_uf' => $endParts['aluno_end_uf'] !== '' ? substr($endParts['aluno_end_uf'], 0, 2) : null,
+            'is_financeiro' => 0,
+            'is_pedagogico' => 1,
+            'percentual' => null,
+        ];
+    }
+
+    /**
+     * Endereço estruturado do responsável financeiro (para o formulário).
+     *
+     * @return array{rua:string,numero:string,complemento:string,bairro:string,cidade:string,uf:string,cep:string}
+     */
+    public function enderecoResponsavelDaTela(array $proc, array $reenvio = []): array
+    {
+        $vazio = ['rua' => '', 'numero' => '', 'complemento' => '', 'bairro' => '', 'cidade' => '', 'uf' => '', 'cep' => ''];
+        $lista = $this->processos->listarResponsaveis((int) ($proc['id'] ?? 0));
+        $base = $lista[0] ?? null;
+        if (is_array($base)) {
+            $vazio = [
+                'rua' => (string) ($base['endereco'] ?? ''),
+                'numero' => (string) ($base['end_numero'] ?? ''),
+                'complemento' => (string) ($base['end_complemento'] ?? ''),
+                'bairro' => (string) ($base['end_bairro'] ?? ''),
+                'cidade' => (string) ($base['end_cidade'] ?? ''),
+                'uf' => (string) ($base['end_uf'] ?? ''),
+                'cep' => (string) ($base['end_cep'] ?? ''),
+            ];
+            // Se só há texto legado em endereco e não há CEP, deixa a rua com o texto.
+            if ($vazio['cep'] === '' && $vazio['numero'] === '' && trim((string) ($proc['resp_endereco'] ?? '')) !== '' && $vazio['rua'] === '') {
+                $vazio['rua'] = (string) $proc['resp_endereco'];
+            }
+        } elseif (trim((string) ($proc['resp_endereco'] ?? '')) !== '') {
+            $vazio['rua'] = (string) $proc['resp_endereco'];
+        }
+        if ($reenvio === []) {
+            return $vazio;
+        }
+        $mapa = [
+            'rua' => 'resp_endereco_rua',
+            'numero' => 'resp_end_numero',
+            'complemento' => 'resp_end_complemento',
+            'bairro' => 'resp_end_bairro',
+            'cidade' => 'resp_end_cidade',
+            'uf' => 'resp_end_uf',
+            'cep' => 'resp_end_cep',
+        ];
+        foreach ($mapa as $campo => $post) {
+            if (array_key_exists($post, $reenvio) && is_scalar($reenvio[$post])) {
+                $vazio[$campo] = trim((string) $reenvio[$post]);
+            }
+        }
+        return $vazio;
+    }
+
+    /**
+     * @return list<array<string,string>>
+     */
+    public function familiaresDaTela(array $proc, array $reenvio = []): array
+    {
+        $mae = [
+            'nome' => (string) ($proc['aluno_nome_mae'] ?? ''),
+            'telefone' => '',
+            'email' => '',
+            'endereco_rua' => '',
+            'end_numero' => '',
+            'end_complemento' => '',
+            'end_bairro' => '',
+            'end_cidade' => '',
+            'end_uf' => '',
+            'end_cep' => '',
+        ];
+        $pai = $mae;
+        $pai['nome'] = (string) ($proc['aluno_nome_pai'] ?? '');
+        $extras = [];
+
+        $respNome = mb_strtolower(trim((string) ($proc['resp_nome'] ?? '')));
+        foreach ($this->processos->listarResponsaveis((int) ($proc['id'] ?? 0)) as $i => $row) {
+            if ($i === 0 || !empty($row['is_financeiro'])) {
+                continue;
+            }
+            $vinculo = mb_strtolower(trim((string) ($row['tipo_vinculo'] ?? '')));
+            $bloco = [
+                'nome' => (string) ($row['nome'] ?? ''),
+                'telefone' => (string) ($row['telefone'] ?? ''),
+                'email' => (string) ($row['email'] ?? ''),
+                'endereco_rua' => (string) ($row['endereco'] ?? ''),
+                'end_numero' => (string) ($row['end_numero'] ?? ''),
+                'end_complemento' => (string) ($row['end_complemento'] ?? ''),
+                'end_bairro' => (string) ($row['end_bairro'] ?? ''),
+                'end_cidade' => (string) ($row['end_cidade'] ?? ''),
+                'end_uf' => (string) ($row['end_uf'] ?? ''),
+                'end_cep' => (string) ($row['end_cep'] ?? ''),
+                'parentesco' => $vinculo,
+            ];
+            if ($vinculo === 'mae' && $mae['telefone'] === '' && $mae['end_cep'] === '') {
+                $mae = array_merge($mae, $bloco);
+                $mae['nome'] = $mae['nome'] !== '' ? $mae['nome'] : (string) ($proc['aluno_nome_mae'] ?? '');
+                continue;
+            }
+            if ($vinculo === 'pai' && $pai['telefone'] === '' && $pai['end_cep'] === '') {
+                $pai = array_merge($pai, $bloco);
+                $pai['nome'] = $pai['nome'] !== '' ? $pai['nome'] : (string) ($proc['aluno_nome_pai'] ?? '');
+                continue;
+            }
+            if (mb_strtolower($bloco['nome']) === $respNome) {
+                continue;
+            }
+            $extras[] = $bloco;
+        }
+
+        if ($reenvio !== []) {
+            foreach (['nome' => 'aluno_nome_mae', 'telefone' => 'mae_telefone', 'email' => 'mae_email', 'endereco_rua' => 'mae_endereco_rua', 'end_numero' => 'mae_end_numero', 'end_complemento' => 'mae_end_complemento', 'end_bairro' => 'mae_end_bairro', 'end_cidade' => 'mae_end_cidade', 'end_uf' => 'mae_end_uf', 'end_cep' => 'mae_end_cep'] as $campo => $post) {
+                if (array_key_exists($post, $reenvio) && is_scalar($reenvio[$post])) {
+                    $mae[$campo] = trim((string) $reenvio[$post]);
+                }
+            }
+            foreach (['nome' => 'aluno_nome_pai', 'telefone' => 'pai_telefone', 'email' => 'pai_email', 'endereco_rua' => 'pai_endereco_rua', 'end_numero' => 'pai_end_numero', 'end_complemento' => 'pai_end_complemento', 'end_bairro' => 'pai_end_bairro', 'end_cidade' => 'pai_end_cidade', 'end_uf' => 'pai_end_uf', 'end_cep' => 'pai_end_cep'] as $campo => $post) {
+                if (array_key_exists($post, $reenvio) && is_scalar($reenvio[$post])) {
+                    $pai[$campo] = trim((string) $reenvio[$post]);
+                }
+            }
+            if (isset($reenvio['familiares']) && is_array($reenvio['familiares'])) {
+                $extras = [];
+                foreach ($reenvio['familiares'] as $extra) {
+                    if (!is_array($extra)) {
+                        continue;
+                    }
+                    $extras[] = [
+                        'nome' => trim((string) ($extra['nome'] ?? '')),
+                        'telefone' => trim((string) ($extra['telefone'] ?? '')),
+                        'email' => trim((string) ($extra['email'] ?? '')),
+                        'endereco_rua' => trim((string) ($extra['endereco'] ?? $extra['endereco_rua'] ?? '')),
+                        'end_numero' => trim((string) ($extra['end_numero'] ?? '')),
+                        'end_complemento' => trim((string) ($extra['end_complemento'] ?? '')),
+                        'end_bairro' => trim((string) ($extra['end_bairro'] ?? '')),
+                        'end_cidade' => trim((string) ($extra['end_cidade'] ?? '')),
+                        'end_uf' => trim((string) ($extra['end_uf'] ?? '')),
+                        'end_cep' => trim((string) ($extra['end_cep'] ?? '')),
+                        'parentesco' => trim((string) ($extra['parentesco'] ?? '')),
+                    ];
+                }
+            }
+        }
+
+        return ['mae' => $mae, 'pai' => $pai, 'extras' => $extras];
     }
 
     /** @param array<string,mixed> $input */

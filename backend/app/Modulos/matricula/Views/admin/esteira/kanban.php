@@ -2783,18 +2783,45 @@ document.addEventListener('DOMContentLoaded', function () {
                 return false;
             }
             var reservar = ev.submitter && ev.submitter.id === 'visita-reservar-btn';
-            if (!reservar) return;
-            var turma = formVisita.querySelector('[data-campo="turma_id"]');
-            var email = document.getElementById('visita_resp_email');
-            if (!turma || !turma.value) {
+            if (reservar) {
+                var turma = formVisita.querySelector('[data-campo="turma_id"]');
+                var email = document.getElementById('visita_resp_email');
+                if (!turma || !turma.value) {
+                    ev.preventDefault();
+                    alert('Escolha a turma pretendida para reservar a vaga.');
+                    return false;
+                }
+                if (!email || !email.value || email.value.indexOf('@') < 0) {
+                    ev.preventDefault();
+                    alert('Informe o e-mail do responsável para enviar o termo da reserva.');
+                    return false;
+                }
+            }
+            if (formVisita.getAttribute('data-enviando') === '1') {
                 ev.preventDefault();
-                alert('Escolha a turma pretendida para reservar a vaga.');
                 return false;
             }
-            if (!email || !email.value || email.value.indexOf('@') < 0) {
-                ev.preventDefault();
-                alert('Informe o e-mail do responsável para enviar o termo da reserva.');
-                return false;
+            formVisita.setAttribute('data-enviando', '1');
+            var textoLoading = reservar ? 'Reservando a vaga e enviando o termo…' : 'Salvando a visita…';
+            var btns = formVisita.querySelectorAll('button[type="submit"]');
+            btns.forEach(function (btn) {
+                btn.disabled = true;
+                if (ev.submitter && btn === ev.submitter) {
+                    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-2"></i>' + textoLoading;
+                }
+            });
+            if (!document.getElementById('visita-loading-overlay')) {
+                var overlay = document.createElement('div');
+                overlay.id = 'visita-loading-overlay';
+                overlay.className = 'fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/40 px-4';
+                overlay.setAttribute('role', 'status');
+                overlay.setAttribute('aria-live', 'assertive');
+                overlay.innerHTML = '<div class="w-full max-w-sm rounded-2xl bg-white p-6 text-center shadow-xl border border-gray-200">'
+                    + '<i class="fa-solid fa-spinner fa-spin text-2xl text-gray-700 mb-3"></i>'
+                    + '<p class="text-base font-semibold text-gray-900">' + textoLoading + '</p>'
+                    + '<p class="text-sm text-gray-500 mt-2">Aguarde. Não feche esta página.</p>'
+                    + '</div>';
+                document.body.appendChild(overlay);
             }
         });
     }

@@ -40,8 +40,25 @@ class MatriculaFamiliaPublicoController extends \App\Core\BaseController
             return;
         }
         $flash = $this->getFlashMessage();
-        $ok = is_array($flash) && ($flash['type'] ?? '') === 'success' ? (string) $flash['message'] : null;
-        $erros = is_array($flash) && ($flash['type'] ?? '') === 'error' ? [(string) $flash['message']] : [];
+        $ok = null;
+        $erros = [];
+        // Flash de outra tela (ex.: assinatura OTP) não pode aparecer na ficha.
+        if (is_array($flash)) {
+            $msg = (string) ($flash['message'] ?? '');
+            $baixa = mb_strtolower($msg);
+            $alheio = str_contains($baixa, 'assinatura')
+                || str_contains($baixa, 'assinar')
+                || str_contains($baixa, 'código')
+                || str_contains($baixa, 'codigo')
+                || str_contains($baixa, 'aceite');
+            if ($msg !== '' && !$alheio) {
+                if (($flash['type'] ?? '') === 'success') {
+                    $ok = $msg;
+                } elseif (($flash['type'] ?? '') === 'error') {
+                    $erros = [$msg];
+                }
+            }
+        }
         $this->renderFicha($proc, [], $erros, $ok);
     }
 

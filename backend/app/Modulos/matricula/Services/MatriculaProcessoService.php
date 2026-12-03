@@ -633,6 +633,20 @@ class MatriculaProcessoService
             }
         }
         if ($responsaveis === [] && trim((string) ($post['resp_nome'] ?? '')) !== '') {
+            $logradouro = trim((string) ($post['resp_endereco_rua'] ?? $post['resp_endereco'] ?? ''));
+            $endParts = [
+                'aluno_endereco' => $logradouro,
+                'aluno_end_numero' => trim((string) ($post['resp_end_numero'] ?? '')),
+                'aluno_end_complemento' => trim((string) ($post['resp_end_complemento'] ?? '')),
+                'aluno_end_bairro' => trim((string) ($post['resp_end_bairro'] ?? '')),
+                'aluno_end_cidade' => trim((string) ($post['resp_end_cidade'] ?? '')),
+                'aluno_end_uf' => strtoupper(trim((string) ($post['resp_end_uf'] ?? ''))),
+                'aluno_end_cep' => trim((string) ($post['resp_end_cep'] ?? '')),
+            ];
+            $enderecoMontado = $this->montarEnderecoAluno($endParts);
+            if ($logradouro === '' && $enderecoMontado !== '') {
+                $logradouro = $enderecoMontado;
+            }
             $responsaveis[] = [
                 'nome' => trim((string) $post['resp_nome']),
                 'documento' => $post['resp_cpf'] ?? null,
@@ -640,7 +654,13 @@ class MatriculaProcessoService
                 'email' => $post['resp_email'] ?? null,
                 'telefone' => $post['resp_telefone'] ?? null,
                 'tipo_vinculo' => $post['resp_parentesco'] ?? null,
-                'endereco' => $post['resp_endereco'] ?? null,
+                'endereco' => $logradouro !== '' ? $logradouro : ($enderecoMontado !== '' ? $enderecoMontado : ($post['resp_endereco'] ?? null)),
+                'end_cep' => $endParts['aluno_end_cep'] !== '' ? $endParts['aluno_end_cep'] : null,
+                'end_numero' => $endParts['aluno_end_numero'] !== '' ? $endParts['aluno_end_numero'] : null,
+                'end_complemento' => $endParts['aluno_end_complemento'] !== '' ? $endParts['aluno_end_complemento'] : null,
+                'end_bairro' => $endParts['aluno_end_bairro'] !== '' ? $endParts['aluno_end_bairro'] : null,
+                'end_cidade' => $endParts['aluno_end_cidade'] !== '' ? $endParts['aluno_end_cidade'] : null,
+                'end_uf' => $endParts['aluno_end_uf'] !== '' ? substr($endParts['aluno_end_uf'], 0, 2) : null,
                 'is_financeiro' => 1,
                 'is_pedagogico' => 1,
                 'percentual' => 100,
@@ -2826,8 +2846,24 @@ HTML;
         foreach ($rows as $r) {
             $cfg[$r['config_key']] = $r['config_value'];
         }
+        $ehMarcaPlataforma = static function (string $texto): bool {
+            $n = mb_strtolower(trim(preg_replace('/\s+/', ' ', $texto) ?? $texto));
+            return $n === 'educatudo' || $n === 'educa tudo';
+        };
+
+        $nome = trim((string) ($cfg['escola_nome'] ?? $cfg['nome_escola'] ?? ''));
+        if ($nome === '' || $ehMarcaPlataforma($nome)) {
+            $titulo = trim((string) ($cfg['system_title'] ?? ''));
+            if ($titulo !== '' && !$ehMarcaPlataforma($titulo)) {
+                $nome = $titulo;
+            }
+        }
+        if ($nome === '' || $ehMarcaPlataforma($nome)) {
+            $nome = 'Escola';
+        }
+
         return [
-            'nome' => $cfg['nome_escola'] ?? $cfg['system_title'] ?? 'Escola',
+            'nome' => $nome,
             'cnpj' => $cfg['cnpj'] ?? '',
             'endereco' => $cfg['endereco'] ?? '',
             'cidade' => $cfg['cidade'] ?? '',

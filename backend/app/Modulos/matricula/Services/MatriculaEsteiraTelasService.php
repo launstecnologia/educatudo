@@ -352,6 +352,8 @@ class MatriculaEsteiraTelasService
             'guarda' => $this->ficha->guardaDaTela($proc, $reenvio),
             'saude' => $this->ficha->saudeDaTela($proc, $reenvio),
             'outro_pagante' => $this->ficha->outroPaganteDaTela($proc, $reenvio),
+            'resp_endereco_campos' => $this->ficha->enderecoResponsavelDaTela($proc, $reenvio),
+            'familiares' => $this->ficha->familiaresDaTela($proc, $reenvio),
             'documentos_exigidos' => $this->ficha->checklistDocumentos($proc),
             'pendencias' => $this->pendenciasAbertas((int) $proc['id']),
             'erros' => $erros,
