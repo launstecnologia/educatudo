@@ -40,6 +40,39 @@ foreach ((array) ($ocultar_periodos_portal ?? []) as $periodoOculto) {
         $ocultarPeriodosPortal[$periodoOculto] = true;
     }
 }
+$temMatriculaAtivaBoletim = false;
+$dataSaidaTransferencia = '';
+foreach ((array) ($matriculas ?? []) as $matriculaBoletim) {
+    if (!is_array($matriculaBoletim)) {
+        continue;
+    }
+    $statusMatriculaBoletim = (string) ($matriculaBoletim['status'] ?? '');
+    $saidaMatriculaBoletim = substr(trim((string) ($matriculaBoletim['data_saida'] ?? '')), 0, 10);
+    if ($statusMatriculaBoletim === 'ativa' && $saidaMatriculaBoletim === '') {
+        $temMatriculaAtivaBoletim = true;
+    }
+    if ($statusMatriculaBoletim !== 'ativa' && $saidaMatriculaBoletim !== '' && $saidaMatriculaBoletim > $dataSaidaTransferencia) {
+        $dataSaidaTransferencia = $saidaMatriculaBoletim;
+    }
+}
+$alunoTransferido = !$temMatriculaAtivaBoletim && $dataSaidaTransferencia !== '';
+if (!$alunoTransferido) {
+    $situacaoCapaBoletim = mb_strtolower(trim((string) ($capa['situacao'] ?? '')), 'UTF-8');
+    if ($situacaoCapaBoletim === 'transferido') {
+        $alunoTransferido = true;
+        $ocultarPeriodosPortal[4] = true;
+    }
+}
+if ($alunoTransferido && $dataSaidaTransferencia !== '') {
+    foreach ($periodosQuadro as $periodoTransferido) {
+        $periodoTransferido = (int) $periodoTransferido;
+        $intervaloTransferido = \App\Core\PeriodoLetivo::intervalo($anoFicha, $periodoTransferido);
+        $fimTransferido = substr(trim((string) ($intervaloTransferido['fim'] ?? '')), 0, 10);
+        if ($fimTransferido !== '' && $dataSaidaTransferencia < $fimTransferido) {
+            $ocultarPeriodosPortal[$periodoTransferido] = true;
+        }
+    }
+}
 if ($ocultarPeriodosPortal !== []) {
     $periodosQuadro = array_values(array_filter(
         $periodosQuadro,
@@ -84,6 +117,9 @@ if (($ocultarPeriodosPortal ?? []) !== [] && $layoutFaixas !== []) {
                 continue;
             }
             $periodoColuna = (int) ($colunaLayout['periodo'] ?? 0);
+            if ($alunoTransferido && $periodoColuna === 0) {
+                continue;
+            }
             if ($periodoColuna > 0 && isset($ocultarPeriodosPortal[$periodoColuna])) {
                 continue;
             }
@@ -483,7 +519,8 @@ $rotuloAbaFicha = static function (array $f): array {
                     }
                 }
             }
-            $mostrarMediaFinalColagLayout = !$temMediaFinalLayout
+            $mostrarMediaFinalColagLayout = !$alunoTransferido
+                && !$temMediaFinalLayout
                 && isset($servicoColag)
                 && $resultadosColag !== [];
             if ($mostrarMediaFinalColagLayout) {
@@ -657,7 +694,7 @@ $rotuloAbaFicha = static function (array $f): array {
         </div>
         <?php else: ?>
         <?php
-        $mostrarMediaFinalColag = isset($servicoColag) && $resultadosColag !== [];
+        $mostrarMediaFinalColag = !$alunoTransferido && isset($servicoColag) && $resultadosColag !== [];
         $periodosMedia = [];
         foreach ($periodosQuadro as $periodoMedia) {
             $periodoMedia = (int) $periodoMedia;

@@ -1498,7 +1498,7 @@ class Boletim26ColagService
             return $linhas;
         }
         foreach ($linhas as $i => $linha) {
-            if (!is_numeric($linha['resultado'] ?? null)) {
+            if (!empty($linha['chegada_meio_ano']) || !is_numeric($linha['resultado'] ?? null)) {
                 continue;
             }
             $linhas[$i]['resultado'] = $this->meio(min(10.0, (float) $linha['resultado'] + 1.0));
@@ -3108,9 +3108,10 @@ class Boletim26ColagService
                 continue;
             }
             if ($achada['nota'] !== null) {
-                $valor = $this->meio($achada['nota']);
+                $valor = round((float) $achada['nota'], 2);
                 $linhas[$i]['resultado'] = $valor;
                 $linhas[$i]['media_bim'] = $valor;
+                $linhas[$i]['chegada_meio_ano'] = true;
             }
             if ($achada['faltas'] !== null) {
                 $linhas[$i]['faltas'] = $achada['faltas'];

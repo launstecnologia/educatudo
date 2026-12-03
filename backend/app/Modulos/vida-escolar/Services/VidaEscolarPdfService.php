@@ -143,11 +143,144 @@ class VidaEscolarPdfService
     /** @return array<string,mixed> */
     private function turmaDoBoletim(array $prontuario): array
     {
-        $turmaId = (int) ($prontuario['quadro']['ficha']['turma_id'] ?? $prontuario['matricula']['turma_id'] ?? $prontuario['aluno']['turma_id'] ?? 0);
-        if ($turmaId > 0) {
-            return $this->db->fetch('SELECT id, curso_novo_id, serie_id FROM turmas WHERE id = :id LIMIT 1', ['id' => $turmaId]) ?: [];
+        $turmaId = (int) ($prontuario['quadro']['ficha']['turma_id'] ?? 0);
+        if ($turmaId <= 0) {
+            $turmaId = $this->turmaRegularDoAno(
+                (int) ($prontuario['aluno']['id'] ?? 0),
+                (int) ($prontuario['quadro']['ficha']['ano_letivo'] ?? $prontuario['matricula']['ano_letivo'] ?? 0)
+            );
         }
-        return $this->db->fetch('SELECT t.id, t.curso_novo_id, t.serie_id FROM alunos a INNER JOIN turmas t ON t.id = a.turma_id WHERE a.id = :id LIMIT 1', ['id' => (int) ($prontuario['aluno']['id'] ?? 0)]) ?: [];
+        if ($turmaId <= 0) {
+            $turmaId = (int) ($prontuario['matricula']['turma_id'] ?? $prontuario['aluno']['turma_id'] ?? 0);
+        }
+        if ($turmaId > 0) {
+            return $this->db->fetch(
+                "SELECT t.id, t.nome, t.serie, t.curso_novo_id, t.serie_id,
+                        COALESCE(c.tipo, 'regular') AS curso_tipo
+                 FROM turmas t
+                 LEFT JOIN curso c ON c.id = t.curso_novo_id
+                 WHERE t.id = :id
+                 LIMIT 1",
+                ['id' => $turmaId]
+            ) ?: [];
+        }
+        return $this->db->fetch(
+            "SELECT t.id, t.nome, t.serie, t.curso_novo_id, t.serie_id,
+                    COALESCE(c.tipo, 'regular') AS curso_tipo
+             FROM alunos a
+             INNER JOIN turmas t ON t.id = a.turma_id
+             LEFT JOIN curso c ON c.id = t.curso_novo_id
+             WHERE a.id = :id
+             LIMIT 1",
+            ['id' => (int) ($prontuario['aluno']['id'] ?? 0)]
+        ) ?: [];
+    }
+
+    /**
+     * O cabeçalho do PDF segue a turma da ficha baixada.
+     * No boletim oficial, turma de itinerário (curso extra) não substitui a turma regular do ano.
+     *
+     * @param array<string,string> $vars
+     * @param array<string,mixed> $prontuario
+     */
+    private function aplicarTurmaDaFicha(array &$vars, array $prontuario): void
+    {
+        $ficha = is_array($prontuario['quadro']['ficha'] ?? null) ? $prontuario['quadro']['ficha'] : [];
+        if ((int) ($ficha['id'] ?? 0) <= 0) {
+            return;
+        }
+        $turma = $this->turmaDoBoletim($prontuario);
+        $cursoTipo = strtolower(trim((string) ($turma['curso_tipo'] ?? 'regular')));
+        $fichaEhOficial = $this->fichaEhBoletimOficial($prontuario, (int) ($ficha['id'] ?? 0));
+        if ($fichaEhOficial && $cursoTipo === 'extra') {
+            $regularId = $this->turmaRegularDoAno(
+                (int) ($prontuario['aluno']['id'] ?? $ficha['aluno_id'] ?? 0),
+                (int) ($ficha['ano_letivo'] ?? 0)
+            );
+            if ($regularId > 0 && $regularId !== (int) ($turma['id'] ?? 0)) {
+                $regular = $this->db->fetch(
+                    "SELECT t.id, t.nome, t.serie, t.curso_novo_id, t.serie_id,
+                            COALESCE(c.tipo, 'regular') AS curso_tipo
+                     FROM turmas t
+                     LEFT JOIN curso c ON c.id = t.curso_novo_id
+                     WHERE t.id = :id
+                     LIMIT 1",
+                    ['id' => $regularId]
+                );
+                if (is_array($regular) && trim((string) ($regular['nome'] ?? '')) !== '') {
+                    $turma = $regular;
+                }
+            }
+        }
+        $nome = trim((string) ($turma['nome'] ?? ''));
+        if ($nome === '') {
+            return;
+        }
+        $serie = trim((string) ($turma['serie'] ?? ''));
+        $vars['turma_nome'] = htmlspecialchars($nome, ENT_QUOTES, 'UTF-8');
+        $vars['turma_frase'] = ' na turma <span class="destaque">' . $vars['turma_nome'] . '</span>'
+            . ($serie !== '' ? ' (' . htmlspecialchars($serie, ENT_QUOTES, 'UTF-8') . ')' : '');
+        if ($serie !== '') {
+            $vars['serie'] = htmlspecialchars($serie, ENT_QUOTES, 'UTF-8');
+            $vars['organizacao'] = $vars['serie'];
+        }
+    }
+
+    /**
+     * @param array<string,mixed> $prontuario
+     */
+    private function fichaEhBoletimOficial(array $prontuario, int $fichaId): bool
+    {
+        foreach ((array) ($prontuario['fichas'] ?? []) as $fichaLista) {
+            if (!is_array($fichaLista) || (int) ($fichaLista['id'] ?? 0) !== $fichaId) {
+                continue;
+            }
+            $curso = strtolower(trim((string) ($fichaLista['curso_tipo'] ?? 'regular')));
+            $finalidade = strtolower(trim((string) ($fichaLista['boletim_finalidade'] ?? 'oficial')));
+            $rotulo = mb_strtolower((string) ($fichaLista['aba_rotulo'] ?? '') . ' ' . (string) ($fichaLista['turma_nome'] ?? ''), 'UTF-8');
+            if ($curso === 'extra' || $finalidade === 'complementar' || strpos($rotulo, 'itiner') !== false) {
+                return false;
+            }
+            return true;
+        }
+        return true;
+    }
+
+    private function turmaRegularDoAno(int $alunoId, int $ano): int
+    {
+        if ($alunoId <= 0) {
+            return 0;
+        }
+        try {
+            $temCurso = $this->db->fetch("SHOW TABLES LIKE 'curso'");
+        } catch (\Throwable $e) {
+            $temCurso = false;
+        }
+        $joinCurso = $temCurso
+            ? "LEFT JOIN curso c ON c.id = t.curso_novo_id"
+            : '';
+        $filtroRegular = $temCurso
+            ? "AND COALESCE(c.tipo, 'regular') <> 'extra'"
+            : '';
+        $sql = "SELECT m.turma_id
+                FROM matricula m
+                INNER JOIN turmas t ON t.id = m.turma_id
+                {$joinCurso}
+                LEFT JOIN ano_letivo al ON al.id = m.ano_letivo_id
+                WHERE m.aluno_id = :aid
+                  {$filtroRegular}";
+        $params = ['aid' => $alunoId];
+        if ($ano > 0) {
+            $sql .= ' AND al.ano = :ano';
+            $params['ano'] = $ano;
+        }
+        $sql .= " ORDER BY (m.status = 'ativa') DESC, m.data_entrada DESC, m.id DESC LIMIT 1";
+        try {
+            $row = $this->db->fetch($sql, $params);
+        } catch (\Throwable $e) {
+            return 0;
+        }
+        return (int) ($row['turma_id'] ?? 0);
     }
 
     private function extrairCssHtml(string $html): string
@@ -475,6 +608,7 @@ class VidaEscolarPdfService
                 ENT_QUOTES,
                 'UTF-8'
             );
+        $this->aplicarTurmaDaFicha($vars, $prontuario);
         return $vars;
     }
 
