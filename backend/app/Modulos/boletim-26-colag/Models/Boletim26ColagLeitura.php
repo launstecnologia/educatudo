@@ -446,7 +446,7 @@ class Boletim26ColagLeitura
         $vistos = [];
         foreach ($rows as $row) {
             $payload = json_decode((string) ($row['payload_json'] ?? ''), true);
-            if (!is_array($payload)) {
+            if (!is_array($payload) || !array_key_exists('bimestres_atuais', $payload)) {
                 continue;
             }
             $ano = (int) ($payload['ano_letivo'] ?? 0);
@@ -478,6 +478,7 @@ class Boletim26ColagLeitura
                     'ano' => $ano,
                 ];
             }
+            break;
         }
 
         return $out;

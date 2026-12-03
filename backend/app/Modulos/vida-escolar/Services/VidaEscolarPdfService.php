@@ -59,6 +59,12 @@ class VidaEscolarPdfService
                 $modelo, $vars, (int) ($prontuario['aluno']['id'] ?? 0), (int) ($this->turmaDoBoletim($prontuario)['id'] ?? 0),
                 (int) ($prontuario['quadro']['ficha']['ano_letivo'] ?? $prontuario['matricula']['ano_letivo'] ?? 0)
             );
+            if (\App\Modulos\Boletim26Colag\Services\Boletim26ColagService::ativo()) {
+                $quadroDetalhe = is_array($prontuario['quadro'] ?? null) ? $prontuario['quadro'] : [];
+                $htmlDetalhe = $this->prepararQuadroHtmlParaPdf($this->quadroHtml($quadroDetalhe, $periodos));
+                $vars['quadro_notas_html'] = $htmlDetalhe;
+                $vars['boletim_html'] = $htmlDetalhe;
+            }
             return ['html' => $this->modelos->renderHtml($modelo, $vars, ModeloDocumentoService::estiloDoModelo($modelo), $config), 'modelo' => $modelo];
         }
         $codigo = self::CODIGO_BOLETIM;
@@ -786,15 +792,19 @@ class VidaEscolarPdfService
                 if ($this->periodoInterrompidoPorTransferencia($alunoQuadroId, $anoQuadro, (int) $p)) {
                     $c = ['nota' => null, 'faltas' => null, 'origem' => 'colag'];
                 } else {
+                    $origemExterna = is_array($c) && ($c['origem'] ?? '') === 'externa';
                     $notaColag = $this->notaColag($resultadosColag, (int) $p, $materiaId, $nome);
                     if ($notaColag !== null) {
                         if (!is_array($c)) {
                             $c = ['nota' => $notaColag, 'faltas' => null, 'origem' => 'colag'];
                         } else {
                             $c['nota'] = $notaColag;
-                            $c['origem'] = 'colag';
+                            if (!$origemExterna) {
+                                $c['origem'] = 'colag';
+                            }
                         }
-                    } elseif (is_array($c) && ($c['origem'] ?? '') === 'externa' && ($c['nota'] ?? '') !== '' && $c['nota'] !== null) {
+                    }
+                    if ($origemExterna && is_array($c) && ($c['nota'] ?? '') !== '' && $c['nota'] !== null) {
                         $temNotaExterna = true;
                     }
                 }

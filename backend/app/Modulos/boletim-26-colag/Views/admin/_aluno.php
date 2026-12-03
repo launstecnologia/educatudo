@@ -205,6 +205,7 @@ foreach ($demonstrativos as $demoBoletim) {
             $gradeBoletim[$nomeGrade][$bimestreGrade] = [
                 'resultado' => $linhaBoletim['resultado'] ?? null,
                 'faltas' => $linhaBoletim['faltas'] ?? null,
+                'externa' => !empty($linhaBoletim['chegada_meio_ano']),
             ];
             $temLinha = true;
         }
@@ -292,9 +293,12 @@ usort($ordemBoletim, static function (string $a, string $b) use ($chaveOrdemAlfa
                     <td class="px-3 py-2 text-left font-semibold text-gray-900 whitespace-nowrap"><?= htmlspecialchars($nomeGrade, ENT_QUOTES, 'UTF-8') ?></td>
                     <?php foreach ($bimestresBoletim as $bimestreColuna): ?>
                     <?php
-                    $ocultarBimestre = ($boletimAteBimestre !== null && (int) $bimestreColuna > $boletimAteBimestre)
-                        || !empty($bimestresInterrompidos[(int) $bimestreColuna]);
                     $celulaGrade = $gradeBoletim[$nomeGrade][$bimestreColuna] ?? ['resultado' => null, 'faltas' => null];
+                    $notaDaFicha = !empty($celulaGrade['externa']) && is_numeric($celulaGrade['resultado'] ?? null);
+                    $ocultarBimestre = !$notaDaFicha && (
+                        ($boletimAteBimestre !== null && (int) $bimestreColuna > $boletimAteBimestre)
+                        || !empty($bimestresInterrompidos[(int) $bimestreColuna])
+                    );
                     $notaGrade = $ocultarBimestre ? null : ($celulaGrade['resultado'] ?? null);
                     $faltaGrade = $ocultarBimestre ? null : ($celulaGrade['faltas'] ?? null);
                     $notaBaixa = $notaMinima !== null && is_numeric($notaGrade) && (float) $notaGrade < $notaMinima;

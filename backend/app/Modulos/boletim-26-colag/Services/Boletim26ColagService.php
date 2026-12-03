@@ -1349,6 +1349,7 @@ class Boletim26ColagService
                 'faltas' => array_key_exists((int) $materiaId, $faltas) ? $faltas[(int) $materiaId] : null,
             ];
         }
+        $linhas = $this->aplicarNotaChegadaMeioAno($linhas, $alunoId, $bimestre, $ano);
 
         return [
             'bimestre' => $bimestre,
@@ -3254,7 +3255,7 @@ class Boletim26ColagService
             if ($mid > 0 && (int) $nota['materia_id'] === $mid) {
                 return $nota;
             }
-            if ($porNome === null && $nome !== '' && $this->chaveOrdem((string) $nota['componente']) === $nome) {
+            if ($porNome === null && $nome !== '' && $this->mesmaDisciplina($nome, $this->chaveOrdem((string) $nota['componente']))) {
                 $porNome = $nota;
             }
         }
@@ -4474,6 +4475,28 @@ class Boletim26ColagService
         }
 
         return $base !== '' ? $base : 'MAT';
+    }
+
+    private function mesmaDisciplina(string $a, string $b): bool
+    {
+        if ($a === '' || $b === '') {
+            return false;
+        }
+        if ($a === $b) {
+            return true;
+        }
+        $canon = static function (string $nome): string {
+            if ($nome === 'portugues' || str_contains($nome, 'lingua portuguesa')) {
+                return 'lingua portuguesa';
+            }
+            if ($nome === 'ed fisica' || $nome === 'educacao fisica' || str_contains($nome, 'educacao fisica')) {
+                return 'educacao fisica';
+            }
+
+            return $nome;
+        };
+
+        return $canon($a) === $canon($b);
     }
 
     private function chaveOrdem(string $nome): string
