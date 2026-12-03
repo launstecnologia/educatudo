@@ -31,8 +31,71 @@ class BibliotecaCirculacaoAdminController extends \App\Painel\Admin\Controllers\
             'filtros' => $filtros,
             'pagination' => $pagina,
             'config' => $model->config(),
+            'prazo_sugerido' => $this->circulacao()->sugerirPrevistoPara(),
             'hoje' => date('Y-m-d'),
+            'abrir_emprestimo' => !empty($_GET['novo']),
         ]);
+    }
+
+    public function buscarLeitoresEmprestimo(): void
+    {
+        if (!$this->pronto('biblioteca_circulacao')) {
+            return;
+        }
+        $q = $this->termo('q');
+        if (mb_strlen($q) < 2) {
+            $this->json(['itens' => []]);
+            return;
+        }
+        $model = $this->circulacao()->model();
+        $itens = [];
+        foreach ($model->buscarPessoas($q) as $pessoa) {
+            $tipo = (string) ($pessoa['tipo_referencia'] ?? '');
+            $referenciaId = (int) ($pessoa['id'] ?? 0);
+            $leitor = $model->obterLeitorPorReferencia($tipo, $referenciaId);
+            $itens[] = [
+                'tipo_referencia' => $tipo,
+                'referencia_id' => $referenciaId,
+                'leitor_id' => $leitor !== null ? (int) $leitor['id'] : null,
+                'nome' => (string) ($pessoa['nome'] ?? ''),
+                'identificador' => (string) ($pessoa['identificador'] ?? ''),
+                'turma_nome' => (string) ($pessoa['turma_nome'] ?? ''),
+                'serie' => (string) ($pessoa['serie'] ?? ''),
+            ];
+        }
+        $this->json(['itens' => $itens]);
+    }
+
+    public function buscarExemplaresEmprestimo(): void
+    {
+        if (!$this->pronto('biblioteca_circulacao')) {
+            return;
+        }
+        $q = $this->termo('q');
+        if (mb_strlen($q) < 1) {
+            $this->json(['itens' => []]);
+            return;
+        }
+        $model = $this->circulacao()->model();
+        $linhas = $model->listarExemplares(['q' => $q], 20, 0);
+        $itens = [];
+        foreach ($linhas as $linha) {
+            $status = (string) ($linha['status'] ?? '');
+            if (!in_array($status, ['disponivel', 'reservado'], true)) {
+                continue;
+            }
+            $itens[] = [
+                'id' => (int) ($linha['id'] ?? 0),
+                'tombo' => (string) ($linha['tombo'] ?? ''),
+                'titulo' => (string) ($linha['obra_titulo'] ?? ''),
+                'status' => $status,
+                'localizacao' => (string) ($linha['localizacao'] ?? ''),
+            ];
+            if (count($itens) >= 15) {
+                break;
+            }
+        }
+        $this->json(['itens' => $itens]);
     }
 
     public function salvarEmprestimo(): void
@@ -46,26 +109,46 @@ class BibliotecaCirculacaoAdminController extends \App\Painel\Admin\Controllers\
             return;
         }
         $model = $this->circulacao()->model();
-        $codigo = strtoupper(trim((string) ($_POST['codigo'] ?? '')));
-        $exemplar = $model->obterExemplarPorCodigo($codigo);
+        $exemplarId = (int) ($_POST['exemplar_id'] ?? 0);
+        $exemplar = $exemplarId > 0 ? $model->obterExemplar($exemplarId) : null;
         if ($exemplar === null) {
-            $this->setFlashMessage('Exemplar não encontrado para este tombo ou código.', 'error');
-            $this->redirect('/admin/biblioteca/emprestimos');
+            $codigo = strtoupper(trim((string) ($_POST['codigo'] ?? '')));
+            $exemplar = $codigo !== '' ? $model->obterExemplarPorCodigo($codigo) : null;
+        }
+        if ($exemplar === null) {
+            $this->setFlashMessage('Selecione um exemplar disponível pelo tombo ou pela busca.', 'error');
+            $this->redirect('/admin/biblioteca/emprestimos?novo=1');
             return;
         }
+
+        $leitorId = (int) ($_POST['leitor_id'] ?? 0);
+        if ($leitorId <= 0) {
+            $tipo = (string) ($_POST['tipo_referencia'] ?? '');
+            $referenciaId = (int) ($_POST['referencia_id'] ?? 0);
+            $vinculo = $this->catalogo()->vincularLeitor($tipo, $referenciaId, $this->operadorId());
+            if (empty($vinculo['ok']) || empty($vinculo['id'])) {
+                $this->setFlashMessage((string) ($vinculo['erro'] ?? 'Selecione o aluno, professor ou usuário.'), 'error');
+                $this->redirect('/admin/biblioteca/emprestimos?novo=1');
+                return;
+            }
+            $leitorId = (int) $vinculo['id'];
+        }
+
+        $previsto = trim((string) ($_POST['previsto_para'] ?? ''));
         $resultado = $this->circulacao()->emprestar(
             (int) $exemplar['id'],
-            (int) ($_POST['leitor_id'] ?? 0),
+            $leitorId,
             $this->operadorId(),
             'admin',
             $excecao,
-            trim((string) ($_POST['motivo_excecao'] ?? ''))
+            trim((string) ($_POST['motivo_excecao'] ?? '')),
+            $previsto !== '' ? $previsto : null
         );
         $msg = 'Empréstimo registrado';
         if (!empty($resultado['ok'])) {
             $msg .= ' até ' . date('d/m/Y', strtotime((string) $resultado['previsto_para'])) . ' (' . $resultado['titulo'] . ').';
         }
-        $this->concluir($resultado, $msg, '/admin/biblioteca/emprestimos');
+        $this->concluir($resultado, $msg, empty($resultado['ok']) ? '/admin/biblioteca/emprestimos?novo=1' : '/admin/biblioteca/emprestimos');
     }
 
     public function renovar($id): void

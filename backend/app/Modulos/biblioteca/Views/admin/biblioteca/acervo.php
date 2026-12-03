@@ -33,7 +33,7 @@ include __DIR__ . '/_cabecalho.php';
             <tr><td colspan="5" class="px-4 py-8 text-center text-gray-500">Nenhuma obra encontrada.</td></tr>
         <?php else: foreach ($obras as $obra): ?>
             <tr class="border-t border-gray-100">
-                <td class="px-4 py-3"><a class="text-primary font-medium" href="<?= biblioteca_h($base . '/admin/biblioteca/acervo/' . (int) $obra['id']) ?>"><?= biblioteca_h($obra['titulo']) ?></a></td>
+                <td class="px-4 py-3"><a class="text-accent font-medium" href="<?= biblioteca_h($base . '/admin/biblioteca/acervo/' . (int) $obra['id']) ?>"><?= biblioteca_h($obra['titulo']) ?></a></td>
                 <td class="px-4 py-3"><?= biblioteca_h($obra['autores']) ?></td>
                 <td class="px-4 py-3"><?= biblioteca_h($obra['isbn']) ?></td>
                 <td class="px-4 py-3"><?= biblioteca_h($obra['categoria_nome']) ?></td>

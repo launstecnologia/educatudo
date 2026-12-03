@@ -12,12 +12,24 @@ $base = defined('URL') ? URL : '';
             <p class="text-sm text-gray-500">Gestão do acervo e circulação de livros.</p>
         </div>
     </div>
-    <a href="<?= biblioteca_h($base . '/admin/biblioteca/emprestimos') ?>" class="btn-primary-custom inline-flex items-center rounded-xl px-4 py-2.5 text-sm font-semibold shadow-sm">
+    <button type="button"
+            data-csp-click="openEmprestimoDrawer"
+            class="btn-primary-custom inline-flex items-center rounded-xl px-4 py-2.5 text-sm font-semibold shadow-sm">
         <i class="fa-solid fa-plus mr-2" aria-hidden="true"></i> Novo empréstimo
-    </a>
+    </button>
 </div>
 <?php if (!empty($flash_message)): ?>
     <div class="mb-4 rounded-lg px-4 py-3 text-sm <?= ($flash_type ?? '') === 'success' ? 'bg-green-50 text-green-800' : 'bg-red-50 text-red-800' ?>">
         <?= biblioteca_h($flash_message) ?>
     </div>
 <?php endif; ?>
+<script>
+if (typeof window.openEmprestimoDrawer !== 'function') {
+    window.openEmprestimoDrawer = function () {
+        window.location.href = <?= json_encode($base . '/admin/biblioteca/emprestimos?novo=1', JSON_UNESCAPED_SLASHES) ?>;
+    };
+}
+if (typeof window.closeEmprestimoDrawer !== 'function') {
+    window.closeEmprestimoDrawer = function () {};
+}
+</script>

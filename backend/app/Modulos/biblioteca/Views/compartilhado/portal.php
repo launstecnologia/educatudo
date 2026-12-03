@@ -67,7 +67,7 @@ $aba = $aba ?? 'catalogo';
                     <form method="post" action="<?= biblioteca_h($destino . '/reservas') ?>" class="mt-3">
                         <input type="hidden" name="_token" value="<?= biblioteca_h($csrf_token) ?>">
                         <input type="hidden" name="obra_id" value="<?= (int) $obra['id'] ?>">
-                        <button class="text-sm text-primary" type="submit">Reservar</button>
+                        <button class="text-sm text-accent" type="submit">Reservar</button>
                     </form>
                     <?php endif; ?>
                 </article>

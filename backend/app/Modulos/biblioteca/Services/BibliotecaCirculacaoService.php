@@ -18,11 +18,25 @@ class BibliotecaCirculacaoService
         return $this->model;
     }
 
-    public function emprestar(int $exemplarId, int $leitorId, int $operadorId, string $operadorTipo, bool $excecao, string $motivo): array
+    public function sugerirPrevistoPara(?string $hoje = null): string
     {
+        $inicio = new \DateTimeImmutable($hoje ?: 'today');
+
+        return $this->vencimento($inicio, $this->model->config());
+    }
+
+    public function emprestar(
+        int $exemplarId,
+        int $leitorId,
+        int $operadorId,
+        string $operadorTipo,
+        bool $excecao,
+        string $motivo,
+        ?string $previstoPara = null
+    ): array {
         $this->expirarReservas();
 
-        return $this->transacao(function () use ($exemplarId, $leitorId, $operadorId, $operadorTipo, $excecao, $motivo) {
+        return $this->transacao(function () use ($exemplarId, $leitorId, $operadorId, $operadorTipo, $excecao, $motivo, $previstoPara) {
             $exemplar = $this->model->obterExemplar($exemplarId, true);
             if ($exemplar === null || (int) $exemplar['ativo'] !== 1) {
                 throw new BibliotecaOperacaoException('Exemplar não encontrado.');
@@ -86,7 +100,7 @@ class BibliotecaCirculacaoService
                 }
             }
 
-            $previsto = $this->vencimento(new \DateTimeImmutable($hoje), $config);
+            $previsto = $this->normalizarPrevisto($previstoPara, $hoje, $config);
             $id = $this->model->inserirEmprestimo([
                 'exemplar_id' => $exemplarId,
                 'leitor_id' => $leitorId,
@@ -449,6 +463,20 @@ class BibliotecaCirculacaoService
         if ($excecao && mb_strlen(trim($motivo)) < 5) {
             throw new BibliotecaOperacaoException('A exceção precisa de um motivo.');
         }
+    }
+
+    private function normalizarPrevisto(?string $previstoPara, string $hoje, array $config): string
+    {
+        $candidato = trim((string) $previstoPara);
+        if ($candidato !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $candidato)) {
+            $dt = \DateTimeImmutable::createFromFormat('Y-m-d', $candidato);
+            if ($dt instanceof \DateTimeImmutable && $dt->format('Y-m-d') === $candidato && $candidato >= $hoje) {
+                return $candidato;
+            }
+            throw new BibliotecaOperacaoException('A data de devolução precisa ser hoje ou uma data futura.');
+        }
+
+        return $this->vencimento(new \DateTimeImmutable($hoje), $config);
     }
 
     private function vencimento(\DateTimeImmutable $inicio, array $config): string

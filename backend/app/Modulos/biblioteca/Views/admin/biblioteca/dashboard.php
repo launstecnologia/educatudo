@@ -128,14 +128,14 @@ $trilhaItens = \App\Helpers\TrilhaAdmin::montar('', '', $trilha);
             <li class="flex items-center justify-between"><span class="inline-flex items-center gap-2 text-gray-700"><span class="h-2.5 w-2.5 rounded-full bg-blue-500"></span> Reservas aguardando</span><span class="rounded-full bg-blue-50 px-2 py-0.5 text-xs font-semibold text-blue-700"><?= $reservas ?></span></li>
             <li class="flex items-center justify-between"><span class="inline-flex items-center gap-2 text-gray-700"><span class="h-2.5 w-2.5 rounded-full bg-orange-500"></span> Exemplares em manutenção</span><span class="rounded-full bg-orange-50 px-2 py-0.5 text-xs font-semibold text-orange-700"><?= $manutencao ?></span></li>
         </ul>
-        <a href="<?= biblioteca_h($base . '/admin/biblioteca/pendencias') ?>" class="mt-5 inline-flex text-sm font-medium text-primary">Ver todas as pendências →</a>
+        <a href="<?= biblioteca_h($base . '/admin/biblioteca/pendencias') ?>" class="mt-5 inline-flex text-sm font-medium text-accent">Ver todas as pendências →</a>
     </div>
 </div>
 
 <div class="rounded-2xl border border-gray-200 bg-white shadow-sm">
     <div class="flex items-center justify-between border-b border-gray-100 px-5 py-4">
         <h3 class="font-semibold text-gray-900"><i class="fa-regular fa-clock mr-2 text-gray-400" aria-hidden="true"></i>Últimas movimentações</h3>
-        <a href="<?= biblioteca_h($base . '/admin/biblioteca/emprestimos') ?>" class="text-sm font-medium text-primary">Ver todas</a>
+        <a href="<?= biblioteca_h($base . '/admin/biblioteca/emprestimos') ?>" class="text-sm font-medium text-accent">Ver todas</a>
     </div>
     <div class="overflow-x-auto">
         <table class="min-w-full text-sm">

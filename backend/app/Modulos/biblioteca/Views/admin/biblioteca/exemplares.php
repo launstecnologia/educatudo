@@ -25,7 +25,7 @@ include __DIR__ . '/_cabecalho.php';
             <tr><td colspan="4" class="px-4 py-8 text-center text-gray-500">Nenhum exemplar.</td></tr>
         <?php else: foreach ($exemplares as $exemplar): ?>
             <tr class="border-t border-gray-100">
-                <td class="px-4 py-3 font-medium"><a class="text-primary" href="<?= biblioteca_h($base . '/admin/biblioteca/exemplares/' . (int) $exemplar['id'] . '/editar') ?>"><?= biblioteca_h($exemplar['tombo']) ?></a></td>
+                <td class="px-4 py-3 font-medium"><a class="text-accent" href="<?= biblioteca_h($base . '/admin/biblioteca/exemplares/' . (int) $exemplar['id'] . '/editar') ?>"><?= biblioteca_h($exemplar['tombo']) ?></a></td>
                 <td class="px-4 py-3"><?= biblioteca_h($exemplar['obra_titulo']) ?></td>
                 <td class="px-4 py-3"><?= biblioteca_h($exemplar['localizacao']) ?></td>
                 <td class="px-4 py-3"><?= biblioteca_badge((string) $exemplar['status']) ?></td>

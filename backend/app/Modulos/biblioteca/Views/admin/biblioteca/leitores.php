@@ -26,7 +26,7 @@ $pessoas = $pessoas ?? [];
                         <input type="hidden" name="_token" value="<?= biblioteca_h($csrf_token) ?>">
                         <input type="hidden" name="tipo_referencia" value="<?= biblioteca_h($pessoa['tipo_referencia']) ?>">
                         <input type="hidden" name="referencia_id" value="<?= (int) $pessoa['id'] ?>">
-                        <button class="text-primary text-sm" type="submit">Vincular</button>
+                        <button class="text-accent text-sm" type="submit">Vincular</button>
                     </form>
                 </td>
             </tr>
@@ -48,7 +48,7 @@ $pessoas = $pessoas ?? [];
             <tr><td colspan="4" class="px-4 py-8 text-center text-gray-500">Nenhum leitor vinculado.</td></tr>
         <?php else: foreach ($leitores as $leitor): ?>
             <tr class="border-t border-gray-100">
-                <td class="px-4 py-3"><a class="text-primary" href="<?= biblioteca_h($base . '/admin/biblioteca/leitores/' . (int) $leitor['id']) ?>"><?= biblioteca_h($leitor['nome']) ?></a><div class="text-xs text-gray-400">#<?= (int) $leitor['id'] ?></div></td>
+                <td class="px-4 py-3"><a class="text-accent" href="<?= biblioteca_h($base . '/admin/biblioteca/leitores/' . (int) $leitor['id']) ?>"><?= biblioteca_h($leitor['nome']) ?></a><div class="text-xs text-gray-400">#<?= (int) $leitor['id'] ?></div></td>
                 <td class="px-4 py-3"><?= biblioteca_h(\App\Modulos\Biblioteca\Services\BibliotecaRegras::rotulo((string) $leitor['tipo_referencia'])) ?></td>
                 <td class="px-4 py-3"><?= biblioteca_h(trim((string) (($leitor['serie'] ?? '') . ' ' . ($leitor['turma_nome'] ?? '') . ' ' . ($leitor['ano_letivo'] ?? '')))) ?></td>
                 <td class="px-4 py-3"><?= (int) $leitor['ativo'] === 1 ? 'Ativo' : 'Inativo' ?></td>

@@ -24,7 +24,7 @@ include __DIR__ . '/_cabecalho.php';
             <tr><td colspan="4" class="px-4 py-8 text-center text-gray-500">Nenhuma conferência.</td></tr>
         <?php else: foreach ($sessoes as $sessao): ?>
             <tr class="border-t border-gray-100">
-                <td class="px-4 py-3"><a class="text-primary" href="<?= biblioteca_h($base . '/admin/biblioteca/inventario/' . (int) $sessao['id']) ?>"><?= biblioteca_data($sessao['iniciado_em']) ?></a></td>
+                <td class="px-4 py-3"><a class="text-accent" href="<?= biblioteca_h($base . '/admin/biblioteca/inventario/' . (int) $sessao['id']) ?>"><?= biblioteca_data($sessao['iniciado_em']) ?></a></td>
                 <td class="px-4 py-3"><?= biblioteca_data($sessao['finalizado_em']) ?></td>
                 <td class="px-4 py-3"><?= biblioteca_h(\App\Modulos\Biblioteca\Services\BibliotecaRegras::rotulo((string) $sessao['status'])) ?></td>
                 <td class="px-4 py-3"><?= biblioteca_h($sessao['observacao']) ?></td>

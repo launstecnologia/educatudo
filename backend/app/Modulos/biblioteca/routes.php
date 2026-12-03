@@ -28,6 +28,8 @@ $router->get('/admin/biblioteca/leitores/{id}', 'Modulos/biblioteca/BibliotecaAd
 $router->post('/admin/biblioteca/leitores/{id}/atualizar', 'Modulos/biblioteca/BibliotecaAdminController@atualizarLeitor');
 
 $router->get('/admin/biblioteca/emprestimos', 'Modulos/biblioteca/BibliotecaCirculacaoAdminController@emprestimos');
+$router->get('/admin/biblioteca/emprestimos/buscar-leitores', 'Modulos/biblioteca/BibliotecaCirculacaoAdminController@buscarLeitoresEmprestimo');
+$router->get('/admin/biblioteca/emprestimos/buscar-exemplares', 'Modulos/biblioteca/BibliotecaCirculacaoAdminController@buscarExemplaresEmprestimo');
 $router->post('/admin/biblioteca/emprestimos/salvar', 'Modulos/biblioteca/BibliotecaCirculacaoAdminController@salvarEmprestimo');
 $router->post('/admin/biblioteca/emprestimos/{id}/renovar', 'Modulos/biblioteca/BibliotecaCirculacaoAdminController@renovar');
 $router->post('/admin/biblioteca/emprestimos/{id}/cancelar', 'Modulos/biblioteca/BibliotecaCirculacaoAdminController@cancelarEmprestimo');

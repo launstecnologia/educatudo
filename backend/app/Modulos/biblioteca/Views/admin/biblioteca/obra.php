@@ -23,7 +23,7 @@ include __DIR__ . '/_cabecalho.php';
         <?php else: ?>
             <p class="text-sm text-gray-500">Obra desativada.</p>
         <?php endif; ?>
-        <a class="mt-3 block text-center text-sm text-primary" href="<?= biblioteca_h($base . '/admin/biblioteca/exemplares/novo?obra_id=' . (int) $obra['id']) ?>">Novo exemplar</a>
+        <a class="mt-3 block text-center text-sm text-accent" href="<?= biblioteca_h($base . '/admin/biblioteca/exemplares/novo?obra_id=' . (int) $obra['id']) ?>">Novo exemplar</a>
     </div>
 </div>
 <div class="bg-white rounded-xl shadow-lg overflow-x-auto">
@@ -34,7 +34,7 @@ include __DIR__ . '/_cabecalho.php';
             <tr><td colspan="4" class="px-4 py-8 text-center text-gray-500">Nenhum exemplar.</td></tr>
         <?php else: foreach ($obra['exemplares'] as $exemplar): ?>
             <tr class="border-t border-gray-100">
-                <td class="px-4 py-3"><a class="text-primary" href="<?= biblioteca_h($base . '/admin/biblioteca/exemplares/' . (int) $exemplar['id'] . '/editar') ?>"><?= biblioteca_h($exemplar['tombo']) ?></a></td>
+                <td class="px-4 py-3"><a class="text-accent" href="<?= biblioteca_h($base . '/admin/biblioteca/exemplares/' . (int) $exemplar['id'] . '/editar') ?>"><?= biblioteca_h($exemplar['tombo']) ?></a></td>
                 <td class="px-4 py-3"><?= biblioteca_h($exemplar['localizacao']) ?></td>
                 <td class="px-4 py-3"><?= biblioteca_h(\App\Modulos\Biblioteca\Services\BibliotecaRegras::rotulo((string) $exemplar['condicao'])) ?></td>
                 <td class="px-4 py-3"><?= biblioteca_badge((string) $exemplar['status']) ?></td>
