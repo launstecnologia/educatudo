@@ -53,7 +53,7 @@ ob_start();
 <a href="<?= URL ?>/admin/educaclub/albuns" class="inline-flex items-center px-4 py-2.5 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 bg-white">Álbuns</a>
 <a href="<?= URL ?>/admin/educaclub/stories" class="inline-flex items-center px-4 py-2.5 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 bg-white">Stories</a>
 <a href="<?= URL ?>/admin/educaclub/configuracoes" class="inline-flex items-center px-4 py-2.5 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 bg-white">Configurações</a>
-<a href="<?= URL ?>/admin/educaclub/criar" class="btn-primary-custom inline-flex items-center px-4 py-2.5 rounded-lg text-sm font-semibold">Nova publicação</a>
+<button type="button" data-ec-abrir data-ec-novo-url="<?= URL ?>/admin/educaclub?novo=1" class="btn-primary-custom inline-flex items-center px-4 py-2.5 rounded-lg text-sm font-semibold">Nova publicação</button>
 <?php $page_header_actions = ob_get_clean(); ?>
 <?php $page_header_title = 'EducaClub'; ?>
 <?php $page_header_subtitle = 'Atividades das turmas para os responsáveis.'; ?>
@@ -266,3 +266,8 @@ document.addEventListener('keydown', function (evento) {
     }
 });
 </script>
+<?php
+$alunos = $alunos_formulario ?? [];
+$abrir_formulario = !empty($abrir_formulario);
+include __DIR__ . '/../compartilhado/formulario.php';
+?>

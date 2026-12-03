@@ -238,6 +238,70 @@
         atualizar();
     }
 
+    function abrirGaveta() {
+        var raiz = document.querySelector('[data-ec-drawer]');
+        if (!raiz) {
+            return;
+        }
+        raiz.hidden = false;
+        raiz.classList.add('is-open');
+        document.body.style.overflow = 'hidden';
+    }
+
+    function fecharGaveta() {
+        var raiz = document.querySelector('[data-ec-drawer]');
+        if (!raiz) {
+            return;
+        }
+        raiz.hidden = true;
+        raiz.classList.remove('is-open');
+        document.body.style.overflow = '';
+        if (window.history && window.history.replaceState) {
+            try {
+                var url = new URL(window.location.href);
+                if (url.searchParams.has('novo') || url.searchParams.has('editar')) {
+                    url.searchParams.delete('novo');
+                    url.searchParams.delete('editar');
+                    window.history.replaceState({}, '', url.pathname + (url.search ? url.search : '') + url.hash);
+                }
+            } catch (e) {
+                /* ignore */
+            }
+        }
+    }
+
+    document.querySelectorAll('[data-ec-abrir]').forEach(function (botao) {
+        botao.addEventListener('click', function (evento) {
+            evento.preventDefault();
+            var form = document.querySelector('[data-educaclub-form]');
+            var editando = form && String(form.getAttribute('action') || '').indexOf('/atualizar') !== -1;
+            var novoUrl = botao.getAttribute('data-ec-novo-url');
+            if (editando && novoUrl) {
+                window.location.href = novoUrl;
+                return;
+            }
+            abrirGaveta();
+        });
+    });
+    document.querySelectorAll('[data-ec-fechar]').forEach(function (el) {
+        el.addEventListener('click', function (evento) {
+            evento.preventDefault();
+            fecharGaveta();
+        });
+    });
+    document.addEventListener('keydown', function (evento) {
+        if (evento.key === 'Escape') {
+            var raiz = document.querySelector('[data-ec-drawer]');
+            if (raiz && !raiz.hidden) {
+                fecharGaveta();
+            }
+        }
+    });
+    var gavetaAberta = document.querySelector('[data-ec-drawer]:not([hidden])');
+    if (gavetaAberta) {
+        document.body.style.overflow = 'hidden';
+    }
+
     document.querySelectorAll('[data-educaclub-form]').forEach(function (form) {
         if (form.getAttribute('data-pronto') === '1') {
             return;

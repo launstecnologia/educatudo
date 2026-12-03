@@ -7,14 +7,25 @@ $categorias = $categorias ?? [];
 $series = $series ?? [];
 $cursos = $cursos ?? [];
 $etapas = $etapas ?? [];
+$abrirFormulario = array_key_exists('abrir_formulario', get_defined_vars())
+    ? !empty($abrir_formulario)
+    : true;
 $selecionados = [];
 foreach (($publicacao['publicos'] ?? []) as $publico) {
     if ((int) ($publico['referencia_id'] ?? 0) > 0) {
         $selecionados[] = (int) $publico['referencia_id'];
     }
 }
+$etapasSelecionadas = [];
+foreach (($publicacao['publicos'] ?? []) as $publico) {
+    if (($publico['tipo'] ?? '') === 'etapa' && trim((string) ($publico['referencia_texto'] ?? '')) !== '') {
+        $etapasSelecionadas[] = (string) $publico['referencia_texto'];
+    }
+}
 $alcance = (string) ($publicacao['alcance'] ?? 'turma');
-$acao = $publicacao ? $base . '/' . (int) $publicacao['id'] . '/atualizar' : $base . '/salvar';
+$acao = $publicacao && !empty($publicacao['id'])
+    ? $base . '/' . (int) $publicacao['id'] . '/atualizar'
+    : $base . '/salvar';
 $bloqueada = !empty($publicacao['interacoes_bloqueadas']);
 $legadoSocial = $publicacao && empty($publicacao['permite_reacoes']) && empty($publicacao['permite_comentarios']) && !$bloqueada;
 $reacoesMarcadas = !$publicacao || $legadoSocial || !empty($publicacao['permite_reacoes']);
@@ -23,17 +34,24 @@ if ($bloqueada) {
     $reacoesMarcadas = false;
     $comentariosMarcados = false;
 }
+$avisarMarcados = $publicacao === null ? true : !empty($publicacao['enviar_notificacao']);
+$agendadaValor = '';
+if (!empty($publicacao['agendada_para'])) {
+    $agendadaBruta = str_replace(' ', 'T', (string) $publicacao['agendada_para']);
+    $agendadaValor = substr($agendadaBruta, 0, 16);
+}
 ?>
-<link rel="stylesheet" href="<?= URL ?>/static/css/educaclub.css?v=3">
-<script src="<?= URL ?>/static/js/educaclub-form.js?v=3" defer></script>
-<a href="<?= htmlspecialchars($base) ?>" class="ec-fundo" aria-label="Fechar"></a>
-<aside class="ec-gaveta" aria-labelledby="ec-gaveta-titulo">
+<link rel="stylesheet" href="<?= URL ?>/static/css/educaclub.css?v=4">
+<script src="<?= URL ?>/static/js/educaclub-form.js?v=4" defer></script>
+<div id="ec-publicacao-drawer" class="ec-drawer-root" data-ec-drawer <?= $abrirFormulario ? '' : 'hidden' ?>>
+<a href="<?= htmlspecialchars($base) ?>" class="ec-fundo" data-ec-fechar aria-label="Fechar"></a>
+<aside class="ec-gaveta" aria-labelledby="ec-gaveta-titulo" role="dialog" aria-modal="true">
     <div class="ec-gaveta-topo">
         <div>
-            <h2 id="ec-gaveta-titulo" class="text-xl font-bold text-gray-900"><?= $publicacao ? 'Editar publicação' : 'Nova publicação' ?></h2>
+            <h2 id="ec-gaveta-titulo" class="text-xl font-bold text-gray-900"><?= ($publicacao && !empty($publicacao['id'])) ? 'Editar publicação' : 'Nova publicação' ?></h2>
             <p class="text-sm text-gray-500">Confirme a turma e conte a atividade. Várias fotos viram um carrossel.</p>
         </div>
-        <a href="<?= htmlspecialchars($base) ?>" class="text-gray-400 hover:text-gray-600 p-1" aria-label="Fechar">
+        <a href="<?= htmlspecialchars($base) ?>" class="text-gray-400 hover:text-gray-600 p-1" data-ec-fechar aria-label="Fechar">
             <i class="fa-solid fa-xmark text-xl"></i>
         </a>
     </div>
@@ -115,7 +133,7 @@ if ($bloqueada) {
                         <p class="text-sm font-medium text-gray-700 mb-2 mt-4">Etapas</p>
                         <?php foreach ($etapas as $etapa): ?>
                             <label class="flex items-center gap-2 text-sm mb-1">
-                                <input type="checkbox" name="publicos_texto[]" value="<?= htmlspecialchars((string) $etapa['tipo_ensino']) ?>">
+                                <input type="checkbox" name="publicos_texto[]" value="<?= htmlspecialchars((string) $etapa['tipo_ensino']) ?>" <?= $alcance === 'etapa' && in_array((string) $etapa['tipo_ensino'], $etapasSelecionadas, true) ? 'checked' : '' ?>>
                                 <?= htmlspecialchars((string) $etapa['tipo_ensino']) ?>
                             </label>
                         <?php endforeach; ?>
@@ -186,7 +204,13 @@ if ($bloqueada) {
                 <p class="text-xs text-gray-500 mt-1" data-fotos-resumo hidden></p>
                 <div id="ec-fotos-previa" class="ec-previa"></div>
                 <div id="ec-faixa"></div>
-                <div id="ec-remover"></div>
+                <div id="ec-remover">
+                    <?php foreach (array_map('intval', (array) ($publicacao['remover_midia_ids'] ?? [])) as $midiaRemoverId): ?>
+                        <?php if ($midiaRemoverId > 0): ?>
+                            <input type="hidden" name="remover_midia[]" value="<?= $midiaRemoverId ?>">
+                        <?php endif; ?>
+                    <?php endforeach; ?>
+                </div>
                 <script type="application/json" id="ec-fotos-salvas"><?= json_encode($fotosSalvas, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS) ?></script>
             </div>
             <div class="mb-6">
@@ -246,11 +270,11 @@ if ($bloqueada) {
             </div>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
                 <label class="inline-flex items-center gap-2 text-sm">
-                    <input type="checkbox" name="enviar_notificacao" value="1" checked> Avisar os responsáveis
+                    <input type="checkbox" name="enviar_notificacao" value="1" <?= $avisarMarcados ? 'checked' : '' ?>> Avisar os responsáveis
                 </label>
                 <div>
                     <label class="block text-sm font-medium text-gray-700 mb-1" for="agendada_para">Agendar para</label>
-                    <input id="agendada_para" type="datetime-local" name="agendada_para" class="w-full px-4 py-2 border border-gray-300 rounded-lg">
+                    <input id="agendada_para" type="datetime-local" name="agendada_para" value="<?= htmlspecialchars($agendadaValor) ?>" class="w-full px-4 py-2 border border-gray-300 rounded-lg">
                 </div>
             </div>
             <?php if (!empty($permite_escola)): ?>
@@ -270,10 +294,11 @@ if ($bloqueada) {
     </section>
     </div>
     <div class="ec-gaveta-rodape">
-        <a href="<?= htmlspecialchars($base) ?>" class="px-6 py-2.5 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50">Cancelar</a>
+        <a href="<?= htmlspecialchars($base) ?>" class="px-6 py-2.5 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50" data-ec-fechar>Cancelar</a>
         <button type="submit" name="acao" value="rascunho" class="px-4 py-2.5 rounded-lg border border-gray-300 text-sm font-medium">Rascunho</button>
         <button type="submit" name="acao" value="agendar" class="px-4 py-2.5 rounded-lg border border-gray-300 text-sm font-medium">Agendar</button>
         <button type="submit" name="acao" value="publicar" class="btn-primary-custom px-6 py-2.5 rounded-lg text-sm font-semibold">Publicar</button>
     </div>
 </form>
 </aside>
+</div>

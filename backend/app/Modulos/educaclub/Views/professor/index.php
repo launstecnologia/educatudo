@@ -17,7 +17,7 @@ $abas = [
     <div class="flex gap-2">
         <a href="<?= $base ?>/albuns" class="inline-flex items-center px-4 py-2.5 border border-gray-300 rounded-lg text-sm bg-white">Álbuns</a>
         <a href="<?= $base ?>/stories" class="inline-flex items-center px-4 py-2.5 border border-gray-300 rounded-lg text-sm bg-white">Stories</a>
-        <a href="<?= $base ?>/criar" class="btn-primary-custom inline-flex items-center px-4 py-2.5 rounded-lg text-sm font-semibold">Nova publicação</a>
+        <button type="button" data-ec-abrir data-ec-novo-url="<?= $base ?>?novo=1" class="btn-primary-custom inline-flex items-center px-4 py-2.5 rounded-lg text-sm font-semibold">Nova publicação</button>
     </div>
 </div>
 <div class="flex flex-wrap gap-2 mb-4">
@@ -64,3 +64,8 @@ $abas = [
         <?php endfor; ?>
     </div>
 <?php endif; ?>
+<?php
+$alunos = $alunos_formulario ?? [];
+$abrir_formulario = !empty($abrir_formulario);
+include __DIR__ . '/../compartilhado/formulario.php';
+?>

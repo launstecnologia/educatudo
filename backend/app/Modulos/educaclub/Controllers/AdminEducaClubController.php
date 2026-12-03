@@ -41,7 +41,8 @@ class AdminEducaClubController extends BaseController
         ];
         $lista = $this->service->listarAdmin($filtros, $pagina);
         $publicacoes = $this->service->hidratar($lista['itens'], URL . '/admin/educaclub/midia');
-        $this->viewWithLayout('admin', 'admin/educaclub/index', [
+        $formulario = $this->dadosFormularioLista();
+        $this->viewWithLayout('admin', 'admin/educaclub/index', array_merge([
             'title' => 'EducaClub',
             'current_page' => 'educaclub',
             'user' => $this->auth->getUser(),
@@ -53,12 +54,12 @@ class AdminEducaClubController extends BaseController
             'turmas' => $this->service->turmasAtivas(),
             'categorias' => $this->service->categorias(true),
             'csrf_token' => $this->generateCsrfToken(),
-        ]);
+        ], $formulario));
     }
 
     public function criar(): void
     {
-        $this->formulario(null);
+        $this->redirect(URL . '/admin/educaclub?novo=1');
     }
 
     public function editar($id): void
@@ -69,7 +70,7 @@ class AdminEducaClubController extends BaseController
             $this->setFlashMessage('Publicação não encontrada.', 'error');
             $this->redirect(URL . '/admin/educaclub');
         }
-        $this->formulario($publicacao);
+        $this->redirect(URL . '/admin/educaclub?editar=' . (int) $id);
     }
 
     public function salvar(): void
@@ -275,27 +276,47 @@ class AdminEducaClubController extends BaseController
         $this->redirect($destino);
     }
 
-    private function formulario(?array $publicacao): void
+    /** @return array<string,mixed> */
+    private function dadosFormularioLista(): array
     {
         $turmas = $this->service->turmasAtivas();
-        $itens = $publicacao ? $this->service->hidratar([$publicacao], URL . '/admin/educaclub/midia') : [];
-        $this->viewWithLayout('admin', 'admin/educaclub/form', [
-            'title' => $publicacao ? 'Editar publicação' : 'Nova publicação',
-            'current_page' => 'educaclub',
-            'user' => $this->auth->getUser(),
-            'publicacao' => $itens[0] ?? null,
-            'turmas' => $turmas,
-            'alunos' => $this->service->acesso()->alunosDasTurmas(array_map('intval', array_column($turmas, 'id'))),
-            'categorias' => $this->service->categorias(true),
+        $rascunho = $this->consumirRascunhoFormulario();
+        $editarId = (int) ($_GET['editar'] ?? 0);
+        $abrirNovo = isset($_GET['novo']) || ($rascunho !== null && empty($rascunho['id']));
+        $publicacao = null;
+        $alunosMarcados = [];
+        $abrir = $abrirNovo;
+
+        if ($rascunho !== null) {
+            $publicacao = $rascunho['publicacao'];
+            $alunosMarcados = $rascunho['alunos_marcados'];
+            $abrir = true;
+            if (!empty($rascunho['id'])) {
+                $editarId = (int) $rascunho['id'];
+                $publicacao = $this->mesclarMidiasDoBanco($publicacao, $editarId, URL . '/admin/educaclub/midia');
+            }
+        } elseif ($editarId > 0) {
+            $atual = $this->service->porId($editarId);
+            if ($atual && $this->service->podeEditar($this->autor(), $atual)) {
+                $itens = $this->service->hidratar([$atual], URL . '/admin/educaclub/midia');
+                $publicacao = $itens[0] ?? $atual;
+                $alunosMarcados = $this->service->alunosMarcados($editarId);
+                $abrir = true;
+            }
+        }
+
+        return [
+            'publicacao' => $publicacao,
+            'alunos_formulario' => $this->service->acesso()->alunosDasTurmas(array_map('intval', array_column($turmas, 'id'))),
             'series' => $this->service->seriesAtivas(),
             'cursos' => $this->service->cursosAtivos(),
             'etapas' => $this->service->etapasAtivas(),
             'permite_escola' => true,
-            'alunos_marcados' => $publicacao ? $this->service->alunosMarcados((int) $publicacao['id']) : [],
+            'alunos_marcados' => $alunosMarcados,
             'permite_individual' => !empty($this->service->configuracao()['publicacao_individual']),
             'base' => URL . '/admin/educaclub',
-            'csrf_token' => $this->generateCsrfToken(),
-        ]);
+            'abrir_formulario' => $abrir,
+        ];
     }
 
     private function gravar(?int $id): void
@@ -306,12 +327,117 @@ class AdminEducaClubController extends BaseController
         }
         try {
             $resultado = $this->service->salvar($this->autor(), $_POST, $_FILES['fotos'] ?? [], $id, $_FILES['videos'] ?? []);
+            unset($_SESSION['educaclub_formulario']);
             $this->setFlashMessage($this->mensagem($resultado['status']), 'success');
             $this->redirect(URL . '/admin/educaclub');
         } catch (\InvalidArgumentException | \RuntimeException $e) {
+            $this->guardarRascunhoFormulario($_POST, $id);
             $this->setFlashMessage($e->getMessage(), 'error');
-            $this->redirect($id ? URL . '/admin/educaclub/' . $id . '/editar' : URL . '/admin/educaclub/criar');
+            $destino = $id
+                ? URL . '/admin/educaclub?editar=' . $id
+                : URL . '/admin/educaclub?novo=1';
+            $this->redirect($destino);
         }
+    }
+
+    /** @param array<string,mixed> $post */
+    private function guardarRascunhoFormulario(array $post, ?int $id): void
+    {
+        $_SESSION['educaclub_formulario'] = [
+            'id' => $id,
+            'publicacao' => $this->montarPublicacaoDoPost($post, $id),
+            'alunos_marcados' => array_values(array_unique(array_filter(array_map('intval', (array) ($post['alunos_identificaveis'] ?? []))))),
+        ];
+    }
+
+    /** @return array{id:?int,publicacao:array<string,mixed>,alunos_marcados:list<int>}|null */
+    private function consumirRascunhoFormulario(): ?array
+    {
+        $dados = $_SESSION['educaclub_formulario'] ?? null;
+        unset($_SESSION['educaclub_formulario']);
+        if (!is_array($dados) || !isset($dados['publicacao']) || !is_array($dados['publicacao'])) {
+            return null;
+        }
+        return [
+            'id' => isset($dados['id']) ? (int) $dados['id'] : null,
+            'publicacao' => $dados['publicacao'],
+            'alunos_marcados' => array_values(array_map('intval', (array) ($dados['alunos_marcados'] ?? []))),
+        ];
+    }
+
+    /**
+     * @param array<string,mixed> $post
+     * @return array<string,mixed>
+     */
+    private function montarPublicacaoDoPost(array $post, ?int $id): array
+    {
+        $alcance = (string) ($post['alcance'] ?? 'turma');
+        $publicos = [];
+        if ($alcance === 'escola') {
+            $publicos[] = ['tipo' => 'escola', 'referencia_id' => 0, 'referencia_texto' => ''];
+        } elseif ($alcance === 'etapa') {
+            foreach ((array) ($post['publicos_texto'] ?? []) as $texto) {
+                $texto = trim((string) $texto);
+                if ($texto !== '') {
+                    $publicos[] = ['tipo' => 'etapa', 'referencia_id' => 0, 'referencia_texto' => $texto];
+                }
+            }
+        } else {
+            $campo = [
+                'turma' => 'turmas',
+                'serie' => 'series',
+                'curso' => 'cursos',
+                'aluno' => 'alunos_publico',
+            ][$alcance] ?? 'turmas';
+            foreach ((array) ($post[$campo] ?? []) as $ref) {
+                $refId = (int) $ref;
+                if ($refId > 0) {
+                    $publicos[] = ['tipo' => $alcance, 'referencia_id' => $refId, 'referencia_texto' => ''];
+                }
+            }
+        }
+
+        $remover = array_values(array_unique(array_filter(array_map('intval', (array) ($post['remover_midia'] ?? [])))));
+
+        return [
+            'id' => $id,
+            'titulo' => (string) ($post['titulo'] ?? ''),
+            'texto' => (string) ($post['texto'] ?? ''),
+            'categoria_id' => (int) ($post['categoria_id'] ?? 0) ?: null,
+            'data_atividade' => (string) ($post['data_atividade'] ?? ''),
+            'alcance' => $alcance,
+            'publicos' => $publicos,
+            'fixada' => !empty($post['fixada']) ? 1 : 0,
+            'permite_reacoes' => !empty($post['permite_reacoes']) ? 1 : 0,
+            'permite_comentarios' => !empty($post['permite_comentarios']) ? 1 : 0,
+            'enviar_notificacao' => !empty($post['enviar_notificacao']) ? 1 : 0,
+            'agendada_para' => (string) ($post['agendada_para'] ?? ''),
+            'midias' => [],
+            'remover_midia_ids' => $remover,
+        ];
+    }
+
+    /**
+     * @param array<string,mixed> $publicacao
+     * @return array<string,mixed>
+     */
+    private function mesclarMidiasDoBanco(array $publicacao, int $id, string $baseMidia): array
+    {
+        $atual = $this->service->porId($id);
+        if (!$atual || !$this->service->podeEditar($this->autor(), $atual)) {
+            return $publicacao;
+        }
+        $itens = $this->service->hidratar([$atual], $baseMidia);
+        $midias = $itens[0]['midias'] ?? [];
+        $remover = array_map('intval', (array) ($publicacao['remover_midia_ids'] ?? []));
+        if ($remover !== []) {
+            $midias = array_values(array_filter(
+                is_array($midias) ? $midias : [],
+                static fn ($m) => !in_array((int) ($m['id'] ?? 0), $remover, true)
+            ));
+        }
+        $publicacao['midias'] = $midias;
+        return $publicacao;
     }
 
     /** @return array{tipo: string, id: int} */

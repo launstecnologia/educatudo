@@ -1,3 +1,12 @@
+.ec-drawer-root[hidden] {
+    display: none !important;
+}
+
+.ec-drawer-root.is-open,
+.ec-drawer-root:not([hidden]) {
+    display: block;
+}
+
 .ec-fundo {
     position: fixed;
     inset: 0;
