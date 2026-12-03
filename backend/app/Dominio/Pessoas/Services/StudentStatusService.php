@@ -61,31 +61,11 @@ class StudentStatusService
             $this->executarOpcional('applyLgpdRules', function () use ($studentId, $newStatus) {
                 $this->applyLgpdRules($studentId, $newStatus);
             });
-            $this->executarOpcional('encerrarMatriculasAtivas', function () use ($studentId, $reason) {
-                $this->encerrarMatriculasAtivas($studentId, $reason);
+            $this->executarOpcional('encerrarMatriculasAtivas', function () use ($studentId, $reason, $currentUser) {
+                $this->encerrarMatriculasAtivas($studentId, $reason, (int) ($currentUser['id'] ?? 0));
             });
             $this->executarOpcional('aplicarListaChamadaInativacao', function () use ($studentId, $student, $reason) {
                 $this->aplicarListaChamadaInativacao($studentId, $student, $reason);
-            });
-
-            $this->executarOpcional('logAudit', function () use ($studentId, $oldStatus, $newStatus, $reason, $currentUser, $ip) {
-                if (!class_exists('\App\Core\Logger')) {
-                }
-                if (class_exists('\App\Core\Logger')) {
-                    \App\Core\Logger::logAudit(
-                        'student_inactivated',
-                        'student',
-                        [
-                            'student_id' => $studentId,
-                            'old_status' => $oldStatus,
-                            'new_status' => $newStatus,
-                            'reason' => $reason
-                        ],
-                        $currentUser['id'],
-                        $currentUser['tipo'] ?? null,
-                        $ip
-                    );
-                }
             });
 
             $this->confirmarTransacao($transacaoAtiva);
@@ -144,21 +124,6 @@ class StudentStatusService
                 (int) ($currentUser['id'] ?? 0),
                 $ip
             );
-
-            $this->executarOpcional('logAudit', function () use ($studentId, $oldStatus, $currentUser, $ip) {
-                if (!class_exists('\App\Core\Logger')) {
-                }
-                if (class_exists('\App\Core\Logger')) {
-                    \App\Core\Logger::logAudit(
-                        'student_activated',
-                        'student',
-                        ['student_id' => $studentId, 'old_status' => $oldStatus],
-                        $currentUser['id'],
-                        $currentUser['tipo'] ?? null,
-                        $ip
-                    );
-                }
-            });
 
             $this->confirmarTransacao($transacaoAtiva);
             $this->executarOpcional('reporListaChamada', function () use ($studentId) {
@@ -264,23 +229,15 @@ class StudentStatusService
         int $changedBy,
         string $ip
     ): void {
-        if (!$this->tabelaHistoricoStatusExiste()) {
-            return;
-        }
-
-        $this->db->insert(
-            "INSERT INTO alunos_historico_status
-             (student_id, old_status, new_status, reason, observation, changed_by, ip, created_at)
-             VALUES (:student_id, :old_status, :new_status, :reason, :observation, :changed_by, :ip, NOW())",
-            [
-                'student_id' => $studentId,
-                'old_status' => $oldStatus,
-                'new_status' => $newStatus,
-                'reason' => $reason,
-                'observation' => $observation,
-                'changed_by' => $changedBy,
-                'ip' => $ip
-            ]
+        (new AlunoSituacaoLogService($this->db))->registrar(
+            $studentId,
+            $oldStatus,
+            $newStatus,
+            $reason,
+            $observation,
+            $changedBy,
+            null,
+            $ip
         );
     }
 
@@ -299,17 +256,6 @@ class StudentStatusService
         return $cache;
     }
 
-    private function tabelaHistoricoStatusExiste(): bool
-    {
-        static $cache = null;
-        if ($cache !== null) {
-            return $cache;
-        }
-        $cache = $this->db->fetch("SHOW TABLES LIKE 'alunos_historico_status'") !== false;
-
-        return $cache;
-    }
-
     private function executarOpcional(string $contexto, callable $callback): void
     {
         try {
@@ -319,7 +265,7 @@ class StudentStatusService
         }
     }
 
-    private function encerrarMatriculasAtivas($studentId, string $reason): void
+    private function encerrarMatriculasAtivas($studentId, string $reason, int $usuarioId = 0): void
     {
         try {
             $hasMatricula = $this->db->fetch("SHOW TABLES LIKE 'matricula'");
@@ -329,12 +275,40 @@ class StudentStatusService
             $status = $reason === 'CONCLUSAO'
                 ? \App\Services\MatriculaSchemaHelper::statusEncerramentoManual()
                 : 'transferido';
+            $ativas = [];
+            if ($status === 'transferido') {
+                $ativas = $this->db->fetchAll(
+                    "SELECT m.id, t.nome AS turma_nome
+                     FROM matricula m
+                     LEFT JOIN turmas t ON t.id = m.turma_id
+                     WHERE m.aluno_id = :aid AND m.status = 'ativa' AND m.data_saida IS NULL",
+                    ['aid' => $studentId]
+                ) ?: [];
+            }
             $this->db->query(
                 "UPDATE matricula SET data_saida = CURDATE(), status = :status, updated_at = NOW()
                  WHERE aluno_id = :aid AND status = 'ativa'
                    AND data_saida IS NULL",
                 ['aid' => $studentId, 'status' => $status]
             );
+            if ($status !== 'transferido' || $ativas === []) {
+                return;
+            }
+            $log = new AlunoSituacaoLogService($this->db);
+            foreach ($ativas as $row) {
+                $matriculaId = (int) ($row['id'] ?? 0);
+                $turma = trim((string) ($row['turma_nome'] ?? ''));
+                $obs = 'Matrícula #' . $matriculaId;
+                if ($turma !== '') {
+                    $obs .= ' da turma ' . $turma;
+                }
+                $obs .= ' marcada como transferida.';
+                try {
+                    $log->registrar((int) $studentId, 'ATIVA', 'TRANSFERIDO', $reason, $obs, $usuarioId);
+                } catch (\Throwable $e) {
+                    error_log('StudentStatusService log transferência: ' . $e->getMessage());
+                }
+            }
         } catch (\Exception $e) {
             error_log('StudentStatusService encerrarMatriculasAtivas: ' . $e->getMessage());
         }

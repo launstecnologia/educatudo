@@ -2005,7 +2005,7 @@ class StudentAdminController extends AdminBaseController
                 "UPDATE matricula SET data_saida = :data_saida, status = :status, updated_at = NOW() WHERE id = :id",
                 ['data_saida' => $data_saida, 'status' => $statusEncerramento, 'id' => $matricula_id]
             );
-            $this->syncAlunoStatusMatricula($alunoId);
+            $this->syncAlunoStatusMatricula($alunoId, true);
             if ($ajax) {
                 $this->json(['success' => true, 'message' => 'Matrícula encerrada.']);
                 return;
@@ -2082,6 +2082,12 @@ class StudentAdminController extends AdminBaseController
                     'UPDATE matricula SET data_saida = CURDATE(), status = \'transferido\', updated_at = NOW() WHERE id = :id',
                     ['id' => $w['id']]
                 );
+                $this->registrarMatriculaTransferida(
+                    (int) $aluno_id,
+                    (int) $w['id'],
+                    (int) ($w['turma_id'] ?? 0),
+                    'ALINHAMENTO_CADASTRO'
+                );
             }
             $tem = $this->db->fetch(
                 "SELECT id FROM matricula WHERE aluno_id = :aid AND turma_id = :tid AND status = 'ativa' AND data_saida IS NULL LIMIT 1",
@@ -2139,6 +2145,12 @@ class StudentAdminController extends AdminBaseController
                             "UPDATE matricula SET data_saida = CURDATE(), status = 'transferido', updated_at = NOW() WHERE id = :id",
                             ['id' => $row['id']]
                         );
+                        $this->registrarMatriculaTransferida(
+                            $alunoId,
+                            (int) $row['id'],
+                            (int) $row['turma_id'],
+                            'REMANEJAMENTO'
+                        );
                     }
                 }
             }
@@ -2152,6 +2164,12 @@ class StudentAdminController extends AdminBaseController
                 $this->db->query(
                     "UPDATE matricula SET data_saida = CURDATE(), status = 'transferido', updated_at = NOW() WHERE id = :id",
                     ['id' => $ativas[0]['id']]
+                );
+                $this->registrarMatriculaTransferida(
+                    $alunoId,
+                    (int) $ativas[0]['id'],
+                    (int) $ativas[0]['turma_id'],
+                    'REMANEJAMENTO'
                 );
             }
             $temAtivaNova = $this->db->fetch(
@@ -2830,7 +2848,7 @@ class StudentAdminController extends AdminBaseController
         return (int) ($row['total'] ?? 0) > 0;
     }
 
-    public function syncAlunoStatusMatricula(int $alunoId): void
+    public function syncAlunoStatusMatricula(int $alunoId, bool $inativarSemMatriculaAtiva = false): void
     {
         if (!$this->colunaAlunoStatusExiste()) {
             return;
@@ -2848,10 +2866,26 @@ class StudentAdminController extends AdminBaseController
 
         if (!$this->alunoTemMatriculaAtiva($alunoId)) {
             if ($this->alunoTeveMatricula($alunoId)) {
+                if (!$inativarSemMatriculaAtiva && (int) ($aluno['ativo'] ?? 0) === 1) {
+                    return;
+                }
                 $this->db->update(
                     "UPDATE alunos SET status = 'INACTIVE', ativo = 0 WHERE id = :id",
                     ['id' => $alunoId]
                 );
+                $anterior = $statusAtual !== '' ? $statusAtual : 'ACTIVE';
+                try {
+                    (new \App\Dominio\Pessoas\Services\AlunoSituacaoLogService($this->db))->registrar(
+                        $alunoId,
+                        $anterior,
+                        'INACTIVE',
+                        'SEM_MATRICULA_ATIVA',
+                        'Aluno marcado como inativo porque não há matrícula ativa.',
+                        0
+                    );
+                } catch (\Throwable $e) {
+                    error_log('syncAlunoStatusMatricula log: ' . $e->getMessage());
+                }
             } else {
                 $this->db->update(
                     'UPDATE alunos SET status = :status WHERE id = :id',
@@ -2868,6 +2902,46 @@ class StudentAdminController extends AdminBaseController
                 ['id' => $alunoId]
             );
         }
+    }
+
+    private function registrarSituacaoAluno(
+        int $alunoId,
+        string $anterior,
+        string $novo,
+        string $motivo,
+        string $observacao
+    ): void {
+        try {
+            $user = $this->auth->getUser();
+            (new \App\Dominio\Pessoas\Services\AlunoSituacaoLogService($this->db))->registrar(
+                $alunoId,
+                $anterior,
+                $novo,
+                $motivo,
+                $observacao,
+                (int) ($user['id'] ?? 0)
+            );
+        } catch (\Throwable $e) {
+            error_log('registrarSituacaoAluno: ' . $e->getMessage());
+        }
+    }
+
+    private function registrarMatriculaTransferida(int $alunoId, int $matriculaId, int $turmaId, string $motivo): void
+    {
+        if ($alunoId <= 0 || $matriculaId <= 0) {
+            return;
+        }
+        $turma = '';
+        if ($turmaId > 0) {
+            $row = $this->db->fetch('SELECT nome FROM turmas WHERE id = :id', ['id' => $turmaId]);
+            $turma = trim((string) ($row['nome'] ?? ''));
+        }
+        $obs = 'Matrícula #' . $matriculaId;
+        if ($turma !== '') {
+            $obs .= ' da turma ' . $turma;
+        }
+        $obs .= ' marcada como transferida.';
+        $this->registrarSituacaoAluno($alunoId, 'ATIVA', 'TRANSFERIDO', $motivo, $obs);
     }
 
     private function removerFotoAlunoStorage(MediaStorageService $media, $fotoRef): void
@@ -2934,12 +3008,28 @@ class StudentAdminController extends AdminBaseController
                 return;
             }
             $status = MatriculaSchemaHelper::normalizarStatusEncerramentoMatricula($status);
+            $ativas = [];
+            if ($status === 'transferido') {
+                $ativas = $this->db->fetchAll(
+                    "SELECT id, turma_id FROM matricula
+                     WHERE aluno_id = :aid AND turma_id = :tid AND status = 'ativa' AND data_saida IS NULL",
+                    ['aid' => $alunoId, 'tid' => $turmaId]
+                ) ?: [];
+            }
             $this->db->query(
                 "UPDATE matricula SET data_saida = CURDATE(), status = :status, updated_at = NOW()
                  WHERE aluno_id = :aid AND turma_id = :tid AND status = 'ativa'
                    AND data_saida IS NULL",
                 ['aid' => $alunoId, 'tid' => $turmaId, 'status' => $status]
             );
+            foreach ($ativas as $row) {
+                $this->registrarMatriculaTransferida(
+                    $alunoId,
+                    (int) ($row['id'] ?? 0),
+                    (int) ($row['turma_id'] ?? 0),
+                    'SAIDA_SEM_TURMA'
+                );
+            }
         } catch (\Exception $e) {
             error_log('encerrarMatriculasAtivasNaTurma: ' . $e->getMessage());
         }

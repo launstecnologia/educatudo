@@ -58,13 +58,12 @@ if ($matriculaAtiva) {
 }
 $matriculaPendente = ($matriculaEstado === 'pendente');
 $matriculaEncerrada = ($matriculaEstado === 'encerrada');
-if ($matriculaEncerrada) {
-    $statusLoginLabel = 'Encerrado';
-    $statusLoginClass = 'bg-slate-100 text-slate-700';
-    $statusAlunoAtivo = false;
-} elseif ($statusAlunoAtivo) {
+if ($statusAlunoAtivo) {
     $statusLoginLabel = 'Ativo';
     $statusLoginClass = 'bg-green-100 text-green-800';
+} elseif ($matriculaEncerrada) {
+    $statusLoginLabel = 'Encerrado';
+    $statusLoginClass = 'bg-slate-100 text-slate-700';
 } else {
     $statusLoginLabel = 'Inativo';
     $statusLoginClass = 'bg-red-100 text-red-800';

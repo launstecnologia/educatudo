@@ -1,10 +1,10 @@
 <?php
 $alunoIdCard = (int) ($student['id'] ?? 0);
 $alunoCardModo = $alunoCardModo ?? 'full';
-$statusBadgeClass = $matriculaEncerrada
-    ? 'bg-slate-100 text-slate-700'
-    : ($statusAlunoAtivo ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800');
-$statusBadgeLabel = $matriculaEncerrada ? 'Encerrada' : ($statusAlunoAtivo ? 'Ativa' : 'Inativa');
+$statusBadgeClass = $statusAlunoAtivo
+    ? 'bg-emerald-100 text-emerald-800'
+    : ($matriculaEncerrada ? 'bg-slate-100 text-slate-700' : 'bg-red-100 text-red-800');
+$statusBadgeLabel = $statusAlunoAtivo ? 'Ativo' : ($matriculaEncerrada ? 'Encerrada' : 'Inativo');
 $metaLinhaAluno = $metaLinhaAluno ?? '';
 $turmaAnoLabel = $turmaAnoLabel ?? $turmaDisplay;
 ?>
