@@ -3,8 +3,10 @@ $path = (string) (parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH) ?: '');
 $base = rtrim((string) (defined('URL') ? URL : ''), '/');
 $links = [
     ['path' => '/admin/educashop', 'exact' => true, 'label' => 'Visão geral', 'icone' => 'fa-table-cells-large'],
+    ['path' => '/admin/educashop/pdv', 'exact' => false, 'label' => 'PDV', 'icone' => 'fa-cash-register'],
     ['path' => '/admin/educashop/produtos', 'exact' => false, 'label' => 'Produtos', 'icone' => 'fa-box'],
     ['path' => '/admin/educashop/pedidos', 'exact' => false, 'label' => 'Pedidos', 'icone' => 'fa-receipt'],
+    ['path' => '/admin/educashop/financeiro', 'exact' => false, 'label' => 'Financeiro', 'icone' => 'fa-wallet'],
     ['path' => '/admin/educashop/config', 'exact' => false, 'label' => 'Configurações', 'icone' => 'fa-gear'],
 ];
 $ativoCls = 'bg-primary text-white shadow-sm';

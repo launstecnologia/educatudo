@@ -37,6 +37,71 @@ class EducaShopPedidoModel
         );
     }
 
+    /**
+     * @return array{
+     *   recebido_centavos:int,
+     *   pendente_centavos:int,
+     *   cancelado_centavos:int,
+     *   qtd_pago:int,
+     *   qtd_pendente:int,
+     *   qtd_cancelado:int,
+     *   qtd_total:int,
+     *   por_forma:list<array{billing_type:string,total_centavos:int,qtd:int}>
+     * }
+     */
+    public function resumoFinanceiro(): array
+    {
+        $linhas = $this->db->fetchAll(
+            "SELECT status_financeiro,
+                    COUNT(*) AS qtd,
+                    COALESCE(SUM(total_centavos), 0) AS total_centavos
+             FROM educashop_pedidos
+             GROUP BY status_financeiro"
+        );
+        $resumo = [
+            'recebido_centavos' => 0,
+            'pendente_centavos' => 0,
+            'cancelado_centavos' => 0,
+            'qtd_pago' => 0,
+            'qtd_pendente' => 0,
+            'qtd_cancelado' => 0,
+            'qtd_total' => 0,
+            'por_forma' => [],
+        ];
+        foreach ($linhas as $linha) {
+            $status = (string) ($linha['status_financeiro'] ?? '');
+            $qtd = (int) ($linha['qtd'] ?? 0);
+            $total = (int) ($linha['total_centavos'] ?? 0);
+            $resumo['qtd_total'] += $qtd;
+            if ($status === 'pago') {
+                $resumo['recebido_centavos'] = $total;
+                $resumo['qtd_pago'] = $qtd;
+            } elseif ($status === 'pendente' || $status === 'vencido') {
+                $resumo['pendente_centavos'] += $total;
+                $resumo['qtd_pendente'] += $qtd;
+            } elseif ($status === 'cancelado') {
+                $resumo['cancelado_centavos'] = $total;
+                $resumo['qtd_cancelado'] = $qtd;
+            }
+        }
+
+        try {
+            $resumo['por_forma'] = $this->db->fetchAll(
+                "SELECT COALESCE(NULLIF(TRIM(billing_type), ''), 'OUTRO') AS billing_type,
+                        COUNT(*) AS qtd,
+                        COALESCE(SUM(total_centavos), 0) AS total_centavos
+                 FROM educashop_pedidos
+                 WHERE status_financeiro = 'pago'
+                 GROUP BY COALESCE(NULLIF(TRIM(billing_type), ''), 'OUTRO')
+                 ORDER BY total_centavos DESC"
+            );
+        } catch (\Throwable $e) {
+            $resumo['por_forma'] = [];
+        }
+
+        return $resumo;
+    }
+
     /** @return list<array<string,mixed>> */
     public function listarDoComprador(string $tipo, int $compradorId, int $limit = 50): array
     {

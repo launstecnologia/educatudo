@@ -214,6 +214,16 @@ class EducaShopPedidoService
         return $this->pedidoModel->listarAdmin(100);
     }
 
+    /** @return array<string,mixed> */
+    public function resumoFinanceiro(): array
+    {
+        $resumo = $this->pedidoModel->resumoFinanceiro();
+        $pago = max(0, (int) ($resumo['qtd_pago'] ?? 0));
+        $recebido = max(0, (int) ($resumo['recebido_centavos'] ?? 0));
+        $resumo['ticket_medio_centavos'] = $pago > 0 ? (int) round($recebido / $pago) : 0;
+        return $resumo;
+    }
+
     /** @return list<array<string,mixed>> */
     public function listarDoAluno(int $alunoId): array
     {
@@ -234,6 +244,56 @@ class EducaShopPedidoService
             $campos['status_comercial'] = 'concluido';
         }
         $this->pedidoModel->atualizar($pedidoId, $campos);
+        return ['success' => true];
+    }
+
+    /**
+     * Baixa presencial: dinheiro ou cartão na maquininha.
+     *
+     * @return array{success:bool,error?:string}
+     */
+    public function baixarPagamentoPresencial(int $pedidoId, string $forma, ?int $usuarioId = null): array
+    {
+        $mapa = [
+            'dinheiro' => ['forma' => 'dinheiro', 'billing' => 'DINHEIRO', 'rotulo' => 'dinheiro'],
+            'cartao' => ['forma' => 'cartao', 'billing' => 'CARTAO_MAQUININHA', 'rotulo' => 'cartão na maquininha'],
+            'cartao_maquininha' => ['forma' => 'cartao', 'billing' => 'CARTAO_MAQUININHA', 'rotulo' => 'cartão na maquininha'],
+            'cartao_credito' => ['forma' => 'cartao', 'billing' => 'CARTAO_MAQUININHA', 'rotulo' => 'cartão na maquininha'],
+        ];
+        $chave = strtolower(trim($forma));
+        if (!isset($mapa[$chave])) {
+            return ['success' => false, 'error' => 'Informe se o pagamento foi em dinheiro ou cartão na maquininha.'];
+        }
+        $pedido = $this->pedidoModel->findById($pedidoId);
+        if (!$pedido) {
+            return ['success' => false, 'error' => 'Pedido não encontrado.'];
+        }
+        if (($pedido['status_financeiro'] ?? '') === 'pago') {
+            return ['success' => true];
+        }
+        if (($pedido['status_financeiro'] ?? '') !== 'pendente') {
+            return ['success' => false, 'error' => 'Só é possível baixar pedidos pendentes.'];
+        }
+
+        $cfg = $mapa[$chave];
+        $quem = $usuarioId !== null && $usuarioId > 0 ? 'admin #' . $usuarioId : 'admin';
+        $obs = 'Baixa presencial (' . $cfg['rotulo'] . ') por ' . $quem . ' em ' . date('d/m/Y H:i');
+
+        $resultado = EducaShopPagamentoFulfillmentService::fulfillPedido(
+            $this->db->getPdo(),
+            $pedidoId,
+            '',
+            [
+                'forma_pagamento' => $cfg['forma'],
+                'billing_type' => $cfg['billing'],
+                'observacao' => $obs,
+                'cancelar_pix_pendente' => true,
+            ]
+        );
+
+        if (!($resultado['ok'] ?? false)) {
+            return ['success' => false, 'error' => $resultado['message'] ?? 'Falha ao baixar pagamento.'];
+        }
         return ['success' => true];
     }
 

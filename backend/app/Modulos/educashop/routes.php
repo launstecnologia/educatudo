@@ -13,9 +13,14 @@ $router->get('/admin/educashop/produtos/{id}/dados', 'Modulos/educashop/EducaSho
 $router->get('/admin/educashop/produtos/{id}/editar', 'Modulos/educashop/EducaShopAdminController@produtoForm');
 $router->post('/admin/educashop/produtos/{id}/salvar', 'Modulos/educashop/EducaShopAdminController@produtoSalvar');
 $router->post('/admin/educashop/produtos/{id}/estoque', 'Modulos/educashop/EducaShopAdminController@estoqueAjustar');
+$router->get('/admin/educashop/financeiro', 'Modulos/educashop/EducaShopAdminController@financeiro');
+$router->get('/admin/educashop/pdv', 'Modulos/educashop/EducaShopAdminController@pdv');
+$router->get('/admin/educashop/pdv/buscar', 'Modulos/educashop/EducaShopAdminController@pdvBuscar');
+$router->post('/admin/educashop/pdv/vender', 'Modulos/educashop/EducaShopAdminController@pdvVender');
 $router->get('/admin/educashop/pedidos', 'Modulos/educashop/EducaShopAdminController@pedidos');
 $router->get('/admin/educashop/pedidos/{id}', 'Modulos/educashop/EducaShopAdminController@pedidoShow');
 $router->post('/admin/educashop/pedidos/{id}/atendimento', 'Modulos/educashop/EducaShopAdminController@pedidoAtendimento');
+$router->post('/admin/educashop/pedidos/{id}/baixar-pagamento', 'Modulos/educashop/EducaShopAdminController@pedidoBaixarPagamento');
 $router->get('/admin/educashop/config', 'Modulos/educashop/EducaShopAdminController@config');
 $router->post('/admin/educashop/config', 'Modulos/educashop/EducaShopAdminController@config');
 $router->get('/admin/educashop/vitrine', 'Modulos/educashop/EducaShopAdminController@vitrinePrevisualizacao');

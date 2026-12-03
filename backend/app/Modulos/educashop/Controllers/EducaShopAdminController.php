@@ -5,6 +5,7 @@ namespace App\Modulos\EducaShop\Controllers;
 use App\Core\FeatureGate;
 use App\Modulos\EducaShop\Services\EducaShopEstoqueService;
 use App\Modulos\EducaShop\Services\EducaShopPedidoService;
+use App\Modulos\EducaShop\Services\EducaShopPdvService;
 use App\Modulos\EducaShop\Services\EducaShopProdutoService;
 
 class EducaShopAdminController extends \App\Controllers\Admin\AdminBaseController
@@ -53,7 +54,84 @@ class EducaShopAdminController extends \App\Controllers\Admin\AdminBaseControlle
             'produtos' => $produtos,
             'pedidos' => array_slice($pedidos, 0, 10),
             'config' => $config,
+            'resumo_financeiro' => $pedidoService->resumoFinanceiro(),
         ]));
+    }
+
+    public function financeiro()
+    {
+        $user = $this->requireAuth();
+        $pedidoService = new EducaShopPedidoService();
+        $this->viewWithLayout('admin', 'admin/educashop/financeiro', $this->dadosView($user, [
+            'title' => 'Financeiro — EducaShop',
+            'page_title' => 'Financeiro',
+            'resumo_financeiro' => $pedidoService->resumoFinanceiro(),
+            'pedidos' => $pedidoService->listarAdmin(),
+        ]));
+    }
+
+    public function pdv()
+    {
+        $user = $this->requireAuth();
+        $produtoService = new EducaShopProdutoService();
+        $this->viewWithLayout('admin', 'admin/educashop/pdv', $this->dadosView($user, [
+            'title' => 'PDV — EducaShop',
+            'page_title' => 'PDV',
+            'produtos' => $produtoService->listarVitrine(),
+            'config' => (new EducaShopPedidoService())->obterConfig(),
+        ]));
+    }
+
+    public function pdvBuscar()
+    {
+        $this->requireAuth();
+        $q = trim((string) ($_GET['q'] ?? ''));
+        $itens = (new EducaShopPdvService())->buscarCompradores($q);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['ok' => true, 'itens' => $itens], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    public function pdvVender()
+    {
+        $user = $this->requireAuth();
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !$this->verifyCsrfToken($_POST['_token'] ?? '')) {
+            $this->setFlashMessage('Token inválido.', 'error');
+            header('Location: ' . URL . '/admin/educashop/pdv');
+            exit;
+        }
+
+        $itensRaw = $_POST['itens'] ?? [];
+        if (is_string($itensRaw)) {
+            $decoded = json_decode($itensRaw, true);
+            $itensRaw = is_array($decoded) ? $decoded : [];
+        }
+        if (!is_array($itensRaw)) {
+            $itensRaw = [];
+        }
+
+        $result = (new EducaShopPdvService())->vender(
+            (string) ($_POST['comprador_tipo'] ?? 'aluno'),
+            (int) ($_POST['comprador_id'] ?? 0),
+            (int) ($_POST['aluno_vinculo_id'] ?? 0) ?: null,
+            $itensRaw,
+            (string) ($_POST['forma_recebimento'] ?? ''),
+            (int) ($user['id'] ?? 0),
+            (string) ($_POST['observacoes'] ?? '')
+        );
+
+        if ($result['success'] ?? false) {
+            $this->setFlashMessage(
+                'Venda ' . ($result['numero'] ?? '') . ' registrada e paga.',
+                'success'
+            );
+            header('Location: ' . URL . '/admin/educashop/pedidos/' . (int) ($result['pedido_id'] ?? 0));
+            exit;
+        }
+
+        $this->setFlashMessage($result['error'] ?? 'Falha na venda.', 'error');
+        header('Location: ' . URL . '/admin/educashop/pdv');
+        exit;
     }
 
     public function produtos()
@@ -226,6 +304,27 @@ class EducaShopAdminController extends \App\Controllers\Admin\AdminBaseControlle
         $result = (new EducaShopPedidoService())->atualizarAtendimento((int) $id, (string) ($_POST['status_atendimento'] ?? ''));
         $this->setFlashMessage(
             ($result['success'] ?? false) ? 'Atendimento atualizado.' : ($result['error'] ?? 'Falha.'),
+            ($result['success'] ?? false) ? 'success' : 'error'
+        );
+        header('Location: ' . URL . '/admin/educashop/pedidos/' . (int) $id);
+        exit;
+    }
+
+    public function pedidoBaixarPagamento($id)
+    {
+        $user = $this->requireAuth();
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !$this->verifyCsrfToken($_POST['_token'] ?? '')) {
+            $this->setFlashMessage('Token inválido.', 'error');
+            header('Location: ' . URL . '/admin/educashop/pedidos/' . (int) $id);
+            exit;
+        }
+        $result = (new EducaShopPedidoService())->baixarPagamentoPresencial(
+            (int) $id,
+            (string) ($_POST['forma_recebimento'] ?? ''),
+            (int) ($user['id'] ?? 0)
+        );
+        $this->setFlashMessage(
+            ($result['success'] ?? false) ? 'Pagamento baixado com sucesso.' : ($result['error'] ?? 'Falha ao baixar.'),
             ($result['success'] ?? false) ? 'success' : 'error'
         );
         header('Location: ' . URL . '/admin/educashop/pedidos/' . (int) $id);
