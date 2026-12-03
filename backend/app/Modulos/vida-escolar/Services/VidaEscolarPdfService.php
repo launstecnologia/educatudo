@@ -64,6 +64,10 @@ class VidaEscolarPdfService
                 $htmlDetalhe = $this->prepararQuadroHtmlParaPdf($this->quadroHtml($quadroDetalhe, $periodos));
                 $vars['quadro_notas_html'] = $htmlDetalhe;
                 $vars['boletim_html'] = $htmlDetalhe;
+                for ($bimestrePdf = 1; $bimestrePdf <= 4; $bimestrePdf++) {
+                    $vars['quadro_notas_b' . $bimestrePdf . '_html'] = $htmlDetalhe;
+                }
+                $modelo = $this->forcarQuadroVivoNoModelo($modelo);
             }
             return ['html' => $this->modelos->renderHtml($modelo, $vars, ModeloDocumentoService::estiloDoModelo($modelo), $config), 'modelo' => $modelo];
         }
@@ -683,8 +687,65 @@ class VidaEscolarPdfService
     }
 
     /**
-     * PDF: sem "Valor 10" nos cabeçalhos e com títulos em cinza mais escuro.
+     * O modelo salvo pode trazer a tabela congelada do demonstrativo.
+     * Na emissão, o bloco de notas passa a usar o quadro vivo do detalhe.
+     *
+     * @param array<string, mixed>|null $modelo
+     * @return array<string, mixed>|null
      */
+    private function forcarQuadroVivoNoModelo(?array $modelo): ?array
+    {
+        if ($modelo === null) {
+            return null;
+        }
+        $raw = trim((string) ($modelo['estrutura_json'] ?? ''));
+        if ($raw === '') {
+            return $modelo;
+        }
+        $estrutura = json_decode($raw, true);
+        if (!is_array($estrutura)) {
+            return $modelo;
+        }
+        $this->trocarHtmlDosBlocosDeNotas($estrutura);
+        $json = json_encode($estrutura, JSON_UNESCAPED_UNICODE);
+        if (!is_string($json) || $json === '') {
+            return $modelo;
+        }
+        $modelo['estrutura_json'] = $json;
+
+        return $modelo;
+    }
+
+    /**
+     * @param array<string, mixed> $node
+     */
+    private function trocarHtmlDosBlocosDeNotas(array &$node): void
+    {
+        $tipo = strtolower((string) ($node['type'] ?? $node['tipo'] ?? ''));
+        $props = is_array($node['props'] ?? null) ? $node['props'] : null;
+        $html = is_array($props) ? (string) ($props['html'] ?? '') : '';
+        $ehBlocoNotas = in_array($tipo, ['tabela_notas', 'demonstrativo_notas', 'boletim'], true);
+        $htmlTemQuadro = $html !== '' && (
+            str_contains($html, 'boletim_celula_')
+            || str_contains($html, 'quadro_notas')
+            || str_contains($html, 'boletim-quadro')
+            || str_contains($html, 'quadro-notas')
+        );
+        if ($ehBlocoNotas || $htmlTemQuadro) {
+            if (!is_array($props)) {
+                $props = [];
+            }
+            $props['html'] = '<div class="quadro-notas-wrap">{{quadro_notas_html}}</div>';
+            $props['bimestre'] = 0;
+            $node['props'] = $props;
+        }
+        foreach (array_keys($node) as $chave) {
+            if (is_array($node[$chave])) {
+                $this->trocarHtmlDosBlocosDeNotas($node[$chave]);
+            }
+        }
+    }
+
     private function prepararQuadroHtmlParaPdf(string $html): string
     {
         $html = trim($html);
@@ -704,14 +765,25 @@ class VidaEscolarPdfService
         );
 
         $css = '<style type="text/css">'
-            . '.ve-quadro-pdf th,'
-            . '.ve-quadro-pdf .boletim-quadro-th,'
-            . '.ve-quadro-pdf .boletim-quadro-th-sub{'
+            . '.quadro-notas-wrap .ve-quadro-pdf th,'
+            . '.quadro-notas-wrap .ve-quadro-pdf .boletim-quadro-th,'
+            . '.quadro-notas-wrap .ve-quadro-pdf .boletim-quadro-th-sub{'
             . 'background:#9ca3af !important;color:#111 !important;'
             . 'border-color:#6b7280 !important;}'
-            . '.ve-quadro-pdf th[colspan]{background:#6b7280 !important;color:#fff !important;}'
-            . '.ve-quadro-pdf table{width:100%;border-collapse:collapse;font-size:7pt;}'
-            . '.ve-quadro-pdf th,.ve-quadro-pdf td{padding:2px 3px;border:1px solid #6b7280;}'
+            . '.quadro-notas-wrap .ve-quadro-pdf th[colspan]{background:#6b7280 !important;color:#fff !important;}'
+            . '.quadro-notas-wrap .ve-quadro-pdf table.quadro-notas{width:100% !important;border-collapse:collapse;font-size:8pt !important;table-layout:fixed !important;}'
+            . '.quadro-notas-wrap .ve-quadro-pdf table.quadro-notas th,'
+            . '.quadro-notas-wrap .ve-quadro-pdf table.quadro-notas td{'
+            . 'padding:3px 4px !important;border:1px solid #6b7280 !important;line-height:1.25 !important;'
+            . 'vertical-align:middle !important;font-size:8pt !important;}'
+            . '.quadro-notas-wrap .ve-quadro-pdf table.quadro-notas th.comp,'
+            . '.quadro-notas-wrap .ve-quadro-pdf table.quadro-notas td.comp{'
+            . 'width:34% !important;min-width:34% !important;text-align:left !important;'
+            . 'white-space:nowrap !important;font-weight:600 !important;word-break:normal !important;}'
+            . '.quadro-notas-wrap .ve-quadro-pdf table.quadro-notas td.num,'
+            . '.quadro-notas-wrap .ve-quadro-pdf table.quadro-notas th{'
+            . 'text-align:center !important;white-space:nowrap !important;}'
+            . '.quadro-notas-wrap .ve-quadro-pdf table.quadro-notas th.comp{text-align:left !important;}'
             . '</style>';
 
         return $css . '<div class="ve-quadro-pdf">' . $html . '</div>';
@@ -789,9 +861,10 @@ class VidaEscolarPdfService
             $celulas = [];
             foreach ($cols as $p) {
                 $c = is_array($row['celulas'][$p] ?? null) ? $row['celulas'][$p] : null;
+                $notaOriginalTraco = is_array($c) && in_array(trim((string) ($c['nota_original'] ?? '')), ['-', '—', '–', '−', '--'], true);
                 if ($this->periodoInterrompidoPorTransferencia($alunoQuadroId, $anoQuadro, (int) $p)) {
                     $c = ['nota' => null, 'faltas' => null, 'origem' => 'colag'];
-                } elseif ($this->tracoChegadaDoQuadro($alunoQuadroId, $anoQuadro, (int) $p, $materiaId, $nome)) {
+                } elseif ($notaOriginalTraco || $this->tracoChegadaDoQuadro($alunoQuadroId, $anoQuadro, (int) $p, $materiaId, $nome)) {
                     if (!is_array($c)) {
                         $c = ['nota' => null, 'faltas' => null, 'origem' => 'externa'];
                     } else {

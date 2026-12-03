@@ -823,8 +823,14 @@ class ModeloDocumentoService
             return $rotulo === 'final';
         };
 
-        $html = '<table class="quadro-notas dados"><thead><tr>'
-            . self::thQuadro('Componente', ' class="comp" rowspan="2"', '#9ca3af');
+        $larguraNota = $nPer > 0 ? (66 / ($nPer * 2)) : 8;
+        $colgroup = '<colgroup><col class="comp" style="width:34%">';
+        for ($i = 0; $i < $nPer * 2; $i++) {
+            $colgroup .= '<col style="width:' . number_format($larguraNota, 2, '.', '') . '%">';
+        }
+        $colgroup .= '</colgroup>';
+        $html = '<table class="quadro-notas dados">' . $colgroup . '<thead><tr>'
+            . self::thQuadro('Componente', ' class="comp" rowspan="2" style="width:34%"', '#9ca3af');
         foreach ($periodos as $i => $rotulo) {
             $final = $ehColunaFinal((int) $i);
             $html .= self::thQuadro(
@@ -4113,6 +4119,18 @@ CSS;
   }
   .quadro-notas-wrap table.boletim-quadro-tabela > thead > tr:first-child > th:first-child,
   .doc-quadro-fit table.boletim-quadro-tabela > thead > tr:first-child > th:first-child { width: 14%; }
+  .quadro-notas-wrap table.quadro-notas th.comp,
+  .quadro-notas-wrap table.quadro-notas td.comp,
+  .doc-quadro-fit table.quadro-notas th.comp,
+  .doc-quadro-fit table.quadro-notas td.comp {
+    width: 34% !important; text-align: left !important; white-space: nowrap !important;
+    word-break: normal !important; overflow-wrap: normal !important;
+    padding: 3px 6px !important; line-height: 1.2 !important;
+  }
+  .quadro-notas-wrap table.quadro-notas td.num,
+  .doc-quadro-fit table.quadro-notas td.num {
+    text-align: center !important; white-space: nowrap !important; padding: 3px 2px !important;
+  }
   .quadro-notas-wrap tbody > tr > td:first-child, .doc-quadro-fit tbody > tr > td:first-child { text-align: left; }
   .quadro-notas-wrap thead th[colspan="2"], .doc-quadro-fit thead th[colspan="2"] { font-size: 0.85em !important; }
   .quadro-notas-wrap thead, .doc-quadro-fit thead { display: table-header-group; }
