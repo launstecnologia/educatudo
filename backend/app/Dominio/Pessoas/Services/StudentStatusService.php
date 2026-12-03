@@ -291,6 +291,14 @@ class StudentStatusService
                    AND data_saida IS NULL",
                 ['aid' => $studentId, 'status' => $status]
             );
+            if ($this->tabelaExiste('alunos_turmas_historico')) {
+                $this->db->query(
+                    'UPDATE alunos_turmas_historico
+                     SET data_fim = CURDATE()
+                     WHERE aluno_id = :aid AND data_fim IS NULL',
+                    ['aid' => $studentId]
+                );
+            }
             if ($status !== 'transferido' || $ativas === []) {
                 return;
             }

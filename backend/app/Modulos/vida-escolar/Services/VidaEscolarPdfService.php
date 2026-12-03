@@ -634,29 +634,145 @@ class VidaEscolarPdfService
                 $rotulos[] = (string) ($periodos[$p] ?? (string) $p);
             }
         }
+        $resultadosColag = $this->resultadosColagDoQuadro($quadro);
+        $fichaQuadro = is_array($quadro['ficha'] ?? null) ? $quadro['ficha'] : [];
+        $alunoQuadroId = (int) ($fichaQuadro['aluno_id'] ?? 0);
         $linhas = [];
+        $temNotaExterna = false;
         foreach ($grid as $row) {
             if (!is_array($row)) {
                 continue;
             }
+            $linha = is_array($row['linha'] ?? null) ? $row['linha'] : [];
+            $materiaId = (int) ($linha['materia_id'] ?? 0);
+            $nome = (string) ($linha['componente_nome'] ?? '');
             $celulas = [];
             foreach ($cols as $p) {
                 $c = is_array($row['celulas'][$p] ?? null) ? $row['celulas'][$p] : null;
+                if ($this->periodoInterrompidoPorTransferencia($alunoQuadroId, $anoQuadro, (int) $p)) {
+                    $c = ['nota' => null, 'faltas' => null, 'origem' => 'colag'];
+                } else {
+                    $notaColag = $this->notaColag($resultadosColag, (int) $p, $materiaId, $nome);
+                    if ($notaColag !== null) {
+                        if (!is_array($c)) {
+                            $c = ['nota' => $notaColag, 'faltas' => null, 'origem' => 'colag'];
+                        } else {
+                            $c['nota'] = $notaColag;
+                            $c['origem'] = 'colag';
+                        }
+                    } elseif (is_array($c) && ($c['origem'] ?? '') === 'externa' && ($c['nota'] ?? '') !== '' && $c['nota'] !== null) {
+                        $temNotaExterna = true;
+                    }
+                }
                 $celulas[] = [
                     'nota' => $this->fmtCelula($c),
                     'falta' => $this->fmtFalta($c),
                 ];
             }
             $linhas[] = [
-                'componente' => (string) ($row['linha']['componente_nome'] ?? ''),
+                'componente' => $nome,
                 'celulas' => $celulas,
             ];
         }
         $html = ModeloDocumentoService::htmlQuadroNotas($rotulos, $linhas);
-        if ($grid === []) {
+        if ($grid === [] || !$temNotaExterna) {
             return $html;
         }
         return $html . '<p style="font-size:8pt;color:#4b5563;margin:4px 0 0;">¹ Resultado recebido da escola de origem.</p>';
+    }
+
+    /**
+     * Mesmas notas do painel Boletim Colag (com o +1 do 4º bimestre).
+     *
+     * @param array<string,mixed> $quadro
+     * @return array<int, array<string, float>>
+     */
+    private function resultadosColagDoQuadro(array $quadro): array
+    {
+        $classe = \App\Modulos\Boletim26Colag\Services\Boletim26ColagService::class;
+        if (!class_exists($classe) || !$classe::ativo()) {
+            return [];
+        }
+        $ficha = is_array($quadro['ficha'] ?? null) ? $quadro['ficha'] : [];
+        $alunoId = (int) ($ficha['aluno_id'] ?? 0);
+        $ano = (int) ($ficha['ano_letivo'] ?? 0);
+        if ($alunoId <= 0 || $ano < 2000) {
+            return [];
+        }
+
+        return (new $classe())->resultadosPorBimestre($alunoId, (int) ($ficha['turma_id'] ?? 0), $ano, true);
+    }
+
+    /**
+     * @param array<int, array<string, float>> $resultados
+     */
+    private function notaColag(array $resultados, int $bimestre, int $materiaId, string $nome): ?float
+    {
+        if ($resultados === [] || $bimestre < 1) {
+            return null;
+        }
+        $classe = \App\Modulos\Boletim26Colag\Services\Boletim26ColagService::class;
+        if (!class_exists($classe)) {
+            return null;
+        }
+
+        return (new $classe())->buscarResultado($resultados, $bimestre, $materiaId, $nome);
+    }
+
+    /**
+     * Saída no meio do período: o bimestre não fecha e a coluna fica em branco.
+     */
+    private function periodoInterrompidoPorTransferencia(int $alunoId, int $ano, int $periodo): bool
+    {
+        if ($alunoId <= 0 || $ano < 2000 || $periodo < 1) {
+            return false;
+        }
+        $saida = $this->dataSaidaSemMatriculaAtiva($alunoId);
+        if ($saida === '') {
+            return false;
+        }
+        $intervalo = \App\Core\PeriodoLetivo::intervalo($ano, $periodo);
+        $fim = substr(trim((string) ($intervalo['fim'] ?? '')), 0, 10);
+        if ($fim === '') {
+            return false;
+        }
+
+        return $saida < $fim;
+    }
+
+    private function dataSaidaSemMatriculaAtiva(int $alunoId): string
+    {
+        if (!$this->tabelaExistePdf('matricula')) {
+            return '';
+        }
+        $ativa = $this->db->fetch(
+            "SELECT id FROM matricula
+             WHERE aluno_id = :aluno_id AND status = 'ativa' AND data_saida IS NULL
+             LIMIT 1",
+            ['aluno_id' => $alunoId]
+        );
+        if ($ativa) {
+            return '';
+        }
+        $row = $this->db->fetch(
+            "SELECT MAX(data_saida) AS saida
+             FROM matricula
+             WHERE aluno_id = :aluno_id AND status <> 'ativa' AND data_saida IS NOT NULL",
+            ['aluno_id' => $alunoId]
+        );
+        $saida = substr(trim((string) ($row['saida'] ?? '')), 0, 10);
+
+        return preg_match('/^\d{4}-\d{2}-\d{2}$/', $saida) === 1 ? $saida : '';
+    }
+
+    private function tabelaExistePdf(string $nome): bool
+    {
+        $nome = preg_replace('/[^a-zA-Z0-9_]/', '', $nome) ?? '';
+        if ($nome === '') {
+            return false;
+        }
+
+        return $this->db->fetch("SHOW TABLES LIKE '{$nome}'") !== false;
     }
 
     /**

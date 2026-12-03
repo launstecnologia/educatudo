@@ -370,7 +370,7 @@ class AdminStudentProfileService
         // Histórico de turmas do aluno
         try {
             $historico_turmas = $this->db->fetchAll(
-                "SELECT h.ano_letivo, h.data_inicio, h.data_fim, t.nome as turma_nome, t.tipo_ensino
+                "SELECT h.id, h.turma_id, h.ano_letivo, h.data_inicio, h.data_fim, t.nome as turma_nome, t.tipo_ensino
                  FROM alunos_turmas_historico h
                  LEFT JOIN turmas t ON t.id = h.turma_id
                  WHERE h.aluno_id = :aluno_id
@@ -484,6 +484,8 @@ class AdminStudentProfileService
         } catch (\Exception $e) {
             $matriculas = [];
         }
+
+        $historico_turmas = $this->alinharFimHistoricoTransferido((int) $id, $historico_turmas, $matriculas);
 
         if ($matriculas_schema_ready) {
             $this->controller->syncAlunoStatusMatricula((int) $id);
@@ -839,6 +841,7 @@ class AdminStudentProfileService
             'user' => $user,
             'paineis_notas' => !empty($opts['com_notas_eventos']) ? $this->paineisNotasDoAluno((int) $id) : [],
             'kpis_por_turma_ano' => $this->kpisPorTurmaAno($matriculas, $vidaEscolar),
+            'historico_situacao' => (new AlunoSituacaoLogService($this->db))->listar((int) $id),
         ], $vidaEscolar);
     }
 
@@ -1177,6 +1180,73 @@ class AdminStudentProfileService
      * atendida pelo mesmo worker (ex.: botão "Matrícula" desaparecendo sem
      * motivo aparente, dependendo de qual escola foi atendida antes).
      */
+    /**
+     * Transferência encerra a matrícula e deixa o histórico com fim vazio (mostra "Atual").
+     * Grava a data de saída nas turmas que ficaram abertas.
+     *
+     * @param array<int, array<string, mixed>> $historico
+     * @param array<int, array<string, mixed>> $matriculas
+     * @return array<int, array<string, mixed>>
+     */
+    private function alinharFimHistoricoTransferido(int $alunoId, array $historico, array $matriculas): array
+    {
+        if ($alunoId <= 0 || $historico === []) {
+            return $historico;
+        }
+
+        $temMatriculaAtiva = false;
+        $saidaPorTurma = [];
+        $ultimaSaida = '';
+        foreach ($matriculas as $matricula) {
+            $saida = substr(trim((string) ($matricula['data_saida'] ?? '')), 0, 10);
+            $status = (string) ($matricula['status'] ?? '');
+            if ($status === 'ativa' && $saida === '') {
+                $temMatriculaAtiva = true;
+                continue;
+            }
+            if ($saida === '') {
+                continue;
+            }
+            $turmaId = (int) ($matricula['turma_id'] ?? 0);
+            if ($turmaId > 0 && ($saidaPorTurma[$turmaId] ?? '') < $saida) {
+                $saidaPorTurma[$turmaId] = $saida;
+            }
+            if ($ultimaSaida < $saida) {
+                $ultimaSaida = $saida;
+            }
+        }
+
+        if ($ultimaSaida === '') {
+            return $historico;
+        }
+
+        foreach ($historico as $indice => $linha) {
+            if (trim((string) ($linha['data_fim'] ?? '')) !== '') {
+                continue;
+            }
+            $turmaId = (int) ($linha['turma_id'] ?? 0);
+            $fim = $saidaPorTurma[$turmaId] ?? '';
+            if ($fim === '' && !$temMatriculaAtiva) {
+                $fim = $ultimaSaida;
+            }
+            if ($fim === '') {
+                continue;
+            }
+            $historicoId = (int) ($linha['id'] ?? 0);
+            if ($historicoId > 0) {
+                $this->db->update(
+                    'UPDATE alunos_turmas_historico
+                     SET data_fim = :fim
+                     WHERE id = :id AND aluno_id = :aluno_id AND data_fim IS NULL',
+                    ['fim' => $fim, 'id' => $historicoId, 'aluno_id' => $alunoId]
+                );
+            }
+            $historico[$indice]['data_fim'] = $fim;
+        }
+
+        return $historico;
+    }
+
     private function temTabela(string $tabela): bool
     {
         static $cache = [];
