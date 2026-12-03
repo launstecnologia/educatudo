@@ -1,0 +1,12 @@
+name: 'EducaTudo — Catraca (escola)'
+values:
+  - key: base_url
+    value: 'https://escola.educatudo.com.br'
+    enabled: true
+    type: default
+    description: 'URL HTTPS da escola, sem barra no final.'
+  - key: token
+    value: ''
+    enabled: true
+    type: secret
+    description: 'Token da integração em Presença → Configurar. Não commitar o valor real.'

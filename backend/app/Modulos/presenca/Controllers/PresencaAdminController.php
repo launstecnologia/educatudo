@@ -4,6 +4,7 @@ namespace App\Modulos\Presenca\Controllers;
 
 
 use App\Modulos\Presenca\Services\PresencaAplicacaoService;
+use App\Modulos\Presenca\Services\PresencaGuiaPdfService;
 use App\Modulos\Presenca\Models\PresencaConfig;
 use App\Modulos\Presenca\Models\PresencaEvento;
 use App\Modulos\Presenca\Services\PresencaEventoService;
@@ -69,9 +70,17 @@ class PresencaAdminController extends \App\Controllers\Admin\AdminBaseController
             'per_page' => 10,
             'total_pages' => max(1, (int) ceil($total / 10)),
             'token_gerado' => $_SESSION['presenca_token_gerado'] ?? null,
+            'provedor_gerado' => $_SESSION['presenca_provedor_gerado'] ?? '',
+            'nome_gerado' => $_SESSION['presenca_nome_gerado'] ?? '',
+            'integracao_gerada' => (int) ($_SESSION['presenca_integracao_gerada'] ?? 0),
             'webhook_url' => rtrim((string) (defined('URL') ? URL : ''), '/') . '/api/webhooks/presenca',
         ]);
-        unset($_SESSION['presenca_token_gerado']);
+        unset(
+            $_SESSION['presenca_token_gerado'],
+            $_SESSION['presenca_provedor_gerado'],
+            $_SESSION['presenca_nome_gerado'],
+            $_SESSION['presenca_integracao_gerada']
+        );
     }
 
     public function registrar(): void
@@ -164,9 +173,17 @@ class PresencaAdminController extends \App\Controllers\Admin\AdminBaseController
             'integracoes' => $this->integracoes->listar(),
             'identificadores' => $this->identificadores->listar(200),
             'token_gerado' => $_SESSION['presenca_token_gerado'] ?? null,
+            'provedor_gerado' => $_SESSION['presenca_provedor_gerado'] ?? '',
+            'nome_gerado' => $_SESSION['presenca_nome_gerado'] ?? '',
+            'integracao_gerada' => (int) ($_SESSION['presenca_integracao_gerada'] ?? 0),
             'webhook_url' => rtrim((string) (defined('URL') ? URL : ''), '/') . '/api/webhooks/presenca',
         ]);
-        unset($_SESSION['presenca_token_gerado']);
+        unset(
+            $_SESSION['presenca_token_gerado'],
+            $_SESSION['presenca_provedor_gerado'],
+            $_SESSION['presenca_nome_gerado'],
+            $_SESSION['presenca_integracao_gerada']
+        );
     }
 
     public function salvarConfig(): void
@@ -204,12 +221,41 @@ class PresencaAdminController extends \App\Controllers\Admin\AdminBaseController
         try {
             $criada = $this->integracoes->criar($_POST);
             $_SESSION['presenca_token_gerado'] = $criada['token'];
-            $this->setFlashMessage('Integração criada. Copie o token agora — ele não será exibido de novo.', 'success');
+            $_SESSION['presenca_provedor_gerado'] = (string) ($criada['provedor'] ?? '');
+            $_SESSION['presenca_nome_gerado'] = trim((string) ($_POST['nome'] ?? ''));
+            $_SESSION['presenca_integracao_gerada'] = (int) ($criada['id'] ?? 0);
+            $this->setFlashMessage('Integração criada. Copie o token no quadro Endpoints e credencial — ele não será exibido de novo.', 'success');
         } catch (\InvalidArgumentException | \RuntimeException $e) {
             $this->setFlashMessage($e->getMessage(), 'error');
         } catch (\Throwable $e) {
             error_log('PresencaAdminController::criarIntegracao: ' . $e->getMessage());
             $this->setFlashMessage('Não foi possível criar a integração.', 'error');
+        }
+        $this->redirect('/admin/presenca/config');
+    }
+
+    public function renovarToken(): void
+    {
+        if (!$this->enforceAdminPermissionKey('presenca', 'alterar', false)) {
+            return;
+        }
+        if (!$this->validateCsrf((string) ($_POST['csrf_token'] ?? ''))) {
+            $this->setFlashMessage('Sessão expirada. Tente novamente.', 'error');
+            $this->redirect('/admin/presenca/config');
+            return;
+        }
+        try {
+            $nova = $this->integracoes->renovarToken((int) ($_POST['id'] ?? 0));
+            $_SESSION['presenca_token_gerado'] = $nova['token'];
+            $_SESSION['presenca_provedor_gerado'] = $nova['provedor'];
+            $_SESSION['presenca_nome_gerado'] = $nova['nome'];
+            $_SESSION['presenca_integracao_gerada'] = (int) $nova['id'];
+            $this->setFlashMessage('Token novo. Copie no quadro Endpoints e credencial — o anterior deixa de valer.', 'success');
+        } catch (\InvalidArgumentException | \RuntimeException $e) {
+            $this->setFlashMessage($e->getMessage(), 'error');
+        } catch (\Throwable $e) {
+            error_log('PresencaAdminController::renovarToken: ' . $e->getMessage());
+            $this->setFlashMessage('Não foi possível gerar um novo token.', 'error');
         }
         $this->redirect('/admin/presenca/config');
     }
@@ -270,6 +316,187 @@ class PresencaAdminController extends \App\Controllers\Admin\AdminBaseController
         $this->identificadores->excluir((int) ($_POST['id'] ?? 0));
         $this->setFlashMessage('Identificador removido.', 'success');
         $this->redirect('/admin/presenca/config');
+    }
+
+    public function baixarPostman(): void
+    {
+        if (!$this->enforceAdminPermissionKey('presenca', 'visualizar', false)) {
+            return;
+        }
+        $base = rtrim((string) (defined('URL') ? URL : ''), '/');
+        if ($base === '') {
+            $base = 'https://escola.educatudo.com.br';
+        }
+        $tipo = (string) (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST'
+            ? ($_POST['tipo'] ?? '')
+            : ($_GET['tipo'] ?? 'collection'));
+        if (!in_array($tipo, ['collection', 'ambiente', 'hml', 'hml-ambiente'], true)) {
+            $tipo = 'collection';
+        }
+        $tokenHml = '';
+        if ($tipo === 'hml' || $tipo === 'hml-ambiente') {
+            if (!$this->enforceAdminPermissionKey('presenca', 'alterar', false)) {
+                return;
+            }
+            if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST' || !$this->validateCsrf((string) ($_POST['csrf_token'] ?? ''))) {
+                $this->setFlashMessage('Baixe a collection HML pelo botão da tela para o arquivo já vir com o token.', 'error');
+                $this->redirect('/admin/presenca/config');
+                return;
+            }
+            try {
+                $tokenHml = $this->tokenHomologacao();
+            } catch (\InvalidArgumentException | \RuntimeException $e) {
+                $this->setFlashMessage($e->getMessage(), 'error');
+                $this->redirect('/admin/presenca/config');
+                return;
+            } catch (\Throwable $e) {
+                error_log('PresencaAdminController::baixarPostman: ' . $e->getMessage());
+                $this->setFlashMessage('Não foi possível preparar o token de homologação.', 'error');
+                $this->redirect('/admin/presenca/config');
+                return;
+            }
+        }
+        if ($tipo === 'ambiente' || $tipo === 'hml-ambiente') {
+            $json = json_encode([
+                'name' => $tipo === 'hml-ambiente' ? 'EducaTudo — Catraca HML' : 'EducaTudo — Catraca (escola)',
+                'values' => $tipo === 'hml-ambiente'
+                    ? [
+                        ['key' => 'token', 'value' => $tokenHml, 'type' => 'secret', 'enabled' => true],
+                    ]
+                    : [
+                        ['key' => 'base_url', 'value' => $base, 'type' => 'default', 'enabled' => true],
+                        ['key' => 'token', 'value' => '', 'type' => 'secret', 'enabled' => true],
+                    ],
+                '_postman_variable_scope' => 'environment',
+            ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            $nome = $tipo === 'hml-ambiente'
+                ? 'EducaTudo-Catraca-InfoKings-HML.postman_environment.json'
+                : 'EducaTudo-Catraca-InfoKings.postman_environment.json';
+        } else {
+            $arquivo = $tipo === 'hml'
+                ? 'catraca-infokings-hml.postman_collection.json'
+                : 'catraca-infokings.postman_collection.json';
+            $caminho = dirname(__DIR__) . '/Resources/' . $arquivo;
+            $json = is_file($caminho) ? file_get_contents($caminho) : false;
+            if ($json === false) {
+                $this->setFlashMessage('Collection do Postman não encontrada.', 'error');
+                $this->redirect('/admin/presenca/config');
+                return;
+            }
+            $json = str_replace(
+                ['https://escola.educatudo.com.br', 'http://colag.localhost', 'http://educa.localhost'],
+                $base,
+                $json
+            );
+            if ($tipo === 'hml') {
+                try {
+                    $json = $this->aplicarTokenHml($json, $tokenHml);
+                } catch (\RuntimeException $e) {
+                    $this->setFlashMessage($e->getMessage(), 'error');
+                    $this->redirect('/admin/presenca/config');
+                    return;
+                }
+            }
+            $nome = $tipo === 'hml'
+                ? 'EducaTudo-Catraca-InfoKings-HML.postman_collection.json'
+                : 'EducaTudo-Catraca-InfoKings.postman_collection.json';
+        }
+        while (ob_get_level()) {
+            ob_end_clean();
+        }
+        header('Content-Type: application/json; charset=utf-8');
+        header('Content-Disposition: attachment; filename="' . $nome . '"');
+        header('X-Content-Type-Options: nosniff');
+        header('Cache-Control: no-store');
+        echo $json;
+        exit;
+    }
+
+    private function tokenHomologacao(): string
+    {
+        $existente = $this->integracoes->buscarHomologacao();
+        $sessao = (string) ($_SESSION['presenca_hml_token'] ?? '');
+        $sessaoId = (int) ($_SESSION['presenca_hml_id'] ?? 0);
+        if (
+            $existente
+            && $sessao !== ''
+            && $sessaoId === (int) ($existente['id'] ?? 0)
+            && hash_equals((string) ($existente['token_hash'] ?? ''), hash('sha256', $sessao))
+        ) {
+            if ((int) ($existente['ativo'] ?? 0) !== 1) {
+                $this->integracoes->setAtivo($sessaoId, true);
+            }
+            return $sessao;
+        }
+        if ($existente) {
+            $gerada = $this->integracoes->renovarToken((int) $existente['id']);
+            $this->integracoes->setAtivo((int) $existente['id'], true);
+        } else {
+            $gerada = $this->integracoes->criar([
+                'nome' => \App\Modulos\Presenca\Models\PresencaIntegracao::NOME_HML,
+                'provedor' => 'infokings',
+                'modo' => 'webhook',
+                'mapeamento_identificador' => 'ra',
+            ]);
+        }
+        $_SESSION['presenca_hml_token'] = $gerada['token'];
+        $_SESSION['presenca_hml_id'] = (int) $gerada['id'];
+        return $gerada['token'];
+    }
+
+    private function aplicarTokenHml(string $json, string $token): string
+    {
+        $data = json_decode($json, true);
+        if (!is_array($data)) {
+            throw new \RuntimeException('Collection HML inválida.');
+        }
+        if (isset($data['variable']) && is_array($data['variable'])) {
+            foreach ($data['variable'] as $i => $var) {
+                if (is_array($var) && ($var['key'] ?? '') === 'token') {
+                    $data['variable'][$i]['value'] = $token;
+                }
+            }
+        }
+        if (isset($data['auth']['bearer']) && is_array($data['auth']['bearer'])) {
+            foreach ($data['auth']['bearer'] as $i => $item) {
+                if (is_array($item) && ($item['key'] ?? '') === 'token') {
+                    $data['auth']['bearer'][$i]['value'] = $token;
+                }
+            }
+        }
+        $saida = json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if ($saida === false) {
+            throw new \RuntimeException('Não foi possível montar a collection HML.');
+        }
+        return $saida;
+    }
+
+    public function baixarGuia(): void
+    {
+        if (!$this->enforceAdminPermissionKey('presenca', 'visualizar', false)) {
+            return;
+        }
+        $base = rtrim((string) (defined('URL') ? URL : ''), '/');
+        if ($base === '') {
+            $base = 'https://escola.educatudo.com.br';
+        }
+        try {
+            $pdf = (new PresencaGuiaPdfService())->gerar($base);
+        } catch (\Throwable $e) {
+            error_log('PresencaAdminController::baixarGuia: ' . $e->getMessage());
+            $this->setFlashMessage('Não foi possível gerar o PDF do guia.', 'error');
+            $this->redirect('/admin/presenca/config');
+            return;
+        }
+        while (ob_get_level()) {
+            ob_end_clean();
+        }
+        header('Content-Type: application/pdf');
+        header('Content-Disposition: attachment; filename="EducaTudo-Catraca-InfoKings.pdf"');
+        header('X-Content-Type-Options: nosniff');
+        header('Cache-Control: no-store');
+        echo $pdf;
+        exit;
     }
 
     private function dataValida(string $data): string

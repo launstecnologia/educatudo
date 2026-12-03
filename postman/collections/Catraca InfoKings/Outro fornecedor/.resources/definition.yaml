@@ -1,0 +1,4 @@
+$kind: collection
+name: 'Outro fornecedor'
+description: 'Mesmo token. Sem sufixo /infokings, ou com /{provedor} igual ao cadastro da integração.'
+order: 2000

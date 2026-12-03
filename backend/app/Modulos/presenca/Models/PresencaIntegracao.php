@@ -5,7 +5,8 @@ namespace App\Modulos\Presenca\Models;
 
 class PresencaIntegracao
 {
-    public const PROVEDORES = ['generico', 'intelbras', 'control_id', 'henry', 'facial_educatudo'];
+    public const NOME_HML = 'InfoKings HML';
+    public const PROVEDORES = ['generico', 'infokings', 'intelbras', 'control_id', 'henry', 'facial_educatudo'];
     public const MODOS = ['webhook', 'polling'];
     public const MAPEAMENTOS = ['ra', 'codigo_aluno', 'aluno_id', 'cartao'];
 
@@ -44,6 +45,18 @@ class PresencaIntegracao
         return $row ?: null;
     }
 
+    public function buscarHomologacao(): ?array
+    {
+        if (!$this->tabelasProntas()) {
+            return null;
+        }
+        $row = $this->db->fetch(
+            'SELECT * FROM presenca_integracoes WHERE nome = :nome AND provedor = :provedor LIMIT 1',
+            ['nome' => self::NOME_HML, 'provedor' => 'infokings']
+        );
+        return $row ?: null;
+    }
+
     public function findByTokenHash(string $hash): ?array
     {
         if ($hash === '' || !$this->tabelasProntas()) {
@@ -57,7 +70,7 @@ class PresencaIntegracao
     }
 
     /**
-     * @return array{id:int, token:string}
+     * @return array{id:int, token:string, provedor:string}
      */
     public function criar(array $dados): array
     {
@@ -93,7 +106,31 @@ class PresencaIntegracao
                 'hash' => hash('sha256', $token),
             ]
         );
-        return ['id' => $id, 'token' => $token];
+        return ['id' => $id, 'token' => $token, 'provedor' => $provedor];
+    }
+
+    /**
+     * Troca o token. O valor anterior deixa de autenticar. O texto só volta nesta resposta.
+     *
+     * @return array{id:int, token:string, provedor:string, nome:string}
+     */
+    public function renovarToken(int $id): array
+    {
+        $row = $this->findById($id);
+        if (!$row) {
+            throw new \InvalidArgumentException('Integração não encontrada.');
+        }
+        $token = bin2hex(random_bytes(32));
+        $this->db->update(
+            'UPDATE presenca_integracoes SET token_hash = :hash, ultimo_erro = NULL WHERE id = :id',
+            ['hash' => hash('sha256', $token), 'id' => $id]
+        );
+        return [
+            'id' => $id,
+            'token' => $token,
+            'provedor' => (string) ($row['provedor'] ?? ''),
+            'nome' => (string) ($row['nome'] ?? ''),
+        ];
     }
 
     public function setAtivo(int $id, bool $ativo): void

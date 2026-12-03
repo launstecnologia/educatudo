@@ -1,0 +1,32 @@
+$kind: http-request
+name: 'Passagens (lote)'
+method: POST
+url: '{{base_url}}/api/webhooks/presenca/infokings'
+order: 1000
+headers:
+  - key: Content-Type
+    value: application/json
+  - key: Accept
+    value: application/json
+body:
+  type: json
+  content: |-
+    [
+      {
+        "id_evento": "ik-625324",
+        "codigo_aluno": "20250123",
+        "operacao": "ENTRADA",
+        "data_hora": "2026-11-30T07:12:45-03:00",
+        "local": "Portaria principal",
+        "forma": "facial"
+      },
+      {
+        "id_evento": "ik-625325",
+        "codigo_aluno": "20250123",
+        "operacao": "SAIDA",
+        "data_hora": "2026-11-30T12:05:10-03:00",
+        "local": "Portaria principal",
+        "forma": "cartao"
+      }
+    ]
+examples: './.resources/passagens.resources/examples'

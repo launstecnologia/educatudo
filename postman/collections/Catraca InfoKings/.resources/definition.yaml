@@ -1,0 +1,22 @@
+$kind: collection
+name: 'EducaTudo — Catraca InfoKings'
+description: |-
+  API que o IKAcesso chama na escola (forma A). A InfoKings não tem API para o EducaTudo chamar.
+
+  Preencha base_url (https://escola...) e token (64 caracteres hex da tela Presença → Configurar).
+  O token vai em Authorization: Bearer. Para X-API-Key, troque a auth da collection para API Key,
+  chave X-API-Key, valor {{token}}.
+
+  Guia: backend/docs/integracao-catraca-infokings.md
+auth:
+  type: bearer
+  credentials:
+    - key: token
+      value: '{{token}}'
+variables:
+  - key: base_url
+    value: 'https://escola.educatudo.com.br'
+    description: 'URL HTTPS da escola, sem barra no final.'
+  - key: token
+    value: ''
+    description: 'Token da integração. Só aparece ao criar ou em Gerar novo token.'

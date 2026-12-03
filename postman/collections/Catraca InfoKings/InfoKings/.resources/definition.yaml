@@ -1,0 +1,4 @@
+$kind: collection
+name: InfoKings
+description: 'Endereços com /infokings. O provedor da integração na escola tem que ser InfoKings.'
+order: 1000

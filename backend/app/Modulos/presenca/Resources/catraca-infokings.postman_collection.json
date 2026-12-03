@@ -1,0 +1,156 @@
+{
+  "info": {
+    "name": "EducaTudo — Catraca InfoKings",
+    "description": "API que o IKAcesso chama na escola (forma A). Preencha o environment: base_url da escola e o token de Presença → Configurar.\n\nAuth padrão: Authorization Bearer {{token}}. Para X-API-Key, troque a auth da collection para API Key, chave X-API-Key, valor {{token}}.\n\nGuia: backend/docs/integracao-catraca-infokings.md",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "https://escola.educatudo.com.br"
+    },
+    {
+      "key": "token",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "InfoKings",
+      "description": "Endereços com /infokings. O provedor da integração na escola tem que ser InfoKings.",
+      "item": [
+        {
+          "name": "Passagens (lote)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "[\n  {\n    \"id_evento\": \"ik-625324\",\n    \"codigo_aluno\": \"20250123\",\n    \"operacao\": \"ENTRADA\",\n    \"data_hora\": \"2026-11-30T07:12:45-03:00\",\n    \"local\": \"Portaria principal\",\n    \"forma\": \"facial\"\n  },\n  {\n    \"id_evento\": \"ik-625325\",\n    \"codigo_aluno\": \"20250123\",\n    \"operacao\": \"SAIDA\",\n    \"data_hora\": \"2026-11-30T12:05:10-03:00\",\n    \"local\": \"Portaria principal\",\n    \"forma\": \"cartao\"\n  }\n]\n",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{base_url}}/api/webhooks/presenca/infokings",
+            "description": "Lote de até 500. O mesmo id_evento não grava de novo."
+          },
+          "response": [
+            {
+              "name": "Lote aceito",
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"success\": true,\n  \"aceitos\": 2,\n  \"duplicados\": 0,\n  \"sem_aluno\": 0,\n  \"recusados\": 0,\n  \"resultados\": [\n    { \"id_evento\": \"ik-625324\", \"status\": \"aceito\", \"aluno_id\": 12 },\n    { \"id_evento\": \"ik-625325\", \"status\": \"aceito\", \"aluno_id\": 12 }\n  ]\n}\n"
+            }
+          ]
+        },
+        {
+          "name": "Alunos",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/webhooks/presenca/infokings/alunos?pagina=1&por_pagina=100",
+              "host": ["{{base_url}}"],
+              "path": ["api", "webhooks", "presenca", "infokings", "alunos"],
+              "query": [
+                { "key": "pagina", "value": "1" },
+                { "key": "por_pagina", "value": "100", "description": "Máximo 200. Para incremental, acrescente alterados_desde em ISO-8601." }
+              ]
+            }
+          },
+          "response": [
+            {
+              "name": "Página de alunos",
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"pagina\": 1,\n  \"total_paginas\": 1,\n  \"total\": 1,\n  \"alunos\": [\n    {\n      \"codigo\": \"20250123\",\n      \"nome\": \"Ana Souza\",\n      \"situacao\": \"ativo\",\n      \"turma\": {\n        \"codigo\": \"15\",\n        \"nome\": \"5º ano A\",\n        \"turno\": \"manha\",\n        \"periodo_letivo\": \"2026\"\n      },\n      \"nascimento\": \"2016-04-12\",\n      \"cartao\": \"23316\"\n    }\n  ]\n}\n"
+            }
+          ]
+        },
+        {
+          "name": "Turmas",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/webhooks/presenca/infokings/turmas?pagina=1&por_pagina=100",
+              "host": ["{{base_url}}"],
+              "path": ["api", "webhooks", "presenca", "infokings", "turmas"],
+              "query": [
+                { "key": "pagina", "value": "1" },
+                { "key": "por_pagina", "value": "100", "description": "Máximo 200. Para incremental, acrescente alterados_desde em ISO-8601." }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Responsáveis",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/webhooks/presenca/infokings/responsaveis?pagina=1&por_pagina=100",
+              "host": ["{{base_url}}"],
+              "path": ["api", "webhooks", "presenca", "infokings", "responsaveis"],
+              "query": [
+                { "key": "pagina", "value": "1" },
+                { "key": "por_pagina", "value": "100", "description": "Máximo 200. Para incremental, acrescente alterados_desde em ISO-8601." }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Outro fornecedor",
+      "description": "Mesmo token, sem o sufixo /infokings.",
+      "item": [
+        {
+          "name": "Passagens (genérico)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id_externo\": \"evt-1\",\n  \"tipo\": \"entrada\",\n  \"codigo_aluno\": \"20250123\",\n  \"data_hora\": \"2026-11-30T07:12:45-03:00\"\n}\n",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{base_url}}/api/webhooks/presenca"
+          }
+        },
+        {
+          "name": "Alunos",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/webhooks/presenca/alunos?pagina=1&por_pagina=100",
+              "host": ["{{base_url}}"],
+              "path": ["api", "webhooks", "presenca", "alunos"],
+              "query": [
+                { "key": "pagina", "value": "1" },
+                { "key": "por_pagina", "value": "100" }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

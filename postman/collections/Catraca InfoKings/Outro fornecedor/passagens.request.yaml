@@ -1,0 +1,19 @@
+$kind: http-request
+name: 'Passagens (genérico)'
+method: POST
+url: '{{base_url}}/api/webhooks/presenca'
+order: 1000
+headers:
+  - key: Content-Type
+    value: application/json
+  - key: Accept
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "id_externo": "evt-1",
+      "tipo": "entrada",
+      "codigo_aluno": "20250123",
+      "data_hora": "2026-11-30T07:12:45-03:00"
+    }

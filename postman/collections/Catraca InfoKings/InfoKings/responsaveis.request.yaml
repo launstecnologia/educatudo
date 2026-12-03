@@ -1,0 +1,15 @@
+$kind: http-request
+name: Responsáveis
+method: GET
+url: '{{base_url}}/api/webhooks/presenca/infokings/responsaveis?pagina=1&por_pagina=100'
+order: 4000
+headers:
+  - key: Accept
+    value: application/json
+queryParams:
+  - key: pagina
+    value: '1'
+  - key: por_pagina
+    value: '100'
+    description: 'Máximo 200. Para incremental, acrescente alterados_desde em ISO-8601.'
+examples: './.resources/responsaveis.resources/examples'

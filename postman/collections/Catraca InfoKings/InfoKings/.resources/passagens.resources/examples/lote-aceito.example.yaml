@@ -1,0 +1,26 @@
+$kind: http-example
+name: 'Lote aceito'
+order: 1000
+request:
+  method: POST
+  url: '{{base_url}}/api/webhooks/presenca/infokings'
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    - key: Content-Type
+      value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "success": true,
+        "aceitos": 2,
+        "duplicados": 0,
+        "sem_aluno": 0,
+        "recusados": 0,
+        "resultados": [
+          { "id_evento": "ik-625324", "status": "aceito", "aluno_id": 12 },
+          { "id_evento": "ik-625325", "status": "aceito", "aluno_id": 12 }
+        ]
+      }

@@ -5,7 +5,30 @@ $integracoes = is_array($integracoes ?? null) ? $integracoes : [];
 $identificadores = is_array($identificadores ?? null) ? $identificadores : [];
 $csrf = (string) ($csrf_token ?? '');
 $tokenGerado = (string) ($token_gerado ?? '');
+$provedorGerado = (string) ($provedor_gerado ?? '');
+$nomeGerado = (string) ($nome_gerado ?? '');
 $webhookUrl = (string) ($webhook_url ?? '');
+$webhookInfokings = $webhookUrl !== '' ? $webhookUrl . '/infokings' : '';
+$exemploPassagem = <<<'JSON'
+[
+  {
+    "id_evento": "ik-625324",
+    "codigo_aluno": "20250123",
+    "operacao": "ENTRADA",
+    "data_hora": "2026-11-30T07:12:45-03:00",
+    "local": "Portaria principal",
+    "forma": "facial"
+  }
+]
+JSON;
+$rotulosProvedor = [
+    'generico' => 'Genérico',
+    'infokings' => 'InfoKings (IKAcesso)',
+    'intelbras' => 'Intelbras',
+    'control_id' => 'Control iD',
+    'henry' => 'Henry',
+    'facial_educatudo' => 'Facial EducaTudo',
+];
 $page_header_title = 'Configurar presença';
 $page_header_subtitle = 'Tolerância, corte sem entrada, catraca e crachás. O consolidado do boletim só muda se você ligar a soma a partir do diário.';
 ob_start(); ?>
@@ -16,14 +39,6 @@ include __DIR__ . '/../../../../Views/admin/_partials/page_header_list.php'; ?>
 <?php if (!empty($flash_message)): ?>
     <div class="mb-6 p-4 rounded-lg border <?= ($flash_type ?? '') === 'error' ? 'bg-red-50 border-red-200 text-red-800' : 'bg-green-50 border-green-200 text-green-800' ?>">
         <?= htmlspecialchars((string) $flash_message, ENT_QUOTES, 'UTF-8') ?>
-    </div>
-<?php endif; ?>
-
-<?php if ($tokenGerado !== ''): ?>
-    <div class="mb-6 p-4 rounded-lg border border-amber-200 bg-amber-50 text-amber-950">
-        <p class="font-semibold mb-2">Token da catraca (copie agora)</p>
-        <code class="block break-all text-sm bg-white border border-amber-200 rounded-lg px-3 py-2"><?= htmlspecialchars($tokenGerado, ENT_QUOTES, 'UTF-8') ?></code>
-        <p class="text-sm mt-2">Envie no header <code>Authorization: Bearer …</code> para <code><?= htmlspecialchars($webhookUrl, ENT_QUOTES, 'UTF-8') ?></code></p>
     </div>
 <?php endif; ?>
 
@@ -77,8 +92,116 @@ include __DIR__ . '/../../../../Views/admin/_partials/page_header_list.php'; ?>
 
 <div class="bg-white rounded-xl shadow-lg p-6 mb-8 w-full">
     <h3 class="text-lg font-semibold text-gray-900 mb-1">Integração da catraca</h3>
-    <p class="text-sm text-gray-500 mb-4">Webhook genérico. Cada fornecedor mapeia o payload para <code>id_externo</code>, <code>tipo</code> (entrada/saida) e identificador (RA, código ou crachá).</p>
-    <p class="text-sm text-gray-600 mb-6">URL: <code class="break-all"><?= htmlspecialchars($webhookUrl, ENT_QUOTES, 'UTF-8') ?></code></p>
+    <p class="text-sm text-gray-500 mb-4">A catraca chama o EducaTudo. Entrada e saída atualizam a chamada do dia. Quem não entra até o corte depois da primeira aula fica com falta. InfoKings é o primeiro fornecedor; outro usa o mesmo contrato no endereço genérico.</p>
+
+    <div class="mb-6 rounded-lg border border-gray-200 bg-gray-50 p-4 text-sm text-gray-700 space-y-4">
+        <div>
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <p class="font-semibold text-gray-900">Credencial</p>
+                <div class="flex flex-wrap gap-2">
+                    <a href="<?= URL ?>/admin/presenca/config/postman" class="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm font-semibold text-gray-800 hover:bg-gray-50">
+                        <i class="fa-solid fa-download text-gray-500"></i> Collection do Postman
+                    </a>
+                    <a href="<?= URL ?>/admin/presenca/config/postman?tipo=ambiente" class="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm font-semibold text-gray-800 hover:bg-gray-50">
+                        <i class="fa-solid fa-download text-gray-500"></i> Environment
+                    </a>
+                    <form method="post" action="<?= URL ?>/admin/presenca/config/postman" class="inline">
+                        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
+                        <input type="hidden" name="tipo" value="hml">
+                        <button type="submit" class="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm font-semibold text-gray-800 hover:bg-gray-50">
+                            <i class="fa-solid fa-download text-gray-500"></i> Collection HML
+                        </button>
+                    </form>
+                    <form method="post" action="<?= URL ?>/admin/presenca/config/postman" class="inline">
+                        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
+                        <input type="hidden" name="tipo" value="hml-ambiente">
+                        <button type="submit" class="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm font-semibold text-gray-800 hover:bg-gray-50">
+                            <i class="fa-solid fa-download text-gray-500"></i> Environment HML
+                        </button>
+                    </form>
+                    <a href="<?= URL ?>/admin/presenca/config/guia" class="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm font-semibold text-gray-800 hover:bg-gray-50">
+                        <i class="fa-solid fa-file-pdf text-gray-500"></i> Guia em PDF
+                    </a>
+                </div>
+            </div>
+            <p class="mt-1">Um token por integração, no header <code>Authorization: Bearer</code> ou <code>X-API-Key</code>. O valor só aparece ao criar a integração ou em <strong>Gerar novo token</strong>. O token anterior deixa de valer. No Postman, importe a collection e o environment e cole o token na variável <code>token</code>. O guia em PDF traz o contrato com os endereços desta escola e pode ser enviado à InfoKings. O token não entra no arquivo.</p>
+            <p class="mt-1">A collection HML e o environment HML já saem com o token da integração <strong>InfoKings HML</strong>. A primeira baixa cria essa integração nesta escola. Importe os dois, selecione o environment e, no request <strong>Passagem</strong>, preencha a variável <code>codigo_aluno</code> com o RA de quem passou. Cada envio é uma pessoa só. Baixar de novo em outro login gera um token novo e o arquivo anterior deixa de autenticar.</p>
+            <?php if ($tokenGerado !== ''): ?>
+                <div class="mt-3 rounded-lg border border-amber-200 bg-amber-50 text-amber-950 p-3 space-y-2">
+                    <p class="font-semibold">Token<?= $nomeGerado !== '' ? ' de ' . htmlspecialchars($nomeGerado, ENT_QUOTES, 'UTF-8') : '' ?><?= $provedorGerado !== '' ? ' · ' . htmlspecialchars($rotulosProvedor[$provedorGerado] ?? $provedorGerado, ENT_QUOTES, 'UTF-8') : '' ?> — copie agora</p>
+                    <code class="block break-all text-sm bg-white border border-amber-200 rounded-lg px-3 py-2"><?= htmlspecialchars($tokenGerado, ENT_QUOTES, 'UTF-8') ?></code>
+                    <p class="text-xs uppercase tracking-wide text-amber-800">Headers prontos</p>
+                    <code class="block break-all text-sm bg-white border border-amber-200 rounded-lg px-3 py-2">Authorization: Bearer <?= htmlspecialchars($tokenGerado, ENT_QUOTES, 'UTF-8') ?></code>
+                    <code class="block break-all text-sm bg-white border border-amber-200 rounded-lg px-3 py-2">X-API-Key: <?= htmlspecialchars($tokenGerado, ENT_QUOTES, 'UTF-8') ?></code>
+                </div>
+            <?php else: ?>
+                <code class="mt-2 block break-all text-sm bg-white border border-gray-200 rounded-lg px-3 py-2">Authorization: Bearer &lt;token da integração&gt;</code>
+                <code class="mt-2 block break-all text-sm bg-white border border-gray-200 rounded-lg px-3 py-2">X-API-Key: &lt;token da integração&gt;</code>
+            <?php endif; ?>
+        </div>
+
+        <div class="overflow-x-auto border border-gray-200 rounded-lg bg-white">
+            <table class="min-w-full text-sm divide-y divide-gray-200">
+                <thead class="bg-gray-50">
+                    <tr>
+                        <th class="px-3 py-2 text-left text-xs font-semibold text-gray-500 uppercase">Uso</th>
+                        <th class="px-3 py-2 text-left text-xs font-semibold text-gray-500 uppercase">Método</th>
+                        <th class="px-3 py-2 text-left text-xs font-semibold text-gray-500 uppercase">Endereço</th>
+                        <th class="px-3 py-2 text-left text-xs font-semibold text-gray-500 uppercase">O que vai no corpo</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-100">
+                    <tr>
+                        <td class="px-3 py-2 font-medium text-gray-900">Passagens InfoKings</td>
+                        <td class="px-3 py-2">POST</td>
+                        <td class="px-3 py-2"><code class="break-all"><?= htmlspecialchars($webhookInfokings, ENT_QUOTES, 'UTF-8') ?></code></td>
+                        <td class="px-3 py-2">Lista JSON, até 500. <code>id_evento</code>, <code>codigo_aluno</code>, <code>operacao</code> (ENTRADA ou SAIDA), <code>data_hora</code>. Opcionais: <code>local</code>, <code>forma</code> (cartao, facial, manual).</td>
+                    </tr>
+                    <tr>
+                        <td class="px-3 py-2 font-medium text-gray-900">Alunos</td>
+                        <td class="px-3 py-2">GET</td>
+                        <td class="px-3 py-2"><code class="break-all"><?= htmlspecialchars($webhookInfokings . '/alunos', ENT_QUOTES, 'UTF-8') ?></code></td>
+                        <td class="px-3 py-2"><code>pagina</code>, <code>por_pagina</code> (máx. 200), <code>alterados_desde</code> (ISO-8601). Devolve codigo, nome, situacao, turma, nascimento e cartão. Sem CPF nem foto.</td>
+                    </tr>
+                    <tr>
+                        <td class="px-3 py-2 font-medium text-gray-900">Turmas</td>
+                        <td class="px-3 py-2">GET</td>
+                        <td class="px-3 py-2"><code class="break-all"><?= htmlspecialchars($webhookInfokings . '/turmas', ENT_QUOTES, 'UTF-8') ?></code></td>
+                        <td class="px-3 py-2">Mesma paginação. Devolve codigo, nome, turno, periodo_letivo, situacao.</td>
+                    </tr>
+                    <tr>
+                        <td class="px-3 py-2 font-medium text-gray-900">Responsáveis</td>
+                        <td class="px-3 py-2">GET</td>
+                        <td class="px-3 py-2"><code class="break-all"><?= htmlspecialchars($webhookInfokings . '/responsaveis', ENT_QUOTES, 'UTF-8') ?></code></td>
+                        <td class="px-3 py-2">Mesma paginação. Devolve codigo, nome, situacao, telefone, alunos vinculados e tipo_autorizacao retirada.</td>
+                    </tr>
+                    <tr>
+                        <td class="px-3 py-2 font-medium text-gray-900">Passagens de outro fornecedor</td>
+                        <td class="px-3 py-2">POST</td>
+                        <td class="px-3 py-2"><code class="break-all"><?= htmlspecialchars($webhookUrl, ENT_QUOTES, 'UTF-8') ?></code></td>
+                        <td class="px-3 py-2">Um evento ou lista. Aceita <code>id_evento</code> ou <code>id_externo</code>, <code>operacao</code> ou <code>tipo</code> (entrada/saida), e o identificador (RA, código ou crachá).</td>
+                    </tr>
+                    <tr>
+                        <td class="px-3 py-2 font-medium text-gray-900">Cadastros de outro fornecedor</td>
+                        <td class="px-3 py-2">GET</td>
+                        <td class="px-3 py-2"><code class="break-all"><?= htmlspecialchars($webhookUrl . '/alunos', ENT_QUOTES, 'UTF-8') ?></code></td>
+                        <td class="px-3 py-2">Também <code>/turmas</code> e <code>/responsaveis</code> nesse prefixo, ou <code>/api/webhooks/presenca/{provedor}/…</code> com o mesmo token.</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div>
+            <p class="font-semibold text-gray-900">Exemplo de passagem</p>
+            <pre class="mt-2 overflow-x-auto rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs text-gray-800"><?= htmlspecialchars($exemploPassagem, ENT_QUOTES, 'UTF-8') ?></pre>
+        </div>
+
+        <ul class="list-disc pl-5 space-y-1">
+            <li><code>codigo_aluno</code> é o identificador da integração (padrão: RA). Quem saiu da escola continua na lista como inativo.</li>
+            <li>O mesmo <code>id_evento</code> não grava a passagem de novo. Resposta 200: aceito, duplicado ou aluno não encontrado (fica gravado). 400: dado inválido ou lote acima de 500. 401: token errado. 500: a catraca pode reenviar.</li>
+            <li>A falta de quem não passou na catraca depende do cron <code>presenca_corte.php</code> (a cada 15 min, no horário escolar) e do corte configurado acima. Entrada depois do corte recalcula o dia.</li>
+        </ul>
+    </div>
     <form method="POST" action="<?= URL ?>/admin/presenca/integracoes" class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
         <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
         <div>
@@ -89,6 +212,7 @@ include __DIR__ . '/../../../../Views/admin/_partials/page_header_list.php'; ?>
             <label class="block text-sm font-medium text-gray-700 mb-2">Provedor</label>
             <select name="provedor" class="w-full px-4 py-2 border border-gray-300 rounded-lg bg-white">
                 <option value="generico">Genérico</option>
+                <option value="infokings">InfoKings (IKAcesso)</option>
                 <option value="intelbras">Intelbras</option>
                 <option value="control_id">Control iD</option>
                 <option value="henry">Henry</option>
@@ -131,8 +255,18 @@ include __DIR__ . '/../../../../Views/admin/_partials/page_header_list.php'; ?>
                 <?php else: ?>
                     <?php foreach ($integracoes as $int): ?>
                         <tr>
-                            <td class="px-4 py-3 font-medium text-gray-900"><?= htmlspecialchars((string) $int['nome'], ENT_QUOTES, 'UTF-8') ?></td>
-                            <td class="px-4 py-3 text-gray-600"><?= htmlspecialchars((string) $int['provedor'], ENT_QUOTES, 'UTF-8') ?></td>
+                            <?php
+                                $provedorInt = (string) $int['provedor'];
+                                $urlInt = ($provedorInt === '' || $provedorInt === 'generico')
+                                    ? $webhookUrl
+                                    : $webhookUrl . '/' . rawurlencode($provedorInt);
+                            ?>
+                            <td class="px-4 py-3">
+                                <div class="font-medium text-gray-900"><?= htmlspecialchars((string) $int['nome'], ENT_QUOTES, 'UTF-8') ?></div>
+                                <div class="mt-1 text-xs text-gray-500 break-all">POST <?= htmlspecialchars($urlInt, ENT_QUOTES, 'UTF-8') ?></div>
+                                <div class="text-xs text-gray-500 break-all">GET <?= htmlspecialchars($urlInt . '/alunos', ENT_QUOTES, 'UTF-8') ?>, /turmas, /responsaveis</div>
+                            </td>
+                            <td class="px-4 py-3 text-gray-600"><?= htmlspecialchars($rotulosProvedor[(string) $int['provedor']] ?? (string) $int['provedor'], ENT_QUOTES, 'UTF-8') ?></td>
                             <td class="px-4 py-3">
                                 <span class="inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold <?= !empty($int['ativo']) ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-700' ?>">
                                     <?= !empty($int['ativo']) ? 'Ativa' : 'Inativa' ?>
@@ -140,6 +274,14 @@ include __DIR__ . '/../../../../Views/admin/_partials/page_header_list.php'; ?>
                             </td>
                             <td class="px-4 py-3 text-right">
                                 <?php ob_start(); ?>
+                                <form method="POST" action="<?= URL ?>/admin/presenca/integracoes/token" data-csp-confirm="Gerar um token novo? O token atual deixa de valer.">
+                                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
+                                    <input type="hidden" name="id" value="<?= (int) $int['id'] ?>">
+                                    <button type="submit" class="flex items-center gap-2 w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
+                                        <i class="fa-solid fa-key text-gray-400 w-4 text-center"></i>
+                                        Gerar novo token
+                                    </button>
+                                </form>
                                 <form method="POST" action="<?= URL ?>/admin/presenca/integracoes/ativo">
                                     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
                                     <input type="hidden" name="id" value="<?= (int) $int['id'] ?>">

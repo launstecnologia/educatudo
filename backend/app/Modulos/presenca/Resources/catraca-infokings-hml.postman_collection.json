@@ -1,0 +1,108 @@
+{
+  "info": {
+    "name": "EducaTudo — Catraca InfoKings (HML)",
+    "description": "Um envio por vez. Preencha a variável codigo_aluno com o RA de quem passou na catraca e clique em Send. id_evento e data_hora mudam sozinhos. operacao fica ENTRADA; troque para SAIDA no corpo se for saída.\n\nAuth: Authorization Bearer {{token}}.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      { "key": "token", "value": "{{token}}", "type": "string" }
+    ]
+  },
+  "variable": [
+    { "key": "token", "value": "" },
+    { "key": "codigo_aluno", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Cadastros",
+      "description": "O IKAcesso busca estas listas. A resposta traz os alunos reais da escola de homologação, não só os fictícios.",
+      "item": [
+        {
+          "name": "Alunos",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "http://educa.localhost/api/webhooks/presenca/infokings/alunos?pagina=1&por_pagina=100",
+            "description": "Confira se 20260001, 20260002 e 20260003 aparecem com situacao ativo quando estiverem cadastrados."
+          },
+          "response": [
+            {
+              "name": "Exemplo fictício",
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"pagina\": 1,\n  \"total_paginas\": 1,\n  \"total\": 3,\n  \"alunos\": [\n    {\n      \"codigo\": \"20260001\",\n      \"nome\": \"Ana Souza Teste\",\n      \"situacao\": \"ativo\",\n      \"turma\": { \"codigo\": \"15\", \"nome\": \"5º ano A\", \"turno\": \"manha\", \"periodo_letivo\": \"2026\" },\n      \"nascimento\": \"2015-03-02\"\n    },\n    {\n      \"codigo\": \"20260002\",\n      \"nome\": \"Bruno Lima Teste\",\n      \"situacao\": \"ativo\",\n      \"turma\": { \"codigo\": \"15\", \"nome\": \"5º ano A\", \"turno\": \"manha\", \"periodo_letivo\": \"2026\" },\n      \"nascimento\": \"2015-08-19\"\n    },\n    {\n      \"codigo\": \"20260003\",\n      \"nome\": \"Carla Dias Teste\",\n      \"situacao\": \"ativo\",\n      \"turma\": { \"codigo\": \"22\", \"nome\": \"6º ano B\", \"turno\": \"tarde\", \"periodo_letivo\": \"2026\" },\n      \"nascimento\": \"2014-11-07\"\n    }\n  ]\n}\n"
+            }
+          ]
+        },
+        {
+          "name": "Alunos alterados desde",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "http://educa.localhost/api/webhooks/presenca/infokings/alunos?pagina=1&por_pagina=100&alterados_desde=2026-12-01T00:00:00-03:00"
+          }
+        },
+        {
+          "name": "Turmas",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "http://educa.localhost/api/webhooks/presenca/infokings/turmas?pagina=1&por_pagina=100"
+          },
+          "response": [
+            {
+              "name": "Exemplo fictício",
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"pagina\": 1,\n  \"total_paginas\": 1,\n  \"total\": 2,\n  \"turmas\": [\n    { \"codigo\": \"15\", \"nome\": \"5º ano A\", \"turno\": \"manha\", \"periodo_letivo\": \"2026\", \"situacao\": \"ativo\" },\n    { \"codigo\": \"22\", \"nome\": \"6º ano B\", \"turno\": \"tarde\", \"periodo_letivo\": \"2026\", \"situacao\": \"ativo\" }\n  ]\n}\n"
+            }
+          ]
+        },
+        {
+          "name": "Responsáveis",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "http://educa.localhost/api/webhooks/presenca/infokings/responsaveis?pagina=1&por_pagina=100"
+          },
+          "response": [
+            {
+              "name": "Exemplo fictício",
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"pagina\": 1,\n  \"total_paginas\": 1,\n  \"total\": 1,\n  \"responsaveis\": [\n    {\n      \"codigo\": \"9001\",\n      \"nome\": \"Marina Souza Teste\",\n      \"situacao\": \"ativo\",\n      \"telefone\": \"21988887777\",\n      \"alunos\": [\"20260001\", \"20260002\"],\n      \"tipo_autorizacao\": \"retirada\"\n    }\n  ]\n}\n"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Passagem",
+      "description": "Uma pessoa por envio. O RA fica na variável codigo_aluno.",
+      "item": [
+        {
+          "name": "Passagem",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": "http://educa.localhost/api/webhooks/presenca/infokings",
+            "body": {
+              "mode": "raw",
+              "raw": "[\n  {\n    \"id_evento\": \"hml-{{$guid}}\",\n    \"codigo_aluno\": \"{{codigo_aluno}}\",\n    \"operacao\": \"ENTRADA\",\n    \"data_hora\": \"{{$isoTimestamp}}\"\n  }\n]\n",
+              "options": { "raw": { "language": "json" } }
+            },
+            "description": "Preencha codigo_aluno com o RA de quem passou. Cada Send gera outro id_evento. Para saída, troque ENTRADA por SAIDA."
+          }
+        }
+      ]
+    }
+  ]
+}

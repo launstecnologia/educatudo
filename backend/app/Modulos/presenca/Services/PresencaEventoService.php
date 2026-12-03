@@ -122,13 +122,68 @@ class PresencaEventoService
                 'SELECT id FROM alunos WHERE codigo_aluno = :v AND ativo = 1 LIMIT 1',
                 ['v' => $valor]
             );
-            return $row ? (int) $row['id'] : null;
+            if ($row) {
+                return (int) $row['id'];
+            }
+            return $this->resolverPorNumero($valor, 'codigo_aluno');
         }
         $row = $this->db->fetch(
             'SELECT id FROM alunos WHERE (ra = :v OR codigo_aluno = :v2) AND ativo = 1 LIMIT 1',
             ['v' => $valor, 'v2' => $valor]
         );
-        return $row ? (int) $row['id'] : null;
+        if ($row) {
+            return (int) $row['id'];
+        }
+        $campo = $mapeamento === 'cartao' ? 'cartao' : 'ra';
+        return $this->resolverPorNumero($valor, $campo);
+    }
+
+    /**
+     * A catraca às vezes manda a matrícula com zeros à esquerda (000123).
+     * Só vincula se existir um único candidato no campo do mapeamento.
+     */
+    private function resolverPorNumero(string $valor, string $campo): ?int
+    {
+        if (!ctype_digit($valor) || strlen($valor) > 12) {
+            return null;
+        }
+        $num = (int) $valor;
+        if ($num <= 0) {
+            return null;
+        }
+        if ($campo === 'cartao') {
+            if (!$this->identificadores->tabelasProntas()) {
+                return null;
+            }
+            $rows = $this->db->fetchAll(
+                "SELECT aluno_id FROM presenca_identificadores
+                 WHERE tipo = 'cartao'
+                   AND valor REGEXP '^[0-9]+$'
+                   AND CAST(valor AS UNSIGNED) = :num
+                 LIMIT 2",
+                ['num' => $num]
+            ) ?: [];
+            if (count($rows) !== 1) {
+                return null;
+            }
+            $id = (int) ($rows[0]['aluno_id'] ?? 0);
+            return $id > 0 ? $id : null;
+        }
+        if (!in_array($campo, ['ra', 'codigo_aluno'], true)) {
+            return null;
+        }
+        $rows = $this->db->fetchAll(
+            "SELECT id FROM alunos
+             WHERE ativo = 1
+               AND {$campo} REGEXP '^[0-9]+$'
+               AND CAST({$campo} AS UNSIGNED) = :num
+             LIMIT 2",
+            ['num' => $num]
+        ) ?: [];
+        if (count($rows) !== 1) {
+            return null;
+        }
+        return (int) $rows[0]['id'];
     }
 
     /**
