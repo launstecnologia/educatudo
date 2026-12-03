@@ -220,6 +220,22 @@ if ($boletimAteBimestre !== null && $boletimAteBimestre >= 1 && $boletimAteBimes
     // Mantém as 4 colunas; bimestres além do limite saem como —.
     $bimestresBoletim = [1, 2, 3, 4];
 }
+$bimestresInterrompidos = [];
+foreach ((array) ($alunoRel['bimestres_interrompidos'] ?? []) as $numeroInterrompido) {
+    $numeroInterrompido = (int) $numeroInterrompido;
+    if ($numeroInterrompido >= 1 && $numeroInterrompido <= 4) {
+        $bimestresInterrompidos[$numeroInterrompido] = true;
+    }
+}
+if ($bimestresInterrompidos !== [] && $ordemBoletim !== []) {
+    foreach (array_keys($bimestresInterrompidos) as $numeroInterrompido) {
+        if (!in_array($numeroInterrompido, $bimestresBoletim, true)) {
+            $bimestresBoletim[] = $numeroInterrompido;
+        }
+    }
+    sort($bimestresBoletim);
+}
+$ocultarMediaFinal = $bimestresInterrompidos !== [];
 $chaveOrdemAlfa = static function (string $nome): string {
     $nome = mb_strtolower(trim($nome));
 
@@ -259,7 +275,9 @@ usort($ordemBoletim, static function (string $a, string $b) use ($chaveOrdemAlfa
                     <?php foreach ($bimestresBoletim as $bimestreColuna): ?>
                     <th class="<?= $cabecaBoletim ?>" colspan="2"><?= (int) $bimestreColuna ?>º</th>
                     <?php endforeach; ?>
+                    <?php if (!$ocultarMediaFinal): ?>
                     <th class="<?= $cabecaBoletim ?>" rowspan="2" title="Média dos bimestres publicados">Média</th>
+                    <?php endif; ?>
                 </tr>
                 <tr>
                     <?php foreach ($bimestresBoletim as $bimestreColuna): ?>
@@ -274,7 +292,8 @@ usort($ordemBoletim, static function (string $a, string $b) use ($chaveOrdemAlfa
                     <td class="px-3 py-2 text-left font-semibold text-gray-900 whitespace-nowrap"><?= htmlspecialchars($nomeGrade, ENT_QUOTES, 'UTF-8') ?></td>
                     <?php foreach ($bimestresBoletim as $bimestreColuna): ?>
                     <?php
-                    $ocultarBimestre = $boletimAteBimestre !== null && (int) $bimestreColuna > $boletimAteBimestre;
+                    $ocultarBimestre = ($boletimAteBimestre !== null && (int) $bimestreColuna > $boletimAteBimestre)
+                        || !empty($bimestresInterrompidos[(int) $bimestreColuna]);
                     $celulaGrade = $gradeBoletim[$nomeGrade][$bimestreColuna] ?? ['resultado' => null, 'faltas' => null];
                     $notaGrade = $ocultarBimestre ? null : ($celulaGrade['resultado'] ?? null);
                     $faltaGrade = $ocultarBimestre ? null : ($celulaGrade['faltas'] ?? null);
@@ -283,11 +302,15 @@ usort($ordemBoletim, static function (string $a, string $b) use ($chaveOrdemAlfa
                     <td class="px-2 py-2 <?= $notaBaixa ? 'vermelho' : (is_numeric($notaGrade) ? 'nota' : '') ?>"><?= $fmt($notaGrade) ?></td>
                     <td class="px-2 py-2"><?= $fmtInt($faltaGrade) ?></td>
                     <?php endforeach; ?>
+                    <?php if (!$ocultarMediaFinal): ?>
                     <?php
                     $somaMedia = 0.0;
                     $qtdMedia = 0;
                     foreach ($bimestresBoletim as $bimestreMedia) {
                         if ($boletimAteBimestre !== null && (int) $bimestreMedia > $boletimAteBimestre) {
+                            continue;
+                        }
+                        if (!empty($bimestresInterrompidos[(int) $bimestreMedia])) {
                             continue;
                         }
                         $notaMedia = $gradeBoletim[$nomeGrade][$bimestreMedia]['resultado'] ?? null;
@@ -303,6 +326,7 @@ usort($ordemBoletim, static function (string $a, string $b) use ($chaveOrdemAlfa
                     $mediaBaixa = $notaCampo === 'media_anual' && $notaMinima !== null && $mediaAnual !== null && $mediaAnual < $notaMinima;
                     ?>
                     <td class="px-2 py-2 font-semibold <?= $mediaBaixa ? 'vermelho' : ($mediaAnual !== null ? 'nota' : '') ?>"><?= $fmt($mediaAnual) ?></td>
+                    <?php endif; ?>
                 </tr>
                 <?php endforeach; ?>
             </tbody>

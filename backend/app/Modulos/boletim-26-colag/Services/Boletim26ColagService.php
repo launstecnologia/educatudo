@@ -97,6 +97,12 @@ class Boletim26ColagService
             }
         }
 
+        $interrompidosPortal = $this->bimestresInterrompidosPorSaida([(int) ($aluno['id'] ?? 0)], $ano);
+        $idPortal = (int) ($aluno['id'] ?? 0);
+        if ($idPortal > 0 && isset($interrompidosPortal[$idPortal])) {
+            $aluno['bimestres_interrompidos'] = $interrompidosPortal[$idPortal];
+        }
+
         return [
             'notas' => $notas,
             'boletim' => $boletim,
@@ -218,11 +224,24 @@ class Boletim26ColagService
         }
         $relatorios = [];
         $carregarFundo = $abrir && !$montarRelatorios && ($turma !== null || $serieFiltro > 0);
+        $pessoasDoPainel = $aluno !== null ? [$aluno] : $alunos;
+        $idsDoPainel = [];
+        foreach ($pessoasDoPainel as $pessoaPainel) {
+            $idPainel = (int) ($pessoaPainel['id'] ?? 0);
+            if ($idPainel > 0) {
+                $idsDoPainel[$idPainel] = $idPainel;
+            }
+        }
+        $bimestresInterrompidosPorAluno = $this->bimestresInterrompidosPorSaida($idsDoPainel, $ano);
         if ($abrir && $montarRelatorios && ($turma !== null || $serieFiltro > 0)) {
-            foreach ($aluno !== null ? [$aluno] : $alunos as $pessoa) {
+            foreach ($pessoasDoPainel as $pessoa) {
                 $turmaPessoa = $turma ?? $this->turmaPorId($turmasSerie, (int) ($pessoa['turma_id'] ?? 0));
                 if ($turmaPessoa === null) {
                     continue;
+                }
+                $interrompidos = $bimestresInterrompidosPorAluno[(int) ($pessoa['id'] ?? 0)] ?? [];
+                if ($interrompidos !== []) {
+                    $pessoa['bimestres_interrompidos'] = $interrompidos;
                 }
                 $demonstrativos = [];
                 $daPessoaItinerario = $this->ehItinerario($turmaPessoa);
@@ -1629,6 +1648,80 @@ class Boletim26ColagService
         }
 
         return $mapa;
+    }
+
+    /**
+     * Bimestres ainda abertos na data em que a matrícula foi encerrada.
+     * Quem segue com matrícula ativa no ano não entra.
+     *
+     * @param array<int,int> $alunoIds
+     * @return array<int, list<int>>
+     */
+    private function bimestresInterrompidosPorSaida(array $alunoIds, int $ano): array
+    {
+        $alunoIds = array_values(array_unique(array_filter(
+            array_map('intval', $alunoIds),
+            static fn (int $id): bool => $id > 0
+        )));
+        if ($alunoIds === [] || $ano < 2000) {
+            return [];
+        }
+        $params = ['ano' => $ano];
+        $marcas = [];
+        foreach ($alunoIds as $indice => $id) {
+            $chave = 'aluno' . $indice;
+            $marcas[] = ':' . $chave;
+            $params[$chave] = $id;
+        }
+        try {
+            $rows = Database::getInstance()->fetchAll(
+                'SELECT m.aluno_id, m.status, m.data_saida
+                   FROM matricula m
+                   INNER JOIN ano_letivo al ON al.id = m.ano_letivo_id
+                  WHERE al.ano = :ano
+                    AND m.aluno_id IN (' . implode(', ', $marcas) . ')',
+                $params
+            ) ?: [];
+        } catch (\Throwable $e) {
+            return [];
+        }
+        $ativas = [];
+        $saidas = [];
+        foreach ($rows as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $id = (int) ($row['aluno_id'] ?? 0);
+            if ($id <= 0) {
+                continue;
+            }
+            $saida = substr(trim((string) ($row['data_saida'] ?? '')), 0, 10);
+            if ((string) ($row['status'] ?? '') === 'ativa' && $saida === '') {
+                $ativas[$id] = true;
+                continue;
+            }
+            if ($saida !== '' && $saida > ($saidas[$id] ?? '')) {
+                $saidas[$id] = $saida;
+            }
+        }
+        $out = [];
+        foreach ($saidas as $id => $saida) {
+            if (!empty($ativas[$id])) {
+                continue;
+            }
+            $numeros = [];
+            foreach ([1, 2, 3, 4] as $numero) {
+                $fim = substr(trim((string) (\App\Core\PeriodoLetivo::intervalo($ano, $numero)['fim'] ?? '')), 0, 10);
+                if ($fim !== '' && $saida < $fim) {
+                    $numeros[] = $numero;
+                }
+            }
+            if ($numeros !== []) {
+                $out[(int) $id] = $numeros;
+            }
+        }
+
+        return $out;
     }
 
     /**
