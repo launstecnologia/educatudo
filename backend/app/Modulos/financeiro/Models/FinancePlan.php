@@ -243,17 +243,11 @@ class FinancePlan
         if ($categoria === '') {
             $categoria = 'mensalidade';
         }
-        $valorBase = (float) str_replace(',', '.', (string) ($d['valor_base'] ?? '0'));
-        $valorEntradaRaw = trim((string) ($d['valor_entrada'] ?? ''));
-        $valorEntrada = null;
-        if ($valorEntradaRaw !== '') {
-            $valorEntrada = round((float) str_replace(',', '.', $valorEntradaRaw), 2);
-            if ($valorEntrada <= 0) {
-                $valorEntrada = null;
-            } elseif ($categoria === 'matricula' && $valorEntrada > $valorBase && $valorBase > 0) {
-                // No item de taxa, a entrada não passa do total do item.
-                $valorEntrada = $valorBase;
-            }
+        $valorBase = $this->parseDinheiro($d['valor_base'] ?? '0') ?? 0.0;
+        $valorEntrada = $this->parseDinheiro($d['valor_entrada'] ?? '');
+        if ($valorEntrada !== null && $categoria === 'matricula' && $valorBase > 0 && $valorEntrada > $valorBase) {
+            // No item de taxa, a entrada não passa do total do item.
+            $valorEntrada = $valorBase;
         }
         $anoCobranca = (string) ($d['ano_cobranca'] ?? 'ano_letivo');
         if (!in_array($anoCobranca, ['ano_letivo', 'ano_anterior'], true)) {
@@ -266,13 +260,22 @@ class FinancePlan
         }
         $permiteDesconto = !empty($permiteRaw) && (string) $permiteRaw !== '0' ? 1 : 0;
 
+        $habRaw = $d['entrada_habilitada'] ?? null;
+        if (is_array($habRaw)) {
+            $habRaw = end($habRaw);
+        }
+        $entradaHabilitadaExplicita = $habRaw !== null && $habRaw !== '';
+        $entradaHabilitada = $entradaHabilitadaExplicita
+            ? ((string) $habRaw === '1' || $habRaw === 1 || $habRaw === true)
+            : null;
+
         $entradaNumRaw = $d['entrada_num_parcelas'] ?? 0;
         if (is_array($entradaNumRaw)) {
             $entradaNumRaw = end($entradaNumRaw);
         }
         $entradaNum = max(0, min(13, (int) $entradaNumRaw));
         $mesesInformados = $this->lerMesesEntrada($d['entrada_meses_json'] ?? ($d['entrada_meses'] ?? null));
-        if (count($mesesInformados) > $entradaNum) {
+        if ($entradaHabilitada !== false && count($mesesInformados) > $entradaNum) {
             $entradaNum = min(13, count($mesesInformados));
         }
         $entradaMeses = $this->normalizarEntradaMeses($mesesInformados, $entradaNum);
@@ -283,10 +286,19 @@ class FinancePlan
         $numParcelas = max(1, min(13, (int) ($d['num_parcelas'] ?? 1)));
 
         $comEntrada = in_array($categoria, ['mensalidade', 'matricula'], true);
+        // Flag explícita do formulário: desligar zera o bloco da entrada.
+        if ($entradaHabilitada === false) {
+            $valorEntrada = null;
+            $entradaNum = 0;
+            $entradaMesI = 0;
+            $entradaMesF = 0;
+            $entradaMeses = [];
+            $anoCobranca = 'ano_letivo';
+        }
         // 12x sem pagamento inicial: não grava entrada. Com saldo de 11 e entrada
         // ligada, num_parcelas também chega 12, mas o valor e a quantidade vêm preenchidos.
         $entradaInformada = $valorEntrada !== null || $entradaNum > 0;
-        if ($categoria === 'mensalidade' && $numParcelas === 12 && !$entradaInformada) {
+        if ($entradaHabilitada !== true && $categoria === 'mensalidade' && $numParcelas === 12 && !$entradaInformada) {
             $valorEntrada = null;
             $entradaNum = 0;
             $entradaMesI = 0;
@@ -305,8 +317,11 @@ class FinancePlan
         }
 
         // Entrada ligada e valor vazio: uma cota da anuidade (valor ÷ N).
-        if ($categoria === 'mensalidade' && $valorBase > 0 && $valorEntrada === null && ($numParcelas > 12 || $entradaNum > 0)) {
-            $valorEntrada = round($valorBase / $numParcelas, 2);
+        $deveCalcularEntrada = $entradaHabilitada === true
+            || ($entradaHabilitada === null && ($numParcelas > 12 || $entradaNum > 0));
+        if ($categoria === 'mensalidade' && $valorBase > 0 && $valorEntrada === null && $deveCalcularEntrada) {
+            $divisor = max(1, $numParcelas);
+            $valorEntrada = round($valorBase / $divisor, 2);
             if ($entradaNum <= 0) {
                 $entradaNum = 1;
                 $entradaMeses = $this->normalizarEntradaMeses(null, $entradaNum);
@@ -339,6 +354,24 @@ class FinancePlan
             'unidade_id' => (int) ($d['unidade_id'] ?? 0) ?: null,
             'ordem' => (int) ($d['ordem'] ?? 0),
         ];
+    }
+
+    /** Aceita "2000.00", "2000" ou "2.000,00". */
+    private function parseDinheiro(mixed $raw): ?float
+    {
+        $s = trim((string) $raw);
+        if ($s === '') {
+            return null;
+        }
+        if (str_contains($s, ',')) {
+            $s = str_replace('.', '', $s);
+            $s = str_replace(',', '.', $s);
+        }
+        if (!is_numeric($s)) {
+            return null;
+        }
+        $v = round((float) $s, 2);
+        return $v > 0 ? $v : null;
     }
 
     /**

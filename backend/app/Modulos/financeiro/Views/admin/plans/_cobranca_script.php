@@ -151,12 +151,16 @@
     }
     function syncOcultos(s) {
         var selEnt = el('pi_entrada_num_parcelas');
+        var habEl = el('pi_entrada_habilitada');
+        var nEntEnvio = el('pi_entrada_num_parcelas_envio');
         var mesIni = Math.max(1, Math.min(12, parseInt(el('pi_mes_inicio_ui').value, 10) || 1));
         el('pi_num_parcelas').value = s.hab ? String(Math.min(13, s.nSaldo + 1)) : String(s.nSaldo);
         el('pi_mes_inicio').value = String(mesIni);
         var deslocFim = (s.nSaldo - 1) * passoMeses(s.nSaldo);
         el('pi_mes_fim').value = String(((mesIni - 1 + deslocFim) % 12) + 1);
-        if (selEnt) selEnt.disabled = false;
+        if (habEl) habEl.value = s.hab ? '1' : '0';
+        if (nEntEnvio) nEntEnvio.value = s.hab ? String(s.nEnt) : '0';
+        if (selEnt) selEnt.disabled = !s.hab;
         if (s.hab) {
             if (s.forma === 'equivalente') {
                 inputEntrada.value = s.entrada > 0 ? formatValorFromNumber(s.entrada) : '';
@@ -376,9 +380,17 @@
     }
     function normalizarEnvio() {
         atualizar();
+        var s = ler();
+        var habEl = el('pi_entrada_habilitada');
+        var nEntEnvio = el('pi_entrada_num_parcelas_envio');
+        if (habEl) habEl.value = s.hab ? '1' : '0';
+        if (nEntEnvio) nEntEnvio.value = s.hab ? String(s.nEnt) : '0';
+        if (!s.hab && inputEntrada) inputEntrada.value = '';
         [inputValor, inputEntrada].forEach(function (node) {
             if (node && node.value) node.value = valorParaEnvio(node.value);
         });
+        var jsonEl = el('pi_entrada_meses_json');
+        if (jsonEl) jsonEl.value = JSON.stringify(s.hab ? (entradaMesesEstado || []) : []);
     }
     if (formItem) {
         formItem.addEventListener('submit', function (e) {

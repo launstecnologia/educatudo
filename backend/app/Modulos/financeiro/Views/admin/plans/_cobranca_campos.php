@@ -5,6 +5,8 @@
             <input type="hidden" id="pi_entrada_mes_inicio" name="entrada_mes_inicio" value="">
             <input type="hidden" id="pi_entrada_mes_fim" name="entrada_mes_fim" value="">
             <input type="hidden" id="pi_entrada_meses_json" name="entrada_meses_json" value="">
+            <input type="hidden" id="pi_entrada_habilitada" name="entrada_habilitada" value="1">
+            <input type="hidden" id="pi_entrada_num_parcelas_envio" name="entrada_num_parcelas" value="3">
             <input type="hidden" id="pi_categoria" name="categoria" value="mensalidade">
 
             <section>
@@ -86,7 +88,7 @@
                         </div>
                         <div>
                             <label for="pi_entrada_num_parcelas" class="block text-sm font-medium text-gray-700 mb-1">Parcelar entrada em</label>
-                            <select id="pi_entrada_num_parcelas" name="entrada_num_parcelas"
+                            <select id="pi_entrada_num_parcelas"
                                     class="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500">
                                 <?php for ($n = 1; $n <= 6; $n++): ?>
                                     <option value="<?= $n ?>" <?= $n === 3 ? 'selected' : '' ?>><?= $n ?>x</option>
