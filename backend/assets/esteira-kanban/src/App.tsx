@@ -35,6 +35,7 @@ export function App({ cfg, inicial }: Props) {
   const [rejeitadoId, setRejeitadoId] = useState<number | null>(null);
   const [avisos, setAvisos] = useState<Aviso[]>([]);
   const [salvandoId, setSalvandoId] = useState<number | null>(null);
+  const [salvandoTexto, setSalvandoTexto] = useState('Salvando…');
   const seqAviso = useRef(0);
 
   const sensores = useSensors(
@@ -91,11 +92,17 @@ export function App({ cfg, inicial }: Props) {
     if (!card || !destino || destino === card.coluna || !dados) return;
 
     const anterior = dados;
+    const tituloDestino = anterior.colunas.find((c) => c.chave === destino)?.titulo ?? destino;
     setDados({
       ...dados,
       cards: dados.cards.map((c) => (c.id === card.id ? { ...c, coluna: destino } : c)),
     });
     setSalvandoId(card.id);
+    setSalvandoTexto(
+      destino === 'reserva'
+        ? 'Reservando a vaga e enviando o termo…'
+        : `Movendo para ${tituloDestino}…`
+    );
 
     try {
       const res = await moverCard(cfg, card.id, destino);
@@ -105,8 +112,7 @@ export function App({ cfg, inicial }: Props) {
       } else {
         void recarregar();
       }
-      const titulo = anterior.colunas.find((c) => c.chave === destino)?.titulo ?? destino;
-      avisar('sucesso', `${card.aluno_nome} movido para ${titulo}.`);
+      avisar('sucesso', res.mensagem || `${card.aluno_nome} movido para ${tituloDestino}.`);
     } catch (e) {
       setDados(anterior);
       setRejeitadoId(card.id);
@@ -128,12 +134,6 @@ export function App({ cfg, inicial }: Props) {
             <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-red-50 text-red-700 text-xs font-medium">
               <i className="fa-regular fa-clock mr-1.5" aria-hidden="true"></i>
               {totalAtrasados} com prazo vencido
-            </span>
-          )}
-          {salvandoId !== null && (
-            <span className="text-xs text-gray-500">
-              <i className="fa-solid fa-spinner fa-spin mr-1.5" aria-hidden="true"></i>
-              Salvando…
             </span>
           )}
         </div>
@@ -224,6 +224,21 @@ export function App({ cfg, inicial }: Props) {
           </div>
         ))}
       </div>
+
+      {salvandoId !== null && (
+        <div
+          className="ek-overlay fixed inset-0 z-[80] flex items-center justify-center bg-slate-900/40 px-4"
+          role="status"
+          aria-live="assertive"
+          aria-busy="true"
+        >
+          <div className="w-full max-w-sm rounded-2xl bg-white p-6 text-center shadow-xl border border-gray-200">
+            <i className="fa-solid fa-spinner fa-spin text-2xl text-gray-700 mb-3" aria-hidden="true"></i>
+            <p className="text-base font-semibold text-gray-900">{salvandoTexto}</p>
+            <p className="text-sm text-gray-500 mt-2">Aguarde alguns segundos. Não feche esta página.</p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

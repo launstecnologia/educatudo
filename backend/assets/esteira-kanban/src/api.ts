@@ -70,6 +70,7 @@ export async function buscarCards(cfg: Configuracao): Promise<DadosKanban> {
 
 export interface ResultadoMover {
   card?: CardEsteira;
+  mensagem?: string;
 }
 
 export async function moverCard(cfg: Configuracao, id: number, colunaDestino: string): Promise<ResultadoMover> {
@@ -91,8 +92,9 @@ export async function moverCard(cfg: Configuracao, id: number, colunaDestino: st
   if (!resp.ok || (corpo && corpo.ok === false)) {
     throw new Error(mensagemErro(corpo, 'Movimento não permitido para esta etapa.'));
   }
+  const mensagem = typeof corpo?.mensagem === 'string' ? corpo.mensagem : undefined;
   if (corpo && corpo.card && typeof corpo.card === 'object') {
-    return { card: normalizarCard(corpo.card as Bruto) };
+    return { card: normalizarCard(corpo.card as Bruto), mensagem };
   }
-  return {};
+  return { mensagem };
 }
