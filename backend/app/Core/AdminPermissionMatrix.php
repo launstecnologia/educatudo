@@ -94,18 +94,23 @@ class AdminPermissionMatrix
             'apostilas_ia' => ['label' => 'IA da Apostila', 'prefixes' => ['/admin/apostilas-ia']],
             'apostilas' => ['label' => 'Minha Apostila', 'prefixes' => ['/admin/apostilas']],
             'arquivos' => ['label' => 'Arquivos', 'prefixes' => ['/admin/arquivos']],
+            'educa_site_publicar' => ['label' => 'Educa Site — Publicar', 'prefixes' => ['/admin/educa-site/publicar', '/admin/educa-site/previa', '/admin/educa-site/publicacoes']],
+            'educa_site_midia' => ['label' => 'Educa Site — Mídia', 'prefixes' => ['/admin/educa-site/arquivos']],
+            'educa_site' => ['label' => 'Educa Site', 'prefixes' => ['/admin/educa-site']],
             'expo_colag' => ['label' => 'Expo Colag', 'prefixes' => ['/admin/expo-colag']],
             'educahits_portal' => ['label' => 'EducaHits (portal)', 'prefixes' => ['/admin/educa-hits']],
             'minicursos' => ['label' => 'Minicursos', 'prefixes' => ['/admin/minicursos']],
             'planos_aula' => ['label' => 'Planos de Aula', 'prefixes' => ['/admin/planos-aula']],
             'ava' => ['label' => 'AVA / EAD', 'prefixes' => ['/admin/ava']],
 
+            // Cobre o hub e o módulo novo em /admin/finance/* (planos, contratos, DRE…).
             'financeiro_dashboard' => ['label' => 'Financeiro Escolar', 'prefixes' => [
                 '/admin/financeiro-escolar',
                 '/admin/finance',
                 '/admin/financeiro',
             ]],
             'financeiro_relatorio_pagantes' => ['label' => 'Relatório Pagantes', 'prefixes' => ['/admin/financeiro/relatorio-pagantes']],
+            'educashop' => ['label' => 'EducaShop', 'prefixes' => ['/admin/educashop']],
 
             'faltas' => ['label' => 'Faltas', 'prefixes' => ['/admin/faltas', '/admin/faltas/lancar', '/admin/frequencia']],
             'presenca' => ['label' => 'Gestão de Presença', 'prefixes' => ['/admin/presenca', '/admin/frequencia']],
@@ -222,6 +227,7 @@ class AdminPermissionMatrix
             ]],
             'conteudo' => ['label' => 'Conteúdo', 'items' => ['arquivos', 'educahits_portal', 'apostilas_ia', 'apostilas', 'expo_colag']],
             'financeiro' => ['label' => 'Financeiro', 'items' => ['financeiro_dashboard', 'financeiro_relatorio_pagantes']],
+            'educashop_grupo' => ['label' => 'EducaShop', 'items' => ['educashop']],
             'secretaria' => ['label' => 'Secretaria', 'items' => [
                 'censo_escolar', 'diario_classe', 'faltas', 'presenca', 'carteirinha',
                 'documentos_institucionais', 'modelos_documentos', 'documentos_professor',
@@ -241,6 +247,7 @@ class AdminPermissionMatrix
             'usuarios' => ['label' => 'Usuários', 'items' => ['administradores', 'lista_chamada']],
             'configuracoes' => ['label' => 'Z-Configuração', 'items' => [
                 'dev_settings', 'unidades', 'modo_manutencao', 'slider_dashboard',
+                'educa_site', 'educa_site_midia', 'educa_site_publicar',
             ]],
             'acoes_rapidas_aluno' => ['label' => 'Aluno • Ações Rápidas', 'items' => ['acao_rapida_editar_aluno', 'acao_rapida_acessar_aluno', 'acao_rapida_acessar_pai', 'acao_rapida_ativar_desativar', 'acao_rapida_resetar_senha', 'acao_rapida_cadastrar_responsavel', 'acao_rapida_analise_tudinha', 'acao_rapida_excluir_aluno']],
             'aluno_complementares' => ['label' => 'Aluno • Responsáveis e Matrículas', 'items' => ['responsaveis_vinculados', 'matriculas_aluno', 'declaracoes_aluno', 'documentos_aluno']],
@@ -279,7 +286,7 @@ class AdminPermissionMatrix
                     'exercicios', 'jornadas_aluno', 'provas_online', 'redacao_professor', 'inclusao', 'listagem_avaliacoes', 'relatorio_avaliacoes',
                     'denuncias_forum', 'forum', 'mural_recados', 'educaclub', 'reunioes', 'comunicacao_escolar', 'calendario_escolar', 'notificacoes', 'notificacoes_push',
                     'configuracao_boletim', 'grupos_regras_notas', 'avatares_alunos',
-                    'apostilas_ia', 'apostilas', 'arquivos', 'expo_colag', 'minicursos', 'planos_aula', 'ava',
+                    'apostilas_ia', 'apostilas', 'arquivos', 'expo_colag', 'educa_site', 'educa_site_midia', 'educa_site_publicar', 'minicursos', 'planos_aula', 'ava',
                     'faltas', 'presenca', 'carteirinha', 'diario_classe', 'conformidade', 'calendario_letivo', 'bncc', 'documentos_institucionais', 'modelos_documentos', 'documentos_professor', 'saude_academica', 'grade_horaria', 'educasync', 'materias', 'almoxarifado', 'patrimonio', 'biblioteca', 'biblioteca_acervo', 'biblioteca_exemplares', 'biblioteca_circulacao', 'biblioteca_reservas', 'biblioteca_pendencias', 'biblioteca_inventario', 'biblioteca_relatorios', 'biblioteca_configuracoes', 'ocorrencias', 'conselho_classe', 'censo_escolar', 'pacotes_creditos',
                     'alertas_sensiveis', 'alunos_online', 'reconhecimento_facial',
                     'relatorios_gerais',
@@ -297,7 +304,7 @@ class AdminPermissionMatrix
                     'relatorio_avaliacoes', 'tab_relatorio', 'tab_provas', 'tab_notas',
                 ]);
             case 'financeiro':
-                return self::onlyModules($all, ['dashboard', 'financeiro_dashboard', 'financeiro_relatorio_pagantes', 'pacotes_creditos', 'tab_relatorio']);
+                return self::onlyModules($all, ['dashboard', 'financeiro_dashboard', 'financeiro_relatorio_pagantes', 'educashop', 'pacotes_creditos', 'tab_relatorio']);
             case 'secretaria':
                 return self::onlyModules($all, [
                     'dashboard', 'alunos', 'ano_letivo', 'curso', 'series', 'matriz_curricular', 'regras_academicas', 'resultados_finais', 'vida_escolar', 'salas', 'turmas',

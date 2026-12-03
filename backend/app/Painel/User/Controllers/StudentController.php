@@ -1872,102 +1872,17 @@ if (!class_exists(__NAMESPACE__ . '\\StudentController', false)) {
     }
 
     /**
-     * EducaShop — mesma loja de pacotes com URL dedicada (requer créditos + compra B2C/liberada).
+     * Compat: URL antiga de TudiCoins. Loja comercial fica no módulo educashop.
      */
     public function educaShop()
     {
-        if (LayoutHelper::get('creditos_habilitado', '0') !== '1') {
-            $this->setFlashMessage('A loja de TudiCoins não está disponível para sua escola.', 'info');
-            header('Location: ' . URL . '/dashboard');
-            exit;
-        }
-        $escolaLiberou = LayoutHelper::get('creditos_liberar_escola_comprar', '0') === '1';
-        $alunoPode = LayoutHelper::get('creditos_aluno_pode_comprar', '0') === '1';
-        if (!$escolaLiberou && !$alunoPode) {
-            $this->setFlashMessage('A loja de TudiCoins não está disponível para sua escola.', 'info');
-            header('Location: ' . URL . '/dashboard');
-            exit;
-        }
-        $user = $this->authManager->getUser();
-        $aluno = $this->db->fetch("SELECT a.* FROM alunos a WHERE a.id = :user_id", ['user_id' => $user['id']]);
-        if (!$aluno) {
-            $this->redirect('/logout');
-        }
-        $educaShopService = new \App\Services\EducaShopService($this->db);
-        $creditosService = new \App\Services\CreditosService();
-        $creditosService->aplicarRecargaInicialSeAplicavel('aluno', (int) $aluno['id']);
-        $walletSaldos = $creditosService->getWalletSaldos('aluno', (int) $aluno['id']);
-        $pacotes = $educaShopService->listarPacotesVitrine();
-        $categorias = $educaShopService->agruparPorCategoria($pacotes);
-        try {
-            $compras = $this->db->fetchAll(
-                "SELECT c.id, c.valor_centavos, c.status, c.billing_type, c.asaas_payment_id, c.created_at, c.updated_at, c.paid_at,
-                        p.nome AS pacote_nome, p.creditos
-                 FROM compras_creditos c
-                 INNER JOIN pacotes_creditos p ON p.id = c.pacote_id
-                 WHERE c.user_type = 'aluno' AND c.user_id = ?
-                 ORDER BY c.id DESC
-                 LIMIT 50",
-                [(int) $aluno['id']]
-            );
-        } catch (\Throwable $e) {
-            $compras = [];
-        }
-        $primaryColor = LayoutHelper::get('primary_color', $this->config['school']['colors']['primary'] ?? '#3b82f6');
-        $this->viewWithLayout('student', 'student/educashop', [
-            'title' => 'EducaShop - EducaTudo',
-            'user' => $user,
-            'aluno' => $aluno,
-            'pacotes' => $pacotes,
-            'categorias' => $categorias,
-            'wallet_saldos' => $walletSaldos,
-            'saldo' => $walletSaldos['saldo_total'],
-            'compras' => $compras,
-            'categorias_meta' => \App\Services\EducaShopService::CATEGORIAS,
-            'primary_color' => $primaryColor,
-            'current_page' => 'educashop',
-            'csrf_token' => $this->generateCsrfToken(),
-        ]);
+        header('Location: ' . URL . '/carteira/comprar');
+        exit;
     }
 
     public function educaShopComprar()
     {
-        if (LayoutHelper::get('creditos_habilitado', '0') !== '1') {
-            header('Location: ' . URL . '/dashboard');
-            exit;
-        }
-        $escolaLiberou = LayoutHelper::get('creditos_liberar_escola_comprar', '0') === '1';
-        $alunoPode = LayoutHelper::get('creditos_aluno_pode_comprar', '0') === '1';
-        if (!$escolaLiberou && !$alunoPode) {
-            header('Location: ' . URL . '/dashboard');
-            exit;
-        }
-        $user = $this->authManager->getUser();
-        $aluno = $this->db->fetch("SELECT a.* FROM alunos a WHERE a.id = :user_id", ['user_id' => $user['id']]);
-        if (!$aluno) {
-            $this->redirect('/logout');
-        }
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST' || empty($_POST['pacote_id'])) {
-            header('Location: ' . URL . '/educashop');
-            exit;
-        }
-        if (!$this->verifyCsrfToken($_POST['_token'] ?? '')) {
-            $this->setFlashMessage('Token inválido.', 'error');
-            header('Location: ' . URL . '/educashop');
-            exit;
-        }
-        $pacoteId = (int) $_POST['pacote_id'];
-        $pacote = $this->db->fetch("SELECT id, creditos, valor_centavos FROM pacotes_creditos WHERE id = ? AND ativo = 1", [$pacoteId]);
-        if (!$pacote) {
-            $this->setFlashMessage('Pacote inválido.', 'error');
-            header('Location: ' . URL . '/educashop');
-            exit;
-        }
-        $compraId = $this->db->insert(
-            "INSERT INTO compras_creditos (user_type, user_id, pacote_id, valor_centavos, status) VALUES ('aluno', ?, ?, ?, 'pending')",
-            [(int) $aluno['id'], $pacoteId, $pacote['valor_centavos']]
-        );
-        header('Location: ' . URL . '/carteira/comprar/aguardando/' . $compraId . '?from=educashop');
+        header('Location: ' . URL . '/carteira/comprar');
         exit;
     }
 

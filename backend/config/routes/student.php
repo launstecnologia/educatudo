@@ -14,8 +14,8 @@ $router->get('/notas-boletins', 'User/StudentController@notasBoletins');
 $router->get('/notas', 'User/StudentController@notas');
 $router->get('/boletim', 'User/StudentController@boletim');
 $router->get('/carteira', 'User/StudentController@carteira');
-$router->get('/educashop', 'User/StudentController@educaShop');
-$router->post('/educashop', 'User/StudentController@educaShopComprar');
+// EducaShop comercial → Modulos/educashop/routes.php
+// Recarga TudiCoins permanece em /carteira/comprar*
 $router->get('/carteira/comprar', 'User/StudentController@carteiraComprar');
 $router->post('/carteira/comprar', 'User/StudentController@carteiraComprar');
 $router->get('/carteira/comprar/aguardando/{id}', 'User/StudentController@carteiraComprarAguardando');

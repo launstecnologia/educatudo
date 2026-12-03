@@ -124,6 +124,10 @@ class AcessoArquivoPrivado
             || strpos($relativo, 'uploads/ingles/') === 0) {
             return self::decidirSessao();
         }
+        // Catálogo EducaShop: fotos de produto na vitrine (path com TENANT_SLUG).
+        if (preg_match('#^uploads/[a-zA-Z0-9_-]+/educashop/#', $relativo) === 1) {
+            return 'publico';
+        }
 
         return 'negado';
     }
