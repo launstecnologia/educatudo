@@ -1,5 +1,11 @@
 # Tasks — backlog atual
 
+## Backlog
+
+- [x] Módulo Biblioteca: acervo, exemplares, leitores, empréstimos, devoluções, renovações, reservas, pendências, inventário, relatórios e configurações. Migration `2026_11_23_biblioteca.sql` (não executada daqui). — 2026-11-23
+- [ ] Rodar a migration de tenant `2026_11_23_biblioteca.sql` no Master antes de usar a biblioteca em cada escola.
+
+
 - [x] Segundo fator por e-mail no login do painel master. A sessão só abre depois do código. Migration `2026_11_19_usuarios_master_codigos_acesso_master.sql`. — 2026-11-19
 - [ ] Rodar a migration master `2026_11_19_usuarios_master_codigos_acesso_master.sql` antes de publicar o login novo. Sem ela, a senha correta não entra no painel.
 

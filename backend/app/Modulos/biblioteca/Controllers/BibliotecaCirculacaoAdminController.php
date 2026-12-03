@@ -1,0 +1,213 @@
+<?php
+
+namespace App\Modulos\Biblioteca\Controllers;
+
+require_once __DIR__ . '/BibliotecaAdminAjuda.php';
+
+if (!class_exists(__NAMESPACE__ . '\\BibliotecaCirculacaoAdminController', false)) {
+class BibliotecaCirculacaoAdminController extends \App\Painel\Admin\Controllers\AdminBaseController
+{
+    use BibliotecaAdminAjuda;
+
+    public function emprestimos(): void
+    {
+        if (!$this->pronto('biblioteca_circulacao')) {
+            return;
+        }
+        $this->circulacao()->expirarReservas();
+        $situacao = trim((string) ($_GET['situacao'] ?? ''));
+        $filtros = [
+            'q' => $this->termo('q'),
+            'situacao' => $situacao === 'atrasado' ? 'atrasado' : '',
+            'status' => in_array($situacao, ['ativo', 'devolvido', 'perdido', 'cancelado'], true) ? $situacao : '',
+            'turma_id' => (int) ($_GET['turma_id'] ?? 0),
+            'hoje' => date('Y-m-d'),
+        ];
+        $model = $this->circulacao()->model();
+        $pagina = $this->paginaDe($model->contarEmprestimos($filtros));
+        $this->viewWithLayout('admin', 'admin/biblioteca/emprestimos', $this->dados('Empréstimos', 'biblioteca_circulacao') + [
+            'emprestimos' => $model->listarEmprestimos($filtros, $pagina['per_page'], $pagina['offset']),
+            'turmas' => $model->turmas(),
+            'filtros' => $filtros,
+            'pagination' => $pagina,
+            'config' => $model->config(),
+            'hoje' => date('Y-m-d'),
+        ]);
+    }
+
+    public function salvarEmprestimo(): void
+    {
+        if (!$this->pronto('biblioteca_circulacao', 'cadastrar') || !$this->csrfOk()) {
+            $this->redirect('/admin/biblioteca/emprestimos');
+            return;
+        }
+        $excecao = !empty($_POST['excecao']);
+        if ($excecao && !$this->enforceAdminPermissionKey('biblioteca_circulacao', 'alterar', false)) {
+            return;
+        }
+        $model = $this->circulacao()->model();
+        $codigo = strtoupper(trim((string) ($_POST['codigo'] ?? '')));
+        $exemplar = $model->obterExemplarPorCodigo($codigo);
+        if ($exemplar === null) {
+            $this->setFlashMessage('Exemplar não encontrado para este tombo ou código.', 'error');
+            $this->redirect('/admin/biblioteca/emprestimos');
+            return;
+        }
+        $resultado = $this->circulacao()->emprestar(
+            (int) $exemplar['id'],
+            (int) ($_POST['leitor_id'] ?? 0),
+            $this->operadorId(),
+            'admin',
+            $excecao,
+            trim((string) ($_POST['motivo_excecao'] ?? ''))
+        );
+        $msg = 'Empréstimo registrado';
+        if (!empty($resultado['ok'])) {
+            $msg .= ' até ' . date('d/m/Y', strtotime((string) $resultado['previsto_para'])) . ' (' . $resultado['titulo'] . ').';
+        }
+        $this->concluir($resultado, $msg, '/admin/biblioteca/emprestimos');
+    }
+
+    public function renovar($id): void
+    {
+        if (!$this->pronto('biblioteca_circulacao', 'alterar') || !$this->csrfOk()) {
+            $this->redirect('/admin/biblioteca/emprestimos');
+            return;
+        }
+        $resultado = $this->circulacao()->renovar((int) $id, $this->operadorId());
+        $msg = 'Empréstimo renovado';
+        if (!empty($resultado['ok'])) {
+            $msg .= ' até ' . date('d/m/Y', strtotime((string) $resultado['previsto_para'])) . '.';
+        }
+        $this->concluir($resultado, $msg, '/admin/biblioteca/emprestimos');
+    }
+
+    public function cancelarEmprestimo($id): void
+    {
+        if (!$this->pronto('biblioteca_circulacao', 'alterar') || !$this->csrfOk()) {
+            $this->redirect('/admin/biblioteca/emprestimos');
+            return;
+        }
+        $this->concluir(
+            $this->circulacao()->cancelarEmprestimo((int) $id, $this->operadorId(), (string) ($_POST['motivo'] ?? '')),
+            'Empréstimo cancelado.',
+            '/admin/biblioteca/emprestimos'
+        );
+    }
+
+    public function devolucoes(): void
+    {
+        if (!$this->pronto('biblioteca_circulacao')) {
+            return;
+        }
+        $codigo = strtoupper($this->termo('codigo'));
+        $model = $this->circulacao()->model();
+        $encontrado = null;
+        if ($codigo !== '') {
+            $exemplar = $model->obterExemplarPorCodigo($codigo);
+            if ($exemplar !== null) {
+                $encontrado = $model->emprestimoAtivoDoExemplar((int) $exemplar['id']);
+                if ($encontrado !== null) {
+                    $encontrado = $model->obterEmprestimo((int) $encontrado['id']);
+                }
+            }
+        }
+        $this->viewWithLayout('admin', 'admin/biblioteca/devolucoes', $this->dados('Devoluções', 'biblioteca_circulacao') + [
+            'codigo' => $codigo,
+            'emprestimo' => $encontrado,
+            'hoje' => date('Y-m-d'),
+        ]);
+    }
+
+    public function salvarDevolucao(): void
+    {
+        if (!$this->pronto('biblioteca_circulacao', 'cadastrar') || !$this->csrfOk()) {
+            $this->redirect('/admin/biblioteca/devolucoes');
+            return;
+        }
+        $this->concluir(
+            $this->circulacao()->devolver(
+                (int) ($_POST['emprestimo_id'] ?? 0),
+                (string) ($_POST['condicao'] ?? ''),
+                trim((string) ($_POST['observacao'] ?? '')),
+                $this->operadorId()
+            ),
+            'Devolução registrada.',
+            '/admin/biblioteca/devolucoes'
+        );
+    }
+
+    public function reservas(): void
+    {
+        if (!$this->pronto('biblioteca_reservas')) {
+            return;
+        }
+        $this->circulacao()->expirarReservas();
+        $filtros = ['q' => $this->termo('q'), 'status' => trim((string) ($_GET['status'] ?? ''))];
+        $model = $this->circulacao()->model();
+        $this->viewWithLayout('admin', 'admin/biblioteca/reservas', $this->dados('Reservas', 'biblioteca_reservas') + [
+            'reservas' => $model->listarReservas($filtros, 50, 0),
+            'filtros' => $filtros,
+        ]);
+    }
+
+    public function salvarReserva(): void
+    {
+        if (!$this->pronto('biblioteca_reservas', 'cadastrar') || !$this->csrfOk()) {
+            $this->redirect('/admin/biblioteca/reservas');
+            return;
+        }
+        $resultado = $this->circulacao()->reservar(
+            (int) ($_POST['obra_id'] ?? 0),
+            (int) ($_POST['leitor_id'] ?? 0),
+            $this->operadorId(),
+            false
+        );
+        $msg = 'Reserva registrada.';
+        if (!empty($resultado['ok']) && ($resultado['status'] ?? '') === 'disponibilizada') {
+            $msg = 'Reserva registrada e exemplar separado para retirada.';
+        }
+        $this->concluir($resultado, $msg, '/admin/biblioteca/reservas');
+    }
+
+    public function cancelarReserva($id): void
+    {
+        if (!$this->pronto('biblioteca_reservas', 'alterar') || !$this->csrfOk()) {
+            $this->redirect('/admin/biblioteca/reservas');
+            return;
+        }
+        $this->concluir($this->circulacao()->cancelarReserva((int) $id, $this->operadorId()), 'Reserva cancelada.', '/admin/biblioteca/reservas');
+    }
+
+    public function pendencias(): void
+    {
+        if (!$this->pronto('biblioteca_pendencias')) {
+            return;
+        }
+        $filtros = ['status' => trim((string) ($_GET['status'] ?? 'aberta'))];
+        $this->viewWithLayout('admin', 'admin/biblioteca/pendencias', $this->dados('Pendências', 'biblioteca_pendencias') + [
+            'pendencias' => $this->circulacao()->model()->listarPendencias($filtros, 50, 0),
+            'filtros' => $filtros,
+            'hoje' => date('Y-m-d'),
+        ]);
+    }
+
+    public function regularizar($id): void
+    {
+        if (!$this->pronto('biblioteca_pendencias', 'alterar') || !$this->csrfOk()) {
+            $this->redirect('/admin/biblioteca/pendencias');
+            return;
+        }
+        $this->concluir(
+            $this->circulacao()->regularizarPendencia(
+                (int) $id,
+                (string) ($_POST['acao'] ?? ''),
+                (string) ($_POST['motivo'] ?? ''),
+                $this->operadorId()
+            ),
+            'Pendência atualizada. O histórico foi mantido.',
+            '/admin/biblioteca/pendencias'
+        );
+    }
+}
+}
