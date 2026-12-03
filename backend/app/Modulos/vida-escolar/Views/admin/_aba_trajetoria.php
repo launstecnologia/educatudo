@@ -507,6 +507,9 @@ $vePodeVerLog = is_array($user ?? null) && (string) ($user['perfil_admin'] ?? ''
                 );
             }
         }
+        $notaEhTraco = static function ($valor): bool {
+            return in_array(trim((string) $valor), ['-', '—', '–', '−', '--'], true);
+        };
         foreach (is_array(($quadro ?? [])['grid'] ?? null) ? $quadro['grid'] : [] as $rowMeio) {
             $linhaMeio = is_array($rowMeio['linha'] ?? null) ? $rowMeio['linha'] : [];
             $midMeio = (int) ($linhaMeio['materia_id'] ?? 0);
@@ -516,11 +519,19 @@ $vePodeVerLog = is_array($user ?? null) && (string) ($user['perfil_admin'] ?? ''
                     continue;
                 }
                 $notaMeio = $cMeio['nota'] ?? '';
-                if (is_numeric($notaMeio)) {
+                $originalMeio = trim((string) ($cMeio['nota_original'] ?? ''));
+                if ($notaEhTraco($notaMeio) || $notaEhTraco($originalMeio)) {
+                    $notaMeio = '-';
+                } elseif (is_numeric($notaMeio)) {
                     $notaMeio = number_format((float) $notaMeio, 1, ',', '');
                 }
                 $faltasMeio = ($cMeio['faltas'] ?? '') !== '' && $cMeio['faltas'] !== null ? (string) (int) $cMeio['faltas'] : '';
                 $periodoMeio = (int) $pMeio;
+                $tracoJaSalvo = $notaEhTraco($meioPorId[$midMeio][$periodoMeio]['nota'] ?? '')
+                    || $notaEhTraco($meioPorNome[mb_strtolower(trim($nomeMeio))][$periodoMeio]['nota'] ?? '');
+                if ($tracoJaSalvo) {
+                    continue;
+                }
                 if ($midMeio > 0) {
                     $meioPorId[$midMeio][$periodoMeio] = ['nota' => (string) $notaMeio, 'faltas' => $faltasMeio];
                 }
@@ -572,7 +583,7 @@ $vePodeVerLog = is_array($user ?? null) && (string) ($user['perfil_admin'] ?? ''
                             ?? $meioPorNome[mb_strtolower((string) ($compB['nome'] ?? ''))][(int) $p]
                             ?? null;
                         ?>
-                        <td class="px-2 py-2 text-center"><input name="bim_nota[<?= $i ?>][<?= (int) $p ?>]" value="<?= $esc(is_array($salvoMeio) ? ($salvoMeio['nota'] ?? '') : '') ?>" inputmode="decimal" class="<?= $celBim ?>"></td>
+                        <td class="px-2 py-2 text-center"><input type="text" name="bim_nota[<?= $i ?>][<?= (int) $p ?>]" value="<?= $esc(is_array($salvoMeio) ? ($salvoMeio['nota'] ?? '') : '') ?>" inputmode="decimal" title="Nota ou traço" class="<?= $celBim ?>"></td>
                         <td class="px-2 py-2 text-center"><input name="bim_faltas[<?= $i ?>][<?= (int) $p ?>]" value="<?= $esc(is_array($salvoMeio) ? ($salvoMeio['faltas'] ?? '') : '') ?>" inputmode="numeric" class="<?= $celBim ?>"></td>
                         <?php endforeach; ?>
                         <td class="px-2 py-2 text-center">
@@ -597,7 +608,7 @@ $vePodeVerLog = is_array($user ?? null) && (string) ($user['perfil_admin'] ?? ''
                     <input name="bim_comp[__I__]" placeholder="Como está no documento" class="w-44 border border-gray-300 rounded-lg px-2 py-1.5 text-sm bg-white">
                 </td>
                 <?php foreach ($periodosMeio as $p => $rotuloP): ?>
-                <td class="px-2 py-2 text-center"><input name="bim_nota[__I__][<?= (int) $p ?>]" inputmode="decimal" class="<?= $celBim ?>"></td>
+                <td class="px-2 py-2 text-center"><input type="text" name="bim_nota[__I__][<?= (int) $p ?>]" inputmode="decimal" title="Nota ou traço" class="<?= $celBim ?>"></td>
                 <td class="px-2 py-2 text-center"><input name="bim_faltas[__I__][<?= (int) $p ?>]" inputmode="numeric" class="<?= $celBim ?>"></td>
                 <?php endforeach; ?>
                 <td class="px-2 py-2 text-center">

@@ -3185,6 +3185,22 @@ class Boletim26ColagService
     }
 
     /**
+     * O formulário da outra escola pediu traço neste componente e período.
+     */
+    public function tracoChegada(int $alunoId, int $ano, int $bimestre, int $materiaId, string $nome): bool
+    {
+        if ($alunoId <= 0 || $bimestre < 1) {
+            return false;
+        }
+        $achada = $this->buscarNotaChegada($this->notasChegadaDoAluno($alunoId), [
+            'materia_id' => $materiaId,
+            'nome' => $nome,
+        ], $bimestre, $ano);
+
+        return $achada !== null && !empty($achada['traco']);
+    }
+
+    /**
      * Quem chegou no meio do ano tem a nota da outra escola no lugar do cálculo.
      *
      * @param list<array<string,mixed>> $linhas
@@ -3201,7 +3217,11 @@ class Boletim26ColagService
             if ($achada === null) {
                 continue;
             }
-            if ($achada['nota'] !== null) {
+            if (!empty($achada['traco'])) {
+                $linhas[$i]['resultado'] = null;
+                $linhas[$i]['media_bim'] = null;
+                $linhas[$i]['chegada_meio_ano'] = true;
+            } elseif ($achada['nota'] !== null) {
                 $valor = round((float) $achada['nota'], 2);
                 $linhas[$i]['resultado'] = $valor;
                 $linhas[$i]['media_bim'] = $valor;
@@ -3216,7 +3236,7 @@ class Boletim26ColagService
     }
 
     /**
-     * @return list<array{materia_id:int,componente:string,periodo:int,nota:?float,faltas:?int,ano:int}>
+     * @return list<array{materia_id:int,componente:string,periodo:int,nota:?float,faltas:?int,ano:int,traco:bool}>
      */
     private function notasChegadaDoAluno(int $alunoId): array
     {
@@ -3235,9 +3255,9 @@ class Boletim26ColagService
     }
 
     /**
-     * @param list<array{materia_id:int,componente:string,periodo:int,nota:?float,faltas:?int,ano:int}> $notas
+     * @param list<array{materia_id:int,componente:string,periodo:int,nota:?float,faltas:?int,ano:int,traco:bool}> $notas
      * @param array<string,mixed> $linha
-     * @return array{materia_id:int,componente:string,periodo:int,nota:?float,faltas:?int,ano:int}|null
+     * @return array{materia_id:int,componente:string,periodo:int,nota:?float,faltas:?int,ano:int,traco:bool}|null
      */
     private function buscarNotaChegada(array $notas, array $linha, int $bimestre, int $ano): ?array
     {

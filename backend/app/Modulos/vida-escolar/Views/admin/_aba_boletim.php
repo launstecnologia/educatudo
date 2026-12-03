@@ -9,6 +9,7 @@ if (!class_exists('PeriodoLetivo')) {
 }
 $anoFicha = (int) ($ficha['ano_letivo'] ?? date('Y'));
 $resultadosColag = [];
+$servicoColag = null;
 if (empty($boletim_somente_leitura)
     && class_exists(\App\Modulos\Boletim26Colag\Services\Boletim26ColagService::class)
     && \App\Modulos\Boletim26Colag\Services\Boletim26ColagService::ativo()
@@ -21,6 +22,14 @@ if (empty($boletim_somente_leitura)
         true
     );
 }
+$alunoIdBoletim = (int) ($aluno_id ?? ($aluno['id'] ?? 0));
+$tracoChegada = static function (int $periodo, int $materiaId, string $nome) use ($servicoColag, $alunoIdBoletim, $anoFicha): bool {
+    if (!$servicoColag instanceof \App\Modulos\Boletim26Colag\Services\Boletim26ColagService || $periodo < 1) {
+        return false;
+    }
+
+    return $servicoColag->tracoChegada($alunoIdBoletim, $anoFicha, $periodo, $materiaId, $nome);
+};
 $infoPeriodo = \App\Core\PeriodoLetivo::doAno($anoFicha);
 $periodos = $infoPeriodo['rotulos'];
 $periodosQuadro = [];
@@ -570,9 +579,11 @@ $rotuloAbaFicha = static function (array $f): array {
                             if ($numCel < 1 || !is_array($celLayout)) {
                                 continue;
                             }
-                            if (!empty($periodosInterrompidos[$numCel])) {
+                            if (!empty($periodosInterrompidos[$numCel]) || $tracoChegada($numCel, (int) ($linha['materia_id'] ?? 0), (string) ($linha['componente_nome'] ?? ''))) {
                                 $mediasPeriodo[$numCel] = null;
-                                $faltasPeriodo[$numCel] = null;
+                                $faltasPeriodo[$numCel] = !empty($periodosInterrompidos[$numCel])
+                                    ? null
+                                    : (($celLayout['faltas'] === null || $celLayout['faltas'] === '') ? null : (int) $celLayout['faltas']);
                                 continue;
                             }
                             $notaPeriodo = ($celLayout['nota'] === null || $celLayout['nota'] === '') ? null : (float) $celLayout['nota'];
@@ -617,7 +628,14 @@ $rotuloAbaFicha = static function (array $f): array {
                                 $peca = (string) ($colLayout['peca'] ?? '');
                                 $periodoCol = (int) ($colLayout['periodo'] ?? 0);
                                 $c = $periodoCol > 0 ? ($cels[$periodoCol] ?? null) : null;
-                                if ($peca === 'media' && $periodoCol > 0 && isset($servicoColag) && $resultadosColag !== []) {
+                                if ($peca === 'media' && $periodoCol > 0 && $tracoChegada($periodoCol, (int) ($linha['materia_id'] ?? 0), (string) ($linha['componente_nome'] ?? ''))) {
+                                    if (!is_array($c)) {
+                                        $c = ['nota' => null, 'faltas' => null, 'status' => 'fechada', 'origem' => 'externa'];
+                                    } else {
+                                        $c['nota'] = null;
+                                        $c['status'] = 'fechada';
+                                    }
+                                } elseif ($peca === 'media' && $periodoCol > 0 && isset($servicoColag) && $resultadosColag !== []) {
                                     $notaColag = $servicoColag->buscarResultado(
                                         $resultadosColag,
                                         $periodoCol,
@@ -747,7 +765,14 @@ $rotuloAbaFicha = static function (array $f): array {
                             <td class="px-2 py-2 text-center text-gray-400 tabular-nums">—</td>
                             <?php continue; }
                             $c = $cels[$p] ?? null;
-                            if (isset($servicoColag) && $resultadosColag !== []) {
+                            if ($tracoChegada((int) $p, (int) ($linha['materia_id'] ?? 0), (string) ($linha['componente_nome'] ?? ''))) {
+                                if (!is_array($c)) {
+                                    $c = ['nota' => null, 'faltas' => null, 'status' => 'fechada', 'origem' => 'externa'];
+                                } else {
+                                    $c['nota'] = null;
+                                    $c['status'] = 'fechada';
+                                }
+                            } elseif (isset($servicoColag) && $resultadosColag !== []) {
                                 $notaColag = $servicoColag->buscarResultado(
                                     $resultadosColag,
                                     (int) $p,

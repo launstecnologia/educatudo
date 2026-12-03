@@ -424,7 +424,7 @@ class Boletim26ColagLeitura
     /**
      * Notas já validadas de quem chegou no meio do ano.
      *
-     * @return list<array{materia_id:int,componente:string,periodo:int,nota:?float,faltas:?int,ano:int}>
+     * @return list<array{materia_id:int,componente:string,periodo:int,nota:?float,faltas:?int,ano:int,traco:bool}>
      */
     public function notasChegadaMeioAno(int $alunoId): array
     {
@@ -469,13 +469,15 @@ class Boletim26ColagLeitura
                 }
                 $vistos[$chave] = true;
                 $nota = str_replace(',', '.', $notaBruta);
+                $traco = in_array($notaBruta, ['-', '—', '–', '−', '--'], true);
                 $out[] = [
                     'materia_id' => $mid,
                     'componente' => $nome,
                     'periodo' => $periodo,
-                    'nota' => is_numeric($nota) ? (float) $nota : null,
+                    'nota' => !$traco && is_numeric($nota) ? (float) $nota : null,
                     'faltas' => is_numeric($faltasBruta) ? (int) $faltasBruta : null,
                     'ano' => $ano,
+                    'traco' => $traco,
                 ];
             }
             break;

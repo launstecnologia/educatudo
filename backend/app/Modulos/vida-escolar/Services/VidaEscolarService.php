@@ -1786,9 +1786,10 @@ class VidaEscolarService
             if ($periodo < 1 || $periodo > 4) {
                 continue;
             }
-            $nota = $this->notaOuNull($item['nota'] ?? null);
+            $traco = $this->notaEhTraco($item['nota'] ?? null);
+            $nota = $traco ? null : $this->notaOuNull($item['nota'] ?? null);
             $faltas = ($item['faltas'] ?? '') !== '' && $item['faltas'] !== null ? (int) $item['faltas'] : null;
-            if ($nota === null && $faltas === null) {
+            if (!$traco && $nota === null && $faltas === null) {
                 continue;
             }
             foreach ($this->linhasDaNotaExterna($visiveis, (int) ($item['materia_id'] ?? 0), (string) ($item['componente'] ?? '')) as $linha) {
@@ -1810,7 +1811,8 @@ class VidaEscolarService
                 if (!is_array($cel)) {
                     continue;
                 }
-                if (!$this->celulaAceitaNotaDeOutraEscola($cel)) {
+                $homologada = (string) ($cel['status'] ?? '') === 'homologada';
+                if (!$this->celulaAceitaNotaDeOutraEscola($cel) && !($traco && !$homologada)) {
                     $gravado[$chave] = true;
                     continue;
                 }
@@ -1821,7 +1823,10 @@ class VidaEscolarService
                     'escola_origem' => trim((string) ($item['escola'] ?? '')) ?: null,
                     'documento_id' => (int) ($item['documento_id'] ?? 0) > 0 ? (int) $item['documento_id'] : null,
                 ];
-                if ($nota !== null) {
+                if ($traco) {
+                    $campos['nota'] = null;
+                    $campos['nota_original'] = '-';
+                } elseif ($nota !== null) {
                     $campos['nota'] = $nota;
                     $campos['nota_original'] = trim((string) ($item['nota'] ?? '')) ?: null;
                 }
@@ -4616,6 +4621,11 @@ class VidaEscolarService
         }
 
         return false;
+    }
+
+    private function notaEhTraco($v): bool
+    {
+        return in_array(trim((string) $v), ['-', '—', '–', '−', '--'], true);
     }
 
     private function notaOuNull($v): ?float

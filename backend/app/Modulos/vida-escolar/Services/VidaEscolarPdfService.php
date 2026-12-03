@@ -791,6 +791,12 @@ class VidaEscolarPdfService
                 $c = is_array($row['celulas'][$p] ?? null) ? $row['celulas'][$p] : null;
                 if ($this->periodoInterrompidoPorTransferencia($alunoQuadroId, $anoQuadro, (int) $p)) {
                     $c = ['nota' => null, 'faltas' => null, 'origem' => 'colag'];
+                } elseif ($this->tracoChegadaDoQuadro($alunoQuadroId, $anoQuadro, (int) $p, $materiaId, $nome)) {
+                    if (!is_array($c)) {
+                        $c = ['nota' => null, 'faltas' => null, 'origem' => 'externa'];
+                    } else {
+                        $c['nota'] = null;
+                    }
                 } else {
                     $origemExterna = is_array($c) && ($c['origem'] ?? '') === 'externa';
                     $notaColag = $this->notaColag($resultadosColag, (int) $p, $materiaId, $nome);
@@ -861,6 +867,16 @@ class VidaEscolarPdfService
         }
 
         return (new $classe())->buscarResultado($resultados, $bimestre, $materiaId, $nome);
+    }
+
+    private function tracoChegadaDoQuadro(int $alunoId, int $ano, int $bimestre, int $materiaId, string $nome): bool
+    {
+        $classe = \App\Modulos\Boletim26Colag\Services\Boletim26ColagService::class;
+        if (!class_exists($classe) || !$classe::ativo() || $alunoId <= 0) {
+            return false;
+        }
+
+        return (new $classe())->tracoChegada($alunoId, $ano, $bimestre, $materiaId, $nome);
     }
 
     /**
