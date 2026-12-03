@@ -3263,6 +3263,7 @@ class Boletim26ColagService
     {
         $mid = (int) ($linha['materia_id'] ?? 0);
         $nome = $this->chaveOrdem((string) ($linha['nome'] ?? ''));
+        $porId = null;
         $porNome = null;
         foreach ($notas as $nota) {
             if ((int) $nota['periodo'] !== $bimestre) {
@@ -3272,15 +3273,24 @@ class Boletim26ColagService
             if ($anoNota >= 2000 && $ano >= 2000 && $anoNota !== $ano) {
                 continue;
             }
-            if ($mid > 0 && (int) $nota['materia_id'] === $mid) {
+            $bateId = $mid > 0 && (int) $nota['materia_id'] === $mid;
+            $bateNome = $nome !== '' && $this->mesmaDisciplina($nome, $this->chaveOrdem((string) $nota['componente']));
+            if (!$bateId && !$bateNome) {
+                continue;
+            }
+            $definida = !empty($nota['traco']) || $nota['nota'] !== null;
+            if ($bateId && $definida) {
                 return $nota;
             }
-            if ($porNome === null && $nome !== '' && $this->mesmaDisciplina($nome, $this->chaveOrdem((string) $nota['componente']))) {
+            if ($bateId && $porId === null) {
+                $porId = $nota;
+            }
+            if ($bateNome && $definida && $porNome === null) {
                 $porNome = $nota;
             }
         }
 
-        return $porNome;
+        return $porNome ?? $porId;
     }
 
     /**

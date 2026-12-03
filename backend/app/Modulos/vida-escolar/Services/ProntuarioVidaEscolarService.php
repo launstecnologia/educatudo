@@ -1917,6 +1917,12 @@ class ProntuarioVidaEscolarService
             $casas = $motor->resolverCasasDecimaisEfetivasDaRegra($regra);
             $linhas = $this->preencherCalculadasVaziasDoPaiPelaSomaDosFilhos($linhas, $cols, $casas);
 
+            $linhas = $this->aplicarTracoChegadaNoQuadro(
+                $alunoId,
+                (int) ($regra['ano_letivo'] ?? 0),
+                $cols,
+                $linhas
+            );
             $html = $this->renderizarQuadroBoletimTabela(
                 $cols,
                 $linhas,
@@ -1935,6 +1941,98 @@ class ProntuarioVidaEscolarService
             error_log('Quadro regra vida aluno #' . $alunoId . ' regra #' . $regraId . ': ' . $e->getMessage());
             return '';
         }
+    }
+
+    /**
+     * Traço digitado na outra escola substitui o 0,0 do evento nesse bimestre.
+     *
+     * @param list<array<string,mixed>> $cols
+     * @param list<array<string,mixed>> $linhas
+     * @return list<array<string,mixed>>
+     */
+    private function aplicarTracoChegadaNoQuadro(int $alunoId, int $ano, array $cols, array $linhas): array
+    {
+        $classe = \App\Modulos\Boletim26Colag\Services\Boletim26ColagService::class;
+        if ($alunoId <= 0 || $linhas === [] || !class_exists($classe) || !$classe::ativo()) {
+            return $linhas;
+        }
+        $colunasNota = [];
+        foreach ($cols as $col) {
+            if (!is_array($col) || \App\Helpers\BoletimQuadroLayoutHelper::colunaEhFaltas($col)) {
+                continue;
+            }
+            if (\App\Helpers\BoletimQuadroLayoutHelper::colunaEhSemanaNq($col)) {
+                continue;
+            }
+            $periodo = $this->periodoDoRotuloBoletim((string) ($col['linha_cabecalho'] ?? ''));
+            if ($periodo < 1) {
+                $periodo = $this->periodoDoRotuloBoletim((string) ($col['codigo'] ?? '') . ' ' . (string) ($col['nome'] ?? ''));
+            }
+            if ($periodo < 1 || $periodo > 4) {
+                continue;
+            }
+            $nome = mb_strtolower(trim((string) ($col['nome'] ?? '')), 'UTF-8');
+            $codigo = strtolower(trim((string) ($col['codigo'] ?? '')));
+            $ehNota = in_array($nome, ['nota', 'média', 'media', 'resultado'], true)
+                || str_contains($codigo, 'media')
+                || str_contains($codigo, 'nota')
+                || str_contains($codigo, 'resultado');
+            if (!$ehNota) {
+                continue;
+            }
+            $chave = (string) ($col['codigo'] ?? '');
+            if ($chave === '') {
+                continue;
+            }
+            $colunasNota[$chave] = $periodo;
+        }
+        if ($colunasNota === []) {
+            return $linhas;
+        }
+        $colag = new $classe();
+        foreach ($linhas as $i => $linha) {
+            if (!is_array($linha)) {
+                continue;
+            }
+            $mid = (int) ($linha['materia_id'] ?? 0);
+            $nome = trim((string) ($linha['materia_nome'] ?? $linha['nome'] ?? $linha['componente'] ?? ''));
+            $notas = is_array($linha['notas'] ?? null) ? $linha['notas'] : [];
+            $mudou = false;
+            foreach ($colunasNota as $codigo => $periodo) {
+                if (!$colag->tracoChegada($alunoId, $ano, $periodo, $mid, $nome)) {
+                    continue;
+                }
+                $notas[$codigo] = null;
+                $mudou = true;
+            }
+            if ($mudou) {
+                $linhas[$i]['notas'] = $notas;
+            }
+        }
+
+        return $linhas;
+    }
+
+    private function periodoDoRotuloBoletim(string $texto): int
+    {
+        $texto = mb_strtolower(trim($texto), 'UTF-8');
+        if ($texto === '') {
+            return 0;
+        }
+        if (preg_match('/\b(?:4\s*[ºo°]|iv|quarto)\b/u', $texto)) {
+            return 4;
+        }
+        if (preg_match('/\b(?:3\s*[ºo°]|iii|terceiro)\b/u', $texto)) {
+            return 3;
+        }
+        if (preg_match('/\b(?:2\s*[ºo°]|ii|segundo)\b/u', $texto)) {
+            return 2;
+        }
+        if (preg_match('/\b(?:1\s*[ºo°]|primeiro)\b/u', $texto) || preg_match('/(?<![a-z])i(?![a-z])/u', $texto)) {
+            return 1;
+        }
+
+        return 0;
     }
 
     /**
@@ -2250,6 +2348,8 @@ class ProntuarioVidaEscolarService
                 // mantém colunas do snapshot
             }
         }
+
+        $linhas = $this->aplicarTracoChegadaNoQuadro($alunoId, $ano, $cols, $linhas);
 
         return $this->renderizarQuadroBoletimTabela(
             $cols,

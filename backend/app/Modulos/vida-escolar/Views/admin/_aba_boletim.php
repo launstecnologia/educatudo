@@ -30,6 +30,13 @@ $tracoChegada = static function (int $periodo, int $materiaId, string $nome) use
 
     return $servicoColag->tracoChegada($alunoIdBoletim, $anoFicha, $periodo, $materiaId, $nome);
 };
+$celulaComTraco = static function ($celula): bool {
+    if (!is_array($celula)) {
+        return false;
+    }
+
+    return in_array(trim((string) ($celula['nota_original'] ?? '')), ['-', '—', '–', '−', '--'], true);
+};
 $infoPeriodo = \App\Core\PeriodoLetivo::doAno($anoFicha);
 $periodos = $infoPeriodo['rotulos'];
 $periodosQuadro = [];
@@ -579,7 +586,7 @@ $rotuloAbaFicha = static function (array $f): array {
                             if ($numCel < 1 || !is_array($celLayout)) {
                                 continue;
                             }
-                            if (!empty($periodosInterrompidos[$numCel]) || $tracoChegada($numCel, (int) ($linha['materia_id'] ?? 0), (string) ($linha['componente_nome'] ?? ''))) {
+                            if (!empty($periodosInterrompidos[$numCel]) || $tracoChegada($numCel, (int) ($linha['materia_id'] ?? 0), (string) ($linha['componente_nome'] ?? '')) || $celulaComTraco($celLayout)) {
                                 $mediasPeriodo[$numCel] = null;
                                 $faltasPeriodo[$numCel] = !empty($periodosInterrompidos[$numCel])
                                     ? null
@@ -628,7 +635,7 @@ $rotuloAbaFicha = static function (array $f): array {
                                 $peca = (string) ($colLayout['peca'] ?? '');
                                 $periodoCol = (int) ($colLayout['periodo'] ?? 0);
                                 $c = $periodoCol > 0 ? ($cels[$periodoCol] ?? null) : null;
-                                if ($peca === 'media' && $periodoCol > 0 && $tracoChegada($periodoCol, (int) ($linha['materia_id'] ?? 0), (string) ($linha['componente_nome'] ?? ''))) {
+                                if ($peca === 'media' && $periodoCol > 0 && ($tracoChegada($periodoCol, (int) ($linha['materia_id'] ?? 0), (string) ($linha['componente_nome'] ?? '')) || $celulaComTraco($c))) {
                                     if (!is_array($c)) {
                                         $c = ['nota' => null, 'faltas' => null, 'status' => 'fechada', 'origem' => 'externa'];
                                     } else {
@@ -765,7 +772,7 @@ $rotuloAbaFicha = static function (array $f): array {
                             <td class="px-2 py-2 text-center text-gray-400 tabular-nums">—</td>
                             <?php continue; }
                             $c = $cels[$p] ?? null;
-                            if ($tracoChegada((int) $p, (int) ($linha['materia_id'] ?? 0), (string) ($linha['componente_nome'] ?? ''))) {
+                            if ($tracoChegada((int) $p, (int) ($linha['materia_id'] ?? 0), (string) ($linha['componente_nome'] ?? '')) || $celulaComTraco($c)) {
                                 if (!is_array($c)) {
                                     $c = ['nota' => null, 'faltas' => null, 'status' => 'fechada', 'origem' => 'externa'];
                                 } else {
