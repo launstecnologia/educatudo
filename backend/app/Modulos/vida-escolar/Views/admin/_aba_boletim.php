@@ -56,11 +56,12 @@ foreach ((array) ($matriculas ?? []) as $matriculaBoletim) {
     }
 }
 $alunoTransferido = !$temMatriculaAtivaBoletim && $dataSaidaTransferencia !== '';
+$periodosInterrompidos = [];
 if (!$alunoTransferido) {
     $situacaoCapaBoletim = mb_strtolower(trim((string) ($capa['situacao'] ?? '')), 'UTF-8');
     if ($situacaoCapaBoletim === 'transferido') {
         $alunoTransferido = true;
-        $ocultarPeriodosPortal[4] = true;
+        $periodosInterrompidos[4] = true;
     }
 }
 if ($alunoTransferido && $dataSaidaTransferencia !== '') {
@@ -69,7 +70,7 @@ if ($alunoTransferido && $dataSaidaTransferencia !== '') {
         $intervaloTransferido = \App\Core\PeriodoLetivo::intervalo($anoFicha, $periodoTransferido);
         $fimTransferido = substr(trim((string) ($intervaloTransferido['fim'] ?? '')), 0, 10);
         if ($fimTransferido !== '' && $dataSaidaTransferencia < $fimTransferido) {
-            $ocultarPeriodosPortal[$periodoTransferido] = true;
+            $periodosInterrompidos[$periodoTransferido] = true;
         }
     }
 }
@@ -569,6 +570,11 @@ $rotuloAbaFicha = static function (array $f): array {
                             if ($numCel < 1 || !is_array($celLayout)) {
                                 continue;
                             }
+                            if (!empty($periodosInterrompidos[$numCel])) {
+                                $mediasPeriodo[$numCel] = null;
+                                $faltasPeriodo[$numCel] = null;
+                                continue;
+                            }
                             $notaPeriodo = ($celLayout['nota'] === null || $celLayout['nota'] === '') ? null : (float) $celLayout['nota'];
                             if (isset($servicoColag) && $resultadosColag !== []) {
                                 $notaColagPeriodo = $servicoColag->buscarResultado(
@@ -634,6 +640,9 @@ $rotuloAbaFicha = static function (array $f): array {
                                 $abriuForm = false;
                             ?>
                             <td class="px-1.5 py-1.5 text-center whitespace-nowrap tabular-nums">
+                                <?php if ($periodoCol > 0 && !empty($periodosInterrompidos[$periodoCol])): ?>
+                                    —
+                                <?php else: ?>
                                 <?php if ($editavel && $formId !== '' && !isset($formsAbertos[$periodoCol])): ?>
                                     <?php $formsAbertos[$periodoCol] = true; $abriuForm = true; ?>
                                     <form id="<?= $esc($formId) ?>" method="post" action="<?= $base ?>/celula/<?= (int) $c['id'] ?>"></form>
@@ -676,6 +685,7 @@ $rotuloAbaFicha = static function (array $f): array {
                                 <?php else: ?>
                                     —
                                 <?php endif; ?>
+                                <?php endif; ?>
                             </td>
                             <?php endforeach; ?>
                         <?php endforeach; ?>
@@ -698,7 +708,7 @@ $rotuloAbaFicha = static function (array $f): array {
         $periodosMedia = [];
         foreach ($periodosQuadro as $periodoMedia) {
             $periodoMedia = (int) $periodoMedia;
-            if ($periodoMedia >= 1 && empty($ocultarPeriodosPortal[$periodoMedia])) {
+            if ($periodoMedia >= 1 && empty($ocultarPeriodosPortal[$periodoMedia]) && empty($periodosInterrompidos[$periodoMedia])) {
                 $periodosMedia[] = $periodoMedia;
             }
         }
@@ -732,6 +742,10 @@ $rotuloAbaFicha = static function (array $f): array {
                     <tr class="hover:bg-gray-50">
                         <td class="px-3 py-2 font-medium text-gray-900 whitespace-nowrap"><?= $esc($linha['componente_nome'] ?? '') ?></td>
                         <?php foreach ($periodosQuadro as $p):
+                            if (!empty($periodosInterrompidos[(int) $p])) { ?>
+                            <td class="px-2 py-2 text-center text-gray-400 tabular-nums">—</td>
+                            <td class="px-2 py-2 text-center text-gray-400 tabular-nums">—</td>
+                            <?php continue; }
                             $c = $cels[$p] ?? null;
                             if (isset($servicoColag) && $resultadosColag !== []) {
                                 $notaColag = $servicoColag->buscarResultado(
