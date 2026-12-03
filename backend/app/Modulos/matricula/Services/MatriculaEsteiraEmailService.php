@@ -2,11 +2,12 @@
 
 namespace App\Modulos\Matricula\Services;
 
+use App\Core\LayoutHelper;
 use App\Infra\Services\EmailService;
 
 /**
  * E-mails transacionais da esteira (termo, ficha, contrato, código OTP).
- * Corpo mínimo em HTML; todo texto dinâmico passa por htmlspecialchars.
+ * Layout em Views/emails; todo texto dinâmico passa por htmlspecialchars nas views.
  */
 class MatriculaEsteiraEmailService
 {
@@ -34,19 +35,16 @@ class MatriculaEsteiraEmailService
             throw new \RuntimeException('O envio de e-mail não está configurado nesta escola.');
         }
 
-        $esc = static fn (string $s): string => htmlspecialchars($s, ENT_QUOTES, 'UTF-8');
-        $html = '<div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;color:#1f2937">';
-        $html .= '<h2 style="color:#111827">' . $esc($titulo) . '</h2>';
-        foreach ($paragrafos as $p) {
-            $html .= '<p style="line-height:1.5">' . $esc((string) $p) . '</p>';
-        }
-        if ($linkUrl !== null && $linkUrl !== '') {
-            $html .= '<p style="margin:24px 0"><a href="' . $esc($linkUrl) . '" '
-                . 'style="background:#2563eb;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;display:inline-block">'
-                . $esc($linkTexto ?? 'Abrir') . '</a></p>';
-            $html .= '<p style="font-size:12px;color:#6b7280">Se o botão não abrir, copie o endereço: ' . $esc($linkUrl) . '</p>';
-        }
-        $html .= '</div>';
+        $html = $this->renderizar('generico.php', [
+            'nome_escola' => $this->nomeEscola(),
+            'logo_url' => $this->urlLogoAbsoluta(),
+            'cor_primaria' => $this->corPrimaria(),
+            'cor_primaria_texto' => $this->corPrimariaTexto(),
+            'titulo' => $titulo,
+            'paragrafos' => $paragrafos,
+            'link_url' => $linkUrl,
+            'link_texto' => $linkTexto,
+        ]);
 
         try {
             $this->email()->send($para, $assunto, $html, true);
@@ -54,6 +52,169 @@ class MatriculaEsteiraEmailService
             error_log('[MatriculaEsteiraEmail] ' . $e->getMessage());
             throw new \RuntimeException('Não foi possível enviar o e-mail agora. Tente novamente em instantes.');
         }
+    }
+
+    /**
+     * Variáveis compartilhadas de marca para views otp/link_familia.
+     *
+     * @return array{nome_escola:string,logo_url:string,cor_primaria:string,cor_primaria_texto:string}
+     */
+    public function contextoMarca(): array
+    {
+        return [
+            'nome_escola' => $this->nomeEscola(),
+            'logo_url' => $this->urlLogoAbsoluta(),
+            'cor_primaria' => $this->corPrimaria(),
+            'cor_primaria_texto' => $this->corPrimariaTexto(),
+        ];
+    }
+
+    /**
+     * @param array<string,mixed> $vars
+     */
+    public function renderizar(string $arquivoView, array $vars): string
+    {
+        $arquivo = basename($arquivoView);
+        if (!preg_match('/^[a-z][a-z0-9_]*\.php$/i', $arquivo) || str_starts_with($arquivo, '_')) {
+            throw new \InvalidArgumentException('View de e-mail inválida.');
+        }
+        $caminho = dirname(__DIR__) . '/Views/emails/' . $arquivo;
+        if (!is_file($caminho)) {
+            throw new \RuntimeException('Template de e-mail não encontrado.');
+        }
+
+        extract($vars, EXTR_SKIP);
+        ob_start();
+        require $caminho;
+        return (string) ob_get_clean();
+    }
+
+    private function nomeEscola(): string
+    {
+        try {
+            $nome = trim((string) ((new MatriculaProcessoService())->getEscola()['nome'] ?? ''));
+            if ($nome !== '') {
+                return $nome;
+            }
+        } catch (\Throwable $e) {
+            // fallback abaixo
+        }
+        try {
+            $titulo = trim((string) LayoutHelper::getSystemTitle());
+            if ($titulo !== '') {
+                return $titulo;
+            }
+        } catch (\Throwable $e) {
+            // fallback
+        }
+        return 'Escola';
+    }
+
+    private function corPrimaria(): string
+    {
+        try {
+            if (method_exists(LayoutHelper::class, 'getButtonPrimaryColor')) {
+                $cor = (string) LayoutHelper::getButtonPrimaryColor();
+                if (preg_match('/^#[0-9a-fA-F]{6}$/', $cor)) {
+                    return $cor;
+                }
+            }
+            $cor = (string) LayoutHelper::get('primary_color', '#0B2447');
+            if (preg_match('/^#[0-9a-fA-F]{6}$/', $cor)) {
+                return $cor;
+            }
+        } catch (\Throwable $e) {
+            // padrão
+        }
+        return '#0B2447';
+    }
+
+    private function corPrimariaTexto(): string
+    {
+        try {
+            $cor = trim((string) LayoutHelper::get('primary_text_color', '#ffffff'));
+            if (preg_match('/^#[0-9a-fA-F]{6}$/', $cor)) {
+                return $cor;
+            }
+        } catch (\Throwable $e) {
+            // padrão
+        }
+        return '#ffffff';
+    }
+
+    /**
+     * Logo absoluta só a partir da config da escola (nunca de input do request).
+     * Path relativo do tenant → baseUrl; http(s) só se o host bater com a URL da escola.
+     */
+    public function urlLogoAbsoluta(): string
+    {
+        $bruta = '';
+        try {
+            foreach (['getLogoHorizontalUrl', 'getDocumentLogoUrl', 'getLogoUrl', 'getLogo1x1Url'] as $metodo) {
+                if (!method_exists(LayoutHelper::class, $metodo)) {
+                    continue;
+                }
+                $cand = trim((string) LayoutHelper::{$metodo}());
+                if ($cand !== '') {
+                    $bruta = $cand;
+                    break;
+                }
+            }
+        } catch (\Throwable $e) {
+            return '';
+        }
+
+        return $this->absolutizarUrlMidia($bruta);
+    }
+
+    private function absolutizarUrlMidia(string $url): string
+    {
+        $url = trim($url);
+        if ($url === '') {
+            return '';
+        }
+        $lower = strtolower($url);
+        if (
+            str_contains($lower, 'javascript:')
+            || str_contains($lower, 'data:')
+            || str_contains($lower, 'file:')
+            || str_contains($url, '..')
+            || str_contains($url, '\\')
+        ) {
+            return '';
+        }
+
+        $base = self::baseUrl();
+        if ($base === '') {
+            return '';
+        }
+
+        if (str_starts_with($url, '/') && !str_starts_with($url, '//')) {
+            return $base . $url;
+        }
+
+        if (!preg_match('#^https?://#i', $url)) {
+            return '';
+        }
+
+        $partes = parse_url($url);
+        $basePartes = parse_url($base);
+        if (!is_array($partes) || !is_array($basePartes)) {
+            return '';
+        }
+        $host = strtolower((string) ($partes['host'] ?? ''));
+        $baseHost = strtolower((string) ($basePartes['host'] ?? ''));
+        if ($host === '' || $baseHost === '' || $host !== $baseHost) {
+            return '';
+        }
+
+        $path = (string) ($partes['path'] ?? '');
+        $query = isset($partes['query']) ? '?' . $partes['query'] : '';
+        if ($path === '' || str_contains($path, '..')) {
+            return '';
+        }
+
+        return $base . $path . $query;
     }
 
     private function email(): EmailService

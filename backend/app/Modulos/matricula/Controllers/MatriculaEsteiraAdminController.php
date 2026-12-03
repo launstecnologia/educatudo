@@ -485,6 +485,32 @@ class MatriculaEsteiraAdminController extends \App\Core\BaseController
         $this->acao($id, fn (array $e, ?array $u): string => $this->esteira->transicionar((int) $id, (string) ($e['status_destino'] ?? ''), $u));
     }
 
+    public function excluir(int $id): void
+    {
+        $entrada = $this->entrada();
+        $voltar = self::BASE;
+        if (!$this->csrfValido($entrada)) {
+            $this->falhar('Token de segurança inválido. Recarregue a página.', 403, $voltar);
+            return;
+        }
+        $senha = (string) ($entrada['senha_confirmacao'] ?? '');
+        unset($entrada['senha_confirmacao']);
+        if ($senha === '') {
+            $this->falhar('Informe sua senha para confirmar a exclusão.', 422, $voltar);
+            return;
+        }
+        if (!$this->senhaConfereUsuarioLogado($senha)) {
+            $this->falhar('Senha incorreta.', 422, $voltar);
+            return;
+        }
+        try {
+            $mensagem = $this->esteira->excluir((int) $id, $this->auth->getUser());
+            $this->concluir($mensagem, $voltar, ['id' => (int) $id]);
+        } catch (\Throwable $e) {
+            $this->tratarErro($e, $voltar);
+        }
+    }
+
     public function encerrar(int $id): void
     {
         $this->acao($id, function (array $e, ?array $u) use ($id): string {
@@ -661,6 +687,23 @@ class MatriculaEsteiraAdminController extends \App\Core\BaseController
     {
         $token = (string) ($entrada['_token'] ?? ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? ''));
         return $token !== '' && $this->verifyCsrfToken($token);
+    }
+
+    private function senhaConfereUsuarioLogado(string $senha): bool
+    {
+        $user = $this->auth->getUser();
+        $uid = (int) ($user['id'] ?? 0);
+        if ($uid <= 0 || $senha === '') {
+            return false;
+        }
+        $row = $this->db->fetch(
+            'SELECT senha_hash FROM usuarios WHERE id = :id LIMIT 1',
+            ['id' => $uid]
+        );
+        if (!$row || empty($row['senha_hash'])) {
+            return false;
+        }
+        return password_verify($senha, (string) $row['senha_hash']);
     }
 
     private function querJson(): bool

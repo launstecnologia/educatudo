@@ -592,6 +592,11 @@ $classeSelect = 'select-reset w-full px-3 py-2 pr-10 border border-gray-300 roun
                 <span class="hidden sm:inline text-red-600" id="visita-pv-desconto-total">− R$ 0,00</span>
             </div>
             <div class="flex flex-col-reverse sm:flex-row justify-end gap-3 shrink-0">
+                <button type="button" id="visita-excluir-btn" data-csp-click="abrirExcluirVisita"
+                        class="hidden px-6 py-2.5 border border-red-300 text-red-700 rounded-lg hover:bg-red-50 transition-colors">
+                    <i class="fa-solid fa-trash-can mr-2"></i>
+                    Excluir
+                </button>
                 <button type="button" data-csp-click="closeVisitaDrawer"
                         class="px-6 py-2.5 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-colors">
                     Cancelar
@@ -609,6 +614,30 @@ $classeSelect = 'select-reset w-full px-3 py-2 pr-10 border border-gray-300 roun
         </div>
     </form>
 </aside>
+
+<div id="modalExcluirVisita" class="fixed inset-0 z-[60] hidden flex items-center justify-center" role="dialog" aria-modal="true" aria-labelledby="modalExcluirVisitaTitulo">
+    <div class="absolute inset-0 bg-black/40" data-csp-click="fecharExcluirVisita"></div>
+    <div class="relative bg-white rounded-xl shadow-lg border border-gray-200 p-6 w-full max-w-md mx-4">
+        <h3 id="modalExcluirVisitaTitulo" class="text-lg font-bold text-gray-900">Excluir processo</h3>
+        <p class="mt-2 text-sm text-gray-600">O processo sai da esteira. Esta ação pede a sua senha de acesso.</p>
+        <div class="mt-4">
+            <label for="excluirVisitaSenha" class="<?= $classeLabel ?>">Senha</label>
+            <input type="password" id="excluirVisitaSenha" name="senha_confirmacao" autocomplete="current-password"
+                   placeholder="Sua senha" class="<?= $classeCampo ?>">
+        </div>
+        <p id="excluirVisitaErro" class="hidden mt-2 text-sm text-red-600"></p>
+        <div class="mt-6 flex flex-col-reverse sm:flex-row sm:justify-end gap-3">
+            <button type="button" data-csp-click="fecharExcluirVisita"
+                    class="px-6 py-2.5 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-colors">
+                Cancelar
+            </button>
+            <button type="button" data-csp-click="confirmarExcluirVisita"
+                    class="px-6 py-2.5 bg-red-600 text-white rounded-lg font-semibold hover:bg-red-700 transition-colors">
+                Confirmar exclusão
+            </button>
+        </div>
+    </div>
+</div>
 
 <!-- Resumo do processo (cards fora da Visita) -->
 <div id="processoDrawerBackdrop" class="fixed inset-0 bg-black/40 z-40 hidden" data-csp-click="closeProcessoDrawer"></div>
@@ -825,6 +854,7 @@ var URL_LEAD = <?= json_encode($base . '/leads', JSON_UNESCAPED_SLASHES | JSON_H
 var URL_PROCESSO_RESUMO = <?= json_encode($urlProcessoResumo, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
 var URL_ENTRADA_FORMA = <?= json_encode($urlEntradaForma, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
 var URL_ENTRADA_PAGAR = <?= json_encode($urlEntradaPagar, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+var URL_EXCLUIR_PROCESSO = <?= json_encode($base . '/{id}/excluir', JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
 var CSRF_ESTEIRA = <?= json_encode($csrfKanban, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
 var PROCESSO_RESUMO_ID = null;
 var ROTULOS_PAGAMENTO_ENTRADA = <?= json_encode([
@@ -1979,6 +2009,8 @@ function visitaSetModo(modo, id) {
         if (submitBtn) submitBtn.className = 'px-6 py-2.5 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-colors';
         var reservar = document.getElementById('visita-reservar-btn');
         if (reservar) reservar.classList.remove('hidden');
+        var excluirBtn = document.getElementById('visita-excluir-btn');
+        if (excluirBtn) excluirBtn.classList.remove('hidden');
     } else {
         form.action = URL_VISITA_CRIAR;
         if (title) title.textContent = 'Nova visita';
@@ -1989,7 +2021,71 @@ function visitaSetModo(modo, id) {
         if (submitNova) submitNova.className = 'btn-primary-custom px-6 py-2.5 rounded-lg font-semibold hover:opacity-90 transition-colors shadow-sm';
         var reservarNova = document.getElementById('visita-reservar-btn');
         if (reservarNova) reservarNova.classList.add('hidden');
+        var excluirBtnNova = document.getElementById('visita-excluir-btn');
+        if (excluirBtnNova) excluirBtnNova.classList.add('hidden');
     }
+}
+function abrirExcluirVisita() {
+    var form = document.getElementById('visita-form');
+    if (!form || form.getAttribute('data-mode') !== 'edit') return;
+    var id = form.getAttribute('data-processo-id');
+    if (!id || !/^\d+$/.test(String(id))) return;
+    var senha = document.getElementById('excluirVisitaSenha');
+    var erro = document.getElementById('excluirVisitaErro');
+    if (senha) senha.value = '';
+    if (erro) {
+        erro.textContent = '';
+        erro.classList.add('hidden');
+    }
+    var modal = document.getElementById('modalExcluirVisita');
+    if (modal) modal.classList.remove('hidden');
+}
+function fecharExcluirVisita() {
+    var modal = document.getElementById('modalExcluirVisita');
+    if (modal) modal.classList.add('hidden');
+    var senha = document.getElementById('excluirVisitaSenha');
+    if (senha) senha.value = '';
+    var erro = document.getElementById('excluirVisitaErro');
+    if (erro) {
+        erro.textContent = '';
+        erro.classList.add('hidden');
+    }
+}
+function confirmarExcluirVisita() {
+    var form = document.getElementById('visita-form');
+    if (!form || form.getAttribute('data-mode') !== 'edit') return;
+    var id = form.getAttribute('data-processo-id');
+    if (!id || !/^\d+$/.test(String(id))) return;
+    var senhaEl = document.getElementById('excluirVisitaSenha');
+    var senha = senhaEl ? String(senhaEl.value || '').trim() : '';
+    var erro = document.getElementById('excluirVisitaErro');
+    if (!senha) {
+        if (erro) {
+            erro.textContent = 'Informe sua senha de acesso.';
+            erro.classList.remove('hidden');
+        }
+        if (senhaEl) senhaEl.focus();
+        return;
+    }
+    if (erro) {
+        erro.textContent = '';
+        erro.classList.add('hidden');
+    }
+    var postForm = document.createElement('form');
+    postForm.method = 'POST';
+    postForm.action = visitaUrlComId(URL_EXCLUIR_PROCESSO, id);
+    var token = document.createElement('input');
+    token.type = 'hidden';
+    token.name = '_token';
+    token.value = CSRF_ESTEIRA || '';
+    postForm.appendChild(token);
+    var senhaInput = document.createElement('input');
+    senhaInput.type = 'hidden';
+    senhaInput.name = 'senha_confirmacao';
+    senhaInput.value = senha;
+    postForm.appendChild(senhaInput);
+    document.body.appendChild(postForm);
+    postForm.submit();
 }
 function openVisitaDrawer() {
     visitaSetModo('create');

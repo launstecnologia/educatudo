@@ -997,7 +997,98 @@ class MatriculaEsteiraService
         return $this->montarCard($proc, MatriculaEsteiraEstados::ehTerminal((string) ($proc['status'] ?? '')));
     }
 
-    // ── Encerrar / reabrir ──────────────────────────────────────────────────
+    // ── Excluir / encerrar / reabrir ────────────────────────────────────────
+
+    /**
+     * Exclui o processo da esteira (após confirmação de senha no controller).
+     * Etapas iniciais: apaga o registro. Demais: encerra como cancelada.
+     */
+    public function excluir(int $id, ?array $user): string
+    {
+        $proc = $this->obterProcesso($id);
+        $status = (string) ($proc['status'] ?? '');
+
+        if ($status === MatriculaEsteiraEstados::MATRICULA_EFETIVADA) {
+            throw new \InvalidArgumentException('Não é possível excluir uma matrícula efetivada.');
+        }
+        if (MatriculaEsteiraEstados::ehTerminal($status)) {
+            throw new \InvalidArgumentException('Este processo já está encerrado.');
+        }
+
+        $apagaveis = [
+            MatriculaEsteiraEstados::LEAD,
+            MatriculaEsteiraEstados::VISITA_REGISTRADA,
+            MatriculaEsteiraEstados::AGUARDANDO_APROVACAO,
+        ];
+        if (!in_array($status, $apagaveis, true)) {
+            $this->encerrar($id, MatriculaEsteiraEstados::CANCELADA, 'Excluído pela secretaria', $user);
+            return 'Processo excluído e marcado como cancelado.';
+        }
+
+        $this->db->beginTransaction();
+        try {
+            $assinaturas = $this->db->fetchAll(
+                'SELECT id FROM matricula_assinaturas WHERE processo_id = :id',
+                ['id' => $id]
+            ) ?: [];
+            $idsAssinatura = [];
+            foreach ($assinaturas as $row) {
+                $aid = (int) ($row['id'] ?? 0);
+                if ($aid > 0) {
+                    $idsAssinatura[] = $aid;
+                }
+            }
+            if ($idsAssinatura !== []) {
+                $ph = [];
+                $params = [];
+                foreach ($idsAssinatura as $i => $aid) {
+                    $k = 'a' . $i;
+                    $ph[] = ':' . $k;
+                    $params[$k] = $aid;
+                }
+                $this->db->query(
+                    'DELETE FROM matricula_assinaturas_eventos WHERE assinatura_id IN (' . implode(',', $ph) . ')',
+                    $params
+                );
+            }
+
+            foreach ([
+                'matricula_assinaturas' => 'processo_id',
+                'matricula_interacoes' => 'processo_id',
+                'matricula_aprovacoes' => 'processo_id',
+                'matricula_pendencias' => 'processo_id',
+                'matricula_processos_auditorias' => 'enrollment_id',
+                'matricula_processos_contratos' => 'enrollment_id',
+                'matricula_processos_documentos' => 'enrollment_id',
+                'matricula_processos_produtos' => 'enrollment_id',
+                'matricula_processos_responsaveis' => 'enrollment_id',
+            ] as $tabela => $coluna) {
+                $this->db->query(
+                    'DELETE FROM ' . $tabela . ' WHERE ' . $coluna . ' = :id',
+                    ['id' => $id]
+                );
+            }
+
+            try {
+                $this->db->query(
+                    'UPDATE matricula_visita_agenda SET processo_id = NULL WHERE processo_id = :id',
+                    ['id' => $id]
+                );
+            } catch (\Throwable $e) {
+                // agenda pode não existir em tenant antigo
+            }
+
+            $this->db->query('DELETE FROM matricula_processos WHERE id = :id', ['id' => $id]);
+            $this->db->commit();
+        } catch (\Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollback();
+            }
+            throw $e;
+        }
+
+        return 'Processo excluído.';
+    }
 
     public function encerrar(int $id, string $statusFinal, string $motivo, ?array $user): void
     {

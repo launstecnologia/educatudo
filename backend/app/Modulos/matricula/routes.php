@@ -34,6 +34,7 @@ $router->post('/admin/matricula/esteira/{id}/contrato', $esteira . 'gerarContrat
 $router->post('/admin/matricula/esteira/{id}/contrato/enviar', $esteira . 'enviarContrato');
 $router->post('/admin/matricula/esteira/{id}/contrato/confirmar', $esteira . 'confirmarContrato');
 $router->post('/admin/matricula/esteira/{id}/efetivar', $esteira . 'efetivar');
+$router->post('/admin/matricula/esteira/{id}/excluir', $esteira . 'excluir');
 $router->post('/admin/matricula/esteira/{id}/encerrar', $esteira . 'encerrar');
 $router->post('/admin/matricula/esteira/{id}/reabrir', $esteira . 'reabrir');
 $router->post('/admin/matricula/esteira/{id}/responsavel', $esteira . 'atribuirResponsavel');

@@ -91,6 +91,10 @@ class MatriculaAssinaturaService
         $assinatura = $this->assinaturas->findById($assinaturaId) ?? [];
         $link = $this->linkAssinatura((string) ($assinatura['token'] ?? ''));
 
+        // A etapa muda antes dos avisos. E-mail, SMS e WhatsApp não podem
+        // desfazer a reserva: o responsável pode já ter recebido o termo.
+        $this->avancarSeNecessario($proc, MatriculaEsteiraEstados::TERMO_ENVIADO, $user, 'termo_enviado');
+
         $escola = (new MatriculaProcessoService($this->db))->getEscola();
         $emailOk = $this->enviarEmailSemFalhar(
             (string) ($proc['resp_email'] ?? ''),
@@ -103,21 +107,37 @@ class MatriculaAssinaturaService
             $link,
             'Assinar termo'
         );
-        $sms = $this->sms->enviar((string) ($proc['resp_telefone'] ?? ''), [
-            'Assine o termo de matricula: ' . $link,
-        ]);
-        $this->assinaturas->registrarEvento(
-            $assinaturaId,
-            'enviada',
-            $this->ipAtual(),
-            null,
-            'termo' . ($emailOk ? ' e-mail' : '') . (!empty($sms['enviado']) ? ' sms' : '')
-        );
+        $sms = ['enviado' => false];
+        try {
+            $sms = $this->sms->enviar((string) ($proc['resp_telefone'] ?? ''), [
+                'Assine o termo de matricula: ' . $link,
+            ]);
+        } catch (\Throwable $e) {
+            error_log('[MatriculaAssinatura] sms do termo: ' . $e->getMessage());
+        }
+        try {
+            $this->assinaturas->registrarEvento(
+                $assinaturaId,
+                'enviada',
+                $this->ipAtual(),
+                null,
+                'termo' . ($emailOk ? ' e-mail' : '') . (!empty($sms['enviado']) ? ' sms' : '')
+            );
+        } catch (\Throwable $e) {
+            error_log('[MatriculaAssinatura] evento do termo: ' . $e->getMessage());
+        }
 
-        // WhatsApp (Evolution se configurado; senão link wa.me para a secretaria)
-        $wa = $reserva->enviarWhatsAppReserva($proc, $link, $entrada, $user);
-
-        $this->avancarSeNecessario($proc, MatriculaEsteiraEstados::TERMO_ENVIADO, $user, 'termo_enviado');
+        $wa = ['enviado' => false, 'link' => null];
+        try {
+            $wa = $reserva->enviarWhatsAppReserva($proc, $link, $entrada, $user);
+        } catch (\Throwable $e) {
+            error_log('[MatriculaAssinatura] whatsapp do termo: ' . $e->getMessage());
+            try {
+                $wa['link'] = $reserva->linkWhatsAppReserva($proc, $link, $entrada);
+            } catch (\Throwable $e2) {
+                error_log('[MatriculaAssinatura] link do termo: ' . $e2->getMessage());
+            }
+        }
 
         $msg = 'Reserva iniciada. Termo pronto para assinatura.';
         if (!empty($pix['tem_entrada'])) {
