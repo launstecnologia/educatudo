@@ -59,6 +59,11 @@ ob_start();
 <?php $page_header_subtitle = 'Atividades das turmas para os responsáveis.'; ?>
 <?php $page_header_icon = 'fa-solid fa-images'; ?>
 <?php include \App\Core\ViewPaths::adminPartial('page_header_list.php'); ?>
+<?php
+$flash_status = (string) ($flash['type'] ?? '');
+$flash_message = (string) ($flash['message'] ?? '');
+include \App\Core\ViewPaths::adminPartial('flash_message.php');
+?>
 
 <div id="filterDrawerBackdrop" class="fixed inset-0 bg-black/40 z-40 hidden" data-csp-click="closeFilterDrawer"></div>
 <aside id="filterDrawer" class="fixed top-0 right-0 h-full w-full max-w-md bg-white shadow-2xl z-50 transform translate-x-full transition-transform duration-300 ease-in-out flex flex-col" aria-hidden="true" role="dialog" aria-labelledby="filterDrawerTitle">

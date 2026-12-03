@@ -654,7 +654,13 @@ class EducaClubPublicacaoService
             return $saida;
         }
         if ($ids === []) {
-            throw new \InvalidArgumentException('Selecione o público da publicação.');
+            $mensagens = [
+                'turma' => 'Marque pelo menos uma turma.',
+                'serie' => 'Marque a série.',
+                'curso' => 'Marque o curso.',
+                'aluno' => 'Marque o aluno.',
+            ];
+            throw new \InvalidArgumentException($mensagens[$alcance] ?? 'Selecione o público da publicação.');
         }
         if ($autor['tipo'] === 'professor') {
             $turmas = array_map('intval', array_column($this->acesso->turmasDoProfessor((int) $autor['id']), 'id'));

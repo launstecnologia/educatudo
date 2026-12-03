@@ -54,6 +54,7 @@ class AdminEducaClubController extends BaseController
             'turmas' => $this->service->turmasAtivas(),
             'categorias' => $this->service->categorias(true),
             'csrf_token' => $this->generateCsrfToken(),
+            'flash' => $this->getFlashMessage(),
         ], $formulario));
     }
 

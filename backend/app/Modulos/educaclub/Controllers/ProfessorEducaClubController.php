@@ -74,6 +74,7 @@ class ProfessorEducaClubController extends BaseController
             'categoria_id' => (int) ($_GET['categoria_id'] ?? 0),
             'mostrar_views' => true,
             'csrf_token' => $this->generateCsrfToken(),
+            'flash' => $this->getFlashMessage(),
         ], $formulario));
     }
 

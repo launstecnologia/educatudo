@@ -302,6 +302,26 @@
         document.body.style.overflow = 'hidden';
     }
 
+    function avisoPublico(form) {
+        var marcado = form.querySelector('input[name="alcance"]:checked');
+        var alcance = marcado ? marcado.value : 'turma';
+        if (alcance === 'escola') {
+            return '';
+        }
+        var painel = form.querySelector('[data-painel="' + alcance + '"]');
+        if (!painel || painel.querySelector('input[type="checkbox"]:checked')) {
+            return '';
+        }
+        var textos = {
+            turma: 'Marque pelo menos uma turma.',
+            serie: 'Marque a série.',
+            curso: 'Marque o curso.',
+            etapa: 'Marque a etapa.',
+            aluno: 'Marque o aluno.'
+        };
+        return textos[alcance] || 'Selecione o público da publicação.';
+    }
+
     document.querySelectorAll('[data-educaclub-form]').forEach(function (form) {
         if (form.getAttribute('data-pronto') === '1') {
             return;
@@ -315,6 +335,23 @@
         });
         montarFotos(form);
         montarAlunos(form);
+        form.addEventListener('submit', function (evento) {
+            var texto = avisoPublico(form);
+            var caixa = form.querySelector('[data-ec-aviso]');
+            if (!texto) {
+                if (caixa) {
+                    caixa.hidden = true;
+                }
+                return;
+            }
+            evento.preventDefault();
+            if (!caixa) {
+                return;
+            }
+            caixa.hidden = false;
+            caixa.textContent = texto;
+            caixa.scrollIntoView({ block: 'nearest' });
+        });
     });
 
     document.querySelectorAll('[data-carrossel]').forEach(function (caixa) {

@@ -42,7 +42,7 @@ if (!empty($publicacao['agendada_para'])) {
 }
 ?>
 <link rel="stylesheet" href="<?= URL ?>/static/css/educaclub.css?v=4">
-<script src="<?= URL ?>/static/js/educaclub-form.js?v=4" defer></script>
+<script src="<?= URL ?>/static/js/educaclub-form.js?v=5" defer></script>
 <div id="ec-publicacao-drawer" class="ec-drawer-root" data-ec-drawer <?= $abrirFormulario ? '' : 'hidden' ?>>
 <a href="<?= htmlspecialchars($base) ?>" class="ec-fundo" data-ec-fechar aria-label="Fechar"></a>
 <aside class="ec-gaveta" aria-labelledby="ec-gaveta-titulo" role="dialog" aria-modal="true">
@@ -59,6 +59,11 @@ if (!empty($publicacao['agendada_para'])) {
     <input type="hidden" name="_token" value="<?= htmlspecialchars((string) ($csrf_token ?? '')) ?>">
     <input type="hidden" name="social_definido" value="1">
     <div class="ec-gaveta-corpo">
+    <?php if (($flash['type'] ?? '') === 'error' && trim((string) ($flash['message'] ?? '')) !== ''): ?>
+        <div data-ec-aviso class="mb-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800"><?= htmlspecialchars((string) $flash['message']) ?></div>
+    <?php else: ?>
+        <div data-ec-aviso class="mb-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800" hidden></div>
+    <?php endif; ?>
 
     <section class="rounded-xl border border-gray-200 bg-white shadow-sm w-full overflow-hidden">
         <div class="flex items-center gap-3 border-b border-gray-200 bg-gray-50 px-5 py-4">
@@ -82,7 +87,7 @@ if (!empty($publicacao['agendada_para'])) {
                 <?php endif; ?>
             </div>
             <div data-painel="turma">
-                <p class="text-sm font-medium text-gray-700 mb-2">Marque a turma do aluno</p>
+                <p class="text-sm font-medium text-gray-700 mb-2">Marque a turma</p>
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-64 overflow-y-auto">
                     <?php foreach ($turmas as $turma): ?>
                         <label class="flex items-center gap-2 text-sm text-gray-800">

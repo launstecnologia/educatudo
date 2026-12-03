@@ -20,6 +20,11 @@ $abas = [
         <button type="button" data-ec-abrir data-ec-novo-url="<?= $base ?>?novo=1" class="btn-primary-custom inline-flex items-center px-4 py-2.5 rounded-lg text-sm font-semibold">Nova publicação</button>
     </div>
 </div>
+<?php
+$flash_status = (string) ($flash['type'] ?? '');
+$flash_message = (string) ($flash['message'] ?? '');
+include \App\Core\ViewPaths::adminPartial('flash_message.php');
+?>
 <div class="flex flex-wrap gap-2 mb-4">
     <?php foreach ($abas as $chave => $rotulo): ?>
         <a href="<?= $base ?>?visao=<?= $chave ?>" class="px-3 py-1.5 rounded-full text-sm <?= $visao === $chave ? 'bg-primary text-white' : 'bg-white border border-gray-200 text-gray-700' ?>"><?= $rotulo ?></a>
