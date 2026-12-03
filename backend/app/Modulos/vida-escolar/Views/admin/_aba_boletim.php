@@ -30,6 +30,13 @@ $tracoChegada = static function (int $periodo, int $materiaId, string $nome) use
 
     return $servicoColag->tracoChegada($alunoIdBoletim, $anoFicha, $periodo, $materiaId, $nome);
 };
+$tracoFaltasChegada = static function (int $periodo, int $materiaId, string $nome) use ($servicoColag, $alunoIdBoletim, $anoFicha): bool {
+    if (!$servicoColag instanceof \App\Modulos\Boletim26Colag\Services\Boletim26ColagService || $periodo < 1) {
+        return false;
+    }
+
+    return $servicoColag->tracoFaltasChegada($alunoIdBoletim, $anoFicha, $periodo, $materiaId, $nome);
+};
 $celulaComTraco = static function ($celula): bool {
     if (!is_array($celula)) {
         return false;
@@ -588,7 +595,7 @@ $rotuloAbaFicha = static function (array $f): array {
                             }
                             if (!empty($periodosInterrompidos[$numCel]) || $tracoChegada($numCel, (int) ($linha['materia_id'] ?? 0), (string) ($linha['componente_nome'] ?? '')) || $celulaComTraco($celLayout)) {
                                 $mediasPeriodo[$numCel] = null;
-                                $faltasPeriodo[$numCel] = !empty($periodosInterrompidos[$numCel])
+                                $faltasPeriodo[$numCel] = !empty($periodosInterrompidos[$numCel]) || $tracoFaltasChegada($numCel, (int) ($linha['materia_id'] ?? 0), (string) ($linha['componente_nome'] ?? ''))
                                     ? null
                                     : (($celLayout['faltas'] === null || $celLayout['faltas'] === '') ? null : (int) $celLayout['faltas']);
                                 continue;
@@ -606,7 +613,11 @@ $rotuloAbaFicha = static function (array $f): array {
                                 }
                             }
                             $mediasPeriodo[$numCel] = $notaPeriodo;
-                            $faltasPeriodo[$numCel] = ($celLayout['faltas'] === null || $celLayout['faltas'] === '') ? null : (int) $celLayout['faltas'];
+                            $faltasPeriodo[$numCel] = $tracoFaltasChegada($numCel, (int) ($linha['materia_id'] ?? 0), (string) ($linha['componente_nome'] ?? ''))
+                                || $celLayout['faltas'] === null
+                                || $celLayout['faltas'] === ''
+                                ? null
+                                : (int) $celLayout['faltas'];
                         }
                         $finalMedia = $layoutCalc->calcularFormula($layoutFormula, $mediasPeriodo);
                         if ($mostrarMediaFinalColagLayout) {
@@ -806,6 +817,11 @@ $rotuloAbaFicha = static function (array $f): array {
                             $origem = (string) ($c['origem'] ?? 'vazia');
                             $aberta = $c && in_array($c['status'] ?? '', ['aberta', 'reaberta'], true) && $p !== 0;
                             $formId = $c ? ('ve-cel-' . (int) $c['id']) : '';
+                            if ($tracoFaltasChegada((int) $p, (int) ($linha['materia_id'] ?? 0), (string) ($linha['componente_nome'] ?? ''))) {
+                                if (is_array($c)) {
+                                    $c['faltas'] = null;
+                                }
+                            }
                             $faltasTxt = (is_array($c) && isset($c['faltas']) && $c['faltas'] !== null && $c['faltas'] !== '')
                                 ? (string) (int) $c['faltas']
                                 : '—';

@@ -1285,6 +1285,18 @@ class Boletim26ColagService
         return (string) ($turma['curso_tipo'] ?? '') === 'extra';
     }
 
+    private function turmaHumanidades(array $turma): bool
+    {
+        $nome = mb_strtolower(trim((string) ($turma['nome'] ?? '')), 'UTF-8');
+        $nome = strtr($nome, [
+            'á' => 'a', 'à' => 'a', 'ã' => 'a', 'â' => 'a',
+            'é' => 'e', 'ê' => 'e', 'í' => 'i',
+            'ó' => 'o', 'ô' => 'o', 'õ' => 'o', 'ú' => 'u', 'ç' => 'c',
+        ]);
+
+        return str_contains($nome, 'humanidade');
+    }
+
     /**
      * Boletim do itinerário: uma nota e a falta por componente, sem o quadro semanal.
      *
@@ -1326,6 +1338,9 @@ class Boletim26ColagService
         $linhas = [];
         foreach ($materias as $materiaId => $nome) {
             if (!$this->materiaDoAlunoNoItinerario($turmaId, $alunoId, (int) $materiaId, $ano)) {
+                continue;
+            }
+            if ($this->ehPortugues($nome) && $this->turmaHumanidades($turma)) {
                 continue;
             }
             $nota = $this->notaDoItinerario($notasPorMateria[$materiaId] ?? []);
@@ -3201,6 +3216,22 @@ class Boletim26ColagService
     }
 
     /**
+     * O formulário da outra escola pediu traço nas faltas deste componente e período.
+     */
+    public function tracoFaltasChegada(int $alunoId, int $ano, int $bimestre, int $materiaId, string $nome): bool
+    {
+        if ($alunoId <= 0 || $bimestre < 1) {
+            return false;
+        }
+        $achada = $this->buscarNotaChegada($this->notasChegadaDoAluno($alunoId), [
+            'materia_id' => $materiaId,
+            'nome' => $nome,
+        ], $bimestre, $ano);
+
+        return $achada !== null && !empty($achada['traco_faltas']);
+    }
+
+    /**
      * Quem chegou no meio do ano tem a nota da outra escola no lugar do cálculo.
      *
      * @param list<array<string,mixed>> $linhas
@@ -3227,7 +3258,9 @@ class Boletim26ColagService
                 $linhas[$i]['media_bim'] = $valor;
                 $linhas[$i]['chegada_meio_ano'] = true;
             }
-            if ($achada['faltas'] !== null) {
+            if (!empty($achada['traco_faltas'])) {
+                $linhas[$i]['faltas'] = null;
+            } elseif ($achada['faltas'] !== null) {
                 $linhas[$i]['faltas'] = $achada['faltas'];
             }
         }

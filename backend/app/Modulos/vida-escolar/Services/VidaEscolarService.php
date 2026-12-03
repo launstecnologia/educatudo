@@ -717,7 +717,11 @@ class VidaEscolarService
         );
         $fichaCriadaTs = strtotime((string) ($ficha['created_at'] ?? '')) ?: 0;
         $grid = [];
+        $ocultarPortugues = $this->fichaItinerarioHumanidades($ficha);
         foreach ($linhas as $l) {
+            if ($ocultarPortugues && $this->componenteEhLinguaPortuguesa((string) ($l['componente_nome'] ?? ''))) {
+                continue;
+            }
             $lid = (int) $l['id'];
             $mid = (int) ($l['materia_id'] ?? 0);
             $orfao = $fichaCriadaTs > 0 && strtotime((string) ($l['created_at'] ?? '')) > 0
@@ -1787,9 +1791,12 @@ class VidaEscolarService
                 continue;
             }
             $traco = $this->notaEhTraco($item['nota'] ?? null);
+            $tracoFaltas = $this->notaEhTraco($item['faltas'] ?? null);
             $nota = $traco ? null : $this->notaOuNull($item['nota'] ?? null);
-            $faltas = ($item['faltas'] ?? '') !== '' && $item['faltas'] !== null ? (int) $item['faltas'] : null;
-            if (!$traco && $nota === null && $faltas === null) {
+            $faltas = $tracoFaltas || ($item['faltas'] ?? '') === '' || $item['faltas'] === null
+                ? null
+                : (int) $item['faltas'];
+            if (!$traco && !$tracoFaltas && $nota === null && $faltas === null) {
                 continue;
             }
             foreach ($this->linhasDaNotaExterna($visiveis, (int) ($item['materia_id'] ?? 0), (string) ($item['componente'] ?? '')) as $linha) {
@@ -1812,7 +1819,7 @@ class VidaEscolarService
                     continue;
                 }
                 $homologada = (string) ($cel['status'] ?? '') === 'homologada';
-                if (!$this->celulaAceitaNotaDeOutraEscola($cel) && !($traco && !$homologada)) {
+                if (!$this->celulaAceitaNotaDeOutraEscola($cel) && !(($traco || $tracoFaltas) && !$homologada)) {
                     $gravado[$chave] = true;
                     continue;
                 }
@@ -1830,7 +1837,9 @@ class VidaEscolarService
                     $campos['nota'] = $nota;
                     $campos['nota_original'] = trim((string) ($item['nota'] ?? '')) ?: null;
                 }
-                if ($faltas !== null) {
+                if ($tracoFaltas) {
+                    $campos['faltas'] = null;
+                } elseif ($faltas !== null) {
                     $campos['faltas'] = $faltas;
                 }
                 $this->model->atualizarCelula((int) $cel['id'], $campos);
@@ -2008,7 +2017,9 @@ class VidaEscolarService
                 continue;
             }
             $nota = $this->notaOuNull($item['nota'] ?? $item['nota_convertida'] ?? null);
-            $faltas = ($item['faltas'] ?? '') !== '' ? (int) $item['faltas'] : null;
+            $faltasBrutas = $item['faltas'] ?? '';
+            $tracoFaltas = $this->notaEhTraco($faltasBrutas);
+            $faltas = $tracoFaltas || $faltasBrutas === '' ? null : (int) $faltasBrutas;
             $notaOriginal = trim((string) ($item['nota_original'] ?? $item['nota'] ?? '')) ?: null;
             $this->model->atualizarCelula((int) $cel['id'], [
                 'nota' => $nota,
@@ -3810,6 +3821,35 @@ class VidaEscolarService
         } catch (\Throwable $e) {
             return 'regular';
         }
+    }
+
+    private function fichaItinerarioHumanidades(array $ficha): bool
+    {
+        if ($this->cursoTipoDaTurma((int) ($ficha['turma_id'] ?? 0)) !== 'extra') {
+            return false;
+        }
+        $turma = $this->turmaPorIdCache((int) ($ficha['turma_id'] ?? 0));
+        $nome = mb_strtolower(trim((string) (is_array($turma) ? ($turma['nome'] ?? '') : '')), 'UTF-8');
+        $nome = strtr($nome, [
+            'á' => 'a', 'à' => 'a', 'ã' => 'a', 'â' => 'a',
+            'é' => 'e', 'ê' => 'e', 'í' => 'i',
+            'ó' => 'o', 'ô' => 'o', 'õ' => 'o', 'ú' => 'u', 'ç' => 'c',
+        ]);
+
+        return str_contains($nome, 'humanidade');
+    }
+
+    private function componenteEhLinguaPortuguesa(string $nome): bool
+    {
+        $nome = mb_strtolower(trim($nome), 'UTF-8');
+        $nome = strtr($nome, [
+            'á' => 'a', 'à' => 'a', 'ã' => 'a', 'â' => 'a',
+            'é' => 'e', 'ê' => 'e', 'í' => 'i',
+            'ó' => 'o', 'ô' => 'o', 'õ' => 'o', 'ú' => 'u', 'ç' => 'c',
+        ]);
+        $nome = trim((string) (preg_replace('/[^a-z0-9]+/', ' ', $nome) ?? $nome));
+
+        return $nome === 'portugues' || str_contains($nome, 'lingua portuguesa');
     }
 
     /**

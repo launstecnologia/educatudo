@@ -814,6 +814,13 @@ class VidaEscolarPdfService
                         $temNotaExterna = true;
                     }
                 }
+                if ($this->tracoFaltasChegadaDoQuadro($alunoQuadroId, $anoQuadro, (int) $p, $materiaId, $nome)) {
+                    if (!is_array($c)) {
+                        $c = ['nota' => null, 'faltas' => null, 'origem' => 'externa'];
+                    } else {
+                        $c['faltas'] = null;
+                    }
+                }
                 $celulas[] = [
                     'nota' => $this->fmtCelula($c),
                     'falta' => $this->fmtFalta($c),
@@ -877,6 +884,16 @@ class VidaEscolarPdfService
         }
 
         return (new $classe())->tracoChegada($alunoId, $ano, $bimestre, $materiaId, $nome);
+    }
+
+    private function tracoFaltasChegadaDoQuadro(int $alunoId, int $ano, int $bimestre, int $materiaId, string $nome): bool
+    {
+        $classe = \App\Modulos\Boletim26Colag\Services\Boletim26ColagService::class;
+        if (!class_exists($classe) || !$classe::ativo() || $alunoId <= 0) {
+            return false;
+        }
+
+        return (new $classe())->tracoFaltasChegada($alunoId, $ano, $bimestre, $materiaId, $nome);
     }
 
     /**

@@ -1957,11 +1957,9 @@ class ProntuarioVidaEscolarService
             return $linhas;
         }
         $colunasNota = [];
+        $colunasFalta = [];
         foreach ($cols as $col) {
-            if (!is_array($col) || \App\Helpers\BoletimQuadroLayoutHelper::colunaEhFaltas($col)) {
-                continue;
-            }
-            if (\App\Helpers\BoletimQuadroLayoutHelper::colunaEhSemanaNq($col)) {
+            if (!is_array($col) || \App\Helpers\BoletimQuadroLayoutHelper::colunaEhSemanaNq($col)) {
                 continue;
             }
             $periodo = $this->periodoDoRotuloBoletim((string) ($col['linha_cabecalho'] ?? ''));
@@ -1971,8 +1969,16 @@ class ProntuarioVidaEscolarService
             if ($periodo < 1 || $periodo > 4) {
                 continue;
             }
+            $chave = (string) ($col['codigo'] ?? '');
+            if ($chave === '') {
+                continue;
+            }
+            if (\App\Helpers\BoletimQuadroLayoutHelper::colunaEhFaltas($col)) {
+                $colunasFalta[$chave] = $periodo;
+                continue;
+            }
             $nome = mb_strtolower(trim((string) ($col['nome'] ?? '')), 'UTF-8');
-            $codigo = strtolower(trim((string) ($col['codigo'] ?? '')));
+            $codigo = strtolower(trim($chave));
             $ehNota = in_array($nome, ['nota', 'média', 'media', 'resultado'], true)
                 || str_contains($codigo, 'media')
                 || str_contains($codigo, 'nota')
@@ -1980,13 +1986,9 @@ class ProntuarioVidaEscolarService
             if (!$ehNota) {
                 continue;
             }
-            $chave = (string) ($col['codigo'] ?? '');
-            if ($chave === '') {
-                continue;
-            }
             $colunasNota[$chave] = $periodo;
         }
-        if ($colunasNota === []) {
+        if ($colunasNota === [] && $colunasFalta === []) {
             return $linhas;
         }
         $colag = new $classe();
@@ -2000,6 +2002,13 @@ class ProntuarioVidaEscolarService
             $mudou = false;
             foreach ($colunasNota as $codigo => $periodo) {
                 if (!$colag->tracoChegada($alunoId, $ano, $periodo, $mid, $nome)) {
+                    continue;
+                }
+                $notas[$codigo] = null;
+                $mudou = true;
+            }
+            foreach ($colunasFalta as $codigo => $periodo) {
+                if (!$colag->tracoFaltasChegada($alunoId, $ano, $periodo, $mid, $nome)) {
                     continue;
                 }
                 $notas[$codigo] = null;

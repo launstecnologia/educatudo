@@ -470,14 +470,16 @@ class Boletim26ColagLeitura
                 $vistos[$chave] = true;
                 $nota = str_replace(',', '.', $notaBruta);
                 $traco = in_array($notaBruta, ['-', '—', '–', '−', '--'], true);
+                $tracoFaltas = in_array($faltasBruta, ['-', '—', '–', '−', '--'], true);
                 $out[] = [
                     'materia_id' => $mid,
                     'componente' => $nome,
                     'periodo' => $periodo,
                     'nota' => !$traco && is_numeric($nota) ? (float) $nota : null,
-                    'faltas' => is_numeric($faltasBruta) ? (int) $faltasBruta : null,
+                    'faltas' => !$tracoFaltas && is_numeric($faltasBruta) ? (int) $faltasBruta : null,
                     'ano' => $ano,
                     'traco' => $traco,
+                    'traco_faltas' => $tracoFaltas,
                 ];
             }
             break;
