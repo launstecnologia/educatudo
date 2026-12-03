@@ -487,7 +487,7 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
         el('pi_mes_inicio').value = String(mesIni);
         var deslocFim = (s.nSaldo - 1) * passoMeses(s.nSaldo);
         el('pi_mes_fim').value = String(((mesIni - 1 + deslocFim) % 12) + 1);
-        if (selEnt) selEnt.disabled = !s.hab;
+        if (selEnt) selEnt.disabled = false;
         if (s.hab) {
             if (s.forma === 'equivalente') {
                 inputEntrada.value = s.entrada > 0 ? formatValorFromNumber(s.entrada) : '';
@@ -709,6 +709,13 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
         el('pi_entrada_nome').value = 'Parcela inicial';
         var np = Math.max(1, parseInt(item.num_parcelas, 10) || 1);
         var nEnt = parseInt(item.entrada_num_parcelas, 10) || 0;
+        var mesesGuardados = item.entrada_meses;
+        if (typeof mesesGuardados === 'string' && mesesGuardados.trim() !== '') {
+            try { mesesGuardados = JSON.parse(mesesGuardados); } catch (errMes) { mesesGuardados = []; }
+        }
+        if (Array.isArray(mesesGuardados) && mesesGuardados.length > nEnt) {
+            nEnt = mesesGuardados.length;
+        }
         var entradaVal = (item.valor_entrada != null && Number(item.valor_entrada) > 0) ? Number(item.valor_entrada) : 0;
         var tem = entradaVal > 0 || nEnt > 0 || np > 12;
         el('pi_entrada_habilitar').checked = tem;

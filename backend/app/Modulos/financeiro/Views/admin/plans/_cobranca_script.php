@@ -156,7 +156,7 @@
         el('pi_mes_inicio').value = String(mesIni);
         var deslocFim = (s.nSaldo - 1) * passoMeses(s.nSaldo);
         el('pi_mes_fim').value = String(((mesIni - 1 + deslocFim) % 12) + 1);
-        if (selEnt) selEnt.disabled = !s.hab;
+        if (selEnt) selEnt.disabled = false;
         if (s.hab) {
             if (s.forma === 'equivalente') {
                 inputEntrada.value = s.entrada > 0 ? formatValorFromNumber(s.entrada) : '';
@@ -367,10 +367,17 @@
             if (!lista.classList.contains('hidden')) preencherConferir(ler());
         });
     }
+    function valorParaEnvio(texto) {
+        texto = String(texto || '').trim();
+        if (texto.indexOf(',') >= 0) {
+            return texto.replace(/\./g, '').replace(',', '.');
+        }
+        return texto;
+    }
     function normalizarEnvio() {
         atualizar();
         [inputValor, inputEntrada].forEach(function (node) {
-            if (node && node.value) node.value = node.value.replace(/\./g, '').replace(',', '.');
+            if (node && node.value) node.value = valorParaEnvio(node.value);
         });
     }
     if (formItem) {
@@ -428,7 +435,7 @@
         if (typeof mesesGuardados === 'string' && mesesGuardados.trim() !== '') {
             try { mesesGuardados = JSON.parse(mesesGuardados); } catch (errMes) { mesesGuardados = []; }
         }
-        if ((!nEnt || nEnt < 1) && Array.isArray(mesesGuardados) && mesesGuardados.length) {
+        if (Array.isArray(mesesGuardados) && mesesGuardados.length > nEnt) {
             nEnt = mesesGuardados.length;
         }
         var entradaVal = (item.valor_entrada != null && Number(item.valor_entrada) > 0) ? Number(item.valor_entrada) : 0;

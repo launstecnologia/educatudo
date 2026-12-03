@@ -266,8 +266,16 @@ class FinancePlan
         }
         $permiteDesconto = !empty($permiteRaw) && (string) $permiteRaw !== '0' ? 1 : 0;
 
-        $entradaNum = max(0, min(13, (int) ($d['entrada_num_parcelas'] ?? 0)));
-        $entradaMeses = $this->normalizarEntradaMeses($d['entrada_meses_json'] ?? ($d['entrada_meses'] ?? null), $entradaNum);
+        $entradaNumRaw = $d['entrada_num_parcelas'] ?? 0;
+        if (is_array($entradaNumRaw)) {
+            $entradaNumRaw = end($entradaNumRaw);
+        }
+        $entradaNum = max(0, min(13, (int) $entradaNumRaw));
+        $mesesInformados = $this->lerMesesEntrada($d['entrada_meses_json'] ?? ($d['entrada_meses'] ?? null));
+        if (count($mesesInformados) > $entradaNum) {
+            $entradaNum = min(13, count($mesesInformados));
+        }
+        $entradaMeses = $this->normalizarEntradaMeses($mesesInformados, $entradaNum);
         $mesesCalendario = array_values(array_filter($entradaMeses, static fn ($m) => (int) $m >= 1 && (int) $m <= 12));
         $entradaMesI = $mesesCalendario !== [] ? min($mesesCalendario) : (int) ($d['entrada_mes_inicio'] ?? 0);
         $entradaMesF = $mesesCalendario !== [] ? max($mesesCalendario) : (int) ($d['entrada_mes_fim'] ?? 0);
@@ -334,21 +342,18 @@ class FinancePlan
     }
 
     /**
-     * Lista de meses da entrada: 0 = Entrada/reserva, 1–12 = mês civil.
+     * Meses enviados pelo formulário, sem cortar pela quantidade.
      *
      * @return list<int>
      */
-    private function normalizarEntradaMeses(mixed $raw, int $entradaNum): array
+    private function lerMesesEntrada(mixed $raw): array
     {
-        if ($entradaNum <= 0) {
-            return [];
-        }
         if (is_string($raw) && trim($raw) !== '') {
             $decoded = json_decode($raw, true);
             $raw = is_array($decoded) ? $decoded : [];
         }
         if (!is_array($raw)) {
-            $raw = [];
+            return [];
         }
         $out = [];
         foreach ($raw as $m) {
@@ -356,10 +361,25 @@ class FinancePlan
             if ($n === 0 || ($n >= 1 && $n <= 12)) {
                 $out[] = $n;
             }
-            if (count($out) >= $entradaNum) {
+            if (count($out) >= 13) {
                 break;
             }
         }
+        return $out;
+    }
+
+    /**
+     * Lista de meses da entrada: 0 = Entrada/reserva, 1–12 = mês civil.
+     *
+     * @param mixed $raw
+     * @return list<int>
+     */
+    private function normalizarEntradaMeses(mixed $raw, int $entradaNum): array
+    {
+        if ($entradaNum <= 0) {
+            return [];
+        }
+        $out = $this->lerMesesEntrada($raw);
         if ($out === []) {
             // Padrão: 1ª na contratação; se 13, preenche Jan–Dez.
             $out = [0];
