@@ -301,7 +301,7 @@ $rotuloAbaFicha = static function (array $f): array {
                 } else {
                     echo 'Cada ' . $esc($rotuloPeriodoCampo) . ': nota à esquerda, falta à direita. ';
                 }
-            ?><?php if (!$usarQuadroImpressao): ?><span class="text-violet-700">¹</span> = escola anterior.<?php endif; ?></p>
+            ?></p>
             <?php if ($notasSomenteLeitura && !$somenteLeitura): ?>
             <p class="mt-2 text-sm text-slate-600">Notas somente leitura. Para registrar comentário use a observação abaixo.</p>
             <?php elseif ($fichaHomologada && !$somenteLeitura): ?>
@@ -689,14 +689,13 @@ $rotuloAbaFicha = static function (array $f): array {
                                     <span class="inline-flex items-center justify-center gap-1">
                                         <?php $notaCampo = $c['nota'] !== null && $c['nota'] !== '' ? number_format((float) $c['nota'], 1, ',', '') : ''; ?>
                                         <input form="<?= $esc($formId) ?>" name="nota" value="<?= $esc($notaCampo) ?>"<?= $escalaMax === null ? '' : ' data-escala-max="' . (int) $escalaMax . '" data-nota-salva="' . $esc($notaCampo) . '"' ?> class="w-14 h-8 border border-gray-300 rounded-md px-1 text-center text-sm tabular-nums" placeholder="—" inputmode="decimal">
-                                        <?php if (($c['origem'] ?? '') === 'externa'): ?><sup class="text-violet-700">¹</sup><?php endif; ?>
                                         <?php if ($abriuForm): ?><button type="submit" form="<?= $esc($formId) ?>" class="text-indigo-600 hover:text-indigo-800 p-0.5" title="Salvar" aria-label="Salvar"><i class="fa-solid fa-check text-xs"></i></button><?php endif; ?>
                                     </span>
                                     <?php if (!$temFaltasNoPeriodo): ?>
                                     <input type="hidden" form="<?= $esc($formId) ?>" name="faltas" value="<?= $c['faltas'] !== null && $c['faltas'] !== '' ? (int) $c['faltas'] : '' ?>">
                                     <?php endif; ?>
                                     <?php else: ?>
-                                    <span class="font-medium text-gray-900"><?= $fmtNota($c) ?></span><?php if (is_array($c) && ($c['origem'] ?? '') === 'externa' && $fmtNota($c) !== '—'): ?><sup class="text-violet-700">¹</sup><?php endif; ?>
+                                    <span class="font-medium text-gray-900"><?= $fmtNota($c) ?></span>
                                     <?php endif; ?>
                                 <?php elseif ($peca === 'faltas' && $periodoCol > 0): ?>
                                     <?php if ($editavel): ?>
@@ -814,7 +813,6 @@ $rotuloAbaFicha = static function (array $f): array {
                             ) {
                                 $notasParaMedia[] = (float) $c['nota'];
                             }
-                            $origem = (string) ($c['origem'] ?? 'vazia');
                             $aberta = $c && in_array($c['status'] ?? '', ['aberta', 'reaberta'], true) && $p !== 0;
                             $formId = $c ? ('ve-cel-' . (int) $c['id']) : '';
                             if ($tracoFaltasChegada((int) $p, (int) ($linha['materia_id'] ?? 0), (string) ($linha['componente_nome'] ?? ''))) {
@@ -833,7 +831,6 @@ $rotuloAbaFicha = static function (array $f): array {
                                 <span class="inline-flex items-center justify-center gap-1">
                                     <?php $notaCampo = $c['nota'] !== null && $c['nota'] !== '' ? number_format((float) $c['nota'], 1, ',', '') : ''; ?>
                                     <input form="<?= $esc($formId) ?>" name="nota" value="<?= $esc($notaCampo) ?>"<?= $escalaMax === null ? '' : ' data-escala-max="' . (int) $escalaMax . '" data-nota-salva="' . $esc($notaCampo) . '"' ?> class="w-14 h-8 border border-gray-300 rounded-md px-1 text-center text-sm tabular-nums" placeholder="—" inputmode="decimal">
-                                    <?php if ($origem === 'externa'): ?><sup class="text-violet-700">¹</sup><?php endif; ?>
                                     <button type="submit" form="<?= $esc($formId) ?>" class="text-indigo-600 hover:text-indigo-800 p-0.5" title="Salvar" aria-label="Salvar">
                                         <i class="fa-solid fa-check text-xs"></i>
                                     </button>
@@ -846,7 +843,7 @@ $rotuloAbaFicha = static function (array $f): array {
                                 $notaTxt = $fmtNota($c);
                             ?>
                             <td class="px-2 py-2 text-center whitespace-nowrap tabular-nums">
-                                <span class="font-medium text-gray-900"><?= $notaTxt ?></span><?php if ($origem === 'externa' && $notaTxt !== '—'): ?><sup class="text-violet-700">¹</sup><?php endif; ?>
+                                <span class="font-medium text-gray-900"><?= $notaTxt ?></span>
                             </td>
                             <td class="px-2 py-2 text-center text-gray-600 tabular-nums"><?= $esc($faltasTxt) ?></td>
                             <?php endif; ?>

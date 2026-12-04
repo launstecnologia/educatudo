@@ -64,19 +64,14 @@ $fmt = static function ($c): string {
                 <td><?= $esc($row['linha']['componente_nome'] ?? '') ?></td>
                 <?php foreach ([1, 2, 3, 4] as $p):
                     $c = $row['celulas'][$p] ?? null;
-                    $nota = $fmt($c);
-                    if (is_array($c) && ($c['origem'] ?? '') === 'externa' && $nota !== '—') {
-                        $nota .= '¹';
-                    }
                 ?>
-                    <td style="text-align:center"><?= $esc($nota) ?></td>
+                    <td style="text-align:center"><?= $esc($fmt($c)) ?></td>
                     <td style="text-align:center"><?= isset($c['faltas']) && $c['faltas'] !== null ? (int) $c['faltas'] : '—' ?></td>
                 <?php endforeach; ?>
             </tr>
             <?php endforeach; ?>
         </tbody>
     </table>
-    <p class="muted" style="margin-top:10px;text-align:left">¹ Resultado recebido da escola de origem.</p>
     <p class="muted">Status: <?= $esc($ficha['status'] ?? '') ?> · versão <?= (int) ($ficha['versao'] ?? 1) ?></p>
     <div class="ass">
         <div>Assinatura do responsável</div>

@@ -850,7 +850,6 @@ class VidaEscolarPdfService
         $fichaQuadro = is_array($quadro['ficha'] ?? null) ? $quadro['ficha'] : [];
         $alunoQuadroId = (int) ($fichaQuadro['aluno_id'] ?? 0);
         $linhas = [];
-        $temNotaExterna = false;
         foreach ($grid as $row) {
             if (!is_array($row)) {
                 continue;
@@ -883,9 +882,6 @@ class VidaEscolarPdfService
                             }
                         }
                     }
-                    if ($origemExterna && is_array($c) && ($c['nota'] ?? '') !== '' && $c['nota'] !== null) {
-                        $temNotaExterna = true;
-                    }
                 }
                 if ($this->tracoFaltasChegadaDoQuadro($alunoQuadroId, $anoQuadro, (int) $p, $materiaId, $nome)) {
                     if (!is_array($c)) {
@@ -904,11 +900,7 @@ class VidaEscolarPdfService
                 'celulas' => $celulas,
             ];
         }
-        $html = ModeloDocumentoService::htmlQuadroNotas($rotulos, $linhas);
-        if ($grid === [] || !$temNotaExterna) {
-            return $html;
-        }
-        return $html . '<p style="font-size:8pt;color:#4b5563;margin:4px 0 0;">¹ Resultado recebido da escola de origem.</p>';
+        return ModeloDocumentoService::htmlQuadroNotas($rotulos, $linhas);
     }
 
     /**
@@ -1349,11 +1341,7 @@ class VidaEscolarPdfService
         if ($c['nota'] === null || $c['nota'] === '') {
             return '—';
         }
-        $nota = number_format((float) $c['nota'], 1, ',', '');
-        if (($c['origem'] ?? '') === 'externa') {
-            $nota .= '¹';
-        }
-        return $nota;
+        return number_format((float) $c['nota'], 1, ',', '');
     }
 
     /**
