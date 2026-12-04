@@ -2604,8 +2604,8 @@ class Boletim26ColagService
     }
 
     /**
-     * A mãe soma a prova bimestral das frentes. N, Q e faltas também somam.
-     * Jornada, ENAC e recuperação continuam na média das frentes.
+     * A mãe soma a prova bimestral e a recuperação das frentes. N, Q e faltas também somam.
+     * Jornada e ENAC continuam na média das frentes.
      *
      * @param list<array<string,mixed>> $linhas
      * @return list<array<string,mixed>>
@@ -2657,7 +2657,7 @@ class Boletim26ColagService
         if ($provaFilhas !== []) {
             $pai['prova_bim'] = $this->meio(array_sum($provaFilhas));
         }
-        foreach (['jornada', 'enac', 'rec', 'rec_final'] as $campo) {
+        foreach (['jornada', 'enac'] as $campo) {
             $vals = [];
             foreach ($filhas as $filha) {
                 if (is_numeric($filha[$campo] ?? null)) {
@@ -2666,6 +2666,17 @@ class Boletim26ColagService
             }
             if ($vals !== []) {
                 $pai[$campo] = $this->meio(array_sum($vals) / count($vals));
+            }
+        }
+        foreach (['rec', 'rec_final'] as $campo) {
+            $vals = [];
+            foreach ($filhas as $filha) {
+                if (is_numeric($filha[$campo] ?? null)) {
+                    $vals[] = (float) $filha[$campo];
+                }
+            }
+            if ($vals !== []) {
+                $pai[$campo] = $this->meio(array_sum($vals));
             }
         }
         $faltas = 0;
