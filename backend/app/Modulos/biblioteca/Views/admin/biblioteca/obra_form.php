@@ -14,7 +14,7 @@ $action = $editando ? $base . '/admin/biblioteca/acervo/' . (int) $obra['id'] . 
     <?php if (!$editando): ?>
     <section id="identificar-livro" data-url="<?= biblioteca_h($base . '/admin/biblioteca/identificar') ?>" class="rounded-xl border p-4 space-y-3 bg-blue-50">
         <h2 class="font-semibold text-lg">Cadastrar pela capa ou pelo ISBN</h2>
-        <p class="text-sm">Fotografe apenas a capa. A imagem será analisada pela IA e usada como capa do cadastro. A busca no Google Livros usa o ISBN ou o título e o autor.</p>
+        <p class="text-sm">Fotografe apenas a capa. A imagem será analisada pela IA e usada como capa do cadastro. A busca no Google Livros e na Open Library usa o ISBN ou o título e o autor.</p>
         <div class="flex flex-wrap gap-3">
             <button type="button" class="btn-primary-custom rounded-lg px-4 py-2" data-foto>Tirar foto da capa</button>
             <button type="button" class="bg-white border rounded-lg px-4 py-2" data-arquivo>Escolher foto</button>
@@ -23,7 +23,7 @@ $action = $editando ? $base . '/admin/biblioteca/acervo/' . (int) $obra['id'] . 
         <img hidden width="104" alt="Prévia da capa" class="rounded-lg">
         <p role="status" class="text-sm"></p>
     </section>
-    <script defer src="<?= biblioteca_h($base) ?>/assets/biblioteca/cadastro.js"></script>
+    <script defer src="<?= biblioteca_h($base) ?>/assets/biblioteca/cadastro.js?v=2"></script>
     <?php endif; ?>
     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
         <div class="md:col-span-2">

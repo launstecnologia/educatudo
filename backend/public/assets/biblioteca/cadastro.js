@@ -24,7 +24,22 @@
             return new File([blob], 'capa.jpg', {type:'image/jpeg'});
         } finally { URL.revokeObjectURL(imagem.src); }
     }
+    function aplicar(valores) {
+        for (const [nome, valor] of Object.entries(valores)) {
+            const campo = campos.namedItem(nome);
+            if (!campo || (campo.value && campo.value !== preenchidos.get(nome))) continue;
+            if (nome === 'categoria_nome' || nome === 'editora_nome') {
+                const seletor = campos.namedItem(nome.replace('_nome','_id'));
+                if (Number(seletor.value)) continue;
+                const opcao = [...seletor.options].find(o => o.text.trim().toLowerCase() === String(valor).toLowerCase());
+                if (opcao) { seletor.value = opcao.value; continue; }
+            }
+            campo.value = valor;
+            preenchidos.set(nome, campo.value);
+        }
+    }
     async function consultar(arquivo) {
+        painel.querySelector("[data-edicao]")?.remove();
         const atual = ++versao;
         aviso.textContent = arquivo ? 'Identificando a capa…' : 'Pesquisando ISBN…';
         const dados = new FormData();
@@ -47,19 +62,33 @@
             const json = await resposta.json();
             if (atual !== versao) return;
             if (json.erro) { aviso.textContent = json.erro; return; }
-            for (const [nome, valor] of Object.entries(json.dados)) {
-                const campo = campos.namedItem(nome);
-                if (!campo || (campo.value && campo.value !== preenchidos.get(nome))) continue;
-                if (nome === 'categoria_nome' || nome === 'editora_nome') {
-                    const seletor = campos.namedItem(nome.replace('_nome','_id'));
-                    if (Number(seletor.value)) continue;
-                    const opcao = [...seletor.options].find(o => o.text.trim().toLowerCase() === String(valor).toLowerCase());
-                    if (opcao) { seletor.value = opcao.value; continue; }
-                }
-                campo.value = valor;
-                preenchidos.set(nome, campo.value);
+            aplicar(json.dados);
+            aviso.textContent = [json.aviso, json.fonte + '. Confira os dados antes de salvar.'].filter(Boolean).join(' ');
+            if (json.sugestao) {
+                const ficha = json.sugestao;
+                const caixa = document.createElement('div');
+                caixa.className = 'mt-3 rounded-lg border bg-white p-3 space-y-2';
+                caixa.dataset.edicao = '1';
+                const resumo = document.createElement('p');
+                resumo.textContent = [ficha.titulo, ficha.editora_nome, ficha.ano_publicacao, ficha.edicao,
+                    ficha.paginas && ficha.paginas + ' páginas', ficha.isbn && 'ISBN ' + ficha.isbn].filter(Boolean).join(' · ');
+                const botao = document.createElement('button');
+                botao.type = 'button';
+                botao.className = 'btn-primary-custom rounded-lg px-4 py-2';
+                botao.textContent = 'Usar esta edição';
+                botao.onclick = () => {
+                    const digitado = campos.isbn.value.replace(/[^0-9X]/gi, '');
+                    if (digitado && digitado !== ficha.isbn) {
+                        aviso.textContent = 'O ISBN informado é diferente. Clique em Pesquisar ISBN para conferir.';
+                        return;
+                    }
+                    aplicar(ficha);
+                    caixa.remove();
+                    aviso.textContent = 'Dados da edição aplicados. Confira os campos antes de salvar.';
+                };
+                caixa.append(resumo, botao);
+                painel.append(caixa);
             }
-            aviso.textContent = json.fonte + '. Confira os dados antes de salvar.';
         } catch {
             if (atual === versao) aviso.textContent = 'Não foi possível analisar. Tente outra foto ou pesquise pelo ISBN.';
         }
@@ -67,6 +96,7 @@
     painel.querySelector('[data-foto]').onclick = () => { foto.setAttribute('capture','environment'); foto.click(); };
     painel.querySelector('[data-arquivo]').onclick = () => { foto.removeAttribute('capture'); foto.click(); };
     foto.onchange = () => { if (foto.files[0]) consultar(foto.files[0]); foto.value = ''; };
+    painel.addEventListener('foto-celular', e => consultar(e.detail));
     buscar.onclick = () => consultar();
     campos.isbn.addEventListener('leitura-biblioteca', () => consultar());
     campos.isbn.addEventListener('keydown', e => {

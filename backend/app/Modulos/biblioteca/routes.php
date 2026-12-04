@@ -6,6 +6,8 @@
  */
 
 $router->get('/admin/biblioteca', 'Modulos/biblioteca/BibliotecaAdminController@index');
+$router->get('/admin/biblioteca/celular', 'Modulos/biblioteca/BibliotecaAdminController@celular');
+$router->post('/admin/biblioteca/captura', 'Modulos/biblioteca/BibliotecaAdminController@captura');
 $router->post('/admin/biblioteca/identificar', 'Modulos/biblioteca/BibliotecaAdminController@identificar');
 $router->get('/admin/biblioteca/retirada', 'Modulos/biblioteca/BibliotecaCirculacaoAdminController@retirada');
 $router->post('/admin/biblioteca/retirada', 'Modulos/biblioteca/BibliotecaCirculacaoAdminController@retirada');

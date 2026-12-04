@@ -4,4 +4,11 @@
     <p role="status" class="text-sm text-gray-600"></p>
 </div>
 <script defer src="<?= biblioteca_h($base) ?>/assets/zxing-browser/zxing-browser.min.js"></script>
-<script defer src="<?= biblioteca_h($base) ?>/assets/biblioteca/camera.js"></script>
+<script defer src="<?= biblioteca_h($base) ?>/assets/biblioteca/camera.js?v=3"></script>
+
+<?php
+if (empty($celularBiblioteca) && empty($editando)) {
+    $modoCaptura = ['codigo'=>'retirada', 'isbn'=>'obra', 'codigo_barras'=>'exemplar', 'emprestimo_busca_exemplar'=>'emprestimo'][$campoCamera];
+    require __DIR__ . '/_conexao.php';
+}
+?>

@@ -2,6 +2,8 @@
 
 namespace App\Modulos\Biblioteca\Controllers;
 
+use App\Modulos\Biblioteca\Services\CapturaBiblioteca;
+
 require_once __DIR__ . '/BibliotecaAdminAjuda.php';
 
 if (!class_exists(__NAMESPACE__ . '\\BibliotecaAdminController', false)) {
@@ -41,6 +43,45 @@ class BibliotecaAdminController extends \App\Painel\Admin\Controllers\AdminBaseC
             'filtros' => $filtros,
             'pagination' => $pagina,
         ]);
+    }
+
+    public function celular(): void
+    {
+        $modo = (string) ($_GET['modo'] ?? '');
+        $canal = (string) ($_GET['canal'] ?? '');
+        if (!CapturaBiblioteca::autorizado($this->operadorId(), $canal, $modo)) {
+            $this->setFlashMessage('Use a mesma conta do computador e escaneie um QR Code válido.', 'error');
+            $this->redirect('/admin/biblioteca');
+            return;
+        }
+        if (!$this->pronto(CapturaBiblioteca::MODOS[$modo][2], 'cadastrar')) {
+            return;
+        }
+        $this->viewWithLayout('admin', 'admin/biblioteca/celular', $this->dados('Leitor do celular', 'biblioteca') + [
+            'modo' => $modo, 'canal' => $canal, 'rotulo' => CapturaBiblioteca::MODOS[$modo][0],
+        ]);
+    }
+
+    public function captura(): void
+    {
+        header('Cache-Control: no-store');
+        if (!$this->verifyCsrfToken($_POST['_token'] ?? '')) {
+            $this->json(['erro' => 'Sessão expirada. Atualize a página.'], 403);
+            return;
+        }
+        $canal = (string) ($_POST['canal'] ?? '');
+        $acao = (string) ($_POST['acao'] ?? '');
+        $usuario = $this->operadorId();
+        if ($acao === 'enviar') {
+            $modo = (string) ($_POST['modo'] ?? '');
+            if (!isset(CapturaBiblioteca::MODOS[$modo]) || !$this->pronto(CapturaBiblioteca::MODOS[$modo][2], 'cadastrar')) {
+                return;
+            }
+            $ok = CapturaBiblioteca::enviar($usuario, $canal, $modo, trim((string) ($_POST['codigo'] ?? '')), $_FILES['foto'] ?? null);
+            $this->json($ok ? ['ok' => true] : ['erro' => 'Confira a leitura e o computador. Se a conexão expirou, escaneie um novo QR Code.']);
+            return;
+        }
+        $this->json(CapturaBiblioteca::consultar($usuario, $canal, $acao === 'receber' ? (string) ($_POST['modo'] ?? '') : 'todos'));
     }
 
     public function identificar(): void

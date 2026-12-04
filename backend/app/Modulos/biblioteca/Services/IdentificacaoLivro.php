@@ -41,17 +41,102 @@ final class IdentificacaoLivro
         if (!$isbn && !empty($dados['autores'])) {
             $consulta .= ' inauthor:' . explode("\n", $dados['autores'])[0];
         }
-        $itens = $this->pesquisar($consulta);
-        return self::combinar($dados, $itens);
+        return $this->consultarCatalogos($dados, $consulta);
     }
 
-    private function pesquisar(string $consulta): array
+    private function consultarCatalogos(array $dados, string $consulta): array
     {
-        $ch = curl_init('https://www.googleapis.com/books/v1/volumes?maxResults=5&q=' . rawurlencode($consulta));
-        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 3, CURLOPT_TIMEOUT => 8]);
+        $google = $this->buscarJson('https://www.googleapis.com/books/v1/volumes?maxResults=5&q=' . rawurlencode($consulta));
+        $resultado = self::combinar($dados, $google['items'] ?? []);
+        $isbn = $dados['isbn'] ?? '';
+        if ($isbn && !empty($resultado['dados']['titulo']) && !empty($resultado['dados']['paginas']) && !empty($resultado['dados']['editora_nome']) && !empty($resultado['dados']['ano_publicacao'])) {
+            return $resultado;
+        }
+        $busca = $isbn ? ['isbn' => $isbn] : [
+            'title' => $dados['titulo'], 'author' => explode("\n", $dados['autores'] ?? '')[0],
+        ];
+        $busca += ['fields' => 'title,author_name,edition_key,isbn,publisher,first_publish_year', 'limit' => 5];
+        $catalogo = $this->buscarJson('https://openlibrary.org/search.json?' . http_build_query(array_filter($busca), '', '&', PHP_QUERY_RFC3986));
+        $avisos = [];
+        foreach (['Google Livros' => $google, 'Open Library' => $catalogo] as $nome => $resposta) {
+            if (isset($resposta['falha'])) {
+                $avisos[] = $nome . ($resposta['falha'] === 429 ? ' atingiu o limite de consultas.' : ' indisponível no momento.');
+            }
+        }
+        foreach ($catalogo['docs'] ?? [] as $obra) {
+            if ($isbn ? !in_array($isbn, $obra['isbn'] ?? [], true)
+                : !self::mesmaObra($dados, $obra['title'] ?? '', $obra['author_name'] ?? [])) {
+                continue;
+            }
+            $id = $obra['edition_key'][0] ?? '';
+            if (!preg_match('/^OL[0-9]+M$/', $id)) {
+                continue;
+            }
+            $url = $isbn ? 'https://openlibrary.org/isbn/' . $isbn . '.json' : 'https://openlibrary.org/books/' . $id . '.json';
+            $edicao = $this->buscarJson($url);
+            if (isset($edicao['falha'])) {
+                $avisos[] = 'Não foi possível carregar a edição da Open Library.';
+                break;
+            }
+            $ficha = self::fichaEdicao($dados, $obra, $edicao);
+            if (!$ficha) {
+                continue;
+            }
+            if ($isbn) {
+                $resultado['dados'] += $ficha;
+                $resultado['fonte'] = 'Open Library · ISBN confirmado';
+            } else {
+                $resultado['sugestao'] = $ficha;
+                $resultado['fonte'] = 'Open Library · título e autor encontrados. Confirme a edição pela contracapa';
+            }
+            break;
+        }
+        $resultado['aviso'] = implode(' ', $avisos);
+        return $resultado;
+    }
+
+    private function buscarJson(string $url): array
+    {
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 3, CURLOPT_TIMEOUT => 8,
+            CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 2, CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTPS,
+            CURLOPT_USERAGENT => 'EducaTudo/1.0 (https://educatudo.com)',
+        ]);
         $resposta = curl_exec($ch);
+        $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
         $json = json_decode((string) $resposta, true);
-        return $json['items'] ?? [];
+        return $status === 200 && is_array($json) ? $json : ['falha' => $status];
+    }
+
+    private static function mesmaObra(array $dados, string $titulo, array $autores): bool
+    {
+        $normalizar = static function (string $texto): string {
+            $ascii = iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', mb_strtolower($texto));
+            return trim(preg_replace('/[^a-z0-9]+/', ' ', $ascii ?: mb_strtolower($texto)));
+        };
+        $autor = $normalizar(explode("\n", $dados['autores'] ?? '')[0]);
+        $nome = $normalizar($dados['titulo'] ?? '');
+        return $autor !== '' && $nome !== '' && in_array($autor, array_map($normalizar, $autores), true)
+            && in_array($normalizar($titulo), [$nome, $normalizar($nome . ' ' . ($dados['subtitulo'] ?? ''))], true);
+    }
+
+    public static function fichaEdicao(array $dados, array $obra, array $edicao): array
+    {
+        $ids = array_merge($edicao['isbn_13'] ?? [], $edicao['isbn_10'] ?? []);
+        $isbn = $dados['isbn'] ?? '';
+        if (empty($edicao['title']) || ($isbn ? !in_array($isbn, $ids, true)
+            : !self::mesmaObra($dados, $edicao['title'], $obra['author_name'] ?? []))) {
+            return [];
+        }
+        preg_match('/\\b[12][0-9]{3}\\b/', $edicao['publish_date'] ?? '', $ano);
+        return array_filter([
+            'titulo' => $edicao['title'], 'subtitulo' => $edicao['subtitle'] ?? '',
+            'autores' => implode("\n", $obra['author_name'] ?? []),
+            'isbn' => BibliotecaRegras::normalizarIsbn($isbn ?: ($ids[0] ?? ''))['isbn'],
+            'editora_nome' => $edicao['publishers'][0] ?? '', 'ano_publicacao' => $ano[0] ?? '',
+            'paginas' => (int) ($edicao['number_of_pages'] ?? 0), 'edicao' => $edicao['edition_name'] ?? '',
+        ]);
     }
 
     public static function combinar(array $dados, array $itens): array
@@ -65,8 +150,7 @@ final class IdentificacaoLivro
             if ($exata && !in_array($dados['isbn'], array_column($v['industryIdentifiers'] ?? [], 'identifier'), true)) {
                 continue;
             }
-            if (!$exata && (mb_strtolower($v['title']) !== mb_strtolower($dados['titulo'])
-                || empty($dados['autores']) || !in_array(mb_strtolower(explode("\n", $dados['autores'])[0]), array_map('mb_strtolower', $v['authors'] ?? []), true))) {
+            if (!$exata && !self::mesmaObra($dados, $v['title'], $v['authors'] ?? [])) {
                 continue;
             }
             if ($exata) {
@@ -80,6 +164,6 @@ final class IdentificacaoLivro
             return ['dados' => $dados, 'fonte' => $exata ? 'Google Livros · ISBN confirmado' : 'IA e Google Livros · título e autor'];
         }
 
-        return ['dados' => $dados, 'fonte' => !empty($dados['titulo']) ? 'IA · sem confirmação no catálogo externo' : 'ISBN sem resultado no catálogo externo'];
+        return ['dados' => $dados, 'fonte' => !empty($dados['titulo']) ? 'Capa lida pela IA. Edição não confirmada' : 'Não foi possível confirmar o ISBN'];
     }
 }

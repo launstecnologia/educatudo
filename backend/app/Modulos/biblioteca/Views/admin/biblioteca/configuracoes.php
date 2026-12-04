@@ -6,28 +6,9 @@ $page_header_subtitle = 'Alterar o prazo não reescreve empréstimos já registr
 $page_header_icon = 'fa-solid fa-sliders';
 include __DIR__ . '/_cabecalho.php';
 $c = $config;
-$atalhos = [
-    'Liberar retirada' => '/retirada',
-    'Cadastrar por foto ou ISBN' => '/acervo/nova',
-    'Cadastrar exemplar' => '/exemplares/novo',
-    'Novo empréstimo' => '/emprestimos?novo=1',
-];
+$modoCaptura = 'todos';
+require __DIR__ . '/_conexao.php';
 ?>
-<section class="bg-white rounded-xl shadow-sm p-5 mb-5 space-y-3">
-    <h2 class="font-semibold text-lg">Biblioteca no celular</h2>
-    <p class="text-sm">Escaneie o atalho desejado com o celular da equipe. Entre no painel e permita o uso da câmera. Se o login abrir o painel inicial, escaneie novamente.</p>
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <?php foreach ($atalhos as $rotulo => $caminho):
-            $urlLeitor = rtrim($base, '/') . '/admin/biblioteca' . $caminho;
-            $qrLeitor = (new \chillerlan\QRCode\QRCode())->render($urlLeitor);
-        ?>
-            <a class="flex flex-col items-center border rounded-xl p-3 text-accent font-medium text-sm" href="<?= biblioteca_h($urlLeitor) ?>">
-                <img width="168" height="168" src="<?= biblioteca_h($qrLeitor) ?>" alt="">
-                <?= biblioteca_h($rotulo) ?>
-            </a>
-        <?php endforeach; ?>
-    </div>
-</section>
 <form method="post" action="<?= biblioteca_h($base . '/admin/biblioteca/configuracoes/atualizar') ?>" class="bg-white rounded-xl shadow-lg p-6 w-full grid grid-cols-1 md:grid-cols-2 gap-6">
     <input type="hidden" name="_token" value="<?= biblioteca_h($csrf_token) ?>">
     <div>

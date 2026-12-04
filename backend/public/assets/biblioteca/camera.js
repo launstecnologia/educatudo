@@ -49,6 +49,7 @@
             aviso.textContent = 'Câmera indisponível. Confira a permissão ou digite o código.';
         }
     }
+    campo.form.addEventListener('parar-camera', parar);
     botao.addEventListener('click', iniciar);
     window.addEventListener('pagehide', parar);
     document.addEventListener('visibilitychange', () => { if (document.hidden) parar(); });
