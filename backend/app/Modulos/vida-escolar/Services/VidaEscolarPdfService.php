@@ -23,6 +23,11 @@ class VidaEscolarPdfService
     private $db;
     private array $cacheModelosBoletim = [];
 
+    /** @var array<string, float> */
+    private array $recuperacoesColagQuadro = [];
+
+    private ?\App\Modulos\Boletim26Colag\Services\Boletim26ColagService $servicoColagQuadro = null;
+
     public function __construct(?Database $db = null)
     {
         $this->db = $db ?? Database::getInstance();
@@ -784,6 +789,8 @@ class VidaEscolarPdfService
             . '.quadro-notas-wrap .ve-quadro-pdf table.quadro-notas th{'
             . 'text-align:center !important;white-space:nowrap !important;}'
             . '.quadro-notas-wrap .ve-quadro-pdf table.quadro-notas th.comp{text-align:left !important;}'
+            . '.quadro-notas-wrap .ve-quadro-pdf table.quadro-notas th.aprovado,'
+            . '.quadro-notas-wrap .ve-quadro-pdf table.quadro-notas td.aprovado{white-space:nowrap !important;}'
             . '</style>';
 
         return $css . '<div class="ve-quadro-pdf">' . $html . '</div>';
@@ -858,6 +865,7 @@ class VidaEscolarPdfService
             $materiaId = (int) ($linha['materia_id'] ?? 0);
             $nome = (string) ($linha['componente_nome'] ?? '');
             $celulas = [];
+            $notasAnuais = [];
             foreach ($cols as $p) {
                 $c = is_array($row['celulas'][$p] ?? null) ? $row['celulas'][$p] : null;
                 $notaOriginalTraco = is_array($c) && in_array(trim((string) ($c['nota_original'] ?? '')), ['-', '—', '–', '−', '--'], true);
@@ -890,15 +898,23 @@ class VidaEscolarPdfService
                         $c['faltas'] = null;
                     }
                 }
+                if (is_array($c) && is_numeric($c['nota'] ?? null)) {
+                    $notasAnuais[] = (float) $c['nota'];
+                }
                 $celulas[] = [
                     'nota' => $this->fmtCelula($c),
                     'falta' => $this->fmtFalta($c),
                 ];
             }
-            $linhas[] = [
+            $item = [
                 'componente' => $nome,
                 'celulas' => $celulas,
             ];
+            $aprovado = $this->textoAprovadoDoQuadro($notasAnuais, $materiaId, $nome);
+            if ($aprovado !== null) {
+                $item['aprovado'] = $aprovado;
+            }
+            $linhas[] = $item;
         }
         return ModeloDocumentoService::htmlQuadroNotas($rotulos, $linhas);
     }
@@ -912,6 +928,8 @@ class VidaEscolarPdfService
     private function resultadosColagDoQuadro(array $quadro): array
     {
         $classe = \App\Modulos\Boletim26Colag\Services\Boletim26ColagService::class;
+        $this->servicoColagQuadro = null;
+        $this->recuperacoesColagQuadro = [];
         if (!class_exists($classe) || !$classe::ativo()) {
             return [];
         }
@@ -921,8 +939,12 @@ class VidaEscolarPdfService
         if ($alunoId <= 0 || $ano < 2000) {
             return [];
         }
+        $servico = new $classe();
+        $this->servicoColagQuadro = $servico;
+        $turmaId = (int) ($ficha['turma_id'] ?? 0);
+        $this->recuperacoesColagQuadro = $servico->recuperacoesFinaisDoAluno($alunoId, $turmaId, $ano, true);
 
-        return (new $classe())->resultadosPorBimestre($alunoId, (int) ($ficha['turma_id'] ?? 0), $ano, true);
+        return $servico->resultadosPorBimestre($alunoId, $turmaId, $ano, true);
     }
 
     /**
@@ -1342,6 +1364,27 @@ class VidaEscolarPdfService
             return '—';
         }
         return number_format((float) $c['nota'], 1, ',', '');
+    }
+
+    /**
+     * Aprovado no PDF do detalhe: 6,5 ou mais no resultado final (média com a rec).
+     *
+     * @param list<float> $notas
+     */
+    private function textoAprovadoDoQuadro(array $notas, int $materiaId, string $nome): ?string
+    {
+        $servico = $this->servicoColagQuadro;
+        if ($servico === null) {
+            return null;
+        }
+        $media = null;
+        if ($notas !== []) {
+            $media = round((array_sum($notas) / count($notas)) * 2, 0, PHP_ROUND_HALF_UP) / 2;
+        }
+        $rec = $servico->buscarRecuperacaoFinal($this->recuperacoesColagQuadro, $materiaId, $nome);
+        $resultado = \App\Modulos\Boletim26Colag\Services\Boletim26ColagService::mediaComRecuperacaoFinal($media, $rec);
+
+        return $servico::textoAprovado($resultado);
     }
 
     /**

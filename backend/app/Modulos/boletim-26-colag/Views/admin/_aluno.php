@@ -285,8 +285,9 @@ usort($ordemBoletim, static function (string $a, string $b) use ($chaveOrdemAlfa
                     <th class="<?= $cabecaBoletim ?>" rowspan="2" title="Média dos bimestres. O 4º já inclui o ponto extra.">Média</th>
                     <?php if ($exibirRecFinal): ?>
                     <th class="<?= $cabecaBoletim ?>" rowspan="2" title="Recuperação final. Não entra na recuperação do 4º bimestre.">Rec</th>
-                    <th class="<?= $cabecaBoletim ?>" rowspan="2" title="Se a recuperação, com teto 7, for maior que a média, ela substitui a média.">Resultado final</th>
+                    <th class="<?= $cabecaBoletim ?>" rowspan="2" title="Se a soma da média com a rec chega em 10, o resultado vira 7.">Resultado final</th>
                     <?php endif; ?>
+                    <th class="<?= $cabecaBoletim ?>" rowspan="2" title="6,5 ou mais no resultado final.">Aprovado</th>
                     <?php endif; ?>
                 </tr>
                 <tr>
@@ -352,6 +353,7 @@ usort($ordemBoletim, static function (string $a, string $b) use ($chaveOrdemAlfa
                     <td class="px-2 py-2 <?= is_numeric($recFinalBoletim) ? 'nota' : '' ?>"><?= $fmt($recFinalBoletim) ?></td>
                     <td class="px-2 py-2 font-semibold <?= $resultadoBaixo ? 'vermelho' : ($resultadoFinal !== null ? 'nota' : '') ?>"><?= $fmt($resultadoFinal) ?></td>
                     <?php endif; ?>
+                    <td class="px-2 py-2 font-semibold <?= $resultadoFinal !== null && $resultadoFinal >= 6.5 ? 'nota' : '' ?>"><?= htmlspecialchars(\App\Modulos\Boletim26Colag\Services\Boletim26ColagService::textoAprovado($resultadoFinal), ENT_QUOTES, 'UTF-8') ?></td>
                     <?php endif; ?>
                 </tr>
                 <?php endforeach; ?>

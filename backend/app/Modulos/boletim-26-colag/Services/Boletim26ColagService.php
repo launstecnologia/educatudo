@@ -44,6 +44,12 @@ class Boletim26ColagService
     /** @var array<string, array<int, array<string, float>>> */
     private array $cacheResultadoOficial = [];
 
+    /** @var array<string, array<string, float>> */
+    private array $cacheRecFinalOficial = [];
+
+    /** @var array<string, float> */
+    private array $recFinalDaUltimaLeitura = [];
+
     /** @var array<int, list<array{materia_id:int,componente:string,periodo:int,nota:?float,faltas:?int,ano:int}>> */
     private array $cacheChegadaMeioAno = [];
 
@@ -939,6 +945,8 @@ class Boletim26ColagService
     public function resultadosPorBimestre(int $alunoId, int $turmaId, int $ano, bool $comBonusAdmin = false): array
     {
         if (!self::ativo() || $alunoId <= 0 || $ano < 2000) {
+            $this->recFinalDaUltimaLeitura = [];
+
             return [];
         }
         $bonusAnterior = $this->bonusAdminQuartoBimestre;
@@ -949,6 +957,7 @@ class Boletim26ColagService
             $turmaId = (int) (new AlunoTurmaResolver())->getTurmaPrincipal($alunoId);
         }
         if ($turmaId <= 0) {
+            $this->recFinalDaUltimaLeitura = [];
             $this->bonusAdminQuartoBimestre = $bonusAnterior;
             $this->jornadaAte = $jornadaAnterior;
 
@@ -959,24 +968,39 @@ class Boletim26ColagService
             . ':b' . ($comBonusAdmin ? '1' : '0');
         try {
             if (isset($this->cacheResultadoOficial[$chave])) {
+                $this->recFinalDaUltimaLeitura = $this->cacheRecFinalOficial[$chave] ?? [];
+
                 return $this->cacheResultadoOficial[$chave];
             }
             $turma = $this->turmaPorId($this->turmasMedio(), $turmaId);
             if ($turma === null) {
+                $this->cacheRecFinalOficial[$chave] = [];
+                $this->recFinalDaUltimaLeitura = [];
+
                 return $this->cacheResultadoOficial[$chave] = [];
             }
             $mapa = [];
+            $recMap = [];
             for ($bimestre = 1; $bimestre <= 4; $bimestre++) {
                 $demo = $this->montarBimestre($turma, $alunoId, $bimestre, $ano);
                 $porChave = [];
                 foreach (is_array($demo['blocos'] ?? null) ? $demo['blocos'] : [] as $bloco) {
                     foreach (is_array($bloco['linhas'] ?? null) ? $bloco['linhas'] : [] as $linha) {
+                        $mid = (int) ($linha['materia_id'] ?? 0);
+                        $nome = $this->chave((string) ($linha['nome'] ?? ''));
+                        if (is_numeric($linha['rec_final'] ?? null)) {
+                            $rec = (float) $linha['rec_final'];
+                            if ($mid > 0) {
+                                $recMap['id:' . $mid] = $rec;
+                            }
+                            if ($nome !== '') {
+                                $recMap['nome:' . $nome] = $rec;
+                            }
+                        }
                         if (!is_numeric($linha['resultado'] ?? null)) {
                             continue;
                         }
                         $valor = (float) $linha['resultado'];
-                        $mid = (int) ($linha['materia_id'] ?? 0);
-                        $nome = $this->chave((string) ($linha['nome'] ?? ''));
                         if ($mid > 0) {
                             $porChave['id:' . $mid] = $valor;
                         }
@@ -987,6 +1011,8 @@ class Boletim26ColagService
                 }
                 $mapa[$bimestre] = $porChave;
             }
+            $this->cacheRecFinalOficial[$chave] = $recMap;
+            $this->recFinalDaUltimaLeitura = $recMap;
 
             return $this->cacheResultadoOficial[$chave] = $mapa;
         } finally {
@@ -1013,6 +1039,46 @@ class Boletim26ColagService
         }
 
         return null;
+    }
+
+    /**
+     * Recuperação final por matéria, na mesma leitura de resultadosPorBimestre.
+     *
+     * @return array<string, float>
+     */
+    public function recuperacoesFinaisDoAluno(int $alunoId, int $turmaId, int $ano, bool $comBonusAdmin = true): array
+    {
+        $this->resultadosPorBimestre($alunoId, $turmaId, $ano, $comBonusAdmin);
+
+        return $this->recFinalDaUltimaLeitura;
+    }
+
+    /**
+     * @param array<string, float> $recuperacoes
+     */
+    public function buscarRecuperacaoFinal(array $recuperacoes, int $materiaId, string $nome): ?float
+    {
+        if ($materiaId > 0 && isset($recuperacoes['id:' . $materiaId])) {
+            return $recuperacoes['id:' . $materiaId];
+        }
+        $chave = $this->chave($nome);
+        if ($chave !== '' && isset($recuperacoes['nome:' . $chave])) {
+            return $recuperacoes['nome:' . $chave];
+        }
+
+        return null;
+    }
+
+    /**
+     * 6,5 ou mais no resultado final: Aprovado. Abaixo, ou sem nota, um traço.
+     */
+    public static function textoAprovado(?float $resultado): string
+    {
+        if ($resultado === null || $resultado < 6.5) {
+            return '-';
+        }
+
+        return 'Aprovado';
     }
 
     /**

@@ -41,4 +41,12 @@ class Boletim26ColagRecuperacaoFinalTest extends TestCase
         $this->assertSame(7.0, Boletim26ColagService::mediaComRecuperacaoFinal(6.5, 7.0));
         $this->assertSame(7.0, Boletim26ColagService::mediaComRecuperacaoFinal(6.5, 6.6));
     }
+
+    public function testAprovadoAPartirDeSeisEMeio(): void
+    {
+        $this->assertSame('Aprovado', Boletim26ColagService::textoAprovado(6.5));
+        $this->assertSame('Aprovado', Boletim26ColagService::textoAprovado(7.0));
+        $this->assertSame('-', Boletim26ColagService::textoAprovado(6.0));
+        $this->assertSame('-', Boletim26ColagService::textoAprovado(null));
+    }
 }

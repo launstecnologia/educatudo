@@ -816,21 +816,34 @@ class ModeloDocumentoService
             $periodos = ['1º Bimestre', '2º Bimestre', '3º Bimestre', '4º Bimestre', 'FINAL'];
         }
         $nPer = count($periodos);
-        $colspan = 1 + ($nPer * 2);
+        $temAprovado = false;
+        foreach ($linhas as $rowAprovado) {
+            if (is_array($rowAprovado) && array_key_exists('aprovado', $rowAprovado)) {
+                $temAprovado = true;
+                break;
+            }
+        }
+        $colspan = 1 + ($nPer * 2) + ($temAprovado ? 1 : 0);
         $ehColunaFinal = static function (int $i) use ($periodos): bool {
             $rotulo = mb_strtolower(trim((string) ($periodos[$i] ?? '')), 'UTF-8');
 
             return $rotulo === 'final';
         };
 
-        $larguraNota = $nPer > 0 ? (66 / ($nPer * 2)) : 8;
-        $colgroup = '<colgroup><col class="comp" style="width:34%">';
+        $larguraComp = $temAprovado ? 26 : 34;
+        $larguraAprovado = $temAprovado ? 12 : 0;
+        $resto = 100 - $larguraComp - $larguraAprovado;
+        $larguraNota = $nPer > 0 ? ($resto / ($nPer * 2)) : 8;
+        $colgroup = '<colgroup><col class="comp" style="width:' . $larguraComp . '%">';
         for ($i = 0; $i < $nPer * 2; $i++) {
             $colgroup .= '<col style="width:' . number_format($larguraNota, 2, '.', '') . '%">';
         }
+        if ($temAprovado) {
+            $colgroup .= '<col class="aprovado" style="width:' . $larguraAprovado . '%">';
+        }
         $colgroup .= '</colgroup>';
         $html = '<table class="quadro-notas dados">' . $colgroup . '<thead><tr>'
-            . self::thQuadro('Componente', ' class="comp" rowspan="2" style="width:34%"', '#9ca3af');
+            . self::thQuadro('Componente', ' class="comp" rowspan="2" style="width:' . $larguraComp . '%"', '#9ca3af');
         foreach ($periodos as $i => $rotulo) {
             $final = $ehColunaFinal((int) $i);
             $html .= self::thQuadro(
@@ -838,6 +851,9 @@ class ModeloDocumentoService
                 ' colspan="2"' . ($final ? ' class="final"' : ''),
                 $final ? '#6b7280' : '#9ca3af'
             );
+        }
+        if ($temAprovado) {
+            $html .= self::thQuadro('Aprovado', ' class="aprovado" rowspan="2"', '#9ca3af');
         }
         $html .= '</tr><tr>';
         for ($i = 0; $i < $nPer; $i++) {
@@ -871,6 +887,14 @@ class ModeloDocumentoService
                     $tdAttr = ' class="' . $cls . '" bgcolor="' . $tdBg . '" style="background-color:' . $tdBg . ';"';
                     $html .= '<td' . $tdAttr . '>' . htmlspecialchars($nota, ENT_QUOTES, 'UTF-8') . '</td>'
                         . '<td' . $tdAttr . '>' . htmlspecialchars($falta, ENT_QUOTES, 'UTF-8') . '</td>';
+                }
+                if ($temAprovado) {
+                    $textoAprovado = trim((string) ($row['aprovado'] ?? ''));
+                    if ($textoAprovado === '') {
+                        $textoAprovado = '-';
+                    }
+                    $html .= '<td class="num aprovado" bgcolor="' . ($zebra ? '#f8fafc' : '#ffffff') . '" style="background-color:' . ($zebra ? '#f8fafc' : '#ffffff') . ';">'
+                        . htmlspecialchars($textoAprovado, ENT_QUOTES, 'UTF-8') . '</td>';
                 }
                 $html .= '</tr>';
                 $linhaIdx++;
