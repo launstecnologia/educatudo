@@ -14,19 +14,61 @@ foreach ($grupos as $grupoNome) {
     }
 }
 $variasMaterias = count($grupos) > 1;
+$nomeProva = trim((string) ($leitura['prova_titulo'] ?? ''));
+if ($nomeProva === '') {
+    $nomeProva = 'Prova';
+}
+$subtituloRevisao = $variasMaterias ? 'Gabarito com ' . implode(', ', $nomesGrupo) : $nomeProva;
+$caminhoVoltar = (string) ($voltar ?? (($base ?? '') . '/provas/' . $provaId));
+$ehAdmin = str_contains((string) ($base ?? ''), '/admin/');
+$blocoId = 0;
+if (preg_match('#/blocos/(\d+)#', $caminhoVoltar, $encontradoBloco) === 1) {
+    $blocoId = (int) $encontradoBloco[1];
+}
+$trilhaRevisao = [];
+if ($ehAdmin && $blocoId > 0) {
+    $trilhaRevisao = \App\Modulos\EventosAvaliativos\Services\RetornoListaProva::trilhaParaBloco($blocoId, $nomeProva);
+    $ultimo = array_key_last($trilhaRevisao);
+    if ($ultimo !== null) {
+        $trilhaRevisao[$ultimo]['url'] = '/admin/provas/blocos/' . $blocoId . '/gerenciar';
+    }
+    $trilhaRevisao[] = ['rotulo' => 'Ler gabaritos', 'url' => $caminhoVoltar];
+    $trilhaRevisao[] = ['rotulo' => 'Revisar leitura'];
+} elseif ($ehAdmin) {
+    $trilhaRevisao = [
+        ['rotulo' => 'Acadêmico', 'url' => '/admin/academico'],
+        ['rotulo' => $nomeProva, 'url' => $caminhoVoltar],
+        ['rotulo' => 'Revisar leitura'],
+    ];
+}
+$page_header_title = 'Revisar leitura';
+$page_header_subtitle = $subtituloRevisao;
+$page_header_icon = 'fa-solid fa-barcode';
+$page_header_actions = '';
+if ($trilhaRevisao !== []) {
+    $trilhaItens = \App\Helpers\TrilhaAdmin::montar('', 'Revisar leitura', $trilhaRevisao);
+} else {
+    $trilhaItens = [
+        ['rotulo' => 'Início', 'url' => URL . '/professor/dashboard'],
+        ['rotulo' => $nomeProva, 'url' => URL . $caminhoVoltar],
+        ['rotulo' => 'Revisar leitura'],
+    ];
+}
+$btnVoltarRevisao = 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-gray-300 bg-white text-gray-700 text-sm font-medium hover:bg-gray-50';
 ?>
+<div class="[&>div]:!mb-2">
+<?php include dirname(__DIR__, 4) . '/Views/admin/_partials/page_header_list.php'; ?>
+</div>
+<hr class="border-0 border-t border-gray-200 my-0">
+<div class="py-2.5 flex flex-wrap items-center justify-between gap-2">
+    <a href="<?= htmlspecialchars(URL . $caminhoVoltar, ENT_QUOTES, 'UTF-8') ?>" class="<?= $btnVoltarRevisao ?>">
+        <i class="fa-solid fa-arrow-left text-gray-500 text-xs" aria-hidden="true"></i>
+        Voltar
+    </a>
+</div>
+<hr class="border-0 border-t border-gray-200 mt-0 mb-6">
 <div class="w-full space-y-6">
     <?php require __DIR__ . '/flash.php'; ?>
-
-    <div class="flex flex-wrap items-start justify-between gap-4">
-        <div>
-            <h2 class="text-2xl font-bold text-gray-900 mb-2">Revisar leitura</h2>
-            <p class="text-gray-600"><?= $variasMaterias
-                ? 'Gabarito com ' . htmlspecialchars(implode(', ', $nomesGrupo))
-                : htmlspecialchars((string) ($leitura['prova_titulo'] ?? '')) ?></p>
-        </div>
-        <a href="<?= htmlspecialchars(URL . (string) ($voltar ?? (($base ?? '') . '/provas/' . $provaId))) ?>" class="text-gray-600 hover:text-gray-900">← Voltar</a>
-    </div>
 
     <?php if (!empty($leitura['mensagem']) && ($leitura['status'] ?? '') !== 'confirmada'): ?>
     <div class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"><?= htmlspecialchars((string) $leitura['mensagem']) ?></div>
