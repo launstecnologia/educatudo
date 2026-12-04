@@ -1,0 +1,312 @@
+<?php
+
+namespace App\Modulos\Bancario\Providers\BancoDoBrasil;
+
+use App\Modulos\Bancario\Contracts\AutenticacaoBancariaInterface;
+use App\Modulos\Bancario\Contracts\ProvedorBancarioInterface;
+use App\Modulos\Bancario\Contracts\ProvedorBolePixInterface;
+use App\Modulos\Bancario\Contracts\ProvedorBoletoInterface;
+use App\Modulos\Bancario\Contracts\TransporteApiBancario;
+use App\Modulos\Bancario\DTO\CapacidadesProvedor;
+use App\Modulos\Bancario\DTO\ContextoIntegracao;
+use App\Modulos\Bancario\DTO\DetalheBoletoConsultado;
+use App\Modulos\Bancario\DTO\PagadorBoleto;
+use App\Modulos\Bancario\DTO\PedidoEmissao;
+use App\Modulos\Bancario\DTO\ResultadoProvedor;
+use App\Modulos\Bancario\Enums\AmbienteBancario;
+use App\Modulos\Bancario\Exceptions\BancarioException;
+use App\Modulos\Bancario\Servicos\LeitorDecimalJson;
+
+/**
+ * Registra boleto ou BolePix no sandbox com um único POST /boletos.
+ */
+final class ProvedorCobrancaBancoDoBrasil implements ProvedorBancarioInterface, AutenticacaoBancariaInterface, ProvedorBoletoInterface, ProvedorBolePixInterface
+{
+    private readonly DescritorBancoDoBrasil $descritor;
+
+    /**
+     * @param array<string,string> $configuracao
+     */
+    public function __construct(
+        private readonly array $configuracao,
+        private readonly ClienteOAuthBancoDoBrasil $oauth,
+        private readonly TransporteApiBancario $transporte,
+        private readonly MontadorRegistroBoleto $montador = new MontadorRegistroBoleto()
+    ) {
+        $this->descritor = new DescritorBancoDoBrasil();
+    }
+
+    public function codigo(): string
+    {
+        return $this->descritor->codigo();
+    }
+
+    public function capacidades(AmbienteBancario $ambiente): CapacidadesProvedor
+    {
+        return $this->descritor->capacidades($ambiente);
+    }
+
+    public function esquemaConfiguracao(): array
+    {
+        return $this->descritor->esquemaConfiguracao();
+    }
+
+    public function validarConfiguracao(array $configuracao): array
+    {
+        return $this->descritor->validarConfiguracao($configuracao);
+    }
+
+    public function testarConexao(ContextoIntegracao $contexto, array $configuracao): ResultadoProvedor
+    {
+        return $this->descritor->testarConexao($contexto, $configuracao);
+    }
+
+    public function urlDoToken(AmbienteBancario $ambiente): string
+    {
+        return $this->descritor->urlDoToken($ambiente);
+    }
+
+    public function escopos(AmbienteBancario $ambiente): array
+    {
+        return $this->descritor->escopos($ambiente);
+    }
+
+    public function comPagador(PagadorBoleto $pagador): self
+    {
+        $novo = new self($this->configuracao, $this->oauth, $this->transporte, $this->montador);
+        $novo->pagador = $pagador;
+        return $novo;
+    }
+
+    private ?PagadorBoleto $pagador = null;
+
+    public function temPagador(): bool
+    {
+        return $this->pagador instanceof PagadorBoleto;
+    }
+
+    public function registrarBoleto(ContextoIntegracao $contexto, PedidoEmissao $pedido, string $chaveIdempotencia): ResultadoProvedor
+    {
+        return $this->registrar($contexto, $pedido, false);
+    }
+
+    public function registrarBolePix(ContextoIntegracao $contexto, PedidoEmissao $pedido, string $chaveIdempotencia): ResultadoProvedor
+    {
+        return $this->registrar($contexto, $pedido, true);
+    }
+
+    public function consultarBoleto(ContextoIntegracao $contexto, string $chaveIdempotencia): ResultadoProvedor
+    {
+        if ($contexto->ambiente !== AmbienteBancario::Sandbox) {
+            return new ResultadoProvedor(false, 'recusado', false);
+        }
+        if (!preg_match('/^\d{20}$/', $chaveIdempotencia)) {
+            throw new BancarioException('consulta_sem_identificador', 'A consulta de sandbox precisa do nosso número de 20 dígitos.');
+        }
+        try {
+            $url = TransporteCurlCobrancaBancoDoBrasil::host() . '/boletos/' . $chaveIdempotencia . '?' . $this->query([
+                'numeroConvenio' => $this->convenio(),
+            ]);
+            $resposta = $this->transporte->enviar('GET', $url, null, [
+                'Authorization' => $this->autorizacao($contexto),
+            ]);
+        } catch (BancarioException $e) {
+            return new ResultadoProvedor(false, $this->tipoDaExcecao($e), false);
+        }
+        if ($resposta['timeout'] !== null) {
+            return new ResultadoProvedor(false, 'timeout_' . $resposta['timeout'], false);
+        }
+        if ((int) $resposta['status'] === 404) {
+            return new ResultadoProvedor(false, 'nao_encontrado', false);
+        }
+        if ((int) $resposta['status'] !== 200) {
+            return $this->falhaHttp((int) $resposta['status']);
+        }
+        $json = json_decode($resposta['corpo'], true);
+        if (!is_array($json)) {
+            return new ResultadoProvedor(false, 'resposta_invalida', false);
+        }
+        return new ResultadoProvedor(
+            true,
+            null,
+            true,
+            $chaveIdempotencia,
+            $chaveIdempotencia,
+            $this->texto($json['codigoLinhaDigitavel'] ?? null),
+            $this->texto($json['textoCodigoBarrasTituloCobranca'] ?? null),
+            null,
+            null,
+            'consultado'
+        );
+    }
+
+    public function detalhar(ContextoIntegracao $contexto, string $nossoNumero): DetalheBoletoConsultado
+    {
+        if ($contexto->ambiente !== AmbienteBancario::Sandbox) {
+            return new DetalheBoletoConsultado(false, null, null, 'recusado');
+        }
+        if (!preg_match('/^\d{20}$/', $nossoNumero)) {
+            return new DetalheBoletoConsultado(false, null, null, 'consulta_sem_identificador');
+        }
+        try {
+            $url = TransporteCurlCobrancaBancoDoBrasil::host() . '/boletos/' . $nossoNumero . '?' . $this->query([
+                'numeroConvenio' => $this->convenio(),
+            ]);
+            $resposta = $this->transporte->enviar('GET', $url, null, [
+                'Authorization' => $this->autorizacao($contexto),
+            ]);
+        } catch (BancarioException $e) {
+            return new DetalheBoletoConsultado(false, null, null, $this->tipoDaExcecao($e));
+        }
+        if ($resposta['timeout'] !== null) {
+            return new DetalheBoletoConsultado(false, null, null, 'timeout_' . $resposta['timeout']);
+        }
+        if ((int) $resposta['status'] === 404) {
+            return new DetalheBoletoConsultado(false, null, null, 'nao_encontrado');
+        }
+        if ((int) $resposta['status'] !== 200) {
+            return new DetalheBoletoConsultado(false, null, null, 'recusado');
+        }
+        try {
+            $valor = LeitorDecimalJson::decimal($resposta['corpo'], 'valorPagoSacado');
+            $estado = LeitorDecimalJson::inteiro($resposta['corpo'], 'codigoEstadoTituloCobranca');
+        } catch (BancarioException) {
+            return new DetalheBoletoConsultado(false, null, null, 'resposta_invalida');
+        }
+        if ($valor === null && $estado === null) {
+            return new DetalheBoletoConsultado(false, null, null, 'resposta_invalida');
+        }
+        return new DetalheBoletoConsultado(true, $valor, $estado);
+    }
+
+    public function alterarBoleto(ContextoIntegracao $contexto, string $idExterno): ResultadoProvedor
+    {
+        throw new BancarioException('comunicacao_indisponivel', 'Alteração de boleto fica fora desta fase. Nenhuma cobrança nova foi emitida.');
+    }
+
+    public function baixarBoleto(ContextoIntegracao $contexto, string $idExterno): ResultadoProvedor
+    {
+        throw new BancarioException('comunicacao_indisponivel', 'Baixa de boleto fica fora desta fase. Nenhuma cobrança nova foi emitida.');
+    }
+
+    private function registrar(ContextoIntegracao $contexto, PedidoEmissao $pedido, bool $bolepix): ResultadoProvedor
+    {
+        if ($contexto->ambiente !== AmbienteBancario::Sandbox) {
+            return new ResultadoProvedor(false, 'recusado', false);
+        }
+        if (!$this->pagador instanceof PagadorBoleto) {
+            return new ResultadoProvedor(false, 'recusado', false);
+        }
+        try {
+            $montado = $this->montador->montar($pedido, $this->pagador, $this->configuracao, $bolepix);
+            $json = $this->montador->json($montado['corpo'], $montado['decimais']);
+            $url = TransporteCurlCobrancaBancoDoBrasil::host() . '/boletos?' . $this->query();
+            $resposta = $this->transporte->enviar('POST', $url, $json, [
+                'Authorization' => $this->autorizacao($contexto),
+                'Content-Type' => 'application/json',
+            ]);
+        } catch (BancarioException $e) {
+            return new ResultadoProvedor(false, $this->tipoDaExcecao($e), false);
+        }
+        if ($resposta['timeout'] !== null) {
+            return new ResultadoProvedor(false, 'timeout_' . $resposta['timeout'], false, null, $montado['corpo']['numeroTituloCliente']);
+        }
+        $status = (int) $resposta['status'];
+        if ($status !== 201) {
+            if (in_array($status, [200, 500, 503], true)) {
+                return new ResultadoProvedor(false, 'registro_incerto', false, null, $montado['corpo']['numeroTituloCliente']);
+            }
+            return $this->falhaHttp($status);
+        }
+        $corpo = json_decode($resposta['corpo'], true);
+        if (!is_array($corpo)) {
+            return new ResultadoProvedor(false, 'registro_incerto', false, null, $montado['corpo']['numeroTituloCliente']);
+        }
+        $qr = is_array($corpo['qrCode'] ?? null) ? $corpo['qrCode'] : [];
+        $reservado = $montado['corpo']['numeroTituloCliente'];
+        $devolvido = $this->texto($corpo['numero'] ?? null);
+        $numero = is_string($devolvido) && preg_match('/^\d{20}$/', $devolvido) ? $devolvido : $reservado;
+        return new ResultadoProvedor(
+            true,
+            null,
+            true,
+            $numero,
+            $numero,
+            $this->texto($corpo['linhaDigitavel'] ?? null),
+            $this->texto($corpo['codigoBarraNumerico'] ?? null),
+            $this->texto($qr['emv'] ?? null),
+            null,
+            'registrado'
+        );
+    }
+
+    private function autorizacao(ContextoIntegracao $contexto): string
+    {
+        return $this->oauth->cabecalhoAutorizacao(
+            $contexto->ambiente,
+            $contexto->tenantRef,
+            $contexto->integracaoId,
+            $contexto->versaoCredencial,
+            (string) ($this->configuracao['client_id'] ?? ''),
+            (string) ($this->configuracao['client_secret'] ?? '')
+        );
+    }
+
+    /**
+     * @param array<string,int|string> $extra
+     */
+    private function query(array $extra = []): string
+    {
+        return http_build_query(['gw-dev-app-key' => $this->appKey()] + $extra);
+    }
+
+    private function appKey(): string
+    {
+        $chave = trim((string) ($this->configuracao['gw-dev-app-key'] ?? ''));
+        if (!preg_match('/^[0-9A-Fa-f]{31}$/', $chave)) {
+            throw new BancarioException('configuracao_incompleta', 'A app key do contrato tem 31 caracteres hexadecimais. Nenhuma cobrança foi emitida.');
+        }
+        return $chave;
+    }
+
+    private function convenio(): int
+    {
+        $valor = trim((string) ($this->configuracao['numeroConvenio'] ?? ''));
+        if (!preg_match('/^\d+$/', $valor)) {
+            throw new BancarioException('configuracao_incompleta', 'numeroConvenio precisa ser numérico.');
+        }
+        $numero = (int) $valor;
+        if ($numero < 1 || $numero > 9999999) {
+            throw new BancarioException('configuracao_incompleta', 'numeroConvenio está fora do intervalo do contrato.');
+        }
+        return $numero;
+    }
+
+    private function falhaHttp(int $status): ResultadoProvedor
+    {
+        if ($status === 401 || $status === 403) {
+            return new ResultadoProvedor(false, 'credencial', false);
+        }
+        if ($status === 429) {
+            return new ResultadoProvedor(false, 'rate_limit', false);
+        }
+        return new ResultadoProvedor(false, 'recusado', false);
+    }
+
+    private function tipoDaExcecao(BancarioException $e): string
+    {
+        if (in_array($e->codigo, ['configuracao_incompleta', 'falha_credencial', 'token_invalido', 'token_ausente', 'oauth_apenas_sandbox'], true)) {
+            return 'credencial';
+        }
+        return 'recusado';
+    }
+
+    private function texto(mixed $valor): ?string
+    {
+        if (!is_string($valor) && !is_int($valor)) {
+            return null;
+        }
+        $texto = trim((string) $valor);
+        return $texto === '' ? null : $texto;
+    }
+}

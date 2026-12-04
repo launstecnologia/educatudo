@@ -10,7 +10,7 @@ $csrf_token = $csrf_token ?? '';
 <div class="max-w-3xl mx-auto space-y-8">
     <div>
         <h1 class="text-2xl font-bold text-slate-900"><?= htmlspecialchars($page_title ?? 'Asaas') ?></h1>
-        <p class="text-slate-600 mt-1 text-sm">API key, ambiente e token do webhook. A chave nunca é exibida após salvar.</p>
+        <p class="text-slate-600 mt-1 text-sm">API key, ambiente e token do webhook. A chave nunca é exibida após salvar. Esta conta cobra o EducaTudo. O Asaas da escola fica no <a class="underline" href="<?= URL ?>/master/bancario">catálogo bancário</a>.</p>
     </div>
 
     <?php if (!empty($flash['message'])): ?>

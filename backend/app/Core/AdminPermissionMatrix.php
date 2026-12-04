@@ -16,9 +16,10 @@ class AdminPermissionMatrix
      */
     public static function adminPerfisPermissaoTableExists($db): bool
     {
-        static $cache = [];
-        $tenantKey = defined('TENANT_ID') ? ('t' . TENANT_ID) : 'no_tenant';
-        if (array_key_exists($tenantKey, $cache)) {
+        static $cache;
+        $cache ??= new \WeakMap();
+        $tenantKey = $db;
+        if (isset($cache[$tenantKey])) {
             return $cache[$tenantKey];
         }
         try {
@@ -109,6 +110,25 @@ class AdminPermissionMatrix
                 '/admin/finance',
                 '/admin/financeiro',
             ]],
+            'bancario_logs' => ['label' => 'Bancário — Logs', 'prefixes' => ['/admin/finance/bancario/logs']],
+            'bancario_perfis' => ['label' => 'Bancário — Perfis de cobrança', 'prefixes' => ['/admin/finance/bancario/perfis']],
+            'bancario_rotas' => ['label' => 'Bancário — Rotas de recebimento', 'prefixes' => ['/admin/finance/bancario/rotas']],
+            'bancario_teste' => ['label' => 'Bancário — Testar conexão', 'prefixes' => ['/admin/finance/bancario/testar']],
+            'bancario_ativacao' => ['label' => 'Bancário — Ativar integração', 'prefixes' => [
+                '/admin/finance/bancario/ativar',
+                '/admin/finance/bancario/suspender',
+            ]],
+            'bancario_credenciais' => ['label' => 'Bancário — Credenciais', 'prefixes' => [
+                '/admin/finance/bancario/salvar',
+                '/admin/finance/bancario/nova',
+            ]],
+            'bancario_cobrancas' => ['label' => 'Bancário — Cobranças', 'prefixes' => [
+                '/admin/finance/bancario/sandbox',
+            ]],
+            'bancario_conciliacao' => ['label' => 'Bancário — Conciliação', 'prefixes' => []],
+            'bancario_devolucoes' => ['label' => 'Bancário — Devoluções', 'prefixes' => []],
+            'bancario_webhooks' => ['label' => 'Bancário — Webhooks', 'prefixes' => []],
+            'bancario' => ['label' => 'Integração bancária', 'prefixes' => ['/admin/finance/bancario']],
             'financeiro_relatorio_pagantes' => ['label' => 'Relatório Pagantes', 'prefixes' => ['/admin/financeiro/relatorio-pagantes']],
             'educashop' => ['label' => 'EducaShop', 'prefixes' => ['/admin/educashop']],
 
@@ -226,7 +246,12 @@ class AdminPermissionMatrix
                 'notificacoes', 'notificacoes_push',
             ]],
             'conteudo' => ['label' => 'Conteúdo', 'items' => ['arquivos', 'educahits_portal', 'apostilas_ia', 'apostilas', 'expo_colag']],
-            'financeiro' => ['label' => 'Financeiro', 'items' => ['financeiro_dashboard', 'financeiro_relatorio_pagantes']],
+            'financeiro' => ['label' => 'Financeiro', 'items' => [
+                'financeiro_dashboard', 'financeiro_relatorio_pagantes',
+                'bancario', 'bancario_credenciais', 'bancario_teste', 'bancario_ativacao',
+                'bancario_rotas', 'bancario_perfis', 'bancario_logs',
+                'bancario_cobrancas', 'bancario_conciliacao', 'bancario_devolucoes', 'bancario_webhooks',
+            ]],
             'educashop_grupo' => ['label' => 'EducaShop', 'items' => ['educashop']],
             'secretaria' => ['label' => 'Secretaria', 'items' => [
                 'censo_escolar', 'diario_classe', 'faltas', 'presenca', 'carteirinha',
@@ -304,7 +329,12 @@ class AdminPermissionMatrix
                     'relatorio_avaliacoes', 'tab_relatorio', 'tab_provas', 'tab_notas',
                 ]);
             case 'financeiro':
-                return self::onlyModules($all, ['dashboard', 'financeiro_dashboard', 'financeiro_relatorio_pagantes', 'educashop', 'pacotes_creditos', 'tab_relatorio']);
+                return self::onlyModules($all, [
+                    'dashboard', 'financeiro_dashboard', 'financeiro_relatorio_pagantes', 'educashop', 'pacotes_creditos', 'tab_relatorio',
+                    'bancario', 'bancario_credenciais', 'bancario_teste', 'bancario_ativacao',
+                    'bancario_rotas', 'bancario_perfis', 'bancario_logs',
+                    'bancario_cobrancas', 'bancario_conciliacao', 'bancario_devolucoes', 'bancario_webhooks',
+                ]);
             case 'secretaria':
                 return self::onlyModules($all, [
                     'dashboard', 'alunos', 'ano_letivo', 'curso', 'series', 'matriz_curricular', 'regras_academicas', 'resultados_finais', 'vida_escolar', 'salas', 'turmas',
@@ -364,6 +394,21 @@ class AdminPermissionMatrix
             }
             if (isset($base[$moduleKey])) {
                 $sanitized[$moduleKey] = $base[$moduleKey];
+            }
+        }
+
+        $herdaFinanceiro = $sanitized['financeiro_dashboard'] ?? null;
+        if (is_array($herdaFinanceiro)) {
+            foreach (self::chavesBancario() as $chaveBancaria) {
+                if (isset($raw[$chaveBancaria]) && is_array($raw[$chaveBancaria])) {
+                    continue;
+                }
+                $sanitized[$chaveBancaria] = [
+                    'visualizar' => !empty($herdaFinanceiro['visualizar']),
+                    'cadastrar' => !empty($herdaFinanceiro['cadastrar']),
+                    'alterar' => !empty($herdaFinanceiro['alterar']),
+                    'excluir' => !empty($herdaFinanceiro['excluir']),
+                ];
             }
         }
 
@@ -546,6 +591,24 @@ class AdminPermissionMatrix
         $efetivas = $sanitized === [] ? $base : $sanitized;
 
         return self::aplicarRestricaoZConfiguracao($perfil, $efetivas);
+    }
+
+    /** @return list<string> */
+    public static function chavesBancario(): array
+    {
+        return [
+            'bancario',
+            'bancario_credenciais',
+            'bancario_teste',
+            'bancario_ativacao',
+            'bancario_rotas',
+            'bancario_perfis',
+            'bancario_logs',
+            'bancario_cobrancas',
+            'bancario_conciliacao',
+            'bancario_devolucoes',
+            'bancario_webhooks',
+        ];
     }
 
     /**

@@ -50,6 +50,8 @@ $router->get('/master/creditos-catalogo/planos/{id}/dados', 'Master/MasterCredit
 $router->post('/master/creditos-catalogo/planos/salvar', 'Master/MasterCreditosCatalogoController@planoSalvar');
 $router->post('/master/creditos-catalogo/planos/toggle', 'Master/MasterCreditosCatalogoController@planoToggle');
 $router->get('/master/asaas', 'Master/MasterAsaasConfigController@index');
+$router->get('/master/bancario', 'Master/MasterBancarioController@index');
+$router->post('/master/bancario/habilitar', 'Master/MasterBancarioController@habilitar');
 $router->post('/master/asaas/salvar', 'Master/MasterAsaasConfigController@salvar');
 $router->post('/master/asaas/reconciliar', 'Master/MasterAsaasConfigController@reconciliar');
 $router->get('/master/asaas/reconciliar-cron', 'Master/MasterAsaasConfigController@reconciliarCron');

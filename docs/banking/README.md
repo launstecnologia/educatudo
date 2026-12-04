@@ -1,0 +1,2 @@
+# EducaTudo — Integração bancária v2
+Extraia esta pasta na raiz do repositório. Abra PROMPT_CURSOR.md no Cursor Agent e solicite sua execução. SPEC.md é a especificação vinculante; CONTRATOS_BB.md inventaria os contratos oficiais incluídos em docs/banking; ACEITE.md contém gates. Fase 01 inventariada; iniciar Fase 02 exclusivamente. Documentação de webhook operacional e homologação ainda pendentes. Não inserir credenciais no repositório.

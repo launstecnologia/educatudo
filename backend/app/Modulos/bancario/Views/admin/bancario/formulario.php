@@ -1,0 +1,183 @@
+<?php
+$esc = static fn($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
+$formulario = $formulario ?? null;
+$instituicoes = $instituicoes ?? [];
+$csrf_token = $csrf_token ?? '';
+$editando = is_array($formulario);
+$valor = static function (string $chave, string $padrao = '') use ($formulario): string {
+    if (!is_array($formulario)) {
+        return $padrao;
+    }
+    if (isset($formulario[$chave]) && !is_array($formulario[$chave])) {
+        return (string) $formulario[$chave];
+    }
+    return (string) ($formulario['configuracoes'][$chave] ?? $padrao);
+};
+$marcado = static function (string $chave) use ($formulario): bool {
+    return is_array($formulario) && !empty($formulario['capacidades'][$chave]);
+};
+$segredos = is_array($formulario) ? ($formulario['segredos'] ?? []) : [];
+$ativo = 'integracoes';
+include __DIR__ . '/_topo.php';
+?>
+<form method="post" action="<?= URL ?>/admin/finance/bancario/salvar" class="w-full space-y-6 mt-6" autocomplete="off">
+    <input type="hidden" name="_token" value="<?= $esc($csrf_token) ?>">
+    <?php if ($editando): ?>
+    <input type="hidden" name="id" value="<?= (int) $formulario['id'] ?>">
+    <input type="hidden" name="provedor_codigo" value="<?= $esc($formulario['provedor_codigo']) ?>">
+    <input type="hidden" name="ambiente" value="<?= $esc($formulario['ambiente']) ?>">
+    <?php endif; ?>
+
+    <section class="rounded-xl border border-gray-200 bg-white shadow-sm w-full overflow-hidden">
+        <div class="flex items-center gap-3 border-b border-gray-200 bg-gray-50 px-5 py-4">
+            <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal-600 text-sm font-semibold text-white">1</span>
+            <div>
+                <p class="text-sm font-semibold text-gray-900">Instituição</p>
+                <p class="text-sm text-gray-500 mt-0.5">Banco do Brasil ou Asaas da própria escola. O Asaas do master não entra aqui.</p>
+            </div>
+        </div>
+        <div class="p-5 grid grid-cols-1 md:grid-cols-2 gap-4">
+            <label class="block text-sm">
+                <span class="font-medium text-gray-700">Nome</span>
+                <input name="nome" required maxlength="120" value="<?= $esc($valor('nome')) ?>" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white">
+            </label>
+            <label class="block text-sm">
+                <span class="font-medium text-gray-700">Instituição</span>
+                <?php if ($editando): ?>
+                <input readonly value="<?= $esc($formulario['provedor_nome']) ?>" class="mt-1 w-full border border-gray-200 rounded-lg px-3 py-2 bg-gray-50">
+                <?php else: ?>
+                <?php if ($instituicoes === []): ?>
+                <p class="mt-1 text-sm text-amber-800">Nenhuma instituição está liberada no catálogo do master.</p>
+                <?php else: ?>
+                <select name="provedor_codigo" required class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white">
+                    <?php foreach ($instituicoes as $item): ?>
+                    <option value="<?= $esc($item['codigo']) ?>"><?= $esc($item['nome']) ?></option>
+                    <?php endforeach; ?>
+                </select>
+                <?php endif; ?>
+                <?php endif; ?>
+            </label>
+            <label class="block text-sm">
+                <span class="font-medium text-gray-700">Ambiente</span>
+                <?php if ($editando): ?>
+                <input readonly value="<?= $esc($formulario['ambiente']) ?>" class="mt-1 w-full border border-gray-200 rounded-lg px-3 py-2 bg-gray-50">
+                <?php else: ?>
+                <select name="ambiente" required class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white">
+                    <option value="sandbox">Sandbox</option>
+                    <option value="homologacao">Homologação</option>
+                    <option value="producao">Produção</option>
+                </select>
+                <?php endif; ?>
+            </label>
+            <label class="block text-sm">
+                <span class="font-medium text-gray-700">CPF ou CNPJ do beneficiário</span>
+                <input name="documento" required inputmode="numeric" value="<?= $esc($valor('documento')) ?>" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white">
+            </label>
+            <label class="block text-sm md:col-span-2">
+                <span class="font-medium text-gray-700">Razão social</span>
+                <input name="razao_social" maxlength="160" value="<?= $esc($valor('razao_social')) ?>" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white">
+            </label>
+        </div>
+    </section>
+
+    <section class="rounded-xl border border-gray-200 bg-white shadow-sm w-full overflow-hidden">
+        <div class="flex items-center gap-3 border-b border-gray-200 bg-gray-50 px-5 py-4">
+            <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal-600 text-sm font-semibold text-white">2</span>
+            <div>
+                <p class="text-sm font-semibold text-gray-900">Conta de recebimento</p>
+                <p class="text-sm text-gray-500 mt-0.5">Agência e conta da escola. No Asaas, use a identificação da conta da escola.</p>
+            </div>
+        </div>
+        <div class="p-5 grid grid-cols-1 md:grid-cols-4 gap-4">
+            <label class="block text-sm"><span class="font-medium text-gray-700">Agência</span>
+                <input name="agencia" required maxlength="10" value="<?= $esc($valor('agencia')) ?>" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white">
+            </label>
+            <label class="block text-sm"><span class="font-medium text-gray-700">Dígito</span>
+                <input name="digito_agencia" maxlength="2" value="<?= $esc($valor('digito_agencia')) ?>" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white">
+            </label>
+            <label class="block text-sm"><span class="font-medium text-gray-700">Conta</span>
+                <input name="numero_conta" required maxlength="20" value="<?= $esc($valor('numero_conta')) ?>" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white">
+            </label>
+            <label class="block text-sm"><span class="font-medium text-gray-700">Dígito</span>
+                <input name="digito_conta" maxlength="2" value="<?= $esc($valor('digito_conta')) ?>" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white">
+            </label>
+        </div>
+    </section>
+
+    <section class="rounded-xl border border-gray-200 bg-white shadow-sm w-full overflow-hidden">
+        <div class="flex items-center gap-3 border-b border-gray-200 bg-gray-50 px-5 py-4">
+            <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal-600 text-sm font-semibold text-white">3</span>
+            <div>
+                <p class="text-sm font-semibold text-gray-900">Credenciais</p>
+                <p class="text-sm text-gray-500 mt-0.5">Gravação só de ida. O token de acesso não é pedido: o banco emite o token na fase de conexão.</p>
+            </div>
+        </div>
+        <div class="p-5 space-y-6">
+            <?php if (empty($cofre_pronto)): ?>
+            <p class="text-sm text-amber-800">Sem BANCARIO_ENCRYPTION_KEY a gravação do segredo é recusada.</p>
+            <?php endif; ?>
+            <div>
+                <p class="text-sm font-medium text-gray-900 mb-3">Banco do Brasil</p>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <label class="block text-sm"><span class="font-medium text-gray-700">Convênio</span>
+                        <input name="numeroConvenio" value="<?= $esc($valor('numeroConvenio')) ?>" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white">
+                    </label>
+                    <label class="block text-sm"><span class="font-medium text-gray-700">Carteira</span>
+                        <input name="numeroCarteira" value="<?= $esc($valor('numeroCarteira')) ?>" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white">
+                    </label>
+                    <label class="block text-sm"><span class="font-medium text-gray-700">Variação da carteira</span>
+                        <input name="numeroVariacaoCarteira" value="<?= $esc($valor('numeroVariacaoCarteira')) ?>" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white">
+                    </label>
+                    <label class="block text-sm"><span class="font-medium text-gray-700">Client ID</span>
+                        <input type="password" name="client_id" autocomplete="new-password" placeholder="<?= in_array('client_id', $segredos, true) ? 'Gravado. Deixe em branco para manter.' : '' ?>" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white">
+                    </label>
+                    <label class="block text-sm"><span class="font-medium text-gray-700">Client secret</span>
+                        <input type="password" name="client_secret" autocomplete="new-password" placeholder="<?= in_array('client_secret', $segredos, true) ? 'Gravado. Deixe em branco para manter.' : '' ?>" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white">
+                    </label>
+                    <label class="block text-sm"><span class="font-medium text-gray-700">Developer application key</span>
+                        <input type="password" name="gw-dev-app-key" autocomplete="new-password" placeholder="<?= in_array('gw-dev-app-key', $segredos, true) ? 'Gravado. Deixe em branco para manter.' : '' ?>" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white">
+                    </label>
+                </div>
+            </div>
+            <div>
+                <p class="text-sm font-medium text-gray-900 mb-3">Asaas da escola</p>
+                <label class="block text-sm">
+                    <span class="font-medium text-gray-700">Chave da conta Asaas da escola</span>
+                    <input type="password" name="api_key" autocomplete="new-password" placeholder="<?= in_array('api_key', $segredos, true) ? 'Gravada. Deixe em branco para manter.' : '' ?>" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white">
+                </label>
+            </div>
+            <p class="text-xs text-gray-500">O certificado mTLS do Banco do Brasil entra na fase de conexão. Esta tela não recebe arquivo.</p>
+        </div>
+    </section>
+
+    <section class="rounded-xl border border-gray-200 bg-white shadow-sm w-full overflow-hidden">
+        <div class="flex items-center gap-3 border-b border-gray-200 bg-gray-50 px-5 py-4">
+            <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal-600 text-sm font-semibold text-white">4</span>
+            <div>
+                <p class="text-sm font-semibold text-gray-900">Modalidades</p>
+                <p class="text-sm text-gray-500 mt-0.5">O que a escola pretende receber nesta conta. A rota por finalidade fica na tela de rotas.</p>
+            </div>
+        </div>
+        <div class="p-5 flex flex-wrap gap-6 text-sm text-gray-700">
+            <label class="inline-flex items-center gap-2"><input type="checkbox" name="boleto" value="1" <?= $marcado('boleto') ? 'checked' : '' ?>> Boleto</label>
+            <label class="inline-flex items-center gap-2"><input type="checkbox" name="bolepix" value="1" <?= $marcado('bolepix') ? 'checked' : '' ?>> BolePix</label>
+            <label class="inline-flex items-center gap-2"><input type="checkbox" name="pix" value="1" <?= $marcado('pix') ? 'checked' : '' ?>> Pix</label>
+        </div>
+    </section>
+
+    <section class="rounded-xl border border-gray-200 bg-white shadow-sm w-full overflow-hidden">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 bg-gray-50 px-5 py-4">
+            <div class="flex items-center gap-3">
+                <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal-600 text-sm font-semibold text-white">5</span>
+                <div>
+                    <p class="text-sm font-semibold text-gray-900">Validação</p>
+                    <p class="text-sm text-gray-500 mt-0.5">Salvar deixa a integração em rascunho. Produção só ativa com confirmação na lista. O teste não emite cobrança.</p>
+                </div>
+            </div>
+            <button type="submit" class="btn-primary-custom px-4 py-2 rounded-lg text-sm font-semibold">Salvar integração</button>
+        </div>
+        <div class="p-5 text-sm text-gray-600">
+            Enquanto o módulo estiver desligado para a escola, o checkout atual da loja permanece. A rota EducaShop passa a valer quando a emissão usar o provedor escolhido.
+        </div>
+    </section>
+</form>

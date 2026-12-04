@@ -1,0 +1,288 @@
+<?php
+
+namespace App\Modulos\Bancario\Controllers;
+
+use App\Modulos\Bancario\Catalogo\CatalogoInstituicoes;
+use App\Modulos\Bancario\Exceptions\BancarioException;
+use App\Modulos\Bancario\Repositorios\ConfiguracaoPdo;
+use App\Modulos\Bancario\Seguranca\CofreBancario;
+use App\Modulos\Bancario\Servicos\ServicoConfiguracaoBancaria;
+use App\Modulos\Bancario\Servicos\TesteSandboxService;
+
+if (!class_exists(__NAMESPACE__ . '\\BancarioAdminController', false)) {
+class BancarioAdminController extends \App\Controllers\Admin\AdminBaseController
+{
+    public function index(): void
+    {
+        if (!$this->pronto()) {
+            return;
+        }
+        $servico = $this->servico();
+        $this->tela('admin/bancario/index', 'Integração bancária', [
+            'integracoes' => $servico->listar(),
+            'cofre_pronto' => $this->cofrePronto(),
+        ]);
+    }
+
+    public function nova(): void
+    {
+        if (!$this->pronto()) {
+            return;
+        }
+        $servico = $this->servico();
+        $id = (int) ($_GET['id'] ?? 0);
+        $formulario = $id > 0 ? $servico->formulario($id) : null;
+        if ($id > 0 && $formulario === null) {
+            $this->setFlashMessage('Integração não encontrada.', 'error');
+            $this->redirect('/admin/finance/bancario');
+        }
+        $this->tela('admin/bancario/formulario', $id > 0 ? 'Editar integração' : 'Nova integração', [
+            'formulario' => $formulario,
+            'instituicoes' => $servico->instituicoesNaTela(),
+            'cofre_pronto' => $this->cofrePronto(),
+        ]);
+    }
+
+    public function salvar(): void
+    {
+        if (!$this->pronto() || !$this->postValido()) {
+            return;
+        }
+        try {
+            $resultado = $this->servico()->gravar($_POST, CofreBancario::doAmbiente(), CofreBancario::referenciaTenant(), $this->atorId());
+            $this->setFlashMessage('Integração gravada. Os segredos não são exibidos novamente.', 'success');
+            $this->redirect('/admin/finance/bancario/nova?id=' . $resultado['id']);
+        } catch (BancarioException $e) {
+            $this->setFlashMessage($e->getMessage(), 'error');
+            $id = (int) ($_POST['id'] ?? 0);
+            $this->redirect($id > 0 ? '/admin/finance/bancario/nova?id=' . $id : '/admin/finance/bancario/nova');
+        }
+    }
+
+    public function testar(): void
+    {
+        if (!$this->pronto() || !$this->postValido()) {
+            return;
+        }
+        try {
+            $resultado = $this->servico()->testar((int) ($_POST['id'] ?? 0), CofreBancario::doAmbiente(), CofreBancario::referenciaTenant(), $this->atorId());
+            $this->setFlashMessage($resultado['mensagem'], $resultado['ok'] ? 'success' : 'error');
+        } catch (BancarioException $e) {
+            $this->setFlashMessage($e->getMessage(), 'error');
+        }
+        $this->redirect('/admin/finance/bancario');
+    }
+
+    public function ativar(): void
+    {
+        if (!$this->pronto() || !$this->postValido()) {
+            return;
+        }
+        try {
+            $this->servico()->ativar((int) ($_POST['id'] ?? 0), ($_POST['confirmar_producao'] ?? '') === '1', $this->atorId());
+            $this->setFlashMessage('Integração ativada. Nenhuma cobrança foi emitida.', 'success');
+        } catch (BancarioException $e) {
+            $this->setFlashMessage($e->getMessage(), 'error');
+        }
+        $this->redirect('/admin/finance/bancario');
+    }
+
+    public function suspender(): void
+    {
+        if (!$this->pronto() || !$this->postValido()) {
+            return;
+        }
+        try {
+            $this->servico()->suspender((int) ($_POST['id'] ?? 0), $this->atorId());
+            $this->setFlashMessage('Integração suspensa.', 'success');
+        } catch (BancarioException $e) {
+            $this->setFlashMessage($e->getMessage(), 'error');
+        }
+        $this->redirect('/admin/finance/bancario');
+    }
+
+    public function rotas(): void
+    {
+        if (!$this->pronto()) {
+            return;
+        }
+        $servico = $this->servico();
+        $this->tela('admin/bancario/rotas', 'Rotas de recebimento', [
+            'rotas' => $servico->rotas(),
+            'integracoes' => $servico->listar(),
+        ]);
+    }
+
+    public function salvarRota(): void
+    {
+        if (!$this->pronto() || !$this->postValido()) {
+            return;
+        }
+        try {
+            $this->servico()->salvarRota($_POST, $this->atorId());
+            $this->setFlashMessage('Rota gravada. O checkout atual não muda enquanto esta rota não for usada na emissão.', 'success');
+        } catch (BancarioException $e) {
+            $this->setFlashMessage($e->getMessage(), 'error');
+        }
+        $this->redirect('/admin/finance/bancario/rotas');
+    }
+
+    public function perfis(): void
+    {
+        if (!$this->pronto()) {
+            return;
+        }
+        $this->tela('admin/bancario/perfis', 'Perfis de cobrança', [
+            'perfis' => $this->servico()->perfis(),
+        ]);
+    }
+
+    public function salvarPerfil(): void
+    {
+        if (!$this->pronto() || !$this->postValido()) {
+            return;
+        }
+        try {
+            $this->servico()->salvarPerfil($_POST, $this->atorId());
+            $this->setFlashMessage('Perfil de cobrança gravado.', 'success');
+        } catch (BancarioException $e) {
+            $this->setFlashMessage($e->getMessage(), 'error');
+        }
+        $this->redirect('/admin/finance/bancario/perfis');
+    }
+
+    public function logs(): void
+    {
+        if (!$this->pronto()) {
+            return;
+        }
+        $this->tela('admin/bancario/logs', 'Logs da integração', [
+            'logs' => $this->servico()->logs(),
+        ]);
+    }
+
+    public function sandbox(): void
+    {
+        if (!$this->pronto()) {
+            return;
+        }
+        $tituloId = (int) ($_GET['titulo'] ?? 0);
+        $titulo = $tituloId > 0 ? (new TesteSandboxService())->tituloSandbox($tituloId, $this->db->getPdo()) : null;
+        $this->tela('admin/bancario/sandbox', 'Teste de sandbox', [
+            'integracoes' => $this->integracoesSandbox(),
+            'titulo' => $titulo,
+            'cofre_pronto' => $this->cofrePronto(),
+        ]);
+    }
+
+    public function emitirSandbox(): void
+    {
+        if (!$this->pronto() || !$this->postValido()) {
+            return;
+        }
+        try {
+            $retorno = (new TesteSandboxService())->emitir($_POST, $this->db->getPdo(), CofreBancario::referenciaTenant());
+            $mensagem = match ($retorno['situacao']) {
+                'reutilizado' => 'Este teste já estava registrado no sandbox. Nenhuma cobrança nova foi emitida.',
+                'emitido' => 'Boleto de sandbox registrado. Nenhuma mensalidade foi quitada.',
+                'desconhecido' => 'O sandbox não confirmou o registro. Consulte este título antes de emitir de novo. Nenhuma mensalidade foi quitada.',
+                default => 'O sandbox não registrou o boleto. Nenhuma mensalidade foi quitada.',
+            };
+            $this->setFlashMessage($mensagem, in_array($retorno['situacao'], ['emitido', 'reutilizado'], true) ? 'success' : 'error');
+            $this->redirect('/admin/finance/bancario/sandbox?titulo=' . (int) $retorno['titulo']['id']);
+        } catch (BancarioException $e) {
+            $this->setFlashMessage($e->getMessage(), 'error');
+            $this->redirect('/admin/finance/bancario/sandbox');
+        }
+    }
+
+    public function consultarSandbox(): void
+    {
+        if (!$this->pronto() || !$this->postValido()) {
+            return;
+        }
+        $tituloId = (int) ($_POST['titulo_id'] ?? 0);
+        try {
+            (new TesteSandboxService())->consultar($tituloId, $this->db->getPdo(), CofreBancario::referenciaTenant());
+            $this->setFlashMessage('Consulta de sandbox concluída. Nenhuma mensalidade foi quitada.', 'success');
+        } catch (BancarioException $e) {
+            $this->setFlashMessage($e->getMessage(), 'error');
+        }
+        $this->redirect('/admin/finance/bancario/sandbox?titulo=' . $tituloId);
+    }
+
+    /** @return list<array<string,mixed>> */
+    private function integracoesSandbox(): array
+    {
+        $lista = [];
+        foreach ($this->servico()->listar() as $linha) {
+            if ($linha['provedor_codigo'] === 'banco_do_brasil' && $linha['ambiente'] === 'sandbox' && $linha['status'] !== 'suspenso') {
+                $lista[] = $linha;
+            }
+        }
+        return $lista;
+    }
+
+    private function servico(): ServicoConfiguracaoBancaria
+    {
+        $master = ($GLOBALS['_educatudo_master_pdo'] ?? null) instanceof \PDO ? $GLOBALS['_educatudo_master_pdo'] : null;
+        return new ServicoConfiguracaoBancaria(new ConfiguracaoPdo($this->db->getPdo()), CatalogoInstituicoes::registro(), $master);
+    }
+
+    private function pronto(): bool
+    {
+        $tabela = $this->db->fetch("SHOW TABLES LIKE 'bancario_integracoes'");
+        if (!$tabela) {
+            $this->viewWithLayout('admin', 'admin/bancario/pendente', [
+                'title' => 'Integração bancária — EducaTudo',
+                'page_title' => 'Integração bancária',
+                'user' => $this->auth->getUser(),
+                'current_page' => 'finance',
+                'csrf_token' => $this->generateCsrfToken(),
+            ]);
+            return false;
+        }
+        return true;
+    }
+
+    private function postValido(): bool
+    {
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || !$this->verifyCsrfToken($_POST['_token'] ?? '')) {
+            $this->setFlashMessage('Sessão expirada. Recarregue a página e tente novamente.', 'error');
+            $this->redirect('/admin/finance/bancario');
+            return false;
+        }
+        return true;
+    }
+
+    /** @param array<string,mixed> $dados */
+    private function tela(string $view, string $titulo, array $dados): void
+    {
+        $this->viewWithLayout('admin', $view, $dados + [
+            'title' => $titulo . ' — EducaTudo',
+            'page_title' => $titulo,
+            'user' => $this->auth->getUser(),
+            'current_page' => 'finance',
+            'csrf_token' => $this->generateCsrfToken(),
+            'flash' => $this->getFlashMessage(),
+        ]);
+    }
+
+    private function cofrePronto(): bool
+    {
+        try {
+            CofreBancario::doAmbiente();
+            return true;
+        } catch (BancarioException $e) {
+            return false;
+        }
+    }
+
+    private function atorId(): ?int
+    {
+        $user = $this->auth->getUser();
+        $id = (int) ($user['id'] ?? 0);
+        return $id > 0 ? $id : null;
+    }
+}
+}

@@ -1,0 +1,48 @@
+<?php
+
+namespace App\Modulos\Bancario\Servicos;
+
+use App\Modulos\Bancario\Enums\AmbienteBancario;
+use App\Modulos\Bancario\Providers\BancoDoBrasil\ClienteOAuthBancoDoBrasil;
+use App\Modulos\Bancario\Providers\BancoDoBrasil\ProvedorCobrancaBancoDoBrasil;
+use App\Modulos\Bancario\Providers\BancoDoBrasil\TransporteCurlCobrancaBancoDoBrasil;
+use App\Modulos\Bancario\Repositorios\ConfiguracaoPdo;
+use App\Modulos\Bancario\Seguranca\CofreBancario;
+
+/**
+ * Monta o provedor de sandbox a partir do cofre. Não devolve segredo para fora do objeto.
+ */
+final class MontadorProvedorCobrancaSandbox
+{
+    public function montar(\PDO $tenant, int $integracaoId, string $tenantRef): ?ProvedorCobrancaBancoDoBrasil
+    {
+        $repositorio = new ConfiguracaoPdo($tenant);
+        $linha = $repositorio->obterIntegracao($integracaoId);
+        if ($linha === null || (string) ($linha['provedor_codigo'] ?? '') !== 'banco_do_brasil') {
+            return null;
+        }
+        if ((string) ($linha['ambiente'] ?? '') !== AmbienteBancario::Sandbox->value) {
+            return null;
+        }
+        $config = [];
+        $publicos = json_decode((string) ($linha['configuracoes'] ?? ''), true);
+        if (is_array($publicos)) {
+            foreach ($publicos as $chave => $valor) {
+                if (is_string($valor) || is_int($valor)) {
+                    $config[(string) $chave] = (string) $valor;
+                }
+            }
+        }
+        $cofre = CofreBancario::doAmbiente();
+        foreach ($repositorio->lerSegredos($integracaoId) as $pacote) {
+            $proposito = (string) ($pacote['proposito'] ?? '');
+            $aad = CofreBancario::aad($tenantRef, $integracaoId, AmbienteBancario::Sandbox->value, $proposito);
+            $config[$proposito] = $cofre->decifrar($pacote, $aad);
+        }
+        return new ProvedorCobrancaBancoDoBrasil(
+            $config,
+            ClienteOAuthBancoDoBrasil::padrao(),
+            new TransporteCurlCobrancaBancoDoBrasil()
+        );
+    }
+}
