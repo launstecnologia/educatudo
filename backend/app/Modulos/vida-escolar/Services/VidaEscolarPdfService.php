@@ -789,8 +789,9 @@ class VidaEscolarPdfService
             . '.quadro-notas-wrap .ve-quadro-pdf table.quadro-notas th{'
             . 'text-align:center !important;white-space:nowrap !important;}'
             . '.quadro-notas-wrap .ve-quadro-pdf table.quadro-notas th.comp{text-align:left !important;}'
-            . '.quadro-notas-wrap .ve-quadro-pdf table.quadro-notas th.aprovado,'
-            . '.quadro-notas-wrap .ve-quadro-pdf table.quadro-notas td.aprovado{white-space:nowrap !important;}'
+            . '.quadro-notas-wrap .ve-quadro-pdf table.quadro-notas th.situacao,'
+            . '.quadro-notas-wrap .ve-quadro-pdf table.quadro-notas td.situacao{white-space:nowrap !important;}'
+            . '.quadro-notas-wrap .ve-quadro-pdf table.quadro-notas th.resultado{white-space:normal !important;}'
             . '</style>';
 
         return $css . '<div class="ve-quadro-pdf">' . $html . '</div>';
@@ -910,9 +911,10 @@ class VidaEscolarPdfService
                 'componente' => $nome,
                 'celulas' => $celulas,
             ];
-            $aprovado = $this->textoAprovadoDoQuadro($notasAnuais, $materiaId, $nome);
-            if ($aprovado !== null) {
-                $item['aprovado'] = $aprovado;
+            $fecho = $this->fechoColagDoQuadro($notasAnuais, $materiaId, $nome);
+            if ($fecho !== null) {
+                $item['resultado'] = $fecho['resultado'];
+                $item['situacao'] = $fecho['situacao'];
             }
             $linhas[] = $item;
         }
@@ -1367,11 +1369,12 @@ class VidaEscolarPdfService
     }
 
     /**
-     * Aprovado no PDF do detalhe: 6,5 ou mais no resultado final (média com a rec).
+     * Resultado final e situação no PDF do detalhe.
      *
      * @param list<float> $notas
+     * @return array{rec:string,resultado:string,situacao:string}|null
      */
-    private function textoAprovadoDoQuadro(array $notas, int $materiaId, string $nome): ?string
+    private function fechoColagDoQuadro(array $notas, int $materiaId, string $nome): ?array
     {
         $servico = $this->servicoColagQuadro;
         if ($servico === null) {
@@ -1383,8 +1386,15 @@ class VidaEscolarPdfService
         }
         $rec = $servico->buscarRecuperacaoFinal($this->recuperacoesColagQuadro, $materiaId, $nome);
         $resultado = \App\Modulos\Boletim26Colag\Services\Boletim26ColagService::mediaComRecuperacaoFinal($media, $rec);
+        $fmt = static function (?float $valor): string {
+            return $valor === null ? '—' : number_format($valor, 1, ',', '');
+        };
 
-        return $servico::textoAprovado($resultado);
+        return [
+            'rec' => $fmt($rec),
+            'resultado' => $fmt($resultado),
+            'situacao' => $servico::textoAprovado($resultado),
+        ];
     }
 
     /**

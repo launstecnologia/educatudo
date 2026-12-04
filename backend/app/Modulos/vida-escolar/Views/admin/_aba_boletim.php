@@ -23,6 +23,28 @@ if (empty($boletim_somente_leitura)
     );
 }
 $alunoIdBoletim = (int) ($aluno_id ?? ($aluno['id'] ?? 0));
+$recuperacoesColag = $servicoColag instanceof \App\Modulos\Boletim26Colag\Services\Boletim26ColagService
+    ? $servicoColag->recuperacoesFinaisDoAluno($alunoIdBoletim, (int) ($ficha['turma_id'] ?? 0), $anoFicha, true)
+    : [];
+$fmtMeioColag = static function (?float $valor): string {
+    return $valor === null ? '—' : number_format($valor, 1, ',', '');
+};
+$fechoColagLinha = static function (array $notas, int $materiaId, string $nome) use ($servicoColag, $recuperacoesColag): array {
+    $media = $notas === []
+        ? null
+        : (round((array_sum($notas) / count($notas)) * 2, 0, PHP_ROUND_HALF_UP) / 2);
+    $rec = $servicoColag instanceof \App\Modulos\Boletim26Colag\Services\Boletim26ColagService
+        ? $servicoColag->buscarRecuperacaoFinal($recuperacoesColag, $materiaId, $nome)
+        : null;
+    $resultado = \App\Modulos\Boletim26Colag\Services\Boletim26ColagService::mediaComRecuperacaoFinal($media, $rec);
+
+    return [
+        'media' => $media,
+        'rec' => $rec,
+        'resultado' => $resultado,
+        'aprovado' => \App\Modulos\Boletim26Colag\Services\Boletim26ColagService::textoAprovado($resultado),
+    ];
+};
 $tracoChegada = static function (int $periodo, int $materiaId, string $nome) use ($servicoColag, $alunoIdBoletim, $anoFicha): bool {
     if (!$servicoColag instanceof \App\Modulos\Boletim26Colag\Services\Boletim26ColagService || $periodo < 1) {
         return false;
@@ -548,7 +570,7 @@ $rotuloAbaFicha = static function (array $f): array {
                 && isset($servicoColag)
                 && $resultadosColag !== [];
             if ($mostrarMediaFinalColagLayout) {
-                $layoutColunas++;
+                $layoutColunas += 4;
             }
             $txtSituacao = static function ($nota, float $minima) use ($esc): string {
                 $aprovado = \App\Modulos\RegrasAcademicas\Services\EscalaNota::aprovado(
@@ -572,6 +594,9 @@ $rotuloAbaFicha = static function (array $f): array {
                         <?php endforeach; ?>
                         <?php if ($mostrarMediaFinalColagLayout): ?>
                             <th class="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase" rowspan="2" title="Média dos bimestres">Média</th>
+                            <th class="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase" rowspan="2" title="Recuperação final">Rec</th>
+                            <th class="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase" rowspan="2" title="Resultado final com a recuperação">Resultado final</th>
+                            <th class="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase" rowspan="2" title="6,5 ou mais no resultado final">Aprovado</th>
                         <?php endif; ?>
                     </tr>
                     <tr>
@@ -725,8 +750,31 @@ $rotuloAbaFicha = static function (array $f): array {
                             <?php endforeach; ?>
                         <?php endforeach; ?>
                         <?php if ($mostrarMediaFinalColagLayout): ?>
+                            <?php
+                            $notasColagLayout = [];
+                            foreach ($mediasPeriodo as $periodoMediaLayout => $notaMediaLayout) {
+                                if ($notaMediaLayout === null || isset($ocultarPeriodosPortal[(int) $periodoMediaLayout])) {
+                                    continue;
+                                }
+                                $notasColagLayout[] = (float) $notaMediaLayout;
+                            }
+                            $fechoLayout = $fechoColagLinha(
+                                $notasColagLayout,
+                                (int) ($linha['materia_id'] ?? 0),
+                                (string) ($linha['componente_nome'] ?? '')
+                            );
+                            ?>
                             <td class="px-2 py-2 text-center font-semibold text-gray-900 tabular-nums">
-                                <?= $finalMedia === null ? '—' : $esc(number_format($finalMedia, 1, ',', '')) ?>
+                                <?= $esc($fmtMeioColag($fechoLayout['media'])) ?>
+                            </td>
+                            <td class="px-2 py-2 text-center tabular-nums text-gray-900">
+                                <?= $esc($fmtMeioColag($fechoLayout['rec'])) ?>
+                            </td>
+                            <td class="px-2 py-2 text-center font-semibold tabular-nums text-gray-900">
+                                <?= $esc($fmtMeioColag($fechoLayout['resultado'])) ?>
+                            </td>
+                            <td class="px-2 py-2 text-center font-semibold <?= $fechoLayout['aprovado'] === 'Aprovado' ? 'text-emerald-700' : 'text-gray-500' ?>">
+                                <?= $esc($fechoLayout['aprovado']) ?>
                             </td>
                         <?php endif; ?>
                     </tr>
@@ -758,6 +806,9 @@ $rotuloAbaFicha = static function (array $f): array {
                         <?php endforeach; ?>
                         <?php if ($mostrarMediaFinalColag): ?>
                             <th class="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase" rowspan="2" title="Média dos bimestres">Média</th>
+                            <th class="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase" rowspan="2" title="Recuperação final">Rec</th>
+                            <th class="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase" rowspan="2" title="Resultado final com a recuperação">Resultado final</th>
+                            <th class="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase" rowspan="2" title="6,5 ou mais no resultado final">Aprovado</th>
                         <?php endif; ?>
                     </tr>
                     <tr>
@@ -850,18 +901,29 @@ $rotuloAbaFicha = static function (array $f): array {
                         <?php endforeach; ?>
                         <?php if ($mostrarMediaFinalColag): ?>
                             <?php
-                            $mediaFinalLinha = $notasParaMedia === []
-                                ? null
-                                : (round((array_sum($notasParaMedia) / count($notasParaMedia)) * 2, 0, PHP_ROUND_HALF_UP) / 2);
+                            $fechoSimples = $fechoColagLinha(
+                                $notasParaMedia,
+                                (int) ($linha['materia_id'] ?? 0),
+                                (string) ($linha['componente_nome'] ?? '')
+                            );
                             ?>
                             <td class="px-2 py-2 text-center font-semibold text-gray-900 tabular-nums">
-                                <?= $mediaFinalLinha === null ? '—' : $esc(number_format($mediaFinalLinha, 1, ',', '')) ?>
+                                <?= $esc($fmtMeioColag($fechoSimples['media'])) ?>
+                            </td>
+                            <td class="px-2 py-2 text-center tabular-nums text-gray-900">
+                                <?= $esc($fmtMeioColag($fechoSimples['rec'])) ?>
+                            </td>
+                            <td class="px-2 py-2 text-center font-semibold tabular-nums text-gray-900">
+                                <?= $esc($fmtMeioColag($fechoSimples['resultado'])) ?>
+                            </td>
+                            <td class="px-2 py-2 text-center font-semibold <?= $fechoSimples['aprovado'] === 'Aprovado' ? 'text-emerald-700' : 'text-gray-500' ?>">
+                                <?= $esc($fechoSimples['aprovado']) ?>
                             </td>
                         <?php endif; ?>
                     </tr>
                     <?php endforeach; ?>
                     <?php if ($grid === []): ?>
-                    <tr><td colspan="<?= 1 + (count($periodosQuadro) * 2) + ($mostrarMediaFinalColag ? 1 : 0) ?>" class="px-3 py-6 text-center text-gray-500">Ficha sem componentes. Vincule uma matriz curricular à turma.</td></tr>
+                    <tr><td colspan="<?= 1 + (count($periodosQuadro) * 2) + ($mostrarMediaFinalColag ? 4 : 0) ?>" class="px-3 py-6 text-center text-gray-500">Ficha sem componentes. Vincule uma matriz curricular à turma.</td></tr>
                     <?php endif; ?>
                 </tbody>
             </table>

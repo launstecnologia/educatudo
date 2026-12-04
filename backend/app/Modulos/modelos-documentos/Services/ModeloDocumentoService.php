@@ -816,30 +816,37 @@ class ModeloDocumentoService
             $periodos = ['1º Bimestre', '2º Bimestre', '3º Bimestre', '4º Bimestre', 'FINAL'];
         }
         $nPer = count($periodos);
-        $temAprovado = false;
-        foreach ($linhas as $rowAprovado) {
-            if (is_array($rowAprovado) && array_key_exists('aprovado', $rowAprovado)) {
-                $temAprovado = true;
-                break;
+        $extras = [];
+        $rotulosExtra = ['rec' => 'Rec', 'resultado' => 'Resultado final', 'situacao' => 'Situação', 'aprovado' => 'Aprovado'];
+        foreach ($rotulosExtra as $chaveExtra => $tituloExtra) {
+            foreach ($linhas as $rowExtra) {
+                if (is_array($rowExtra) && array_key_exists($chaveExtra, $rowExtra)) {
+                    $extras[] = ['chave' => $chaveExtra, 'titulo' => $tituloExtra];
+                    break;
+                }
             }
         }
-        $colspan = 1 + ($nPer * 2) + ($temAprovado ? 1 : 0);
+        $colspan = 1 + ($nPer * 2) + count($extras);
         $ehColunaFinal = static function (int $i) use ($periodos): bool {
             $rotulo = mb_strtolower(trim((string) ($periodos[$i] ?? '')), 'UTF-8');
 
             return $rotulo === 'final';
         };
 
-        $larguraComp = $temAprovado ? 26 : 34;
-        $larguraAprovado = $temAprovado ? 12 : 0;
-        $resto = 100 - $larguraComp - $larguraAprovado;
+        $nExtra = count($extras);
+        $larguraComp = $nExtra > 0 ? 22 : 34;
+        $largurasExtra = ['rec' => 8, 'resultado' => 14, 'situacao' => 12, 'aprovado' => 10];
+        $resto = 100 - $larguraComp;
+        foreach ($extras as $extra) {
+            $resto -= $largurasExtra[$extra['chave']] ?? 10;
+        }
         $larguraNota = $nPer > 0 ? ($resto / ($nPer * 2)) : 8;
         $colgroup = '<colgroup><col class="comp" style="width:' . $larguraComp . '%">';
         for ($i = 0; $i < $nPer * 2; $i++) {
             $colgroup .= '<col style="width:' . number_format($larguraNota, 2, '.', '') . '%">';
         }
-        if ($temAprovado) {
-            $colgroup .= '<col class="aprovado" style="width:' . $larguraAprovado . '%">';
+        foreach ($extras as $extra) {
+            $colgroup .= '<col class="' . $extra['chave'] . '" style="width:' . ($largurasExtra[$extra['chave']] ?? 10) . '%">';
         }
         $colgroup .= '</colgroup>';
         $html = '<table class="quadro-notas dados">' . $colgroup . '<thead><tr>'
@@ -852,8 +859,12 @@ class ModeloDocumentoService
                 $final ? '#6b7280' : '#9ca3af'
             );
         }
-        if ($temAprovado) {
-            $html .= self::thQuadro('Aprovado', ' class="aprovado" rowspan="2"', '#9ca3af');
+        foreach ($extras as $extra) {
+            $html .= self::thQuadro(
+                htmlspecialchars($extra['titulo'], ENT_QUOTES, 'UTF-8'),
+                ' class="' . $extra['chave'] . '" rowspan="2"',
+                '#9ca3af'
+            );
         }
         $html .= '</tr><tr>';
         for ($i = 0; $i < $nPer; $i++) {
@@ -888,13 +899,15 @@ class ModeloDocumentoService
                     $html .= '<td' . $tdAttr . '>' . htmlspecialchars($nota, ENT_QUOTES, 'UTF-8') . '</td>'
                         . '<td' . $tdAttr . '>' . htmlspecialchars($falta, ENT_QUOTES, 'UTF-8') . '</td>';
                 }
-                if ($temAprovado) {
-                    $textoAprovado = trim((string) ($row['aprovado'] ?? ''));
-                    if ($textoAprovado === '') {
-                        $textoAprovado = '-';
+                if ($extras !== []) {
+                    foreach ($extras as $extra) {
+                        $textoExtra = trim((string) ($row[$extra['chave']] ?? ''));
+                        if ($textoExtra === '') {
+                            $textoExtra = $extra['chave'] === 'situacao' || $extra['chave'] === 'aprovado' ? '-' : '—';
+                        }
+                        $html .= '<td class="num ' . $extra['chave'] . '" bgcolor="' . ($zebra ? '#f8fafc' : '#ffffff') . '" style="background-color:' . ($zebra ? '#f8fafc' : '#ffffff') . ';">'
+                            . htmlspecialchars($textoExtra, ENT_QUOTES, 'UTF-8') . '</td>';
                     }
-                    $html .= '<td class="num aprovado" bgcolor="' . ($zebra ? '#f8fafc' : '#ffffff') . '" style="background-color:' . ($zebra ? '#f8fafc' : '#ffffff') . ';">'
-                        . htmlspecialchars($textoAprovado, ENT_QUOTES, 'UTF-8') . '</td>';
                 }
                 $html .= '</tr>';
                 $linhaIdx++;
