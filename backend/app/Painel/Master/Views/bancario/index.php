@@ -56,7 +56,7 @@ $csrf_token = $csrf_token ?? '';
             </tbody>
         </table>
     </div>
-    <p class="text-xs text-slate-500">O provedor simulado não aparece na tela da escola. Ligá-lo aqui não emite cobrança.</p>
+    <p class="text-xs text-slate-500">Disponível Sim libera a escola. O botão Desligar tira o banco da tela da escola. O provedor simulado não aparece lá. Ligá-lo não emite cobrança.</p>
 
     <div class="bg-white rounded-xl shadow-sm border border-slate-200 w-full overflow-x-auto">
         <div class="px-6 py-4 border-b border-slate-200">

@@ -98,7 +98,7 @@ final class ServicoConfiguracaoBancaria
             throw new BancarioException('provedor_ausente', 'Escolha Banco do Brasil ou Asaas.');
         }
         if (!$this->habilitado($provedorCodigo)) {
-            throw new BancarioException('provedor_ausente', 'Essa instituição não está liberada no catálogo do master.');
+            throw new BancarioException('provedor_ausente', 'Esta instituição está desligada no catálogo do master. Em Master, Catálogo bancário, Disponível precisa estar Sim.');
         }
         $ambiente = $atual !== null
             ? AmbienteBancario::deTexto((string) $atual['ambiente'])
@@ -404,7 +404,7 @@ final class ServicoConfiguracaoBancaria
         return $linha;
     }
 
-    private static function codigoDaEscolha(string $escolha): string
+    public static function codigoDaEscolha(string $escolha): string
     {
         $escolha = mb_strtolower(trim($escolha));
         return match ($escolha) {
@@ -424,12 +424,13 @@ final class ServicoConfiguracaoBancaria
                 $st = $this->master->prepare('SELECT habilitado FROM bancario_provedores WHERE codigo = :codigo LIMIT 1');
                 $st->execute(['codigo' => $codigo]);
                 $row = $st->fetch(PDO::FETCH_ASSOC);
-                if (is_array($row)) {
-                    return (int) $row['habilitado'] === 1;
+                if (!is_array($row) || !array_key_exists('habilitado', $row)) {
+                    return true;
                 }
-                return false;
+                return (int) $row['habilitado'] === 1;
             } catch (\Throwable $e) {
-                return false;
+                error_log('[bancario] catálogo master indisponível: ' . $e->getMessage());
+                return true;
             }
         }
         return true;

@@ -36,16 +36,7 @@ class BancarioAdminController extends \App\Controllers\Admin\AdminBaseController
             $this->setFlashMessage('Integração não encontrada.', 'error');
             $this->redirect('/admin/finance/bancario');
         }
-        $escolha = (string) ($_GET['instituicao'] ?? '');
-        if (!in_array($escolha, ['banco_do_brasil', 'asaas'], true)) {
-            $escolha = '';
-        }
-        $this->tela('admin/bancario/formulario', $id > 0 ? 'Editar integração' : 'Nova integração', [
-            'formulario' => $formulario,
-            'instituicoes' => $servico->instituicoesNaTela(),
-            'cofre_pronto' => $this->cofrePronto(),
-            'escolha' => $escolha,
-        ]);
+        $this->exibirFormulario($formulario, $id > 0 ? 'Editar integração' : 'Nova integração');
     }
 
     public function salvar(): void
@@ -60,14 +51,12 @@ class BancarioAdminController extends \App\Controllers\Admin\AdminBaseController
         } catch (BancarioException $e) {
             $this->setFlashMessage($e->getMessage(), 'error');
             $id = (int) ($_POST['id'] ?? 0);
-            if ($id > 0) {
-                $this->redirect('/admin/finance/bancario/nova?id=' . $id);
-            }
-            $codigo = trim((string) ($_POST['provedor_codigo'] ?? ''));
-            $extra = in_array($codigo, ['banco_do_brasil', 'asaas'], true)
-                ? '?instituicao=' . rawurlencode($codigo)
-                : '';
-            $this->redirect('/admin/finance/bancario/nova' . $extra);
+            $formulario = $id > 0 ? $this->servico()->formulario($id) : null;
+            $this->exibirFormulario(
+                $formulario,
+                $id > 0 ? 'Editar integração' : 'Nova integração',
+                $this->rascunho($_POST)
+            );
         }
     }
 
@@ -237,8 +226,59 @@ class BancarioAdminController extends \App\Controllers\Admin\AdminBaseController
 
     private function servico(): ServicoConfiguracaoBancaria
     {
-        $master = ($GLOBALS['_educatudo_master_pdo'] ?? null) instanceof \PDO ? $GLOBALS['_educatudo_master_pdo'] : null;
-        return new ServicoConfiguracaoBancaria(new ConfiguracaoPdo($this->db->getPdo()), CatalogoInstituicoes::registro(), $master);
+        return new ServicoConfiguracaoBancaria(new ConfiguracaoPdo($this->db->getPdo()), CatalogoInstituicoes::registro(), $this->pdoMaster());
+    }
+
+    private function pdoMaster(): ?\PDO
+    {
+        $master = $GLOBALS['_educatudo_master_pdo'] ?? null;
+        if ($master instanceof \PDO) {
+            return $master;
+        }
+        try {
+            $master = \App\Core\Database::createMasterPdo();
+            $GLOBALS['_educatudo_master_pdo'] = $master;
+            return $master;
+        } catch (\Throwable $e) {
+            error_log('[bancario] falha ao abrir catálogo master: ' . $e->getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * @param array<string,mixed>|null $formulario
+     * @param array<string,string> $rascunho
+     */
+    private function exibirFormulario(?array $formulario, string $titulo, array $rascunho = []): void
+    {
+        $escolha = ServicoConfiguracaoBancaria::codigoDaEscolha((string) ($rascunho['provedor_codigo'] ?? ($_GET['instituicao'] ?? '')));
+        if (!in_array($escolha, ['banco_do_brasil', 'asaas'], true)) {
+            $escolha = '';
+        }
+        $this->tela('admin/bancario/formulario', $titulo, [
+            'formulario' => $formulario,
+            'instituicoes' => $this->servico()->instituicoesNaTela(),
+            'cofre_pronto' => $this->cofrePronto(),
+            'escolha' => $escolha,
+            'rascunho' => $rascunho,
+        ]);
+    }
+
+    /** @param array<string,mixed> $post @return array<string,string> */
+    private function rascunho(array $post): array
+    {
+        unset($post['_token']);
+        foreach (['client_id', 'client_secret', 'gw-dev-app-key', 'api_key'] as $segredo) {
+            unset($post[$segredo]);
+        }
+        $limpo = [];
+        foreach ($post as $chave => $valor) {
+            if (!is_string($chave) || !is_scalar($valor)) {
+                continue;
+            }
+            $limpo[$chave] = substr((string) $valor, 0, 2000);
+        }
+        return $limpo;
     }
 
     private function pronto(): bool

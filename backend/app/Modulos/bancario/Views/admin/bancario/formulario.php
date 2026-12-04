@@ -3,8 +3,12 @@ $esc = static fn($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
 $formulario = $formulario ?? null;
 $instituicoes = $instituicoes ?? [];
 $csrf_token = $csrf_token ?? '';
+$rascunho = is_array($rascunho ?? null) ? $rascunho : [];
 $editando = is_array($formulario);
-$valor = static function (string $chave, string $padrao = '') use ($formulario): string {
+$valor = static function (string $chave, string $padrao = '') use ($formulario, $rascunho): string {
+    if (array_key_exists($chave, $rascunho) && !is_array($rascunho[$chave])) {
+        return (string) $rascunho[$chave];
+    }
     if (!is_array($formulario)) {
         return $padrao;
     }
@@ -13,12 +17,16 @@ $valor = static function (string $chave, string $padrao = '') use ($formulario):
     }
     return (string) ($formulario['configuracoes'][$chave] ?? $padrao);
 };
-$marcado = static function (string $chave) use ($formulario): bool {
+$marcado = static function (string $chave) use ($formulario, $rascunho): bool {
+    if ($rascunho !== []) {
+        return !empty($rascunho[$chave]);
+    }
     return is_array($formulario) && !empty($formulario['capacidades'][$chave]);
 };
+$ambienteAtual = $valor('ambiente', 'sandbox');
 $segredos = is_array($formulario) ? ($formulario['segredos'] ?? []) : [];
 $ativo = 'integracoes';
-$codigoAtual = $editando ? (string) ($formulario['provedor_codigo'] ?? '') : (string) ($escolha ?? '');
+$codigoAtual = $editando ? (string) ($formulario['provedor_codigo'] ?? '') : (string) ($escolha ?? $valor('provedor_codigo'));
 include __DIR__ . '/_topo.php';
 ?>
 <style>
@@ -52,7 +60,7 @@ include __DIR__ . '/_topo.php';
                 <input readonly value="<?= $esc($formulario['provedor_nome']) ?>" class="mt-1 w-full border border-gray-200 rounded-lg px-3 py-2 bg-gray-50">
                 <?php else: ?>
                 <?php if ($instituicoes === []): ?>
-                <p class="mt-1 text-sm text-amber-800">Nenhuma instituição está liberada no catálogo do master.</p>
+                <p class="mt-1 text-sm text-amber-800">Nenhuma instituição está ligada. Em Master, Catálogo bancário, Disponível precisa estar Sim.</p>
                 <?php else: ?>
                 <select name="provedor_codigo" required class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white">
                     <?php foreach ($instituicoes as $item): ?>
@@ -68,9 +76,9 @@ include __DIR__ . '/_topo.php';
                 <input readonly value="<?= $esc($formulario['ambiente']) ?>" class="mt-1 w-full border border-gray-200 rounded-lg px-3 py-2 bg-gray-50">
                 <?php else: ?>
                 <select name="ambiente" required class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white">
-                    <option value="sandbox">Sandbox</option>
-                    <option value="homologacao">Homologação</option>
-                    <option value="producao">Produção</option>
+                    <option value="sandbox" <?= $ambienteAtual === 'sandbox' ? 'selected' : '' ?>>Sandbox</option>
+                    <option value="homologacao" <?= $ambienteAtual === 'homologacao' ? 'selected' : '' ?>>Homologação</option>
+                    <option value="producao" <?= $ambienteAtual === 'producao' ? 'selected' : '' ?>>Produção</option>
                 </select>
                 <?php endif; ?>
             </label>
