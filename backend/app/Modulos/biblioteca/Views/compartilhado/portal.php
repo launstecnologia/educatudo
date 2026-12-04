@@ -26,42 +26,91 @@ $aba = $aba ?? 'catalogo';
     <?php endif; ?>
 
     <?php if ($aba === 'meus'): ?>
-        <div class="space-y-3">
-            <?php if (empty($emprestimos) && empty($reservas)): ?>
-                <p class="text-gray-500 text-sm">Você não tem empréstimos nem reservas.</p>
+        <?php
+        $grupos = ['Minhas reservas' => [], 'Comigo' => [], 'Histórico' => []];
+        foreach ($reservas ?? [] as $item) {
+            $aberta = in_array($item['status'], ['aguardando', 'disponibilizada'], true);
+            $grupos[$aberta ? 'Minhas reservas' : 'Histórico'][] = $item + ['tipo_item' => 'reserva'];
+        }
+        foreach ($emprestimos ?? [] as $item) {
+            $grupos[$item['status'] === 'ativo' ? 'Comigo' : 'Histórico'][] = $item + ['tipo_item' => 'emprestimo'];
+        }
+        usort($grupos['Comigo'], static fn($a, $b) => strcmp($a['previsto_para'], $b['previsto_para']));
+        $dataMovimento = static fn($item) => $item['devolvido_em'] ?? $item['emprestado_em'] ?? $item['criado_em'] ?? '';
+        usort($grupos['Histórico'], static fn($a, $b) => strcmp($dataMovimento($b), $dataMovimento($a)));
+        ?>
+        <style>
+            .biblioteca-portal .movimentos {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:20px}
+            .biblioteca-portal .movimentos section {min-width:0}
+            .biblioteca-portal .movimento {display:flex;align-items:center;gap:16px;padding:18px;border:1px solid #e2e8f0;border-radius:14px;background:white;box-shadow:0 2px 4px #0f172a06}
+            .biblioteca-portal .movimento + .movimento {margin-top:10px}
+            .biblioteca-portal .mini > * {width:68px!important;height:98px!important;border-radius:6px;box-shadow:0 3px 8px #0f172a24}
+            .biblioteca-portal .mini {flex:none}
+            .biblioteca-portal .movimento h3 {overflow-wrap:anywhere}
+            .biblioteca-portal .cancelar {border:1px solid #fecaca;color:#b91c1c;border-radius:8px;padding:7px 12px;font-size:13px;font-weight:500}
+            .biblioteca-portal .cancelar:hover {background:#fef2f2}
+            @media(max-width:520px){.biblioteca-portal .movimento{gap:12px;padding:14px;align-items:flex-start}.biblioteca-portal .mini > *{width:54px!important;height:78px!important}}
+        </style>
+        <div class="movimentos">
+            <?php foreach ($grupos as $nome => $itens):
+                $historico = $nome === 'Histórico';
+                if (!$itens) continue;
+            ?>
+                <section>
+                    <h2 class="flex items-center gap-2 mb-3 text-lg font-semibold text-gray-900">
+                        <?= $nome === 'Comigo' ? 'Empréstimos ativos' : $nome ?>
+                        <span class="rounded-full px-2 py-1 bg-gray-100 text-gray-600 text-xs"><?= count($itens) ?></span>
+                    </h2>
+                    <?php foreach ($itens as $item):
+                        $reserva = $item['tipo_item'] === 'reserva';
+                        $status = $item['status'];
+                        $prazo = $item['previsto_para'] ?? '';
+                        $atrasado = $status === 'ativo' && $prazo && $prazo < ($hoje ?? date('Y-m-d'));
+                    ?>
+                        <article class="movimento">
+                            <div class="mini"><?= biblioteca_miniatura($item) ?></div>
+                            <div class="min-w-0 flex-1">
+                                <h3 class="font-semibold text-gray-900 text-lg"><?= biblioteca_h($item['titulo']) ?></h3>
+                                <div class="mt-1">
+                                    <?php if ($status === 'disponibilizada'): ?>
+                                        <span class="rounded-full px-2 py-1 text-xs font-semibold bg-green-100 text-green-800">Pronto para retirada</span>
+                                    <?php else: ?>
+                                        <?= biblioteca_badge($status, $hoje ?? date('Y-m-d'), $prazo) ?>
+                                    <?php endif; ?>
+                                </div>
+                                <p class="mt-2 text-sm <?= $atrasado ? 'text-red-700 font-semibold' : 'text-gray-600' ?>">
+                                    <?php if ($status === 'disponibilizada' && !empty($item['expira_em'])): ?>
+                                        Retire até <strong><?= date('d/m/Y à\s H:i', strtotime($item['expira_em'])) ?></strong>
+                                    <?php elseif ($status === 'aguardando'): ?>
+                                        Aguardando um exemplar disponível.
+                                    <?php elseif ($status === 'ativo'): ?>
+                                        <?= $atrasado ? 'Devolução vencida em' : 'Devolva até' ?> <?= biblioteca_data($prazo) ?>
+                                    <?php elseif ($status === 'devolvido'): ?>
+                                        Devolução em <?= biblioteca_data($item['devolvido_em'] ?? '') ?>
+                                    <?php else: ?>
+                                        <?= $reserva ? 'Reserva' : 'Empréstimo' ?> de <?= biblioteca_data($dataMovimento($item)) ?>
+                                    <?php endif; ?>
+                                </p>
+                                <?php if (!$reserva && !empty($item['tombo'])): ?>
+                                    <p class="text-xs text-gray-500 mt-1">Tombo <?= biblioteca_h($item['tombo']) ?></p>
+                                <?php endif; ?>
+                                <?php if ($reserva && !$historico): ?>
+                                    <form method="post" class="mt-3" action="<?= biblioteca_h($destino . '/reservas/' . (int) $item['id'] . '/cancelar') ?>">
+                                        <input type="hidden" name="_token" value="<?= biblioteca_h($csrf_token) ?>">
+                                        <button class="cancelar" type="submit" aria-label="Cancelar reserva de <?= biblioteca_h($item['titulo']) ?>">Cancelar reserva</button>
+                                    </form>
+                                <?php endif; ?>
+                            </div>
+                        </article>
+                    <?php endforeach; ?>
+                </section>
+            <?php endforeach; ?>
+            <?php if (empty($reservas) && empty($emprestimos)): ?>
+                <div class="bg-white rounded-xl border p-6 text-center">
+                    <p class="mb-3">Você ainda não tem reservas ou empréstimos.</p>
+                    <a class="inline-block bg-primary text-white rounded-lg px-4 py-2" href="<?= biblioteca_h($destino) ?>">Explorar catálogo</a>
+                </div>
             <?php endif; ?>
-            <?php if (!empty($reservas)): ?><h2 class="font-semibold">Minhas reservas</h2><?php endif; ?>
-            <?php foreach ($reservas ?? [] as $reserva): ?>
-                <div class="bg-white rounded-xl shadow-sm p-4 flex justify-between gap-3">
-                    <div>
-                        <p class="font-medium"><?= biblioteca_h($reserva['titulo']) ?></p>
-                        <p class="text-sm text-gray-500">Reserva <?= biblioteca_badge((string) $reserva['status']) ?></p>
-                        <?php if ($reserva['status'] === 'disponibilizada' && !empty($reserva['expira_em'])): ?>
-                            <p class="text-sm font-medium">Retire até <?= date('d/m/Y H:i', strtotime($reserva['expira_em'])) ?></p>
-                        <?php endif; ?>
-                    </div>
-                    <?php if (in_array($reserva['status'], ['aguardando', 'disponibilizada'], true)): ?>
-                    <form method="post" action="<?= biblioteca_h($destino . '/reservas/' . (int) $reserva['id'] . '/cancelar') ?>">
-                        <input type="hidden" name="_token" value="<?= biblioteca_h($csrf_token) ?>">
-                        <button class="text-sm text-red-700" type="submit">Cancelar reserva</button>
-                    </form>
-                    <?php endif; ?>
-                </div>
-            <?php endforeach; ?>
-            <?php if (!empty($emprestimos)): ?><h2 class="font-semibold">Meus empréstimos</h2><?php endif; ?>
-            <?php foreach ($emprestimos ?? [] as $linha): ?>
-                <div class="bg-white rounded-xl shadow-sm p-4">
-                    <p class="font-medium"><?= biblioteca_h($linha['titulo']) ?></p>
-                    <p class="text-sm text-gray-500">Tombo <?= biblioteca_h($linha['tombo']) ?> ·
-                        <?php if ($linha['status'] === 'devolvido' && !empty($linha['devolvido_em'])): ?>
-                            devolvido em <?= biblioteca_data($linha['devolvido_em']) ?>
-                        <?php else: ?>
-                            prazo <?= biblioteca_data($linha['previsto_para']) ?>
-                        <?php endif; ?></p>
-                    <div class="mt-2"><?= biblioteca_badge((string) $linha['status'], (string) ($hoje ?? ''), (string) $linha['previsto_para']) ?></div>
-                </div>
-            <?php endforeach; ?>
-
         </div>
     <?php else: ?>
         <?php

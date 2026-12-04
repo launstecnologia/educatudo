@@ -707,7 +707,7 @@ class BibliotecaModel
         [$where, $params] = $this->whereEmprestimos($filtros);
 
         return $this->db->fetchAll(
-            'SELECT em.*, ex.tombo, o.titulo, ' . $this->selectNomeLeitor() . ',
+            'SELECT em.*, ex.tombo, o.titulo, o.capa, ' . $this->selectNomeLeitor() . ',
                     t.id AS turma_id, t.nome AS turma_nome
              FROM biblioteca_emprestimos em
              INNER JOIN biblioteca_exemplares ex ON ex.id = em.exemplar_id
@@ -743,7 +743,7 @@ class BibliotecaModel
         }
 
         return $this->db->fetchAll(
-            'SELECT r.*, o.titulo, ex.tombo, ' . $this->selectNomeLeitor() . '
+            'SELECT r.*, o.titulo, o.capa, ex.tombo, ' . $this->selectNomeLeitor() . '
              FROM biblioteca_reservas r
              INNER JOIN biblioteca_obras o ON o.id = r.obra_id
              INNER JOIN biblioteca_leitores l ON l.id = r.leitor_id
