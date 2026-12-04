@@ -1095,7 +1095,7 @@ class TeacherExamController extends BaseController
             $ano = (int) date('Y');
         }
         if ($bim > 0) {
-            $rotulo = (string) (\App\Core\PeriodoLetivo::rotulo($ano, $bim) ?: '');
+            $rotulo = (new \App\Modulos\RegrasAcademicas\Models\RecuperacaoConfig())->rotuloVisivel($ano, $bim);
             $periodoTxt = $rotulo !== '' ? $rotulo : ($bim . 'º período');
         }
         if ($ano > 0) {
@@ -1199,7 +1199,7 @@ class TeacherExamController extends BaseController
             $ano = (int) date('Y');
         }
         if ($bim > 0) {
-            $rotulo = (string) (\App\Core\PeriodoLetivo::rotulo($ano, $bim) ?: '');
+            $rotulo = (new \App\Modulos\RegrasAcademicas\Models\RecuperacaoConfig())->rotuloVisivel($ano, $bim);
             $periodoTxt = $rotulo !== '' ? $rotulo : ($bim . 'º período');
         }
         if ($ano > 0) {
@@ -3077,6 +3077,7 @@ class TeacherExamController extends BaseController
             'title' => 'Lançamento de notas — ' . ($bloco['titulo'] ?? 'Evento'),
             'user' => $user,
             'bloco' => $bloco,
+            'bloqueios_turma' => $notasModel->bloqueiosPorTurma((int) $blocoId, $linhasPagina),
             'linhas' => $linhasPagina,
             'materias_filtro' => $materiasFiltro,
             'combos_filtro' => $combosFiltro,
@@ -3307,16 +3308,6 @@ class TeacherExamController extends BaseController
             }
         }
 
-        if ($alteraExistente && !$this->sessaoDesbloqueioLancamentoValida($blocoId)) {
-            $senhaPost = (string) ($_POST['senha_confirmacao'] ?? '');
-            if (!$this->verificarSenhaUsuarioLogado($user, $senhaPost)) {
-                $this->setFlashMessage('Para alterar notas já lançadas, digite sua senha de acesso (botão Desbloquear edição).', 'error');
-                $this->redirect($urlVolta);
-                return;
-            }
-            $this->marcarSessaoDesbloqueioLancamento($blocoId);
-        }
-
         $usuarioId = (int) ($user['id'] ?? 0);
 
         if ($notaUnicaTodasMaterias) {
@@ -3435,15 +3426,31 @@ class TeacherExamController extends BaseController
                     }
                     $notaVal = round($nf, 2);
                 }
+                $pidGravar = $pid;
+                $antRaw = $this->buscarNotaLancadaIndex($indexExistente, $pid, $mid, $tid, $aid, false);
+                if ($antRaw !== null) {
+                    $pidNota = (int) ($antRaw['professor_id'] ?? -1);
+                    if ($pidNota >= 0) {
+                        $pidGravar = $pidNota;
+                    }
+                }
                 $linhas[] = [
+                    'professor_id' => $pidGravar,
                     'turma_id' => $tid,
                     'aluno_id' => $aid,
                     'nota' => $notaVal,
                     'observacao' => substr($obs, 0, 500),
                 ];
             }
+            $porProfessor = [];
+            foreach ($linhas as $linha) {
+                $pidGravar = (int) ($linha['professor_id'] ?? $pid);
+                $porProfessor[$pidGravar][] = $linha;
+            }
             try {
-                $notasModel->upsertLinhas($blocoId, $pid, $mid, $linhas, $usuarioId);
+                foreach ($porProfessor as $pidGravar => $linhasProfessor) {
+                    $notasModel->upsertLinhas($blocoId, (int) $pidGravar, $mid, $linhasProfessor, $usuarioId);
+                }
             } catch (\RuntimeException $e) {
                 $this->setFlashMessage($e->getMessage(), 'error');
                 $this->redirect($urlVolta);
@@ -3598,46 +3605,41 @@ class TeacherExamController extends BaseController
         }
         $alvos = array_values($alvosUnicos);
 
-        $existentes = $notasModel->fetchTodasNotasBlocoAdmin($blocoId);
-        $indexExistente = $this->indexarNotasLancadasBloco($existentes, $this->combosLancamentoNotaBloco($bloco));
-        $precisaDesbloquear = false;
-        foreach ($alvos as $alvo) {
-            $antRaw = $this->buscarNotaLancadaIndex(
-                $indexExistente,
-                (int) $alvo['professor_id'],
-                (int) $alvo['materia_id'],
-                (int) $alvo['turma_id'],
-                (int) $alvo['aluno_id'],
-                false
-            );
-            if ($antRaw === null) {
-                continue;
-            }
-            $notaAnt = isset($antRaw['nota']) && $antRaw['nota'] !== null && $antRaw['nota'] !== ''
-                ? (float) $antRaw['nota']
-                : null;
-            if ($notaAnt === null) {
-                continue;
-            }
-            $obsAnt = trim((string) ($antRaw['observacao'] ?? ''));
-            $mudouNota = ($notaVal === null) || abs($notaAnt - $notaVal) > 0.0001;
-            $mudouObs = $obs !== $obsAnt;
-            if ($mudouNota || $mudouObs) {
-                $precisaDesbloquear = true;
-                break;
-            }
-        }
-        if ($precisaDesbloquear && !$this->sessaoDesbloqueioLancamentoValida($blocoId)) {
-            $this->json([
-                'success' => false,
-                'precisa_desbloquear' => true,
-                'message' => 'Para alterar notas já lançadas, desbloqueie a edição com sua senha.',
-            ], 423);
-            return;
-        }
-
-        $usuarioId = (int) ($user['id'] ?? 0);
+        $this->db->beginTransaction();
         try {
+            // A linha do aluno existe mesmo no primeiro lançamento. Serializa também a nota única.
+            $this->db->fetch('SELECT id FROM alunos WHERE id = :id FOR UPDATE', ['id' => $aid]);
+            $existentes = $notasModel->fetchTodasNotasBlocoAdmin($blocoId);
+            $indexExistente = $this->indexarNotasLancadasBloco($existentes, $this->combosLancamentoNotaBloco($bloco));
+            // A nota exibida pode estar no professor que lançou. A correção grava nessa mesma linha.
+            foreach ($alvos as $i => $alvo) {
+                $antRaw = $this->buscarNotaLancadaIndex(
+                    $indexExistente,
+                    (int) $alvo['professor_id'],
+                    (int) $alvo['materia_id'],
+                    (int) $alvo['turma_id'],
+                    (int) $alvo['aluno_id'],
+                    false
+                );
+                if ($i === 0 && isset($_POST['nota_original'], $_POST['observacao_original'])) {
+                    $original = trim(str_replace(',', '.', (string) $_POST['nota_original']));
+                    $atual = $antRaw['nota'] ?? null;
+                    $igual = $original === '' ? $atual === null
+                        : is_numeric($original) && $atual !== null && round((float) $original, 2) === round((float) $atual, 2);
+                    if (!$igual || trim((string) $_POST['observacao_original']) !== trim((string) ($antRaw['observacao'] ?? ''))) {
+                        throw new \RuntimeException('Nota ou observação alterada em outra sessão. Sua edição não foi salva. Recarregue a página e confira o lançamento.');
+                    }
+                }
+                if ($antRaw === null) {
+                    continue;
+                }
+                $pidNota = (int) ($antRaw['professor_id'] ?? -1);
+                if ($pidNota >= 0) {
+                    $alvos[$i]['professor_id'] = $pidNota;
+                }
+            }
+
+            $usuarioId = (int) ($user['id'] ?? 0);
             $porProfessorMateria = [];
             foreach ($alvos as $alvo) {
                 $chavePm = (int) $alvo['professor_id'] . ':' . (int) $alvo['materia_id'];
@@ -3664,7 +3666,14 @@ class TeacherExamController extends BaseController
                     $usuarioId
                 );
             }
-        } catch (\RuntimeException $e) {
+            $this->db->commit();
+        } catch (\Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollback();
+            }
+            if (!$e instanceof \RuntimeException || $e instanceof \PDOException) {
+                throw $e;
+            }
             $this->json(['success' => false, 'message' => $e->getMessage()], 409);
             return;
         }
@@ -5908,9 +5917,9 @@ class TeacherExamController extends BaseController
         }
         $anoLetivo = (int) ($bloco['ano_letivo'] ?? 0);
         $bimestre = (int) ($bloco['bimestre'] ?? 0);
-        $periodoTexto = ($bimestre > 0 && class_exists('PeriodoLetivo', false))
-            ? PeriodoLetivo::rotulo($anoLetivo, $bimestre)
-            : ($bimestre > 0 ? ($bimestre . 'º bimestre') : '');
+        $periodoTexto = $bimestre > 0
+            ? (new \App\Modulos\RegrasAcademicas\Models\RecuperacaoConfig())->rotuloVisivel($anoLetivo, $bimestre)
+            : '';
 
         $configNota = (string) ($bloco['configuracao_nota'] ?? '');
         $quemLanca = $configNota === 'coordenacao_calcula' ? 'Coordenação' : 'Professor';

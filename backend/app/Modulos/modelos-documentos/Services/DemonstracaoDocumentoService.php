@@ -137,10 +137,25 @@ class DemonstracaoDocumentoService
         }
         $linhas = $this->linhasNotas($alunoId, $turmaId, $ano, (int) ($turma['matriz_curricular_id'] ?? 0));
         $atalhos = $this->atalhosDeComponentes($linhas, $chave);
-        $vars = ModeloDocumentoService::varsExemplo();
-        $vars = $this->sobreporEscola($vars);
+        // A prévia individual usa as mesmas fontes da emissão. Um cadastro
+        // incompleto nunca deve ser complementado com dados fictícios.
+        $declaracoes = new DeclarationService($this->db);
+        $unidade = $declaracoes->getUnidadeForAluno($aluno) ?? [];
+        $inicio = $ano > 0 ? $ano . '-01-01' : '';
+        $fim = $ano > 0 ? min(date('Y-m-d'), $ano . '-12-31') : '';
+        $frequencia = $inicio !== '' && $inicio <= $fim
+            ? $declaracoes->getFrequencia($alunoId, $inicio, $fim)
+            : ['sem_registros' => true];
+        $vars = (new ModeloDocumentoService($this->db))->varsFromDeclaracao(['dados' => [
+            'aluno' => $aluno,
+            'unidade' => $unidade,
+            'matricula' => $aluno,
+            'responsaveis' => $declaracoes->getResponsaveis($alunoId),
+            'frequencia' => $frequencia,
+            'periodo' => $inicio <= $fim ? ['inicio' => $inicio, 'fim' => $fim] : [],
+        ]]);
+        $vars = $this->sobreporEscola($vars, $unidade);
         $vars = $this->sobreporAlunoTurma($vars, $aluno, $turma);
-        $vars = array_replace($vars, ModeloDocumentoService::varsResponsaveis((new DeclarationService($this->db))->getResponsaveis($alunoId)));
         $vars['_grade_fonte'] = ['componentes' => $linhas];
         $vars = GradeSoltaService::completar($this->gradeDaDemonstracao($chave, $atalhos), $vars);
         unset($vars['_grade_fonte']);
@@ -1094,7 +1109,7 @@ class DemonstracaoDocumentoService
             return null;
         }
         $cols = ['a.id', 'a.nome', 'm.id AS matricula_numero'];
-        foreach (['nome_social', 'cpf', 'rg', 'data_nasc', 'email', 'ra', 'codigo_aluno', 'sexo', 'celular', 'telefone', 'foto_url', 'endereco', 'cidade', 'nome_mae', 'nome_pai', 'naturalidade', 'nacionalidade', 'bairro', 'cep', 'uf', 'estado'] as $col) {
+        foreach (['unidade_id', 'nome_social', 'cpf', 'rg', 'data_nasc', 'email', 'ra', 'codigo_aluno', 'sexo', 'celular', 'telefone', 'foto_url', 'endereco', 'cidade', 'nome_mae', 'nome_pai', 'naturalidade', 'nacionalidade', 'bairro', 'cep', 'uf', 'estado'] as $col) {
             if ($this->temColuna('alunos', $col)) {
                 $cols[] = 'a.' . $col;
             }
@@ -1350,40 +1365,12 @@ class DemonstracaoDocumentoService
      * @param array<string, mixed> $vars
      * @return array<string, mixed>
      */
-    private function sobreporEscola(array $vars): array
+    private function sobreporEscola(array $vars, array $row): array
     {
-        if (!$this->tabelaExiste('unidades')) {
-            return $vars;
-        }
-        $campos = [];
-        foreach (['nome', 'nome_fantasia', 'razao_social', 'cnpj', 'telefone', 'cidade', 'municipio', 'endereco', 'logradouro', 'numero', 'bairro', 'nre', 'email', 'codigo_inep', 'inep', 'cep', 'uf', 'estado'] as $col) {
-            if ($this->temColuna('unidades', $col)) {
-                $campos[] = $col;
-            }
-        }
-        if ($campos === []) {
-            return $vars;
-        }
-        $ordem = $this->temColuna('unidades', 'ativo') ? ' WHERE ativo = 1 ORDER BY id ASC' : ' ORDER BY id ASC';
-        try {
-            $row = $this->db->fetch('SELECT ' . implode(', ', $campos) . ' FROM unidades' . $ordem . ' LIMIT 1');
-        } catch (\Throwable $e) {
-            return $vars;
-        }
-        if (!is_array($row)) {
-            return $vars;
-        }
         $esc = static fn ($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
         foreach (['email', 'numero', 'bairro', 'cep', 'uf'] as $campo) $vars['escola_' . $campo] = $esc($row[$campo] ?? '—');
         $vars['escola_inep'] = $esc($row['codigo_inep'] ?? $row['inep'] ?? '—');
         $vars['escola_logradouro'] = $esc($row['logradouro'] ?? $row['endereco'] ?? '—');
-        $nome = trim((string) ($row['nome_fantasia'] ?? ''));
-        if ($nome === '') {
-            $nome = trim((string) ($row['nome'] ?? ''));
-        }
-        if ($nome !== '') {
-            $vars['escola_nome'] = $esc($nome);
-        }
         $cnpj = trim((string) ($row['cnpj'] ?? ''));
         if ($cnpj !== '') {
             $vars['escola_cnpj'] = $esc('CNPJ: ' . $cnpj);

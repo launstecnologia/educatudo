@@ -25,6 +25,7 @@ use App\Core\PeriodoLetivo;
 use App\Services\ResultadoAcademicoService;
 use App\Models\Education\SchoolAbsence;
 use App\Services\TipoNotaRegraService;
+use App\Modulos\VidaEscolar\Services\VidaEscolarService;
 
 class BoletimConfigController extends BaseController
 {
@@ -74,6 +75,10 @@ class BoletimConfigController extends BaseController
     private string $escopoArredondamentoAtual = 'medias';
     /** Ano da regra/simulação atual — usado no recasamento de blocos órfãos. */
     private int $anoLetivoContextoSimulacao = 0;
+    /** @var array<int, array<int, array<int, float>>> */
+    private array $notasExternasSimulacaoCache = [];
+    /** @var array<string, array<int, bool>> */
+    private array $origemExternaSimulacao = [];
     /** Simulação só lê o quadro; não grava extras_json da regra. */
     private bool $simulacaoSomenteLeitura = false;
     /** @var list<int> */
@@ -4581,6 +4586,28 @@ class BoletimConfigController extends BaseController
     }
 
     /**
+     * Recalcula e grava o boletim oficial de um aluno numa regra já salva.
+     *
+     * @param array<string,mixed> $usuario
+     */
+    public function regravarOficialDoAluno(
+        int $regraId,
+        int $alunoId,
+        string $periodoRef,
+        ?string $dataInicio,
+        ?string $dataFim,
+        array $usuario
+    ): bool {
+        $regra = $this->boletimConfig->getRuleById($regraId);
+        if (!$regra || $alunoId <= 0 || trim($periodoRef) === '') {
+            return false;
+        }
+        $sim = $this->simularRegraAluno($regra, $alunoId, $periodoRef, $dataInicio, $dataFim);
+
+        return $this->gravarSimulacaoOficial($regraId, $alunoId, $periodoRef, $dataInicio, $dataFim, $sim, $usuario);
+    }
+
+    /**
      * @param array<string,mixed> $regraNotas
      * @return array<string,mixed>|null
      */
@@ -5641,6 +5668,7 @@ class BoletimConfigController extends BaseController
         bool $pularAgrupamentoLinhas = false
     ): array
     {
+        $this->origemExternaSimulacao = [];
         // Critérios de aprovação do boletim mandam no arredondamento e nas casas decimais,
         // mesmo se a regra/quadro tiver ficado salva com valores antigos.
         // Pull de evento_boletim pode fixar none via _round_mode_fixo (não reconsultar boletim).
@@ -6601,6 +6629,7 @@ class BoletimConfigController extends BaseController
                     $detalhes['formula_materias'] = $formulaPorMateria;
                 }
                 $mapCalc = $this->matrizColunaCalculada($expr, $formulaPorMateria, $codigo, $matrizPorCodigo);
+                $mapCalc = $this->completarMediaCicloComNotaExterna($mapCalc, $componente, $alunoId, $codigo);
                 $roundModeComp = $this->resolveRoundModeComponente($componente, $roundMode);
                 if ($mapCalc !== []) {
                     $matrizPorCodigo[$codigo] = $this->applyRoundModeToMateriaMap($mapCalc, $roundModeComp);
@@ -8682,6 +8711,9 @@ class BoletimConfigController extends BaseController
                     $vcell = round(max(0.0, min($escalaCol, (float) $vcell)), 2);
                 }
                 $notasLinha[$cod] = $vcell;
+                if (!empty($this->origemExternaSimulacao[$cod][(int) $mid])) {
+                    $notasLinha[$cod . '__origem'] = 'externa';
+                }
                 // Só nota lançada: ausente não vira 0 (senão composicao/média c/ rec corta a média).
                 if (is_numeric($vcell)) {
                     $valoresFormula[$cod] = (float) $vcell;
@@ -9818,7 +9850,11 @@ class BoletimConfigController extends BaseController
                     continue;
                 }
                 // Sem nenhuma peça da fórmula: não inventa 0 (ex.: só MU visível e filhas vazias).
+                // A coluna de resultado da linha-mãe precisa existir para a área continuar identificada.
                 if ($vars === [] && $refs !== []) {
+                    if (strtolower(trim((string) $item['codigo'])) === 'resultado_final') {
+                        $notas[$item['codigo']] = 0.0;
+                    }
                     continue;
                 }
                 $resultado = $this->avaliarFormula($item['expr'], $vars);
@@ -11685,6 +11721,78 @@ class BoletimConfigController extends BaseController
         }
 
         return !empty($decoded['traco_abaixo_minimo']);
+    }
+
+    /**
+     * Período sem lançamento interno recebe a nota já validada da outra escola.
+     * Não cobre média que a fórmula já calculou, nem período depois da transferência.
+     *
+     * @param array<int, float|int|string|null> $mapCalc
+     * @return array<int, float|int|string|null>
+     */
+    private function completarMediaCicloComNotaExterna(array $mapCalc, array $componente, int $alunoId, string $codigo): array
+    {
+        if (\App\Modulos\Boletim26Colag\Services\Boletim26ColagService::ativo()) {
+            return $mapCalc;
+        }
+        $destino = $this->destinoMediaCiclo($componente);
+        if (!preg_match('/^b([1-4])$/', $destino, $m)) {
+            return $mapCalc;
+        }
+        $periodo = (int) $m[1];
+        $externas = $this->notasExternasDaSimulacao($alunoId);
+        foreach ($externas as $mid => $porPeriodo) {
+            $mid = (int) $mid;
+            if ($mid <= 0 || !isset($porPeriodo[$periodo]) || !is_numeric($porPeriodo[$periodo])) {
+                continue;
+            }
+            if (array_key_exists($mid, $mapCalc) && is_numeric($mapCalc[$mid])) {
+                continue;
+            }
+            $mapCalc[$mid] = (float) $porPeriodo[$periodo];
+            $this->origemExternaSimulacao[$codigo][$mid] = true;
+        }
+
+        return $mapCalc;
+    }
+
+    private function destinoMediaCiclo(array $componente): string
+    {
+        $raw = $componente['config_json'] ?? '';
+        if (is_array($raw)) {
+            $decoded = $raw;
+        } else {
+            $decoded = json_decode(trim((string) $raw), true);
+        }
+        if (!is_array($decoded) && isset($componente['config']) && is_array($componente['config'])) {
+            $decoded = $componente['config'];
+        }
+        if (!is_array($decoded)) {
+            return '';
+        }
+        if (empty($decoded['media_ciclo'])) {
+            return '';
+        }
+
+        return strtolower(trim((string) ($decoded['media_ciclo_destino'] ?? '')));
+    }
+
+    /**
+     * @return array<int, array<int, float>>
+     */
+    private function notasExternasDaSimulacao(int $alunoId): array
+    {
+        if ($alunoId <= 0) {
+            return [];
+        }
+        if (!isset($this->notasExternasSimulacaoCache[$alunoId])) {
+            $this->notasExternasSimulacaoCache[$alunoId] = (new VidaEscolarService())->notasExternasPorMateria(
+                $alunoId,
+                $this->anoLetivoContextoSimulacao
+            );
+        }
+
+        return $this->notasExternasSimulacaoCache[$alunoId];
     }
 
     private function parseExpressaoColunaCalculada(array $componente): string

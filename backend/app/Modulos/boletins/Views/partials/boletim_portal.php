@@ -21,12 +21,8 @@ if (class_exists(\App\Modulos\BoletimColag\Services\BoletimColagModelo::class)
 ) {
     $ocultar_periodos_portal = [4];
 }
-// Portal do aluno (Grupo Seb) não tem o AJAX admin — evita spinner eterno.
-if (class_exists(\App\Modulos\GrupoSeb\Services\GrupoSebService::class)
-    && \App\Modulos\GrupoSeb\Services\GrupoSebService::estaAtivo()
-) {
-    $desligar_quadro_impressao_lazy = true;
-}
+// Os portais usam o quadro de leitura já filtrado, sem depender da aba do admin.
+$desligar_quadro_impressao_lazy = true;
 $aluno_id = 0;
 if (is_array($aluno ?? null)) {
     $aluno_id = (int) ($aluno['id'] ?? 0);

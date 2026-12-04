@@ -701,6 +701,39 @@ class ResultadoAcademicoService
             return ['ok' => false, 'erro' => 'Erro na fórmula final: ' . $msg];
         }
 
+        if (preg_match_all('/\b[a-zA-Z_][a-zA-Z0-9_]*\b/', (string) $expr, $tokensFormula)) {
+            $funcoesFormula = ['max', 'min', 'chamada', 'substituta', 'composicao', 'media_lancado', 'media_ponderada', 'se', 'if'];
+            $temIdentificador = false;
+            $temValor = false;
+            foreach ($tokensFormula[0] as $tokenFormula) {
+                if (in_array(strtolower((string) $tokenFormula), $funcoesFormula, true)) {
+                    continue;
+                }
+                $temIdentificador = true;
+                if (array_key_exists($tokenFormula, $valoresPorCodigo) && is_numeric($valoresPorCodigo[$tokenFormula])) {
+                    $temValor = true;
+                    break;
+                }
+                $tlFormula = strtolower((string) $tokenFormula);
+                if (array_key_exists($tlFormula, $valoresPorCodigoInsensitive) && is_numeric($valoresPorCodigoInsensitive[$tlFormula])) {
+                    $temValor = true;
+                    break;
+                }
+                $tnFormula = $normKey((string) $tokenFormula);
+                if ($tnFormula !== '' && array_key_exists($tnFormula, $valoresPorCodigoNormalized) && is_numeric($valoresPorCodigoNormalized[$tnFormula])) {
+                    $temValor = true;
+                    break;
+                }
+            }
+            if ($temIdentificador && !$temValor) {
+                return [
+                    'ok' => false,
+                    'pendente' => true,
+                    'erro' => 'Ausência de notas não entra como zero.',
+                ];
+            }
+        }
+
         $expr = preg_replace_callback('/\b[a-zA-Z_][a-zA-Z0-9_]*\b/', function ($m) use ($valoresPorCodigo, $valoresPorCodigoInsensitive, $valoresPorCodigoNormalized, $normKey) {
             $token = $m[0];
             $tl = strtolower($token);

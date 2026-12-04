@@ -64,9 +64,23 @@ $vJs = is_file(BASE_PATH . '/public/static/js/editor-documento.js')
             <input id="edoc-nome" value="<?= $esc($nome) ?>" placeholder="Nome do modelo">
         </div>
         <input type="hidden" id="edoc-codigo" value="<?= $esc($codigo) ?>">
+        <label class="edoc-chk" title="Ative apenas após conferir o PDF">
+            <input type="checkbox" id="edoc-ativo" <?= !empty($modelo['ativo']) ? 'checked' : '' ?>> Ativo
+        </label>
+        <strong id="edoc-aviso-amostra" class="edoc-hint" hidden>Dados de exemplo</strong>
         <span class="edoc-top-status" id="edoc-status">Pronto</span>
+        <?php if (preg_match('/^resultado_historico_(espirito_santo|sao_paulo)(?:_[0-9]+)?$/', $codigo)): ?>
+        <span class="edoc-hint" role="note">Grade estadual de 3 séries. Confira a rede e o curso antes de emitir.</span>
+        <?php endif; ?>
         <div style="flex:1"></div>
-        <label class="edoc-chk" style="margin:0">
+        <select id="edoc-identidade" aria-label="Identidade visual" class="edoc-btn">
+            <option value="">Identidade visual</option>
+            <option value="branco">Folha em branco</option>
+            <option value="escola">Cabeçalho e rodapé da escola</option>
+            <option value="fundo">Papel timbrado da escola…</option>
+            <option value="livre">Personalizar livremente</option>
+        </select>
+        <label hidden>
             <input type="checkbox" id="edoc-layout-padrao" <?= $usaLayout ? 'checked' : '' ?>> Papel timbrado
         </label>
         <button type="button" class="edoc-btn edoc-btn-icon" id="edoc-undo" title="Desfazer"><i class="fa-solid fa-rotate-left"></i></button>
@@ -98,7 +112,7 @@ $vJs = is_file(BASE_PATH . '/public/static/js/editor-documento.js')
                     <select id="edoc-demo-aluno"><option value="">Escolha o curso/série</option></select>
                     <label class="edoc-demo-check" for="edoc-demo-real">
                         <input type="checkbox" id="edoc-demo-real" checked>
-                        Mostrar dados reais na folha
+                        Mostrar dados reais na folha (desmarque para usar exemplos)
                     </label>
                     <p class="edoc-hint" id="edoc-demo-status">Escolha regra, curso/série e aluno para ver na folha.</p>
                     <?php /* Compat JS legado (ocultos). */ ?>
@@ -454,11 +468,13 @@ window.EDOC = {
   cssAjusteFolha: <?= json_encode(\App\Modulos\ModelosDocumentos\Services\DocumentoRenderer::cssAjusteFolha(), JSON_HEX_TAG) ?>,
   csrf: <?= json_encode((string) ($csrf_token ?? ''), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS) ?>,
   urlBase: <?= json_encode((string) URL, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS) ?>,
+  categoria: <?= json_encode($categoria ?? "outro", JSON_HEX_TAG) ?>,
   saveUrl: <?= json_encode($saveUrl, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS) ?>,
   previewUrl: <?= json_encode($previewUrl, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS) ?>,
   listaUrl: <?= json_encode($listaUrl, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS) ?>,
   logoPreview: <?= json_encode($logoPreview, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS) ?>,
   modelo: <?= json_encode(['id' => $id, 'nome' => $nome, 'codigo' => $codigo, 'descricao' => (string) ($modelo['descricao'] ?? '')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS) ?>,
+  identidade: <?= json_encode($identidade ?? [], JSON_HEX_TAG | JSON_HEX_AMP) ?>,
   estrutura: <?= json_encode($estrutura, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS) ?>,
   varsPreview: <?= json_encode($vars_preview ?? [], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS) ?>,
   modeloQuadroHtml: <?= json_encode(\App\Modulos\ModelosDocumentos\Services\QuadroBoletimEditavelService::expor((string) (($vars_preview ?? [])['quadro_notas_html'] ?? ''))['html'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS) ?>,

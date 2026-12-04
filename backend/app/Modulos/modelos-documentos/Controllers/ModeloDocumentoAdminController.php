@@ -124,6 +124,20 @@ class ModeloDocumentoAdminController extends \App\Controllers\Admin\AdminBaseCon
             $this->renderForm(null);
             return;
         }
+        $origemId = (int) ($_GET['duplicar'] ?? 0);
+        if ($origemId > 0) {
+            $origem = $this->service->findById($origemId);
+            if (!$origem) {
+                $this->setFlashMessage('Modelo não encontrado.', 'error');
+                $this->redirect($this->urlLista());
+                return;
+            }
+            if (!$this->podeEditarModelo($origem)) {
+                return;
+            }
+            $this->renderEditor($origem, true);
+            return;
+        }
         $this->renderEditor(null);
     }
 
@@ -433,9 +447,15 @@ class ModeloDocumentoAdminController extends \App\Controllers\Admin\AdminBaseCon
             return;
         }
 
-        $vars = $this->service->varsExemploDoModelo($modelo);
         $turmaId = max(0, (int) ($_GET['turma_id'] ?? 0));
         $alunoId = max(0, (int) ($_GET['aluno_id'] ?? 0));
+        if (($alunoId > 0) !== ($turmaId > 0)) {
+            http_response_code(422);
+            header('Content-Type: text/plain; charset=UTF-8');
+            echo 'Selecione turma e aluno para a prévia individual.';
+            return;
+        }
+        $vars = $alunoId > 0 ? [] : $this->service->varsExemploDoModelo($modelo);
         $estruturaModelo = is_array($modelo['estrutura'] ?? null) ? $modelo['estrutura'] : [];
         if ($estruturaModelo === [] && !empty($modelo['estrutura_json'])) {
             $decodedEst = json_decode((string) $modelo['estrutura_json'], true);
@@ -469,13 +489,10 @@ class ModeloDocumentoAdminController extends \App\Controllers\Admin\AdminBaseCon
                 $demo = new \App\Modulos\ModelosDocumentos\Services\DemonstracaoDocumentoService($this->db);
                 $chaveGrade = $demo::chaveGradeDoCodigo((string) ($modelo['codigo'] ?? ''));
                 $pacote = $demo->pacote($turmaId, $alunoId, $chaveGrade, $boletimId, $fonteTipo, $regraAcademicaId);
-                if (is_array($pacote['vars'] ?? null)) {
-                    foreach ($pacote['vars'] as $chave => $valor) {
-                        if (is_string($chave) && is_string($valor) && $valor !== '') {
-                            $vars[$chave] = $valor;
-                        }
-                    }
+                if (empty($pacote['vars']) || !is_array($pacote['vars'])) {
+                    throw new \RuntimeException('Dados indisponíveis para a seleção.');
                 }
+                $vars = $pacote['vars'];
                 // Garante o quadro do assistente (PP/PU/CH…), não a grade genérica Nota/Falta.
                 $htmlQuadro = trim((string) ($pacote['html_quadro'] ?? ''));
                 if ($htmlQuadro === '' && is_string($pacote['vars']['quadro_notas_html'] ?? null)) {
@@ -489,9 +506,13 @@ class ModeloDocumentoAdminController extends \App\Controllers\Admin\AdminBaseCon
                 }
             } catch (\Throwable $e) {
                 error_log('ModeloDocumento preview demonstracao: ' . $e->getMessage());
+                http_response_code(422);
+                header('Content-Type: text/plain; charset=UTF-8');
+                echo 'Não foi possível gerar a prévia com os dados selecionados. Confira turma, aluno e ano letivo.';
+                return;
             }
         }
-        $vars['_pdf_teste'] = true;
+        $vars['_pdf_teste'] = $alunoId <= 0 && $turmaId <= 0;
         $estilo = ModeloDocumentoService::estiloDoModelo($modelo);
         $html = $this->service->renderHtml($modelo, $vars, $estilo, $this->config);
         $nome = preg_replace('/[^a-z0-9_-]+/i', '_', (string) ($modelo['codigo'] ?? 'modelo')) ?: 'modelo';
@@ -701,7 +722,7 @@ class ModeloDocumentoAdminController extends \App\Controllers\Admin\AdminBaseCon
         return is_array($decoded) ? $decoded : [];
     }
 
-    private function renderEditor(?array $modelo): void
+    private function renderEditor(?array $modelo, bool $duplicar = false): void
     {
         $categoria = $modelo
             ? ModeloDocumentoService::categoriaDoCodigo((string) ($modelo['codigo'] ?? ''))
@@ -723,6 +744,16 @@ class ModeloDocumentoAdminController extends \App\Controllers\Admin\AdminBaseCon
                 $categoria = 'oficial';
             }
         }
+        if ($duplicar) {
+            // A cópia não pode assumir o vínculo de emissão do original.
+            unset($estrutura['emissao']);
+            $modelo = [
+                'nome' => 'Cópia de ' . $modelo['nome'],
+                'descricao' => $modelo['descricao'] ?? '',
+                'usar_layout_padrao' => $modelo['usar_layout_padrao'] ?? 1,
+                'ativo' => 0,
+            ];
+        }
         $layoutSugerido = ModeloDocumentoService::estruturaSugeridaParaCodigo(
             (string) ($modelo['codigo'] ?? '')
         );
@@ -741,7 +772,17 @@ class ModeloDocumentoAdminController extends \App\Controllers\Admin\AdminBaseCon
         if ($logoHtml !== '') {
             $varsPreview['logo_html'] = $logoHtml;
         }
+        $padrao = $this->service->getLayoutPadrao();
+        $identidade = [];
+        foreach (['header' => 'cabecalho', 'footer' => 'rodape'] as $area => $chave) {
+            $src = $this->service->resolverImagemSrc((string) ($padrao['imagem_' . $chave] ?? ''), $this->config);
+            $faixa = $src === '' ? '' : '<img style="display:block;width:100%;height:auto" alt="" src="'
+                . htmlspecialchars($src, ENT_QUOTES, 'UTF-8') . '">';
+            $texto = trim((string) ($padrao[$chave . '_html'] ?? ''));
+            $identidade[$area] = $area === 'header' ? $faixa . $texto : $texto . $faixa;
+        }
         $this->view('admin/modelos-documentos/editor', [
+            'identidade' => $identidade,
             'title' => ($modelo ? 'Editar' : 'Novo') . ' modelo — EducaTudo',
             'modelo' => $modelo ?: [],
             'estrutura' => $estrutura,

@@ -8,6 +8,8 @@ namespace App\Modulos\Provas\Models;
 
 use App\Helpers\AlunoLancamentoNotaHelper;
 use App\Core\Database;
+use App\Core\PeriodoLetivo;
+use App\Modulos\RegrasAcademicas\Models\RecuperacaoConfig;
 use App\Modulos\Fechamento\Models\FechamentoPeriodo;
 use App\Services\TipoNotaRegraService;
 class ExamBlockManualGrade
@@ -467,11 +469,16 @@ class ExamBlockManualGrade
                     $alteradoPor
                 );
             }
+            $jaExistia = array_key_exists($chave, $atuais);
+            $atuais[$chave] = [
+                'nota' => $notaNova,
+                'observacao' => (string) ($obsNova ?? ''),
+            ];
 
             // Campo vazio = sem lançamento (traço no boletim). Não grava linha com nota NULL.
             // Zero só permanece se o professor digitou 0 de propósito.
             if ($notaNova === null && $obsNova === null) {
-                if (isset($atuais[$chave])) {
+                if ($jaExistia) {
                     $this->db->query(
                         'DELETE FROM provas_blocos_notas_lancadas
                           WHERE bloco_id = :bloco_id AND professor_id = :professor_id
@@ -701,27 +708,35 @@ class ExamBlockManualGrade
      */
     private function assertPeriodoEditavel(int $blocoId, array $linhas): void
     {
-        $path = __DIR__ . '/../../Modulos/fechamento/Models/FechamentoPeriodo.php';
-        if (!is_file($path)) {
-            return;
+        foreach ($this->bloqueiosPorTurma($blocoId, $linhas) as $motivo) {
+            throw new \RuntimeException($motivo);
         }
-        require_once $path;
-        try {
-            $model = new FechamentoPeriodo();
-            if (!$model->schemaPronto()) {
-                return;
-            }
-            $bloco = $this->db->fetch(
-                'SELECT ano_letivo, bimestre FROM provas_blocos WHERE id = :id LIMIT 1',
-                ['id' => $blocoId]
-            );
-        } catch (\Throwable $e) {
-            return;
+    }
+
+    /** @return array<int,string> */
+    public function bloqueiosPorTurma(int $blocoId, array $linhas): array
+    {
+        if (!$linhas || !$this->db->tableExists('fechamento_periodo')) {
+            return [];
         }
+        $model = new FechamentoPeriodo();
+        $bloco = $this->db->fetch(
+            'SELECT ano_letivo, bimestre FROM provas_blocos WHERE id = :id LIMIT 1',
+            ['id' => $blocoId]
+        );
+        $bloqueios = [];
         $ano = (int) ($bloco['ano_letivo'] ?? date('Y'));
         $bim = (int) ($bloco['bimestre'] ?? 0);
-        $tipo = ($bim >= 1 && $bim <= 4) ? 'bimestre' : 'ano';
-        $num = $tipo === 'bimestre' ? $bim : 0;
+        $info = PeriodoLetivo::doAno($ano);
+        $quantidade = (int) $info['quantidade'];
+        $ciclo = $bim - RecuperacaoConfig::CODIGO_CICLO_BASE;
+        $par = $bim - RecuperacaoConfig::CODIGO_PAR_BASE;
+        $periodos = [$bim];
+        if ($ciclo > 0 && $ciclo <= $quantidade) {
+            $periodos = [$ciclo];
+        } elseif ($par > 0 && $par <= ceil($quantidade / 2)) {
+            $periodos = range(2 * $par - 1, min(2 * $par, $quantidade));
+        }
         $vistos = [];
         foreach ($linhas as $linha) {
             $tid = (int) ($linha['turma_id'] ?? 0);
@@ -729,11 +744,16 @@ class ExamBlockManualGrade
                 continue;
             }
             $vistos[$tid] = true;
-            $res = $model->assertEditavel($tid, $ano, $tipo, $num);
-            if (empty($res['ok'])) {
-                throw new \RuntimeException((string) ($res['error'] ?? 'Período homologado.'));
+            foreach ($periodos as $numero) {
+                $tipo = $numero >= 1 && $numero <= $quantidade ? $info['tipo'] : 'ano';
+                $res = $model->assertEditavel($tid, $ano, $tipo, $tipo === 'ano' ? 0 : $numero);
+                if (empty($res['ok'])) {
+                    $bloqueios[$tid] = (string) ($res['error'] ?? 'Período homologado.');
+                    break;
+                }
             }
         }
+        return $bloqueios;
     }
 }
 

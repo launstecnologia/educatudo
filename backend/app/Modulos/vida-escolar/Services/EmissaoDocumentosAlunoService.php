@@ -191,10 +191,10 @@ class EmissaoDocumentosAlunoService
         );
     }
 
-    private function historicoProntoParaPdf(int $alunoId): int
+    private function historicoProntoParaPdf(int $alunoId, string $finalidade): int
     {
         foreach ((new HistoricoDocumento())->listarPorAluno($alunoId) as $doc) {
-            if (!is_array($doc)) {
+            if (!is_array($doc) || ($doc['finalidade'] ?? '') !== $finalidade) {
                 continue;
             }
             if (!in_array((string) ($doc['status'] ?? ''), ['Conferido', 'Emitido', 'Assinado', 'Entregue'], true)) {
@@ -216,7 +216,7 @@ class EmissaoDocumentosAlunoService
         }
         try {
             $row = $this->db->fetch(
-                'SELECT status FROM boletim_fichas WHERE aluno_id = :id ORDER BY ano_letivo DESC, id DESC LIMIT 1',
+                'SELECT status, turma_id, ano_letivo FROM boletim_fichas WHERE aluno_id = :id ORDER BY ano_letivo DESC, id DESC LIMIT 1',
                 ['id' => $alunoId]
             );
         } catch (\Throwable $e) {
@@ -226,6 +226,18 @@ class EmissaoDocumentosAlunoService
             return true;
         }
 
+        // A homologação individual pode ocorrer antes do fechamento da turma.
+        if ($this->db->tableExists('resultado_academico')) {
+            $resultado = $this->db->fetch(
+                "SELECT status FROM resultado_academico
+                 WHERE aluno_id = :aluno AND turma_id = :turma AND ano_letivo = :ano
+                   AND periodo_tipo = 'ano' AND periodo_numero = 0 LIMIT 1",
+                ['aluno' => $alunoId, 'turma' => (int) $row['turma_id'], 'ano' => (int) $row['ano_letivo']]
+            );
+            if ($resultado) {
+                return $resultado['status'] !== 'homologado';
+            }
+        }
         return (string) ($row['status'] ?? '') !== 'homologada';
     }
 
@@ -360,7 +372,7 @@ class EmissaoDocumentosAlunoService
         $transferencia = $somenteTransferencia || $this->paraTransferencia($alunoId);
         $finalidade = $transferencia ? 'Transferencia' : 'Conclusao';
         $svc = new HistoricoEscolarService($this->db);
-        $id = $this->historicoProntoParaPdf($alunoId);
+        $id = $this->historicoProntoParaPdf($alunoId, $finalidade);
         if ($id <= 0) {
             $res = $svc->gerarRascunho($alunoId, $finalidade, $userId, null);
             if (empty($res['success'])) {

@@ -5,6 +5,9 @@ namespace App\Modulos\Provas\Controllers;
 
 use App\Services\AssistenteHistoricoService;
 use App\Core\AuthManager;
+use App\Modulos\Provas\Services\Assistente\ConsultaGestao;
+use App\Modulos\Provas\Services\Assistente\RelatorioTudinha;
+use App\Painel\Admin\Services\RelatorioCompletoArquivo;
 use App\Core\BaseController;
 use App\Core\CreditosModuleRegistry;
 use App\Services\ProvasAlunoAssistenteService;
@@ -124,6 +127,47 @@ class ProvasAlunoAssistenteController extends BaseController
         $id = (int) ($_POST['id'] ?? 0);
         $ok = $this->historico->excluir((int) ($user['id'] ?? 0), $id);
         $this->json(['success' => $ok, 'error' => $ok ? null : 'Não foi possível excluir.'], $ok ? 200 : 400);
+    }
+
+    public function exportar(): void
+    {
+        if (!$this->verifyCsrfToken((string) ($_POST['_token'] ?? ''))) {
+            $this->json(['error'=>'Recarregue a página.'], 419);
+            return;
+        }
+        $user = $this->auth->getUser();
+        $formato = $_POST['formato'] ?? '';
+        $pedido = json_decode((string) ($_POST['painel'] ?? ''), true, 32);
+        if (!in_array($formato, ['xlsx','pdf'], true) || ($pedido['tipo'] ?? '') !== 'gestao') {
+            $this->json(['error'=>'Formato ou painel inválido.'], 400);
+            return;
+        }
+        $conv = $this->historico->obterConversa((int)$user['id'], (int)($_POST['conversa_id'] ?? 0));
+        foreach ($conv['mensagens'] ?? [] as $mensagem) {
+            $painel = $mensagem['painel'] ?? null;
+            // O MySQL reordena as chaves JSON. Somente os dados persistidos são exportados.
+            if (($painel['tipo'] ?? '') !== 'gestao' || $painel != $pedido) {
+                continue;
+            }
+            $modulos = match ($painel['visao']) {
+                'docentes' => ['grade_horaria','professores'],
+                'matriculas' => ['alunos','turmas'],
+                default => empty($painel['turma']['id']) ? ['resultados_finais','turmas'] : ['resultados_finais','turmas','alunos'],
+            };
+            if (!ConsultaGestao::permite($user, ...$modulos)) {
+                break;
+            }
+            $arquivo = new RelatorioCompletoArquivo();
+            $dados = RelatorioTudinha::montar($painel);
+            $pdf = $formato === 'pdf';
+            $bin = $pdf ? $arquivo->pdf($dados) : $arquivo->excel($dados);
+            header('Cache-Control: private, no-store');
+            header('Content-Type: '.($pdf ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'));
+            header('Content-Disposition: attachment; filename="tudinha.'.$formato.'"');
+            echo $bin;
+            return;
+        }
+        $this->json(['error'=>'Painel indisponível. Faça uma nova consulta.'], 403);
     }
 
     public function mensagem(): void

@@ -738,6 +738,15 @@ class DocumentoOficialService
         $notas = $this->agruparNotasNoOficial($notas, $cargas, $mapaPai);
         $freqs = $this->agruparFrequenciaNoOficial($freqs, $cargas, $mapaPai);
 
+        $externas = (new \App\Modulos\VidaEscolar\Services\VidaEscolarService())->notasExternasPorMateria($alunoId, $anoLetivo);
+        foreach ($externas as $id => $periodos) {
+            $oficial = $this->idOficialNaCarga((int) $id, $cargas, $mapaPai);
+            foreach ($periodos as $numero => $nota) {
+                if ($oficial > 0 && is_numeric($nota) && !isset($notas[$oficial]['bimestres'][$numero]['media'])) {
+                    $notas[$oficial]['bimestres'][$numero]['media'] = (float) $nota;
+                }
+            }
+        }
         $nomes = [];
         foreach ($payload['componentes'] ?? [] as $c) {
             $mid = $this->idOficialNaCarga((int) ($c['materia_id'] ?? 0), $cargas, $mapaPai);
@@ -792,7 +801,7 @@ class DocumentoOficialService
                 ? (float) $payload['frequencia']['percentual']
                 : (is_array($freq) && is_numeric($freq['percentual'] ?? null) ? (float) $freq['percentual'] : null);
             $avaliadoComp = $this->avaliarComponenteFicha($payload, $alunoId, $turmaId, $anoLetivo, $mediaAnual, $recAno, $freqGeral);
-            $linhas[] = [
+            $linhaFicha = [
                 'materia_id' => $mid,
                 'materia_nome' => $nome,
                 'aulas_semana' => $aulasSemana ?: null,
@@ -811,6 +820,12 @@ class DocumentoOficialService
                 'situacao' => $avaliadoComp['situacao'] ?? ($snap['situacao'] ?? null),
                 'rotulo' => $avaliadoComp['rotulo'] ?? ($snap['rotulo'] ?? '—'),
             ];
+            if (($payload['status'] ?? '') === 'homologado' && is_array($snap)) {
+                $campos = ['media', 'media_final', 'recuperacao', 'situacao', 'rotulo', 'faltas', 'frequencia_percentual'];
+                $linhaFicha = array_replace($linhaFicha, array_intersect_key($snap, array_flip($campos)));
+            }
+            $linhas[] = $linhaFicha;
+
         }
         usort($linhas, static fn ($a, $b) => strcasecmp((string) $a['materia_nome'], (string) $b['materia_nome']));
         return $linhas;

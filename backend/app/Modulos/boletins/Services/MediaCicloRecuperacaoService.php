@@ -91,6 +91,13 @@ class MediaCicloRecuperacaoService
             }
         }
 
+        if ($codigoPeriodoRec === RecuperacaoConfig::CODIGO_FINAL && $codigo === 'media_final') {
+            $fechamento = new \App\Modulos\Fechamento\Services\ResultadoHomologacaoService();
+            foreach (array_unique($turmaIds) as $turmaId) {
+                $notas = $fechamento->mediasParaExame((int) $turmaId, $ano) + $notas;
+            }
+        }
+
         return [
             'configurada' => true,
             'pendente' => $notas === [],
@@ -361,7 +368,7 @@ class MediaCicloRecuperacaoService
         if ($refs === []) {
             $refs[] = (string) $ano;
         }
-        $params = ['rid' => $regraId, 'cod' => $codigo];
+        $params = ['rid' => $regraId];
         $phTurma = [];
         foreach ($turmaIds as $i => $tid) {
             $k = 't' . $i;

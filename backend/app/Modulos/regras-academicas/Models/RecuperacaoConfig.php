@@ -424,6 +424,23 @@ class RecuperacaoConfig
         return null;
     }
 
+    public function rotuloVisivel(int $ano, int $codigo, int $regraId = 0): string
+    {
+        if ($codigo >= self::CODIGO_CICLO_BASE) {
+            $rotulo = $this->rotuloDoCodigo($ano, $codigo, $regraId);
+            if ($rotulo !== null && $rotulo !== '') {
+                return $rotulo;
+            }
+
+            return $codigo === self::CODIGO_FINAL
+                ? EventoAvaliativo::ROTULO_RECUPERACAO_FINAL
+                : 'Recuperação';
+        }
+        $rotulo = PeriodoLetivo::rotulo($ano, $codigo);
+
+        return $rotulo !== '' ? $rotulo : ($codigo > 0 ? $codigo . 'º período' : '');
+    }
+
     /**
      * @param list<array<string,mixed>> $linhas
      * @return list<array{codigo:int,rotulo:string,grupo:string}>
@@ -446,13 +463,16 @@ class RecuperacaoConfig
                 continue;
             }
             if ($quando === 'bimestre') {
+                $campo = function_exists('mb_strtolower')
+                    ? mb_strtolower((string) ($info['rotulo_campo'] ?? 'período'), 'UTF-8')
+                    : strtolower((string) ($info['rotulo_campo'] ?? 'período'));
                 for ($i = 1; $i <= $quantidade; $i++) {
-                    $rotuloPeriodo = (string) ($rotulos[$i] ?? ($i . 'º'));
+                    $jaTemPeriodo = preg_match('/\b' . $i . '\s*º/u', $nome) === 1;
                     $this->guardarSlot(
                         $slots,
                         $vistos,
                         self::CODIGO_CICLO_BASE + $i,
-                        $nome . ' · ' . $rotuloPeriodo,
+                        $jaTemPeriodo ? $nome : ($nome . ' do ' . $i . 'º ' . $campo),
                         'Ciclo'
                     );
                 }

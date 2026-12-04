@@ -27,7 +27,7 @@ class LayoutsHistoricoEscolar
                 'Histórico escolar — São Paulo',
                 'resultado_historico_sao_paulo',
                 'Modelo editável no formato do histórico escolar do Ensino Médio de São Paulo (uma página).',
-                'Uma página: cabeçalho da rede, base nacional, parte diversificada, trajetória, observações e certificado.',
+                'Uma página: cabeçalho da rede, base nacional, parte diversificada, trajetória, observações e situação da matrícula.',
                 1
             ),
             'historico_parana' => $item(
@@ -90,13 +90,42 @@ class LayoutsHistoricoEscolar
             'nome' => $meta['nome'],
             'codigo' => $meta['codigo'],
             'descricao' => $meta['descricao'],
-            'estrutura' => $est,
+            'estrutura' => self::revisarTextos($est, $meta['codigo']),
         ];
     }
 
-    /**
-     * @return array<string,mixed>
-     */
+    /** Atualiza apenas os textos originais dos modelos distribuídos pela plataforma. */
+    public static function revisarTextos(array $estrutura, string $codigo): array
+    {
+        if (!preg_match('/^resultado_historico_(espirito_santo|sao_paulo)(?:_[0-9]+)?$/', $codigo)
+            || !isset($estrutura['body']['sections'])) {
+            return $estrutura;
+        }
+        $trocas = [
+            'Concluiu no ano de {{ano_letivo}} a {{serie}} do Ensino Médio, nos termos da Lei nº 9394/1996.'
+                => 'Ano letivo: {{ano_letivo}} · Série: {{serie}} · Situação: {{situacao_matricula}}',
+            'O aluno está cursando a {{serie}} do Ensino Médio, e até a presente data foram apurados os seguintes resultados parciais.'
+                => 'Resultados registrados para {{serie}} · {{curso_nome}} · {{ano_letivo}}.',
+            'HISTÓRICO ESCOLAR - ENSINO MÉDIO' => 'HISTÓRICO ESCOLAR - {{curso_nome}}',
+            '>ENSINO MÉDIO<' => '>{{curso_nome}}<',
+            '>Ensino Médio<' => '>{{curso_nome}}<',
+            'Filiação: Pai: {{resp_nome}}' => 'Filiação: Pai: {{aluno_nome_pai}}',
+            'Mãe: {{resp2_nome}}' => 'Mãe: {{aluno_nome_mae}}',
+            '>CERTIFICADO<' => '>REGISTRO ESCOLAR<',
+            'O Diretor da {{escola_nome}}, CERTIFICA, nos termos do Art. 24, Inciso VII, da Lei Federal 9394/96, '
+                . 'que o aluno {{aluno_nome}}, R.A. {{aluno_ra}}, RG/RNM {{aluno_rg}}, '
+                . 'concluiu a {{serie}} do Ensino Médio, no ano de {{ano_letivo}}.'
+                => '{{aluno_nome}} · RA {{aluno_ra}} · {{serie}} · {{ano_letivo}} · {{situacao_matricula}}',
+        ];
+        array_walk_recursive($estrutura['body']['sections'], static function (&$valor, $chave) use ($trocas): void {
+            if ($chave === 'html' && is_string($valor)) {
+                $valor = strtr($valor, $trocas);
+            }
+        });
+        return $estrutura;
+    }
+
+    /** @return array<string,mixed> */
     private static function secao(string $html): array
     {
         $sec = ModeloDocumentoService::secaoPadrao([100], 'body');

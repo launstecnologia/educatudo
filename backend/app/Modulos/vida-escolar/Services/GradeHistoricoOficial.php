@@ -54,8 +54,18 @@ class GradeHistoricoOficial
         }
 
         $divLinhas = $quadro['diversificada'];
-        $rsFund = 2 + 11 + 1 + count($divLinhas) + 3;
-        $rsBase = 13;
+        $grupos = self::gruposBase();
+        if (isset($quadro['notas']['ciencias'])) {
+            $naturais = [['id' => 'ciencias', 'nome' => 'Ciências']];
+            foreach ($grupos[2]['disciplinas'] as $disciplina) {
+                if (isset($quadro['notas'][$disciplina['id']])) {
+                    $naturais[] = $disciplina;
+                }
+            }
+            $grupos[2]['disciplinas'] = $naturais;
+        }
+        $rsBase = 2 + array_sum(array_map(static fn(array $grupo): int => count($grupo['disciplinas']), $grupos));
+        $rsFund = $rsBase + 1 + count($divLinhas) + 3;
         $linhas[] = self::tr(
             self::td('Fundamento Legal: Lei Federal 9.394/96', 1, $rsFund, 'edoc-vert')
             . self::td('BASE NACIONAL COMUM', 1, $rsBase, 'edoc-vert')
@@ -74,7 +84,7 @@ class GradeHistoricoOficial
             '4.8mm'
         );
 
-        foreach (self::gruposBase() as $grupo) {
+        foreach ($grupos as $grupo) {
             $primeira = true;
             foreach ($grupo['disciplinas'] as $disc) {
                 $miolo = '';
@@ -680,6 +690,9 @@ class GradeHistoricoOficial
             'lingua espanhola' => 'espanhol',
             'espanhol' => 'espanhol',
             'matematica' => 'matematica',
+            'ciencias' => 'ciencias',
+            'ciencias naturais' => 'ciencias',
+            'ciencias da natureza' => 'ciencias',
             'biologia' => 'biologia',
             'fisica' => 'fisica',
             'quimica' => 'quimica',

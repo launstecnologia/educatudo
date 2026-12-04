@@ -58,6 +58,7 @@ class ProvasAlunoAssistenteService
         $this->usuarioIdContexto = max(0, $usuarioId);
         $this->conversaIdContexto = max(0, $conversaId);
         $this->usuarioContexto = is_array($usuario) ? $usuario : [];
+        $this->ampliada->definirUsuarioGestao($this->usuarioContexto);
         if ($this->usuarioContexto === [] && $usuarioId > 0) {
             $this->usuarioContexto = ['id' => $usuarioId, 'tipo' => 'admin'];
         }
@@ -97,6 +98,21 @@ class ProvasAlunoAssistenteService
         }
         if (mb_strlen($mensagemUsuario) > 4000) {
             return ['success' => false, 'error' => 'Mensagem muito longa (máx. 4000 caracteres).'];
+        }
+
+        $guia = Assistente\GuiaTudinha::responder($mensagemUsuario, $historico);
+        if ($guia !== null) {
+            if (str_ends_with($guia, '](/admin/tudicoins)')
+                && (\App\Core\LayoutHelper::get('creditos_habilitado', '0') !== '1'
+                    || \App\Core\LayoutHelper::get('creditos_liberar_escola_comprar', '0') !== '1')) {
+                $guia = '**TudiCoins da escola**' . "\n" . 'A carteira institucional não está liberada nesta escola. Peça à administração do Master para verificar a ativação dos créditos e a liberação da carteira.';
+            }
+            if (str_starts_with($guia, '**Lançamento de notas**')
+                && !\App\Core\LayoutHelper::isModuleEnabled('eventos_avaliativos')) {
+                $guia = "**Lançamento de notas**\nAbra Lançamento de Notas, localize a avaliação e confira turma e disciplina antes de registrar as notas.\n\n[ Abrir Lançamento de Notas ](/admin/provas)";
+            }
+            return ['success' => true, 'mensagem' => $guia, 'painel' => null,
+                'consultas' => [], 'estado' => $this->estadoConversa];
         }
 
         if (self::MOTOR_V2) {
@@ -233,6 +249,9 @@ class ProvasAlunoAssistenteService
     public function executarTool(string $tool, array $args): array
     {
         switch ($tool) {
+            case 'consultar_gestao':
+                return $this->ampliada->gestao($args, $this->usuarioContexto);
+
             case 'buscar_alunos':
                 $ra = trim((string) ($args['ra'] ?? $args['aluno_ra'] ?? ''));
                 $termo = trim((string) ($args['termo'] ?? $args['nome'] ?? ''));
@@ -423,6 +442,9 @@ class ProvasAlunoAssistenteService
     {
         if ($resultado === null || $tool === null) {
             return null;
+        }
+        if ($tool === 'consultar_gestao' && !empty($resultado['ok'])) {
+            return ['tipo'=>'gestao'] + $resultado;
         }
         if (
             in_array($tool, ['propor_criar_ocorrencia', 'propor_entrada_saida', 'propor_chamada_aula'], true)
@@ -1022,14 +1044,15 @@ class ProvasAlunoAssistenteService
             $alunoId = (int) ($resultado['aluno']['id'] ?? 0);
             $base = defined('URL') ? rtrim((string) URL, '/') : '';
             $pdfUrl = $alunoId > 0 ? ($base . '/admin/students/' . $alunoId . '/boletim/pdf') : null;
-            $pdfOficial = $alunoId > 0
-                ? ($base . '/admin/resultados-finais/aluno/' . $alunoId . '/boletim/pdf'
-                    . (!empty($resultado['aluno']['turma_id'])
-                        ? ('?turma_id=' . (int) $resultado['aluno']['turma_id'])
-                        : ''))
+            $turmaOficial = (int) ($resultado['homologacao']['turma_id'] ?? 0);
+            $anoOficial = (int) ($resultado['ano_letivo'] ?? 0);
+            $pdfOficial = $alunoId > 0 && $turmaOficial && $anoOficial
+                ? $base . '/admin/resultados-finais/aluno/' . $alunoId . '/boletim/pdf?turma_id=' . $turmaOficial
+                    . '&ano_letivo=' . $anoOficial . '&periodo_tipo=ano&periodo_numero=0'
                 : null;
             return [
                 'tipo' => 'boletim_aluno',
+                'homologacao' => $resultado['homologacao'] ?? null,
                 'formato' => $resultado['formato'] ?? 'eventos',
                 'aluno' => $resultado['aluno'] ?? null,
                 'ano_letivo' => $resultado['ano_letivo'] ?? null,

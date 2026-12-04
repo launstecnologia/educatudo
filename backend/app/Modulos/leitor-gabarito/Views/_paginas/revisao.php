@@ -32,7 +32,12 @@ $variasMaterias = count($grupos) > 1;
     <div class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"><?= htmlspecialchars((string) $leitura['mensagem']) ?></div>
     <?php endif; ?>
 
-    <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
+    <style>
+        @media (min-width: 1280px) {
+            .grid.revisao-folha { grid-template-columns: minmax(0, 4fr) minmax(0, 5fr); }
+        }
+    </style>
+    <div class="grid grid-cols-1 revisao-folha gap-6">
         <div class="bg-white rounded-xl shadow-lg p-4">
             <img src="<?= htmlspecialchars($baseUrl) ?>/leituras/<?= $leituraId ?>/imagem" alt="Scan da folha" class="w-full h-auto rounded-lg border border-gray-200">
             <form method="post" action="<?= htmlspecialchars($baseUrl) ?>/leituras/<?= $leituraId ?>/reler" class="mt-4">
@@ -41,7 +46,7 @@ $variasMaterias = count($grupos) > 1;
             </form>
         </div>
 
-        <form method="post" action="<?= htmlspecialchars($baseUrl) ?>/leituras/<?= $leituraId ?>/confirmar" class="bg-white rounded-xl shadow-lg p-6 space-y-4">
+        <form method="post" action="<?= htmlspecialchars($baseUrl) ?>/leituras/<?= $leituraId ?>/confirmar" class="bg-white rounded-xl shadow-lg min-w-0 p-3 sm:p-5 space-y-4">
             <input type="hidden" name="_token" value="<?= htmlspecialchars((string) ($csrf_token ?? '')) ?>">
             <div>
                 <label for="aluno_id" class="block text-sm font-medium text-gray-700 mb-1">Aluno</label>
@@ -58,7 +63,7 @@ $variasMaterias = count($grupos) > 1;
             <?php if ($grupos === []): ?>
             <p class="text-sm text-gray-600">Ainda não há marcações nesta imagem.</p>
             <?php else: ?>
-            <p class="text-sm text-gray-600">A nota de cada matéria sai das questões certas, no valor cadastrado no gabarito.</p>
+            <p class="text-sm text-gray-600">Confira as marcações do aluno antes de lançar a nota.</p>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <?php foreach ($grupos as $indiceGrupo => $grupo): ?>
                 <div class="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3">
@@ -69,8 +74,37 @@ $variasMaterias = count($grupos) > 1;
                 </div>
                 <?php endforeach; ?>
             </div>
-            <div class="overflow-x-auto border border-gray-200 rounded-lg">
-                <table class="min-w-full divide-y divide-gray-200">
+            <style>
+                .conferencia { container-type: inline-size; }
+                .conferencia th, .conferencia td { padding: 10px 8px; vertical-align: middle; }
+                .conferencia th:first-child { width: 15%; }
+                .conferencia th:nth-child(3) { width: 17%; }
+                .conferencia th:last-child { width: 32%; }
+                .conferencia th, .conferencia [data-linha] td { text-align: center; }
+                .conferencia select { width: 126px; max-width: 100%; padding-right: 32px; }
+                .marcacoes { display: grid; grid-template-columns: repeat(var(--opcoes), 1fr); margin: auto; max-width: calc(var(--opcoes) * 44px); }
+                .marcacoes figure { grid-column: 1 / -1; overflow: hidden; margin: 0 0 4px; border-radius: 5px; }
+                .marcacoes img { display: block; width: 100%; height: auto; }
+                .marcacoes span { font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; }
+                .marcacoes b { display: block; font-weight: 600; }
+                @container (max-width: 580px) {
+                    .conferencia th, .conferencia td { padding: 9px 4px; }
+                    .conferencia th { font-size: 11px; }
+                    .conferencia .resposta { flex-direction: column; gap: 3px; }
+                }
+                @container (max-width: 465px) {
+                    .conferencia thead { display: none; }
+                    .conferencia table, .conferencia tbody, .conferencia tr, .conferencia td { display: block; }
+                    .conferencia tr[data-linha] { display: grid; grid-template-columns: 1fr 1fr; align-items: center; }
+                    .conferencia [data-linha] td:first-child::before { content: "Questão "; }
+                    .conferencia [data-linha] td:nth-child(2) { grid-area: 2 / 1 / 3 / 3; }
+                    .conferencia [data-linha] td:nth-child(3)::before { content: "Gabarito "; }
+                    .conferencia [data-linha] td:last-child { grid-column: 1 / -1; }
+                    .conferencia .resposta { flex-direction: row; gap: 8px; }
+                }
+            </style>
+            <div class="conferencia border border-gray-200 rounded-lg overflow-hidden">
+                <table class="w-full table-fixed divide-y divide-gray-200">
                     <thead class="bg-gray-50">
                         <tr>
                             <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Questão</th>
@@ -95,22 +129,29 @@ $variasMaterias = count($grupos) > 1;
                         ?>
                         <tr class="<?= $destaque ?>"
                             data-linha="1"
+                            data-situacao="<?= htmlspecialchars($situacao) ?>"
+                            data-invalidada="<?= empty($questao['invalidada']) ? '0' : '1' ?>"
+                            data-total="<?= (int) $grupo['total'] ?>"
                             data-grupo="<?= (int) $indiceGrupo ?>"
                             data-valor="<?= htmlspecialchars((string) ($questao['valor'] ?? 0)) ?>"
                             data-gabarito="<?= htmlspecialchars($gabarito) ?>">
                             <td class="px-4 py-2 text-sm text-gray-900"><?= (int) ($questao['numero'] ?? 0) ?></td>
                             <td class="px-4 py-2 text-sm text-gray-600">
-                                <?php
-                                $partes = [];
-                                foreach ($opcoes as $opcao) {
-                                    $partes[] = $opcao['letra'] . ' ' . (int) round(((float) $opcao['preenchimento']) * 100) . '%';
-                                }
-                                echo htmlspecialchars(implode(' · ', $partes));
-                                ?>
+                                <div class="marcacoes" style="--opcoes: <?= max(1, count($opcoes)) ?>">
+                                    <?php if (!empty($questao['recorte'])): ?>
+                                        <figure>
+                                            <img src="data:image/png;base64,<?= htmlspecialchars($questao['recorte']) ?>"
+                                                 alt="Marcação original da questão <?= (int) $questao['numero'] ?>">
+                                        </figure>
+                                    <?php endif; ?>
+                                    <?php foreach ($opcoes as $opcao): ?>
+                                        <span><b><?= htmlspecialchars($opcao['letra']) ?></b><?= (int) round($opcao['preenchimento'] * 100) ?>%</span>
+                                    <?php endforeach; ?>
+                                </div>
                             </td>
                             <td class="px-4 py-2 text-sm font-semibold text-gray-900"><?= $gabarito === '' ? '—' : htmlspecialchars($gabarito) ?></td>
                             <td class="px-4 py-2">
-                                <div class="flex items-center gap-2">
+                                <div class="resposta flex items-center justify-center gap-2">
                                     <select name="letra[<?= (int) $questao['questao_id'] ?>]" class="px-3 py-1.5 border border-gray-300 rounded-lg bg-white text-sm">
                                         <option value="" <?= $letraAtual === '' ? 'selected' : '' ?>>Em branco</option>
                                         <?php foreach ($opcoes as $opcao): ?>
@@ -126,10 +167,12 @@ $variasMaterias = count($grupos) > 1;
                                     </select>
                                     <span data-acerto class="text-xs font-medium <?= $gabarito === '' ? 'text-gray-400' : ($letraAtual === '' ? 'text-gray-500' : ($acertou ? 'text-green-700' : 'text-red-700')) ?>">
                                         <?php
-                                        if ($gabarito === '') {
+                                        if (!empty($questao['invalidada'])) {
+                                            echo 'anulada';
+                                        } elseif ($gabarito === '') {
                                             echo '';
                                         } elseif ($letraAtual === '') {
-                                            echo 'em branco';
+                                            echo $situacao === 'dupla' ? 'dupla' : 'em branco';
                                         } elseif ($acertou) {
                                             echo 'certa';
                                         } else {
@@ -175,7 +218,11 @@ $variasMaterias = count($grupos) > 1;
             var select = linha.querySelector('select');
             var letra = select ? (select.value || '').toUpperCase() : '';
             var acertou = gabarito !== '' && letra === gabarito;
-            grupos[indice].total += 1;
+            grupos[indice].total = Number(linha.dataset.total);
+            if (linha.dataset.invalidada === '1') {
+                linha.querySelector('[data-acerto]').textContent = 'anulada';
+                return;
+            }
             if (acertou) {
                 grupos[indice].acertos += 1;
                 grupos[indice].nota += parseFloat(linha.getAttribute('data-valor') || '0') || 0;
@@ -190,7 +237,7 @@ $variasMaterias = count($grupos) > 1;
                 return;
             }
             if (letra === '') {
-                selo.textContent = 'em branco';
+                selo.textContent = linha.dataset.situacao === 'dupla' ? 'dupla' : 'em branco';
                 selo.className += ' text-gray-500';
                 return;
             }

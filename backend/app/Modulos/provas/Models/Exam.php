@@ -947,9 +947,9 @@ class Exam
             ]);
             
             // Se for múltipla escolha, adiciona alternativas
-            if (($data['tipo'] ?? 'multipla_escolha') === 'multipla_escolha' && !empty($data['alternativas'])) {
+            if (in_array($data['tipo'] ?? 'multipla_escolha', ['multipla_escolha', 'verdadeiro_falso'], true) && !empty($data['alternativas'])) {
                 foreach ($data['alternativas'] as $index => $alternativa) {
-                    if (empty($alternativa['texto'])) {
+                    if (trim((string) ($alternativa['texto'] ?? '')) === '') {
                         continue; // Pula alternativas vazias
                     }
                     
@@ -1345,6 +1345,43 @@ class Exam
         $this->recalcularNotaAluno($provaId, $alunoId);
     }
 
+    public function escalaImpressaPorAcertos(int $provaId): ?float
+    {
+        try {
+            $tipo = $this->db->fetch(
+                "SELECT t.escala_max FROM provas_blocos_vinculo v
+             JOIN provas_blocos b ON b.id = v.bloco_id
+             JOIN eventos_avaliativos e ON e.id = b.evento_avaliativo_id
+             JOIN provas_tipos_avaliacao t ON t.id = e.tipo_avaliacao_id
+             WHERE v.prova_id = ? AND b.formato_evento = 'prova_impressa'
+               AND t.criterio_fechamento = 'aproveitamento_nq'
+             LIMIT 1",
+                [$provaId]
+            );
+        } catch (\PDOException $e) {
+            // Bases anteriores aos módulos de eventos ou de prova impressa.
+            if (!in_array($e->getCode(), ['42S02', '42S22'], true)) {
+                throw $e;
+            }
+            return null;
+        }
+        if (!$tipo) {
+            try {
+                $versao = (new \App\Modulos\EducaInclui\Models\VersaoAdaptada())->getByAdaptedProvaId($provaId);
+            } catch (\PDOException $e) {
+                if ($e->getCode() !== '42S02') {
+                    throw $e;
+                }
+                return null;
+            }
+            if ($versao && (int) $versao['prova_id'] !== $provaId) {
+                return $this->escalaImpressaPorAcertos((int) $versao['prova_id']);
+            }
+        }
+        $escala = (float) ($tipo['escala_max'] ?? 0);
+        return $escala > 0 ? $escala : null;
+    }
+
     /**
      * Nota só das questões válidas. A inválida não entra no ponto nem no total.
      * Se alguma foi invalidada, a nota das demais é reescalada para o valor da prova,
@@ -1365,6 +1402,8 @@ class Exam
 
         $row = $this->db->fetch(
             "SELECT
+                SUM(CASE WHEN COALESCE(q.invalidada, 0) = 0 AND r.questao_id IS NOT NULL THEN 1 ELSE 0 END) AS validas,
+                SUM(CASE WHEN COALESCE(q.invalidada, 0) = 0 AND r.correta = 1 THEN 1 ELSE 0 END) AS acertos,
                 COALESCE(SUM(CASE WHEN COALESCE(q.invalidada, 0) = 1 THEN 0 ELSE COALESCE(r.pontuacao, 0) END), 0) AS pontos,
                 COALESCE(SUM(CASE WHEN COALESCE(q.invalidada, 0) = 0 THEN COALESCE(q.valor, 0) ELSE 0 END), 0) AS valor_valido,
                 COALESCE(SUM(CASE WHEN COALESCE(q.invalidada, 0) = 1 THEN 1 ELSE 0 END), 0) AS qtd_invalidas
@@ -1377,6 +1416,10 @@ class Exam
             [$provaId, $alunoId, $provaId]
         );
 
+        $escala = $this->escalaImpressaPorAcertos((int) $provaId);
+        if ($escala !== null) {
+            return round($escala * (int) $row['acertos'] / max(1, (int) $row['validas']), 2);
+        }
         $pontos = (float) ($row['pontos'] ?? 0);
         $valorValido = (float) ($row['valor_valido'] ?? 0);
         $qtdInvalidas = (int) ($row['qtd_invalidas'] ?? 0);

@@ -1377,7 +1377,8 @@ class AtaCompletaTurmaService
         $notas = $this->notasPorChave($linha);
         $celula = $notas[(string) ($comp['chave'] ?? '')] ?? null;
         $minima = is_array($linha['regra'] ?? null) ? ($linha['regra']['media_minima'] ?? null) : null;
-        if (!is_array($celula) || self::notaAbaixoDaMedia($celula, $minima)) {
+        $definitiva = ($linha['status'] ?? '') === 'homologado' || !empty($linha['_persistido_homologado']);
+        if (!is_array($celula) || (!$definitiva && self::notaAbaixoDaMedia($celula, $minima))) {
             return '';
         }
 

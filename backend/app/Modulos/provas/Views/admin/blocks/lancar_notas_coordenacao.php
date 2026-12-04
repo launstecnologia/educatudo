@@ -43,7 +43,10 @@ if (!in_array($porPagina, [20, 40, 60, 100], true)) {
 }
 $totalLinhas = (int) ($total_linhas ?? count($linhas));
 $totalPaginas = max(1, (int) ($total_paginas ?? 1));
-$edicaoDesbloqueada = !empty($edicao_desbloqueada);
+// Quem abre esta tela é a coordenação: pode corrigir nota que o professor já lançou.
+$edicaoDesbloqueada = true;
+$bloqueiosTurma = $bloqueios_turma ?? [];
+$paginaTravada = $bloqueiosTurma && !array_diff(array_column($linhas, 'turma_id'), array_keys($bloqueiosTurma));
 $csrfToken = $csrf_token ?? '';
 $flash = $flash ?? [];
 $notaUnicaTodasMaterias = !empty($bloco['nota_unica_todas_materias']);
@@ -182,7 +185,9 @@ $btnCabecalho = 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border 
             Importar ENAC
         </button>
         <?php endif; ?>
-        <?php if (!$edicaoDesbloqueada): ?>
+        <?php if ($bloqueiosTurma): ?>
+        <span class="text-sm font-semibold text-amber-900"><?= $paginaTravada ? 'Período homologado. Retifique para editar.' : 'Turmas homologadas em modo de leitura.' ?></span>
+        <?php elseif (!$edicaoDesbloqueada): ?>
         <button type="button" id="btnDesbloquearEdicao" data-csp-click="abrirModalSenha"
                 class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-amber-300 bg-amber-50 text-amber-900 text-sm font-semibold hover:bg-amber-100">
             <i class="fa-solid fa-lock text-xs" aria-hidden="true"></i>
@@ -234,7 +239,9 @@ $btnCabecalho = 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border 
             Importar ENAC
         </button>
         <?php endif; ?>
-        <?php if (!$edicaoDesbloqueada): ?>
+        <?php if ($bloqueiosTurma): ?>
+        <span class="text-sm font-semibold text-amber-900"><?= $paginaTravada ? 'Período homologado. Retifique para editar.' : 'Turmas homologadas em modo de leitura.' ?></span>
+        <?php elseif (!$edicaoDesbloqueada): ?>
         <button type="button" id="btnDesbloquearEdicao" data-csp-click="abrirModalSenha"
                 class="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-amber-300 bg-amber-50 text-amber-900 text-sm font-semibold hover:bg-amber-100">
             <i class="fa-solid fa-lock" aria-hidden="true"></i>
@@ -359,7 +366,7 @@ if ($tipoFlash === 'error') {
                                 </td>
                                 <td class="px-4 py-3">
                                     <div class="flex items-center gap-1.5">
-                                        <?php if ($transferido): ?>
+                                        <?php if ($transferido || isset($bloqueiosTurma[$tid])): ?>
                                         <input type="text"
                                                inputmode="decimal"
                                                value="<?= htmlspecialchars($notaStr) ?>"
@@ -394,7 +401,7 @@ if ($tipoFlash === 'error') {
                                     <p class="nota-autosave-msg mt-1 text-xs hidden"></p>
                                 </td>
                                 <td class="px-4 py-3">
-                                    <?php if ($transferido): ?>
+                                    <?php if ($transferido || isset($bloqueiosTurma[$tid])): ?>
                                     <input type="text"
                                            value="<?= htmlspecialchars((string) ($ln['observacao'] ?? '')) ?>"
                                            class="w-full px-2 py-1.5 border border-gray-300 rounded-lg bg-gray-100 text-gray-500"
@@ -482,7 +489,7 @@ if ($tipoFlash === 'error') {
         $precisaDiscImport = !$notaUnicaTodasMaterias;
         $precisaProfImport = !$notaUnicaTodasMaterias && count($professoresFiltro) > 1;
         $discOkImport = !$precisaDiscImport || $materiaIdFiltro > 0;
-        $importOk = $discOkImport;
+        $importOk = $discOkImport && !$paginaTravada;
         $profUnicoId = 0;
         if (!$precisaProfImport && count($professoresFiltro) === 1) {
             $profUnicoId = (int) array_key_first($professoresFiltro);
@@ -972,6 +979,8 @@ if ($tipoFlash === 'error') {
         fd.append('materia_id', notaInput.getAttribute('data-materia-id') || '');
         fd.append('turma_id', notaInput.getAttribute('data-turma-id') || '');
         fd.append('aluno_id', notaInput.getAttribute('data-aluno-id') || '');
+        fd.append('nota_original', notaInput.getAttribute('data-original') || '');
+        fd.append('observacao_original', obsInput ? obsInput.getAttribute('data-original') || '' : '');
         fd.append('nota', String(notaInput.value || '').trim());
         fd.append('observacao', obsInput ? String(obsInput.value || '').trim() : '');
 

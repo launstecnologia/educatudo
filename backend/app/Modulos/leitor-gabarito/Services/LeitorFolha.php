@@ -81,6 +81,40 @@ class LeitorFolha
         return $saida;
     }
 
+    /** Recorta a linha na foto original, compensando rotação e perspectiva. */
+    public function recortes(AlinhamentoFolha $foto, array $questoes): array
+    {
+        $recortes = [];
+        $largura = imagesx($foto->imagem);
+        $altura = imagesy($foto->imagem);
+        foreach (GeometriaFolha::bolhas($questoes) as $linha) {
+            if (!$linha['bolhas']) {
+                continue;
+            }
+            // Cada alternativa ocupa uma célula de 40 px, centrada na bolha.
+            $centros = array_column($linha['bolhas'], 'cx');
+            $inicio = min($centros) - 20;
+            $fim = max($centros) + 20;
+            $faixa = imagecreatetruecolor($fim - $inicio, GeometriaFolha::PASSO_LINHA);
+            imagefill($faixa, 0, 0, 0xffffff);
+            for ($y = 0; $y < imagesy($faixa); $y++) {
+                $cy = $linha['cy'] + $y - intdiv(imagesy($faixa), 2);
+                for ($x = 0; $x < imagesx($faixa); $x++) {
+                    [$px, $py] = $this->projetar($foto->homografia, $inicio + $x, $cy);
+                    $px = (int) round($px);
+                    $py = (int) round($py);
+                    if ($px >= 0 && $py >= 0 && $px < $largura && $py < $altura) {
+                        imagecopy($faixa, $foto->imagem, $x, $y, $px, $py, 1, 1);
+                    }
+                }
+            }
+            ob_start();
+            imagepng($faixa);
+            $recortes[$linha['questao_id']] = base64_encode(ob_get_clean());
+        }
+        return $recortes;
+    }
+
     private function carregar(string $caminho): \GdImage
     {
         if (!function_exists('imagecreatefromjpeg')) {

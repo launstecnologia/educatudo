@@ -217,7 +217,7 @@ class ProvasAlunoConsultaService
     /**
      * @return list<array{id:int,nome:string}>
      */
-    public function buscarTurmasPorNome(string $filtro, int $limit = 20): array
+    public function buscarTurmasPorNome(string $filtro, int $limit = 20, int $ano = 0): array
     {
         $filtro = trim($filtro);
         if ($filtro === '') {
@@ -225,7 +225,8 @@ class ProvasAlunoConsultaService
         }
         $limit = max(1, min(40, $limit));
         $rows = $this->db->fetchAll(
-            'SELECT id, nome FROM turmas ORDER BY nome ASC LIMIT 400'
+            'SELECT id, nome FROM turmas' . ($ano ? ' WHERE ano_letivo = :ano' : '') . ' ORDER BY nome ASC LIMIT 400',
+            $ano ? ['ano'=>$ano] : []
         ) ?: [];
         $out = [];
         foreach ($rows as $r) {
@@ -242,8 +243,8 @@ class ProvasAlunoConsultaService
         if ($out === [] && preg_match('/^\d+[a-z]$/', $this->normalizarTextoTurma($filtro)) !== 1) {
             $like = '%' . $filtro . '%';
             $rows = $this->db->fetchAll(
-                'SELECT id, nome FROM turmas WHERE nome LIKE :q ORDER BY nome ASC LIMIT ' . $limit,
-                ['q' => $like]
+                'SELECT id, nome FROM turmas WHERE nome LIKE :q' . ($ano ? ' AND ano_letivo = :ano' : '') . ' ORDER BY nome ASC LIMIT ' . $limit,
+                ['q' => $like] + ($ano ? ['ano'=>$ano] : [])
             ) ?: [];
             foreach ($rows as $r) {
                 $out[] = ['id' => (int) $r['id'], 'nome' => trim((string) ($r['nome'] ?? ''))];

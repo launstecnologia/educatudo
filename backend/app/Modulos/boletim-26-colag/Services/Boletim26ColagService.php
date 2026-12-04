@@ -671,6 +671,7 @@ class Boletim26ColagService
         foreach ($relatorios as $relatorio) {
             $somas = [];
             $quantidades = [];
+            $recuperacoes = $this->recuperacoesFinaisDoRelatorio($relatorio);
             foreach (is_array($relatorio['demonstrativos'] ?? null) ? $relatorio['demonstrativos'] : [] as $demo) {
                 foreach (is_array($demo['blocos'] ?? null) ? $demo['blocos'] : [] as $bloco) {
                     foreach (is_array($bloco['linhas'] ?? null) ? $bloco['linhas'] : [] as $linha) {
@@ -693,7 +694,8 @@ class Boletim26ColagService
                     continue;
                 }
                 $media = round(($soma / $quantidade) * 2, 0, PHP_ROUND_HALF_UP) / 2;
-                if ($media < $notaMinima) {
+                $media = self::mediaComRecuperacaoFinal($media, $recuperacoes[$nome] ?? null);
+                if ($media !== null && $media < $notaMinima) {
                     $abaixo[$nome] = $media;
                 }
             }
@@ -797,6 +799,7 @@ class Boletim26ColagService
                             'enac' => $this->notaTexto($linha['enac'] ?? null),
                             'media_bim' => $this->notaTexto($linha['media_bim'] ?? null),
                             'rec' => $this->notaTexto($linha['rec'] ?? null),
+                            'rec_final' => $this->notaTexto($linha['rec_final'] ?? null),
                             'resultado' => $this->notaTexto($linha['resultado'] ?? null),
                             'faltas' => is_numeric($linha['faltas'] ?? null) ? (int) $linha['faltas'] : null,
                         ];
@@ -894,6 +897,7 @@ class Boletim26ColagService
                 'enac' => $linha['enac'] ?? null,
                 'media_bim' => $linha['media_bim'] ?? null,
                 'rec' => $linha['rec'] ?? null,
+                'rec_final' => $linha['rec_final'] ?? null,
                 'resultado' => $linha['resultado'] ?? null,
                 'faltas' => $linha['faltas'] ?? null,
             ];
@@ -1234,6 +1238,7 @@ class Boletim26ColagService
         );
         $faltas = $this->faltasPorMateria($alunoId, (int) $turma['id'], $ano, $bimestre);
 
+        $notasRecFinal = null;
         $celulas = [];
         foreach ($provas as $prova) {
             $blocoId = (int) ($prova['id'] ?? 0);
@@ -1248,6 +1253,13 @@ class Boletim26ColagService
                 continue;
             }
             if ($peca === 'semanal') {
+                continue;
+            }
+            if ($peca === 'rec_final') {
+                if ($notasRecFinal === null) {
+                    $notasRecFinal = $this->notasRecuperacaoFinal($alunoId, (int) $turma['id'], $bimestre, $ano);
+                }
+                $this->guardarNota($celulas, $peca, $blocoId, $materias, $notasRecFinal, []);
                 continue;
             }
             $this->guardarNota($celulas, $peca, $blocoId, $materias, $notas, $acertos);
@@ -1360,6 +1372,7 @@ class Boletim26ColagService
                 'enac' => null,
                 'media_bim' => $nota,
                 'rec' => null,
+                'rec_final' => null,
                 'resultado' => $nota,
                 'faltas' => array_key_exists((int) $materiaId, $faltas) ? $faltas[(int) $materiaId] : null,
             ];
@@ -1946,6 +1959,50 @@ class Boletim26ColagService
     }
 
     /**
+     * Nota da recuperação final por bloco e matéria.
+     * Cada professor conta uma vez; vários professores viram média.
+     * Não soma as linhas, para não dobrar a nota de quem lançou.
+     *
+     * @return array<int, array<int, list<float>>>
+     */
+    private function notasRecuperacaoFinal(int $alunoId, int $turmaId, int $bimestre, int $ano): array
+    {
+        $porProfessor = [];
+        foreach ($this->leitura->notasPorProfessorNoBimestre($alunoId, $bimestre, $ano) as $nota) {
+            if ($this->pecaDaProva($nota) !== 'rec_final' || !is_numeric($nota['nota'] ?? null)) {
+                continue;
+            }
+            $blocoId = (int) ($nota['bloco_id'] ?? 0);
+            $materiaId = (int) ($nota['materia_id'] ?? 0);
+            $notaTurma = (int) ($nota['turma_id'] ?? 0);
+            if ($blocoId <= 0 || $materiaId <= 0) {
+                continue;
+            }
+            if ($turmaId > 0 && $notaTurma > 0 && $notaTurma !== $turmaId) {
+                continue;
+            }
+            $professorId = (int) ($nota['professor_id'] ?? 0);
+            $valor = (float) $nota['nota'];
+            $atual = $porProfessor[$blocoId][$materiaId][$professorId] ?? null;
+            if ($atual === null || $valor > $atual) {
+                $porProfessor[$blocoId][$materiaId][$professorId] = $valor;
+            }
+        }
+        $out = [];
+        foreach ($porProfessor as $blocoId => $materias) {
+            foreach ($materias as $materiaId => $valores) {
+                if ($valores === []) {
+                    continue;
+                }
+                $media = array_sum($valores) / count($valores);
+                $out[(int) $blocoId][(int) $materiaId] = [$this->meio($media)];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
      * @param array<string,mixed> $prova
      */
     private function pecaDaProva(array $prova): string
@@ -1959,6 +2016,9 @@ class Boletim26ColagService
         }
         if (str_contains($blob, 'enac')) {
             return 'enac';
+        }
+        if (str_contains($blob, 'recup') && str_contains($blob, 'final')) {
+            return 'rec_final';
         }
         if (str_contains($blob, 'recup')) {
             return 'rec';
@@ -2431,10 +2491,11 @@ class Boletim26ColagService
         $prova = $this->somarLista($celula['prova_bim'] ?? []);
         $enac = $this->mediaLista($celula['enac'] ?? []);
         $rec = $this->mediaLista($celula['rec'] ?? []);
+        $recFinal = $this->mediaLista($celula['rec_final'] ?? []);
         $notaJornada = isset($jornada[$mid]) ? $this->meio((float) $jornada[$mid]) : null;
         $falta = $faltas[$mid] ?? null;
         if ($this->ehEducacaoFisica((string) ($linha['nome'] ?? ''))) {
-            return $this->linhaSoProvaBim($linha, $semanas, $totalN, $totalQ, $mediaSem, $prova, $rec, $falta, $terceira);
+            return $this->linhaSoProvaBim($linha, $semanas, $totalN, $totalQ, $mediaSem, $prova, $rec, $recFinal, $falta, $terceira);
         }
         if ($terceira) {
             $fechamento = $this->fecharMediaTerceira($prova, $notaJornada, $enac, $rec);
@@ -2450,6 +2511,7 @@ class Boletim26ColagService
                 'enac' => $enac,
                 'media_bim' => $fechamento['media_bim'],
                 'rec' => $rec,
+                'rec_final' => $recFinal,
                 'resultado' => $fechamento['resultado'],
                 'faltas' => $falta,
             ];
@@ -2469,6 +2531,7 @@ class Boletim26ColagService
             'enac' => $enac,
             'media_bim' => $mediaBim,
             'rec' => $rec,
+            'rec_final' => $recFinal,
             'resultado' => $resultado,
             'faltas' => $falta,
         ];
@@ -2528,7 +2591,7 @@ class Boletim26ColagService
         if ($provaFilhas !== []) {
             $pai['prova_bim'] = $this->meio(array_sum($provaFilhas));
         }
-        foreach (['jornada', 'enac', 'rec'] as $campo) {
+        foreach (['jornada', 'enac', 'rec', 'rec_final'] as $campo) {
             $vals = [];
             foreach ($filhas as $filha) {
                 if (is_numeric($filha[$campo] ?? null)) {
@@ -2748,7 +2811,7 @@ class Boletim26ColagService
      * @param array<int, array{n:?int,q:?int}> $semanas
      * @return array<string,mixed>
      */
-    private function linhaSoProvaBim(array $linha, array $semanas, int $totalN, int $totalQ, ?float $mediaSem, ?float $prova, ?float $rec, ?int $falta, bool $terceira): array
+    private function linhaSoProvaBim(array $linha, array $semanas, int $totalN, int $totalQ, ?float $mediaSem, ?float $prova, ?float $rec, ?float $recFinal, ?int $falta, bool $terceira): array
     {
         return $linha + [
             'semanas' => $terceira ? [] : $semanas,
@@ -2761,6 +2824,7 @@ class Boletim26ColagService
             'enac' => null,
             'media_bim' => $prova,
             'rec' => $rec,
+            'rec_final' => $recFinal,
             'resultado' => $this->resultadoComRecuperacao($prova, $rec),
             'faltas' => $falta,
         ];
@@ -2938,6 +3002,26 @@ class Boletim26ColagService
         return $this->meio(max($mediaBim, $recLimitada));
     }
 
+    /**
+     * Média anual com recuperação final.
+     * O +1 do 4º bimestre já está na média. A rec só entra se foi lançada
+     * e só substitui quando min(7, rec) fica maior que essa média.
+     * Nota 8 vira 7. Média que já passou disso permanece.
+     */
+    public static function mediaComRecuperacaoFinal(?float $media, ?float $recFinal): ?float
+    {
+        if ($media === null || $recFinal === null) {
+            return $media;
+        }
+        $limitada = min(7.0, $recFinal);
+        $teto = round($limitada * 2, 0, PHP_ROUND_HALF_UP) / 2;
+        if ($teto > $media) {
+            return $teto;
+        }
+
+        return $media;
+    }
+
     private function meio(float $valor): float
     {
         return round($valor * 2, 0, PHP_ROUND_HALF_UP) / 2;
@@ -2975,6 +3059,7 @@ class Boletim26ColagService
                 'enac' => null,
                 'media_bim' => null,
                 'rec' => null,
+                'rec_final' => null,
                 'resultado' => null,
                 'faltas' => null,
             ];
@@ -3559,7 +3644,7 @@ class Boletim26ColagService
             $xml .= '<Row ss:Height="22"><Cell ss:StyleID="TituloMateria" ss:MergeAcross="11"><Data ss:Type="String">'
                 . $this->xmlTexto(mb_strtoupper($materia, 'UTF-8') . ($turma !== '' ? ' — ' . $turma : '')) . '</Data></Cell></Row>';
             $xml .= '<Row ss:Height="16"><Cell ss:StyleID="Subtitulo" ss:MergeAcross="11"><Data ss:Type="String">'
-                . $this->xmlTexto('APRO se média arredondada ≥ ' . $limiarTexto . ' · NOTA RECUP / MÉDIA FINAL ficam em branco (recuperação já entra no resultado do bimestre)') . '</Data></Cell></Row>';
+                . $this->xmlTexto('APRO se a média final ≥ ' . $limiarTexto . ' · A média já inclui +1 no 4º bimestre. Recuperação final só de quem tem nota, com teto 7.') . '</Data></Cell></Row>';
             $xml .= '<Row ss:Height="20">';
             foreach ($cabecalhos as $indiceCabeca => $rotulo) {
                 $estiloCabeca = $indiceCabeca === 0 ? 'CabecaNum' : ($indiceCabeca >= 6 ? 'CabecaBege' : 'Cabeca');
@@ -3572,9 +3657,11 @@ class Boletim26ColagService
                 $bimestres = is_array($aluno['bimestres'] ?? null) ? $aluno['bimestres'] : [];
                 $mediaTexto = (string) ($aluno['media_texto'] ?? '');
                 $arredTexto = (string) ($aluno['media_arred_texto'] ?? '');
-                $aprovado = !empty($aluno['aprovado']);
-                $situacao = $aprovado ? 'APRO' : '';
-                $resultado = $aprovado ? 'APRO' : $arredTexto;
+                $mediaFinalNumero = is_numeric(str_replace(',', '.', (string) ($aluno['media_final_texto'] ?? '')))
+                    ? (float) str_replace(',', '.', (string) $aluno['media_final_texto'])
+                    : null;
+                $aprovadoNoBoletim = $mediaFinalNumero !== null && $mediaFinalNumero >= $limiar;
+                $situacao = $aprovadoNoBoletim ? 'APRO' : '';
                 $xml .= '<Row ss:Height="18">';
                 $xml .= '<Cell ss:StyleID="Num"><Data ss:Type="Number">' . $numero . '</Data></Cell>';
                 $xml .= '<Cell ss:StyleID="Nome"><Data ss:Type="String">' . $this->xmlTexto((string) ($aluno['nome'] ?? '')) . '</Data></Cell>';
@@ -3586,10 +3673,11 @@ class Boletim26ColagService
                 $xml .= '<Cell ss:StyleID="Bege"><Data ss:Type="String">' . $this->xmlTexto($mediaTexto) . '</Data></Cell>';
                 $xml .= '<Cell ss:StyleID="BegeBold"><Data ss:Type="String">' . $this->xmlTexto($arredTexto) . '</Data></Cell>';
                 $xml .= '<Cell ss:StyleID="BegeBold"><Data ss:Type="String">' . $this->xmlTexto($situacao) . '</Data></Cell>';
-                $xml .= '<Cell ss:StyleID="Bege"><Data ss:Type="String"></Data></Cell>';
-                $xml .= '<Cell ss:StyleID="Bege"><Data ss:Type="String"></Data></Cell>';
-                $estiloFinal = $aprovado ? 'BegeBold' : 'BegeNota';
-                $xml .= '<Cell ss:StyleID="' . $estiloFinal . '"><Data ss:Type="String">' . $this->xmlTexto($resultado) . '</Data></Cell>';
+                $xml .= '<Cell ss:StyleID="Bege"><Data ss:Type="String">' . $this->xmlTexto((string) ($aluno['rec_final_texto'] ?? '')) . '</Data></Cell>';
+                $xml .= '<Cell ss:StyleID="Bege"><Data ss:Type="String">' . $this->xmlTexto((string) ($aluno['media_final_texto'] ?? '')) . '</Data></Cell>';
+                $estiloFinal = $aprovadoNoBoletim ? 'BegeBold' : 'BegeNota';
+                $resultadoFinal = $aprovadoNoBoletim ? 'APRO' : (string) ($aluno['media_final_texto'] ?? $arredTexto);
+                $xml .= '<Cell ss:StyleID="' . $estiloFinal . '"><Data ss:Type="String">' . $this->xmlTexto($resultadoFinal) . '</Data></Cell>';
                 $xml .= '</Row>';
             }
             $xml .= '</Table></Worksheet>';
@@ -3656,6 +3744,8 @@ class Boletim26ColagService
                 }
                 $media = $soma / $quantidade;
                 $mediaArred = $this->meio($media);
+                $recFinal = is_numeric($info['rec_final'] ?? null) ? (float) $info['rec_final'] : null;
+                $mediaFinal = self::mediaComRecuperacaoFinal($mediaArred, $recFinal);
                 if (!isset($porTurma[$chaveTurma]['materias'][$materia])) {
                     $porTurma[$chaveTurma]['materias'][$materia] = [];
                 }
@@ -3668,6 +3758,8 @@ class Boletim26ColagService
                     'bimestres' => $bimNormalizados,
                     'media_texto' => number_format(round($media, 1, PHP_ROUND_HALF_UP), 1, ',', ''),
                     'media_arred_texto' => number_format($mediaArred, 1, ',', ''),
+                    'rec_final_texto' => $recFinal === null ? '' : number_format($recFinal, 1, ',', ''),
+                    'media_final_texto' => $mediaFinal === null ? '' : number_format($mediaFinal, 1, ',', ''),
                     'aprovado' => $mediaArred >= $limiar,
                 ];
             }
@@ -4146,7 +4238,7 @@ class Boletim26ColagService
         </style></head><body>';
         $html .= '<h1>RELATÓRIO GERAL DAS MÉDIAS BIMESTRAIS</h1>';
         $html .= '<h2>Professor(a): ' . $professorEsc . ' · ' . $anoEsc . '</h2>';
-        $html .= '<div class="meta">APRO se média arredondada ≥ ' . $limiarTexto . ' · Gerado em ' . $gerado . '</div>';
+        $html .= '<div class="meta">APRO se a média final ≥ ' . $limiarTexto . ' · Recuperação final com teto 7, só para quem tem nota · Gerado em ' . $gerado . '</div>';
         $total = count($blocos);
         foreach ($blocos as $indice => $bloco) {
             $materia = htmlspecialchars((string) ($bloco['materia'] ?? 'Matéria'), ENT_QUOTES, 'UTF-8');
@@ -4160,8 +4252,11 @@ class Boletim26ColagService
             $alunos = is_array($bloco['alunos'] ?? null) ? $bloco['alunos'] : [];
             foreach ($alunos as $i => $aluno) {
                 $bimestres = is_array($aluno['bimestres'] ?? null) ? $aluno['bimestres'] : [];
-                $aprovado = !empty($aluno['aprovado']);
                 $arred = (string) ($aluno['media_arred_texto'] ?? '');
+                $mediaFinalNumero = is_numeric(str_replace(',', '.', (string) ($aluno['media_final_texto'] ?? '')))
+                    ? (float) str_replace(',', '.', (string) $aluno['media_final_texto'])
+                    : null;
+                $aprovadoNoBoletim = $mediaFinalNumero !== null && $mediaFinalNumero >= $limiar;
                 $html .= '<tr>';
                 $html .= '<td class="num">' . ($i + 1) . '</td>';
                 $html .= '<td class="nome">' . htmlspecialchars((string) ($aluno['nome'] ?? ''), ENT_QUOTES, 'UTF-8') . '</td>';
@@ -4172,12 +4267,14 @@ class Boletim26ColagService
                 }
                 $html .= '<td class="bege">' . htmlspecialchars((string) ($aluno['media_texto'] ?? ''), ENT_QUOTES, 'UTF-8') . '</td>';
                 $html .= '<td class="bege">' . htmlspecialchars($arred, ENT_QUOTES, 'UTF-8') . '</td>';
-                $html .= '<td class="bege">' . ($aprovado ? 'APRO' : '') . '</td>';
-                $html .= '<td class="bege"></td><td class="bege"></td>';
-                if ($aprovado) {
+                $html .= '<td class="bege">' . ($aprovadoNoBoletim ? 'APRO' : '') . '</td>';
+                $recTexto = htmlspecialchars((string) ($aluno['rec_final_texto'] ?? ''), ENT_QUOTES, 'UTF-8');
+                $finalTexto = htmlspecialchars((string) ($aluno['media_final_texto'] ?? $arred), ENT_QUOTES, 'UTF-8');
+                $html .= '<td class="bege">' . $recTexto . '</td><td class="bege">' . $finalTexto . '</td>';
+                if ($aprovadoNoBoletim) {
                     $html .= '<td class="bege">APRO</td>';
                 } else {
-                    $html .= '<td class="baixa">' . htmlspecialchars($arred, ENT_QUOTES, 'UTF-8') . '</td>';
+                    $html .= '<td class="baixa">' . $finalTexto . '</td>';
                 }
                 $html .= '</tr>';
             }
@@ -4242,7 +4339,7 @@ class Boletim26ColagService
      * Resultado por bimestre de cada matéria-pai.
      *
      * @param array<string,mixed> $relatorio
-     * @return array<string, array{materia_id:int,bimestres:array<int, float>}>
+     * @return array<string, array{materia_id:int,bimestres:array<int, float>,rec_final:?float}>
      */
     private function resultadosBimestraisDoRelatorio(array $relatorio): array
     {
@@ -4261,16 +4358,25 @@ class Boletim26ColagService
                         continue;
                     }
                     $nome = trim((string) ($linha['nome'] ?? ''));
-                    if ($nome === '' || !is_numeric($linha['resultado'] ?? null)) {
+                    $temResultado = is_numeric($linha['resultado'] ?? null);
+                    $temRecFinal = is_numeric($linha['rec_final'] ?? null);
+                    if ($nome === '' || (!$temResultado && !$temRecFinal)) {
                         continue;
                     }
                     if (!isset($porMateria[$nome])) {
                         $porMateria[$nome] = [
                             'materia_id' => (int) ($linha['materia_id'] ?? 0),
                             'bimestres' => [],
+                            'rec_final' => null,
                         ];
                     } elseif ((int) ($porMateria[$nome]['materia_id'] ?? 0) <= 0 && (int) ($linha['materia_id'] ?? 0) > 0) {
                         $porMateria[$nome]['materia_id'] = (int) $linha['materia_id'];
+                    }
+                    if ($temRecFinal) {
+                        $porMateria[$nome]['rec_final'] = (float) $linha['rec_final'];
+                    }
+                    if (!$temResultado) {
+                        continue;
                     }
                     $porMateria[$nome]['bimestres'][$bimestre] = (float) $linha['resultado'];
                 }
@@ -4461,16 +4567,36 @@ class Boletim26ColagService
                 }
             }
         }
+        $recuperacoes = $this->recuperacoesFinaisDoRelatorio($relatorio);
         $medias = [];
         foreach ($somas as $nome => $soma) {
             $quantidade = (int) ($quantidades[$nome] ?? 0);
             if ($quantidade < 1) {
                 continue;
             }
-            $medias[$nome] = round(($soma / $quantidade) * 2, 0, PHP_ROUND_HALF_UP) / 2;
+            $media = round(($soma / $quantidade) * 2, 0, PHP_ROUND_HALF_UP) / 2;
+            $medias[$nome] = self::mediaComRecuperacaoFinal($media, $recuperacoes[$nome] ?? null);
         }
 
         return $medias;
+    }
+
+    /**
+     * Nota de recuperação final lançada, por matéria-pai.
+     *
+     * @param array<string,mixed> $relatorio
+     * @return array<string, float>
+     */
+    private function recuperacoesFinaisDoRelatorio(array $relatorio): array
+    {
+        $mapa = [];
+        foreach ($this->resultadosBimestraisDoRelatorio($relatorio) as $nome => $info) {
+            if (is_numeric($info['rec_final'] ?? null)) {
+                $mapa[$nome] = (float) $info['rec_final'];
+            }
+        }
+
+        return $mapa;
     }
 
     /**

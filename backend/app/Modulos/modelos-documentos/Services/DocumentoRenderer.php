@@ -18,11 +18,76 @@ class DocumentoRenderer
     public function renderizarPartes(array $estrutura, array $vars): array
     {
         $this->vars = $vars;
-        return [
-            'cabecalho' => empty($estrutura['page']['ocultarCabecalho']) ? $this->renderizarArea($estrutura['header']['sections'] ?? []) : '',
-            'corpo' => $this->renderizarArea($estrutura['body']['sections'] ?? []),
-            'rodape' => empty($estrutura['page']['ocultarRodape']) ? $this->renderizarArea($estrutura['footer']['sections'] ?? []) : '',
-        ];
+        $pagina = $estrutura['page'] ?? [];
+        $faixas = [];
+        $regras = [];
+        foreach (['header' => 'ocultarCabecalho', 'footer' => 'ocultarRodape'] as $area => $ocultar) {
+            $html = empty($pagina[$ocultar]) ? $this->renderizarArea($estrutura[$area]['sections'] ?? []) : '';
+            $altura = max(0, min(100, (int) ($pagina['altura'][$area] ?? 0)));
+            $faixas[$area] = $altura && $html !== '' ? '<div style="min-height:' . $altura . 'mm">' . $html . '</div>' : $html;
+            $regra = $pagina['paginas'][$area] ?? '';
+            if ($html !== '' && is_string($regra) && preg_match('/^(?:[*]|[1-9][0-9]*(?:,[1-9][0-9]*)*)$/D', $regra)) {
+                $regras[$area] = array_fill_keys(explode(',', $regra), true);
+            }
+        }
+        $secoes = $estrutura['body']['sections'] ?? [];
+        if (!$regras) {
+            return ['cabecalho' => $faixas['header'], 'corpo' => $this->renderizarArea($secoes), 'rodape' => $faixas['footer']];
+        }
+
+        // Somente quebras explícitas definem páginas antes da composição pelo motor de PDF.
+        $folhas = [1 => ''];
+        $n = 1;
+        foreach ($secoes as $secao) {
+            if (!is_array($secao) || $this->secaoSemConteudo($secao)) {
+                continue;
+            }
+            if (!empty($secao['pageBreakBefore']) && $folhas[$n] !== '') {
+                $folhas[++$n] = '';
+            }
+            $secao['pageBreakBefore'] = false;
+            // A ferramenta Nova página insere um elemento na coluna atual.
+            if (count($secao['columns']) === 1) {
+                $itens = $secao['columns'][0]['elements'];
+                $secao['columns'][0]['elements'] = [];
+                foreach ($itens as $item) {
+                    if (($item['type'] ?? '') !== 'quebra_pagina') {
+                        $secao['columns'][0]['elements'][] = $item;
+                        continue;
+                    }
+                    if (!$this->secaoSemConteudo($secao)) {
+                        $folhas[$n] .= $this->renderizarSecao($secao);
+                        $secao['columns'][0]['elements'] = [];
+                    }
+                    $folhas[++$n] = '';
+                }
+            }
+            if (!$this->secaoSemConteudo($secao)) {
+                $folhas[$n] .= $this->renderizarSecao($secao);
+            }
+        }
+        $corpo = '';
+        foreach ($folhas as $numero => $conteudo) {
+            $ancorar = false;
+            foreach (['header', 'footer'] as $area) {
+                $padrao = $area === 'header' ? 1 : $n;
+                $mostrar = isset($regras[$area])
+                    ? isset($regras[$area]['*']) || isset($regras[$area][$numero])
+                    : $numero === $padrao;
+                if ($mostrar) {
+                    $faixa = $faixas[$area];
+                    if ($area === 'footer' && !empty($pagina['rodapeNoFim'])) {
+                        $ancorar = true;
+                        $faixa = '<div class="doc-rodape-fim" data-doc-rodape-fim="1">' . $faixa . '</div>';
+                    }
+                    $conteudo = $area === 'header' ? $faixa . $conteudo : $conteudo . $faixa;
+                }
+            }
+            $classe = $ancorar ? ' class="doc-pagina-ancorada"' : '';
+            $quebra = $numero > 1 ? ' style="page-break-before:always"' : '';
+            $corpo .= '<div' . $classe . $quebra . '>' . $conteudo . '</div>';
+        }
+        return ['cabecalho' => '', 'corpo' => $corpo, 'rodape' => ''];
     }
 
     /**
@@ -324,7 +389,25 @@ class DocumentoRenderer
             if (strlen($src) > 400000) {
                 return '';
             }
-            return '<img src="' . htmlspecialchars($src, ENT_QUOTES, 'UTF-8') . '" alt="">';
+            // Reconstruir somente as medidas físicas geradas pela escrita livre.
+            $estilo = '';
+            if (preg_match('/\\bstyle\\s*=\\s*(["\\\'])(.*?)\\1/i', $attrs, $sm)) {
+                $mm = [];
+                foreach (explode(';', $sm[2]) as $item) {
+                    if (preg_match('/^\\s*(width|left|top)\\s*:\\s*(-?\\d+(?:\\.\\d+)?)mm\\s*$/iD', $item, $medida)
+                        && abs((float) $medida[2]) <= 420) {
+                        $mm[strtolower($medida[1])] = (float) $medida[2];
+                    }
+                }
+                if (($mm['width'] ?? 0) > 0) {
+                    $estilo .= 'width:' . $mm['width'] . 'mm;vertical-align:middle;';
+                }
+                if (isset($mm['left'], $mm['top'])) {
+                    $estilo .= 'position:relative;left:' . $mm['left'] . 'mm;top:' . $mm['top'] . 'mm;';
+                }
+            }
+            $atributo = $estilo === '' ? '' : ' style="max-width:100%;height:auto;' . $estilo . '"';
+            return '<img src="' . htmlspecialchars($src, ENT_QUOTES, 'UTF-8') . '" alt=""' . $atributo . '>';
         }, $html) ?? $html;
         return $html;
     }
@@ -607,10 +690,13 @@ class DocumentoRenderer
         $html = trim((string) ($props['html'] ?? ''));
         $bim = (int) ($props['bimestre'] ?? 0);
         $chave = $tipo === 'boletim'
-            ? 'boletim_html'
+            ? 'quadro_notas_html'
             : ($bim >= 1 && $bim <= 4 ? ('quadro_notas_b' . $bim . '_html') : 'quadro_notas_html');
+        $temMarcadorVivo = str_contains($html, '{{' . $chave . '}}')
+            || str_contains($html, '{{boletim_html}}')
+            || str_contains($html, '{{boletim_celula_');
         // Tabela gravada no editor fica com as notas daquela hora. Na emissão, usa o quadro vivo.
-        if ($html === '' || (stripos($html, '<table') !== false && !str_contains($html, '{{' . $chave . '}}') && !str_contains($html, '{{boletim_celula_'))) {
+        if ($html === '' || (stripos($html, '<table') !== false && !$temMarcadorVivo)) {
             $html = '<div class="quadro-notas-wrap">{{' . $chave . '}}</div>';
         }
         // Protege os blocos CSS para não virarem texto no PDF ao sanitizar o HTML.

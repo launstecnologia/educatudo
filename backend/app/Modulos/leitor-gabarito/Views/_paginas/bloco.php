@@ -17,6 +17,7 @@ $badges = [
     'na_fila' => ['Na fila', 'bg-gray-100 text-gray-700'],
     'lendo' => ['Lendo', 'bg-blue-100 text-blue-800'],
     'revisao' => ['Revisão', 'bg-amber-100 text-amber-800'],
+    'repetida' => ['Repetida', 'bg-amber-100 text-amber-800'],
     'confirmada' => ['Lançada', 'bg-green-100 text-green-800'],
     'erro' => ['Erro', 'bg-red-100 text-red-800'],
 ];

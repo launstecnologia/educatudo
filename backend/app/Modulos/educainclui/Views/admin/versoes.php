@@ -23,7 +23,7 @@ $statusBadge = static function (string $status): string {
                 <form method="post" action="<?= URL ?>/admin/inclusao/versoes/gerar" onsubmit="return educaIncluiGerarDiffsLoading(this, 'Gerar agora as versões adaptadas que faltam para as provas já aprovadas dos alunos com máscara significativa?');">
                     <input type="hidden" name="_token" value="<?= htmlspecialchars((string) ($csrf_token ?? '')) ?>">
                     <button type="submit" class="btn-primary-custom inline-flex min-w-[190px] items-center justify-center gap-2 whitespace-nowrap px-4 py-2.5 rounded-lg hover:opacity-90 text-sm font-medium leading-none">
-                        <i class="fa-solid fa-rotate mr-1"></i> Gerar todos os diffs
+                        <i class="fa-solid fa-rotate mr-1"></i> Gerar adaptações pendentes
                     </button>
                 </form>
                 <a href="<?= URL ?>/admin/inclusao" class="inline-flex items-center gap-1 whitespace-nowrap text-sm text-indigo-600 hover:text-indigo-800 font-medium">
@@ -31,7 +31,7 @@ $statusBadge = static function (string $status): string {
                 </a>
             </div>
         </div>
-        <p class="mt-4 max-w-6xl text-xs leading-relaxed text-gray-500">Use <strong>Gerar todos os diffs</strong> para varrer provas ativas ou futuras dos alunos com máscara significativa salva ou ativa e criar as versões adaptadas que ainda faltam. Provas com data final já vencida não entram nessa geração. Se tiver reescrita por IA, ela pode levar alguns minutos para aparecer no comparativo.</p>
+        <p class="mt-4 max-w-6xl text-xs leading-relaxed text-gray-500">Use <strong>Gerar adaptações pendentes</strong> para varrer provas ativas ou futuras dos alunos com máscara significativa ativa e vigente e criar as versões adaptadas que ainda faltam. Provas com data final já vencida não entram nessa geração. Se tiver reescrita por IA, ela pode levar alguns minutos para aparecer no comparativo.</p>
     </div>
 
     <?php if (!empty($flash['message'])): ?>
@@ -69,7 +69,7 @@ $statusBadge = static function (string $status): string {
                                 <td class="px-6 py-3 text-gray-500"><?= !empty($v['created_at']) ? date('d/m/Y H:i', strtotime((string) $v['created_at'])) : '—' ?></td>
                                 <td class="px-6 py-3">
                                     <div class="flex gap-2 justify-end">
-                                        <a href="<?= URL ?>/admin/inclusao/versoes/<?= (int) $v['id'] ?>/diff" class="px-3 py-1.5 bg-indigo-100 hover:bg-indigo-200 text-indigo-700 rounded-lg text-xs font-medium">Ver diff</a>
+                                        <a href="<?= URL ?>/admin/inclusao/versoes/<?= (int) $v['id'] ?>/diff" class="px-3 py-1.5 bg-indigo-100 hover:bg-indigo-200 text-indigo-700 rounded-lg text-xs font-medium">Comparar prova</a>
                                         <a href="<?= URL ?>/admin/inclusao/versoes/<?= (int) $v['id'] ?>/pdf" target="_blank" rel="noopener" class="px-3 py-1.5 bg-rose-100 hover:bg-rose-200 text-rose-700 rounded-lg text-xs font-medium">
                                             <i class="fa-regular fa-file-pdf mr-1"></i> PDF
                                         </a>
@@ -125,7 +125,7 @@ $statusBadge = static function (string $status): string {
                                 <td class="px-6 py-3 text-gray-500"><?= !empty($v['updated_at']) ? date('d/m/Y H:i', strtotime((string) $v['updated_at'])) : '—' ?></td>
                                 <td class="px-6 py-3">
                                     <div class="flex gap-2 justify-end">
-                                        <a href="<?= URL ?>/admin/inclusao/versoes/<?= (int) $v['id'] ?>/diff" class="px-3 py-1.5 bg-indigo-100 hover:bg-indigo-200 text-indigo-700 rounded-lg text-xs font-medium">Ver diff</a>
+                                        <a href="<?= URL ?>/admin/inclusao/versoes/<?= (int) $v['id'] ?>/diff" class="px-3 py-1.5 bg-indigo-100 hover:bg-indigo-200 text-indigo-700 rounded-lg text-xs font-medium">Comparar prova</a>
                                         <a href="<?= URL ?>/admin/inclusao/versoes/<?= (int) $v['id'] ?>/pdf" target="_blank" rel="noopener" class="px-3 py-1.5 bg-rose-100 hover:bg-rose-200 text-rose-700 rounded-lg text-xs font-medium">
                                             <i class="fa-regular fa-file-pdf mr-1"></i> PDF
                                         </a>
@@ -149,7 +149,7 @@ $statusBadge = static function (string $status): string {
 <div id="educaIncluiDiffLoading" class="fixed inset-0 z-[9999] hidden items-center justify-center bg-gray-900/50 px-4">
     <div class="bg-white rounded-xl shadow-xl border border-gray-200 p-6 max-w-sm w-full text-center">
         <div class="mx-auto mb-4 h-10 w-10 rounded-full border-4 border-indigo-100 border-t-indigo-600 animate-spin"></div>
-        <p class="text-base font-semibold text-gray-900">Gerando diffs...</p>
+        <p class="text-base font-semibold text-gray-900">Gerando adaptações...</p>
         <p class="mt-1 text-sm text-gray-500">Aguarde enquanto as versões adaptadas e reescritas por IA são processadas.</p>
     </div>
 </div>

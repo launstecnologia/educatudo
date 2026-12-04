@@ -217,6 +217,7 @@ class TenantResolver
 
         return [
             'id' => (int) $decoded['id'],
+            'nome' => (string) ($decoded['nome'] ?? ''),
             'slug' => (string) $decoded['slug'],
             'dominio' => isset($decoded['dominio']) ? (string) $decoded['dominio'] : null,
             'ativo' => 1,
@@ -271,7 +272,7 @@ class TenantResolver
     private function resolveBySlug(string $slug): ?array
     {
         $stmt = $this->masterPdo->prepare(
-            "SELECT id, slug, dominio, ativo FROM escolas WHERE slug = :slug AND ativo = 1 LIMIT 1"
+            "SELECT id, nome, slug, dominio, ativo FROM escolas WHERE slug = :slug AND ativo = 1 LIMIT 1"
         );
         $stmt->execute(['slug' => $slug]);
         $row = $stmt->fetch(\PDO::FETCH_ASSOC);
@@ -280,6 +281,7 @@ class TenantResolver
         }
         return [
             'id' => (int) $row['id'],
+            'nome' => (string) ($row['nome'] ?? ''),
             'slug' => (string) ($row['slug'] ?? ''),
             'dominio' => isset($row['dominio']) ? (string) $row['dominio'] : null,
             'ativo' => 1,
@@ -289,7 +291,7 @@ class TenantResolver
     private function resolveByDominio(string $dominio): ?array
     {
         $stmt = $this->masterPdo->prepare(
-            "SELECT id, slug, dominio, ativo FROM escolas WHERE dominio = :dominio AND ativo = 1 LIMIT 1"
+            "SELECT id, nome, slug, dominio, ativo FROM escolas WHERE dominio = :dominio AND ativo = 1 LIMIT 1"
         );
         $stmt->execute(['dominio' => $dominio]);
         $row = $stmt->fetch(\PDO::FETCH_ASSOC);
@@ -298,6 +300,7 @@ class TenantResolver
         }
         return [
             'id' => (int) $row['id'],
+            'nome' => (string) ($row['nome'] ?? ''),
             'slug' => (string) ($row['slug'] ?? ''),
             'dominio' => isset($row['dominio']) ? (string) $row['dominio'] : null,
             'ativo' => 1,

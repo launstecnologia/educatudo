@@ -84,6 +84,15 @@ if (!$demoTemAbaixo) {
     if ($linhas === []) {
         continue;
     }
+    $mostraRecFinal = (int) $bimestre === 4;
+    if (!$mostraRecFinal) {
+        foreach ($linhas as $linhaRecFinal) {
+            if (is_numeric($linhaRecFinal['rec_final'] ?? null)) {
+                $mostraRecFinal = true;
+                break;
+            }
+        }
+    }
     ?>
     <div class="overflow-x-auto border border-gray-300 rounded-lg bg-white mb-4">
         <?php $cabeca = 'px-2 py-2 uppercase font-semibold whitespace-nowrap'; ?>
@@ -104,6 +113,9 @@ if (!$demoTemAbaixo) {
                     <th class="<?= $cabeca ?>"<?= $semanas !== [] ? ' rowspan="2"' : '' ?>>Enac</th>
                     <th class="<?= $cabeca ?>"<?= $semanas !== [] ? ' rowspan="2"' : '' ?> title="<?= $terceira ? 'Média final com o ENAC' : 'Média bimestral' ?>"><?= $terceira ? 'Méd. Final' : 'Méd. Bim' ?></th>
                     <th class="<?= $cabeca ?>"<?= $semanas !== [] ? ' rowspan="2"' : '' ?> title="Recuperação semestral"><?= $terceira ? 'Rec' : 'Rec. Sem' ?></th>
+                    <?php if ($mostraRecFinal): ?>
+                    <th class="<?= $cabeca ?>"<?= $semanas !== [] ? ' rowspan="2"' : '' ?> title="Recuperação final lançada. Não altera o resultado do bimestre.">Rec. Final</th>
+                    <?php endif; ?>
                     <th class="<?= $cabeca ?>"<?= $semanas !== [] ? ' rowspan="2"' : '' ?> title="Resultado final">Res. Final</th>
                     <th class="<?= $cabeca ?>"<?= $semanas !== [] ? ' rowspan="2"' : '' ?> title="Faltas">Fal</th>
                 </tr>
@@ -142,6 +154,9 @@ if (!$demoTemAbaixo) {
                     <?= $celNota($linha['enac'] ?? null, 'enac') ?>
                     <?= $celNota($linha['media_bim'] ?? null, 'media_bim') ?>
                     <?= $celNota($linha['rec'] ?? null, 'rec') ?>
+                    <?php if ($mostraRecFinal): ?>
+                    <?= $celNota($linha['rec_final'] ?? null, 'rec_final') ?>
+                    <?php endif; ?>
                     <?= $celNota($linha['resultado'] ?? null, 'resultado') ?>
                     <td class="px-2 py-2"><?= $fmtInt($linha['faltas'] ?? null) ?></td>
                 </tr>
@@ -206,6 +221,7 @@ foreach ($demonstrativos as $demoBoletim) {
                 'resultado' => $linhaBoletim['resultado'] ?? null,
                 'faltas' => $linhaBoletim['faltas'] ?? null,
                 'externa' => !empty($linhaBoletim['chegada_meio_ano']),
+                'rec_final' => is_numeric($linhaBoletim['rec_final'] ?? null) ? (float) $linhaBoletim['rec_final'] : null,
             ];
             $temLinha = true;
         }
@@ -276,8 +292,9 @@ usort($ordemBoletim, static function (string $a, string $b) use ($chaveOrdemAlfa
                     <?php foreach ($bimestresBoletim as $bimestreColuna): ?>
                     <th class="<?= $cabecaBoletim ?>" colspan="2"><?= (int) $bimestreColuna ?>º</th>
                     <?php endforeach; ?>
+                    <th class="<?= $cabecaBoletim ?>" rowspan="2" title="Recuperação final. Se min(7, nota) for maior que a média, substitui a média.">Rec. Final</th>
                     <?php if (!$ocultarMediaFinal): ?>
-                    <th class="<?= $cabecaBoletim ?>" rowspan="2" title="Média dos bimestres publicados">Média</th>
+                    <th class="<?= $cabecaBoletim ?>" rowspan="2" title="Média dos bimestres. A recuperação final substitui quando fica maior, com teto 7.">Média</th>
                     <?php endif; ?>
                 </tr>
                 <tr>
@@ -306,15 +323,20 @@ usort($ordemBoletim, static function (string $a, string $b) use ($chaveOrdemAlfa
                     <td class="px-2 py-2 <?= $notaBaixa ? 'vermelho' : (is_numeric($notaGrade) ? 'nota' : '') ?>"><?= $fmt($notaGrade) ?></td>
                     <td class="px-2 py-2"><?= $fmtInt($faltaGrade) ?></td>
                     <?php endforeach; ?>
-                    <?php if (!$ocultarMediaFinal): ?>
                     <?php
                     $somaMedia = 0.0;
                     $qtdMedia = 0;
+                    $recFinalBoletim = null;
                     foreach ($bimestresBoletim as $bimestreMedia) {
-                        if ($boletimAteBimestre !== null && (int) $bimestreMedia > $boletimAteBimestre) {
-                            continue;
+                        $recDoBimestre = $gradeBoletim[$nomeGrade][$bimestreMedia]['rec_final'] ?? null;
+                        $bimestreNaMedia = !(
+                            ($boletimAteBimestre !== null && (int) $bimestreMedia > $boletimAteBimestre)
+                            || !empty($bimestresInterrompidos[(int) $bimestreMedia])
+                        );
+                        if ($bimestreNaMedia && is_numeric($recDoBimestre)) {
+                            $recFinalBoletim = (float) $recDoBimestre;
                         }
-                        if (!empty($bimestresInterrompidos[(int) $bimestreMedia])) {
+                        if (!$bimestreNaMedia) {
                             continue;
                         }
                         $notaMedia = $gradeBoletim[$nomeGrade][$bimestreMedia]['resultado'] ?? null;
@@ -327,8 +349,13 @@ usort($ordemBoletim, static function (string $a, string $b) use ($chaveOrdemAlfa
                     $mediaAnual = $qtdMedia > 0
                         ? (round(($somaMedia / $qtdMedia) * 2, 0, PHP_ROUND_HALF_UP) / 2)
                         : null;
+                    if (!$ocultarMediaFinal && $mediaAnual !== null) {
+                        $mediaAnual = \App\Modulos\Boletim26Colag\Services\Boletim26ColagService::mediaComRecuperacaoFinal($mediaAnual, $recFinalBoletim);
+                    }
                     $mediaBaixa = $notaCampo === 'media_anual' && $notaMinima !== null && $mediaAnual !== null && $mediaAnual < $notaMinima;
                     ?>
+                    <td class="px-2 py-2 <?= is_numeric($recFinalBoletim) ? 'nota' : '' ?>"><?= $fmt($recFinalBoletim) ?></td>
+                    <?php if (!$ocultarMediaFinal): ?>
                     <td class="px-2 py-2 font-semibold <?= $mediaBaixa ? 'vermelho' : ($mediaAnual !== null ? 'nota' : '') ?>"><?= $fmt($mediaAnual) ?></td>
                     <?php endif; ?>
                 </tr>

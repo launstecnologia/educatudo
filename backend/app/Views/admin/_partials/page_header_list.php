@@ -19,7 +19,8 @@ if ($page_header_icon !== '' && !str_contains($page_header_icon, 'fa-')) {
 
 if (!isset($trilhaItens) || !is_array($trilhaItens) || $trilhaItens === []) {
     $trilhaUri = (string) ($_SERVER['REQUEST_URI'] ?? '');
-    $trilhaItens = \App\Helpers\TrilhaAdmin::montar($trilhaUri, $page_header_title);
+    $trilhaInformada = (isset($trilha) && is_array($trilha) && $trilha !== []) ? $trilha : null;
+    $trilhaItens = \App\Helpers\TrilhaAdmin::montar($trilhaUri, $page_header_title, $trilhaInformada);
 }
 ?>
 <div class="mb-6">

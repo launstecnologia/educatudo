@@ -291,6 +291,11 @@ class AlunoMovimentacaoService
                         "UPDATE matricula SET data_saida = CURDATE(), status = 'transferido', updated_at = NOW() WHERE id = :id",
                         ['id' => $row['id']]
                     );
+                    $this->registrarMatriculaTransferidaLog(
+                        $alunoId,
+                        (int) $row['id'],
+                        (int) $row['turma_id']
+                    );
                 }
             }
             $temAtivaNova = $this->db->fetch(
@@ -322,6 +327,35 @@ class AlunoMovimentacaoService
             }
         } catch (\Exception $e) {
             error_log('AlunoMovimentacaoService reconcileMatricula: ' . $e->getMessage());
+        }
+    }
+
+    private function registrarMatriculaTransferidaLog(int $alunoId, int $matriculaId, int $turmaId): void
+    {
+        if ($alunoId <= 0 || $matriculaId <= 0) {
+            return;
+        }
+        try {
+            $turma = '';
+            if ($turmaId > 0) {
+                $row = $this->db->fetch('SELECT nome FROM turmas WHERE id = :id', ['id' => $turmaId]);
+                $turma = trim((string) ($row['nome'] ?? ''));
+            }
+            $obs = 'Matrícula #' . $matriculaId;
+            if ($turma !== '') {
+                $obs .= ' da turma ' . $turma;
+            }
+            $obs .= ' marcada como transferida.';
+            (new AlunoSituacaoLogService($this->db))->registrar(
+                $alunoId,
+                'ATIVA',
+                'TRANSFERIDO',
+                'REMANEJAMENTO',
+                $obs,
+                (int) ($_SESSION['user_id'] ?? 0)
+            );
+        } catch (\Throwable $e) {
+            error_log('AlunoMovimentacaoService log transferência: ' . $e->getMessage());
         }
     }
 

@@ -20,7 +20,7 @@ $isOn = static function (string $key) use ($rulesMap): bool {
 
 // Agrupa o catálogo por "group". Configurações visuais são preferência do próprio aluno no portal.
 $grupos = [];
-$studentSelfVisualKeys = ['font_size', 'font_family', 'high_contrast', 'enable_tts'];
+$studentSelfVisualKeys = ['font_family', 'high_contrast', 'enable_tts'];
 foreach ($catalog as $key => $def) {
     if (strpos((string) $key, 'visual_') === 0 || in_array((string) $key, $studentSelfVisualKeys, true)) {
         continue;
@@ -40,7 +40,7 @@ $podeAtivar = !$isSig || $countAprov >= $reqAprov;
 
 $steps = [
     ['n' => 1, 'label' => 'Dados', 'sub' => 'Máscara'],
-    ['n' => 2, 'label' => 'Documento', 'sub' => 'Análise IA'],
+    ['n' => 2, 'label' => 'Laudo', 'sub' => 'Opcional'],
     ['n' => 3, 'label' => 'Acessibilidade', 'sub' => 'Recursos'],
     ['n' => 4, 'label' => 'Conteúdo', 'sub' => 'Adaptação'],
     ['n' => 5, 'label' => 'Revisão', 'sub' => 'Ativação'],
@@ -105,7 +105,7 @@ $steps = [
         <input type="hidden" name="mascara_id" value="<?= $accId ?>">
         <input type="hidden" name="_next_step" id="nextStepField" value="">
         <input type="hidden" name="and_activate" id="andActivateField" value="">
-        <input type="hidden" name="tipo_adaptacao" value="significativa">
+        <input type="hidden" name="bloco_id" value="<?= (int) ($_GET['bloco'] ?? 0) ?>">
 
         <!-- Passo 1 — Dados da máscara -->
         <div class="step-panel p-6 space-y-6" data-step-panel="1">
@@ -116,9 +116,10 @@ $steps = [
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div>
                     <label class="block text-sm font-medium text-gray-700 mb-2">Tipo de adaptação</label>
-                    <div class="w-full px-3 py-2 border border-gray-300 rounded-lg bg-gray-50 text-gray-800 font-medium">
-                        Significativa
-                    </div>
+                    <select name="tipo_adaptacao" aria-label="Tipo de adaptação" class="w-full px-3 py-2 border rounded-lg">
+                        <option value="acesso">Acesso · apresentação e tempo</option>
+                        <option value="significativa" <?= $isSig ? 'selected' : '' ?>>Significativa · adaptar questões</option>
+                    </select>
                 </div>
                 <div></div>
                 <div>
@@ -143,9 +144,11 @@ $steps = [
                 </div>
                 <p class="md:col-span-2 text-xs text-gray-500">Base legal e consentimento são exigidos só na hora de <strong>ativar</strong> a máscara — você pode salvar um rascunho sem preenchê-los agora.</p>
             </div>
-            <div class="flex justify-end pt-2">
+            <div class="flex flex-wrap gap-3 justify-end pt-2">
+                <button type="button" id="comLaudo" class="px-4 py-2 rounded-lg border text-sm">Anexar laudo ou PEI</button>
+                <button type="button" class="step-back px-4 py-2 rounded-lg border text-sm" data-go-step="4">Adaptar questões</button>
                 <button type="button" id="btnStep1Next" class="btn-primary-custom inline-flex items-center justify-center px-4 py-2.5 rounded-lg text-sm font-semibold hover:opacity-90 transition-colors shadow-sm">
-                    Próximo <i class="fa-solid fa-arrow-right ml-2"></i>
+                    Continuar sem laudo <i class="fa-solid fa-arrow-right ml-2"></i>
                 </button>
             </div>
         </div>
@@ -190,7 +193,7 @@ $steps = [
                                     <span class="block text-xs text-gray-500 mt-1"><?= htmlspecialchars((string) ($def['help'] ?? '')) ?></span>
                                 <?php elseif ($input === 'select'): ?>
                                     <label class="block text-sm font-medium text-gray-800 mb-2"><?= htmlspecialchars((string) $def['label']) ?></label>
-                                    <select name="rules[<?= $key ?>]" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 bg-white">
+                                    <select aria-label="<?= htmlspecialchars((string) $def['label']) ?>" name="rules[<?= $key ?>]" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 bg-white">
                                         <?php foreach (($def['options'] ?? []) as $optVal => $optLabel): ?>
                                             <option value="<?= htmlspecialchars((string) $optVal) ?>" <?= (string) $ruleVal($key) === (string) $optVal ? 'selected' : '' ?>><?= htmlspecialchars((string) $optLabel) ?></option>
                                         <?php endforeach; ?>
@@ -232,7 +235,7 @@ $steps = [
                 </div>
             <?php endforeach; ?>
             <div class="flex items-center justify-between pt-2">
-                <button type="button" class="step-back px-6 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 text-sm font-medium" data-go-step="2">
+                <button type="button" class="step-back px-6 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 text-sm font-medium" data-go-step="1">
                     <i class="fa-solid fa-arrow-left mr-2"></i>Voltar
                 </button>
                 <button type="button" id="btnStep3Next" class="btn-primary-custom inline-flex items-center justify-center px-4 py-2.5 rounded-lg text-sm font-semibold hover:opacity-90 transition-colors shadow-sm">
@@ -588,7 +591,8 @@ $steps = [
         });
     });
 
-    document.getElementById('btnStep1Next').addEventListener('click', function () {
+    document.getElementById('btnStep1Next').addEventListener('click', function () { setStep(3); });
+    document.getElementById('comLaudo').addEventListener('click', function () {
         if (flow.accId === 0) {
             document.getElementById('nextStepField').value = '2';
             document.getElementById('accForm').requestSubmit();
@@ -663,7 +667,9 @@ $steps = [
         if (!out) return;
         out.innerHTML = '';
 
-        var tipo = 'Significativa';
+        var tipo = document.querySelector('[name="tipo_adaptacao"]').selectedOptions[0].textContent;
+        if (document.querySelector('[name="rules[reduce_options]"]')?.value > 1 ||
+            document.querySelector('[name="rules[reduce_question_count]"]')?.value > 0) tipo = 'Significativa';
         var start = formatDateTimeBR(document.querySelector('[name="data_inicio"]').value, '00:00');
         var end = formatDateTimeBR(document.querySelector('[name="data_fim"]').value, '23:59');
         var legal = (document.querySelector('[name="base_legal"]').value || '(não informado)');

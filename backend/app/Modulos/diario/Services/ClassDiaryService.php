@@ -74,7 +74,7 @@ class ClassDiaryService
             throw new RuntimeException('Aula não encontrada.');
         }
         $ano = (int) ($aula['ano_letivo'] ?? date('Y', strtotime($aula['data_aula'])));
-        $alunos = $this->absence->listAlunosByTurmas([(int) $aula['turma_id']], $ano);
+        $alunos = $this->absence->listAlunosByTurmas([(int) $aula['turma_id']], $ano, (string) $aula['data_aula']);
         $professorId = (int) $aula['professor_id'];
         $turmaId = (int) $aula['turma_id'];
         $materiaId = (int) $aula['materia_id'];
@@ -100,7 +100,7 @@ class ClassDiaryService
         if (!$aula) {
             throw new RuntimeException('Aula não encontrada.');
         }
-        $alunos = $this->absence->listAlunosByTurmas([(int) $aula['turma_id']], (int) date('Y', strtotime($aula['data_aula'])));
+        $alunos = $this->absence->listAlunosByTurmas([(int) $aula['turma_id']], (int) date('Y', strtotime($aula['data_aula'])), (string) $aula['data_aula']);
         $permitidos = array_fill_keys(array_map(static fn($a) => (int) $a['id'], $alunos), true);
         $frequencias = [];
         foreach ($frequenciasPost as $alunoId => $payload) {

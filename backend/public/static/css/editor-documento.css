@@ -1535,3 +1535,45 @@ td.edoc-celula-sel, th.edoc-celula-sel {
   text-align: center;
 }
 .edoc-paper .edoc-faixa { background-color: #d1d5db; }
+
+/* As ações nas margens não participam do fluxo impresso. */
+.edoc-paper .edoc-adicionar {
+  position:absolute; left:0; width:100%; z-index:4; padding:0; border:0;
+  background:transparent; color:#315d92; font:500 12px system-ui; cursor:pointer;
+  opacity:0; transition:opacity .15s;
+}
+.edoc-adicionar[data-empty="header"] { top:0; }
+.edoc-adicionar[data-empty="footer"] { bottom:0; }
+.edoc-adicionar:is(:hover,:focus-visible), .edoc-paper:has(.is-over) .edoc-adicionar {
+  opacity:1; background:rgba(239,246,255,.85);
+}
+@media (hover:none) { .edoc-paper .edoc-adicionar { opacity:1 } }
+.edoc-paper .edoc-area-label { display:none }
+.edoc-paper:not(.edoc-paper-boletim) .edoc-area[data-role="body"],
+.edoc-paper .edoc-area[data-role="body"] > .edoc-dropzone { min-height:0 }
+.edoc-paper .edoc-area:not(.is-over) > .edoc-dropzone,
+.edoc-paper .edoc-col:not(.is-over) > .edoc-col-drop {
+  border:0; background:transparent; color:transparent; cursor:text;
+}
+.edoc-paper:not(.edoc-preview) .edoc-col:not(.is-over):hover > .edoc-col-drop,
+.edoc-paper:not(.edoc-preview) .edoc-area:not(.is-over) > .edoc-dropzone:hover { color:#8393a8 }
+.edoc-paper:not(.edoc-preview) .edoc-area:focus-within { outline:1px dashed #93c5fd }
+.edoc-paper.edoc-preview .edoc-col-drop { display:none }
+@media print { .edoc-adicionar { display:none } }
+.edoc-paper .edoc-col:not(.is-over):not(:has(.edoc-el)) {
+  background:transparent; outline-color:transparent;
+}
+.edoc-paper .edoc-section:hover:not(.is-selected):not(:focus-within),
+.edoc-paper .edoc-col:hover:not(.is-selected):not(:focus-within):not(.is-over),
+.edoc-paper .edoc-el:hover:not(.is-selected):not(:focus-within) { outline-color:transparent }
+
+/* A folha simples mantém um único fluxo editável até a margem inferior. */
+.edoc-escrita [data-role="body"] :is(.edoc-section,.edoc-col,.edoc-el,.edoc-el-body),
+.edoc-paper.edoc-escrita [data-role="body"]:focus-within { outline:none !important }
+.edoc-escrita [data-role="body"] :is(.edoc-section-bar,.edoc-el-toolbar,.edoc-col-drop) { display:none !important }
+.edoc-escrita [data-role="body"] .edoc-el:only-of-type,
+.edoc-escrita [data-role="body"] .edoc-col > .edoc-el { display:flex; flex:1 0 auto; flex-direction:column }
+.edoc-escrita [data-role="body"] .edoc-el-body { flex:1 0 auto; cursor:text; min-height:1.5em }
+.edoc-escrita [data-role="body"] .edoc-el-body img { cursor:move; touch-action:none; user-select:none }
+.edoc-escrita [data-role="body"] .edoc-el-body img:hover { outline:1px solid #60a5fa }
+.edoc-escrita [data-role="body"] .edoc-col { padding:0 }

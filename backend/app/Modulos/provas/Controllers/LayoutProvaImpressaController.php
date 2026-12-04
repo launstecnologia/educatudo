@@ -84,6 +84,17 @@ class LayoutProvaImpressaController extends BaseController
     public function imprimir($blocoId): void
     {
         $pacote = $this->exigirProva((int) $blocoId);
+        if (isset($_GET['aluno_id'])) {
+            try {
+                $aluno = $this->layout->alunoDoBloco((int) $blocoId, (int) $_GET['aluno_id']);
+                $pacote = $this->layout->paraAluno($pacote, (int) $aluno['id']);
+                $pacote['aluno'] = $aluno;
+            } catch (\RuntimeException $e) {
+                $this->setFlashMessage($e instanceof \PDOException ? 'Falha ao consultar a versão.' : $e->getMessage(), 'error');
+                $this->redirect('/admin/provas/blocos/' . (int) $blocoId . '/layout');
+                return;
+            }
+        }
         $this->viewWithLayout('partial', 'admin/exams/blocks/imprimir-layout', [
             'pacote' => $pacote,
         ]);

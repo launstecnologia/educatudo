@@ -272,4 +272,6 @@ $classeVinculoVg = static function (string $rotulo): string {
             </section>
         </div>
     </div>
+
+    <?php include __DIR__ . '/_secao_situacao_aluno.php'; ?>
 </div>

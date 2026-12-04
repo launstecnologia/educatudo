@@ -1136,10 +1136,18 @@ class VidaEscolarService
                 $qualidade = $prioridade['qualidade'];
                 $prio = $prioridade['prio'];
                 $prefere = $prioridade['prefere'];
+                $ciclo = !empty($vals['ciclo_oficial']);
                 $atual = $propostas[$linhaId][$periodo] ?? null;
+                // A leitura do boletim anual vigente não cede para a média bruta do período.
+                if ($atual !== null && !empty($atual['ciclo_oficial']) && !$ciclo) {
+                    if ($faltas !== null && (($atual['faltas'] ?? null) === null)) {
+                        $propostas[$linhaId][$periodo]['faltas'] = $faltas;
+                    }
+                    continue;
+                }
                 // Empate: mantém a primeira (id menor) — mesmo critério do DocumentoOficialService.
                 // Exceção: Média Bim Final diferente do media_final gravado substitui a média parcial.
-                if ($atual !== null) {
+                if ($atual !== null && !$ciclo) {
                     $prioAtual = (int) ($atual['prio'] ?? 0);
                     $prefereAtual = (int) ($atual['prefere'] ?? 0);
                     if ($prioAtual > $prio || ($prioAtual === $prio && $prefereAtual >= $prefere)) {
@@ -1168,6 +1176,7 @@ class VidaEscolarService
                     'prio' => $prio,
                     'qualidade' => $qualidade,
                     'prefere' => $prefere,
+                    'ciclo_oficial' => $ciclo,
                     'row_id' => $rowId,
                 ];
             }
@@ -1902,6 +1911,38 @@ class VidaEscolarService
                     'ano_letivo' => (int) ($payload['ano_letivo'] ?? 0),
                 ];
             }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Notas já validadas de quem chegou no meio do ano, por matéria e período.
+     * A primeira importação validada (a mais recente) prevalece. Zero explícito permanece.
+     *
+     * @return array<int, array<int, float>>
+     */
+    public function notasExternasPorMateria(int $alunoId, int $anoLetivo = 0): array
+    {
+        $out = [];
+        foreach ($this->notasMeioAnoValidadas($alunoId) as $item) {
+            $ano = (int) ($item['ano_letivo'] ?? 0);
+            if ($anoLetivo >= 2000 && $ano >= 2000 && $ano !== $anoLetivo) {
+                continue;
+            }
+            $mid = (int) ($item['materia_id'] ?? 0);
+            $periodo = (int) ($item['periodo_numero'] ?? 0);
+            if ($mid <= 0 || $periodo < 1 || $periodo > 4 || isset($out[$mid][$periodo])) {
+                continue;
+            }
+            if ($this->notaEhTraco($item['nota'] ?? null)) {
+                continue;
+            }
+            $nota = $this->notaOuNull($item['nota'] ?? null);
+            if ($nota === null) {
+                continue;
+            }
+            $out[$mid][$periodo] = $nota;
         }
 
         return $out;
@@ -2657,6 +2698,23 @@ class VidaEscolarService
             }
         }
 
+        // Boletim anual: a média do período é a última coluna calculada do grupo,
+        // a mesma leitura do fechamento. O código media_final pode ser outra coluna.
+        if ($bimEvento < 1 && $colunas !== [] && !\App\Modulos\Boletim26Colag\Services\Boletim26ColagService::ativo()) {
+            foreach (\App\Modulos\Fechamento\Services\LeituraCicloAnual::mediasDosPeriodos($notas, $colunas) as $periodoLido => $infoLida) {
+                $periodoLido = (int) $periodoLido;
+                if ($periodoLido < 1 || !is_numeric($infoLida['valor'] ?? null)) {
+                    continue;
+                }
+                $out[$periodoLido] = [
+                    'nota' => (float) $infoLida['valor'],
+                    'faltas' => $out[$periodoLido]['faltas'] ?? null,
+                    'qualidade' => 4,
+                    'ciclo_oficial' => true,
+                ];
+            }
+        }
+
         return $out;
     }
 
@@ -2994,6 +3052,12 @@ class VidaEscolarService
             }
             $this->model->atualizarCelula((int) $cel['id'], ['faltas' => $faltas]);
             return true;
+        }
+        $notaIgual = $nota === null
+            || (is_numeric($cel['nota'] ?? null) && abs((float) $cel['nota'] - round($nota, 2)) < 0.001);
+        $faltasIgual = $faltas === null || (int) ($cel['faltas'] ?? -1) === (int) $faltas;
+        if ($notaIgual && $faltasIgual && $origemCel === 'calculada') {
+            return false;
         }
         $campos = ['origem' => 'calculada'];
         if ($nota !== null) {

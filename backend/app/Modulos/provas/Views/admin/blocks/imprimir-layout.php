@@ -51,7 +51,7 @@ $baseUrl = defined('URL') ? rtrim((string) URL, '/') : '';
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <button type="button" class="btn-print" id="btn-imprimir">Imprimir / Salvar em PDF</button>
             <a class="btn-sec" href="<?= htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8') ?>/admin/provas/blocos/<?= $blocoId ?>/layout">Voltar ao layout</a>
-            <a class="btn-sec" id="btn-pdf-gabaritos" href="<?= htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8') ?>/admin/provas/blocos/<?= $blocoId ?>/imprimir?gabaritos=1">PDF dos gabaritos</a>
+            <a class="btn-sec" id="btn-pdf-gabaritos" href="<?= htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8') ?>/admin/provas/blocos/<?= $blocoId ?>/imprimir?gabaritos=1<?= isset($pacote['aluno']) ? '&amp;aluno_id=' . (int) $pacote['aluno']['id'] : '' ?>"><?= isset($pacote['aluno']) ? 'Gabarito do aluno' : 'PDF dos gabaritos' ?></a>
         </div>
     </div>
     <div class="miolo">

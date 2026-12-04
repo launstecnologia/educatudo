@@ -4,6 +4,7 @@ namespace App\Modulos\LeitorGabarito\Services;
 
 use App\Core\Database;
 use App\Modulos\Provas\Models\Exam;
+use App\Modulos\Provas\Services\LayoutProvaImpressaService;
 
 /**
  * Folhas impressas, scans e lançamento da nota na prova.
@@ -189,7 +190,7 @@ class LeitorGabaritoService
             throw new \RuntimeException('Prova não encontrada.');
         }
         return $this->db->fetchAll(
-            'SELECT f.id, a.nome AS aluno_nome, f.caminho_png
+            'SELECT f.id, f.aluno_id, a.nome AS aluno_nome, f.caminho_png
              FROM leitor_gabarito_folhas f
              INNER JOIN alunos a ON a.id = f.aluno_id
              WHERE f.prova_id = :prova_id AND f.conjunto = 0 AND a.turma_id = :turma_id
@@ -537,24 +538,18 @@ class LeitorGabaritoService
      * @param list<array<string, mixed>> $provas
      * @return array{novas:int,atualizadas:int,erros:list<string>}
      */
-    private function gerarFolhasConjuntas(array $provas, int $turmaId): array
+    private function gerarFolhasConjuntas(array $provas, int $turmaId, int $blocoId, int $alunoId): array
     {
-        $ancoraId = (int) ($provas[0]['id'] ?? 0);
-        $montagem = $this->questoesDoBloco($provas);
-        if ($montagem['questoes'] === []) {
-            throw new \RuntimeException('Este bloco não tem questão de múltipla escolha.');
+        $ancoraId = (int) $provas[0]['id'];
+        $layout = new LayoutProvaImpressaService();
+        $pacote = $layout->carregar($blocoId);
+        if (!$pacote) {
+            throw new \RuntimeException('Prova impressa não encontrada.');
         }
-        $linhas = count($montagem['questoes']);
-        foreach ($montagem['questoes'] as $questao) {
-            if (trim((string) ($questao['rotulo'] ?? '')) !== '') {
-                $linhas++;
-            }
-        }
-        if ($linhas > GeometriaFolha::MAX_QUESTOES) {
-            throw new \RuntimeException('A folha cabe até ' . GeometriaFolha::MAX_QUESTOES . ' questões objetivas.');
-        }
-
         $alunos = $this->alunosDaTurma($turmaId);
+        if ($alunoId > 0) {
+            $alunos = array_filter($alunos, static fn($a) => (int) $a['id'] === $alunoId);
+        }
         if ($alunos === []) {
             throw new \RuntimeException('Não há aluno ativo nesta turma.');
         }
@@ -562,27 +557,49 @@ class LeitorGabaritoService
         $novas = 0;
         $atualizadas = 0;
         $erros = [];
+        $emitidas = [];
         foreach ($alunos as $aluno) {
             try {
+                $individual = $layout->paraAluno($pacote, (int) $aluno['id']);
+                $questoes = $this->questoesDoBloco($individual['materias']);
+                $this->db->beginTransaction();
+                // Uma nova composição exige outro QR. Uma folha já lida mantém seu vínculo.
+                $this->db->fetch('SELECT id FROM alunos WHERE id = ? FOR UPDATE', [(int) $aluno['id']]);
+                $antiga = $this->buscarFolhaPorAluno($ancoraId, (int) $aluno['id'], 1);
+                if ($antiga) {
+                    $dados = json_decode($antiga['questoes_json'], true);
+                    if ($this->assinaturaFolha($dados['questoes'] ?? []) !== $this->assinaturaFolha($questoes)) {
+                        $uso = $this->db->fetch('SELECT id FROM leitor_gabarito_leituras WHERE folha_id = ? LIMIT 1 FOR UPDATE', [$antiga['id']]);
+                        if ($uso) {
+                            throw new \RuntimeException('Já existe leitura com outra versão. Confira o cartão anterior.');
+                        }
+                        $this->db->delete('DELETE FROM leitor_gabarito_folhas WHERE id = ?', [$antiga['id']]);
+                    }
+                }
                 $resultado = $this->gerarUmaFolha(
                     $ancoraId,
                     (int) $aluno['id'],
                     (string) $aluno['nome'],
                     'Prova impressa',
-                    $montagem['questoes'],
+                    $questoes,
                     true,
                     1
                 );
+                $this->db->commit();
+                $emitidas[] = (int) $aluno['id'];
                 if ($resultado === 'nova') {
                     $novas++;
                 } elseif ($resultado === 'atualizada') {
                     $atualizadas++;
                 }
             } catch (\Throwable $e) {
+                if ($this->db->inTransaction()) {
+                    $this->db->rollback();
+                }
                 $erros[] = (string) $aluno['nome'] . ': ' . $this->explicarFalha($e);
             }
         }
-        return ['novas' => $novas, 'atualizadas' => $atualizadas, 'erros' => $erros];
+        return ['novas' => $novas, 'atualizadas' => $atualizadas, 'erros' => $erros, 'emitidas' => $emitidas];
     }
 
     /**
@@ -590,10 +607,10 @@ class LeitorGabaritoService
      *
      * @return array{novas:int,atualizadas:int,erros:list<string>}
      */
-    public function gerarFolhasDoBloco(int $blocoId, int $turmaId): array
+    public function gerarFolhasDoBloco(int $blocoId, int $turmaId, int $alunoId = 0): array
     {
         try {
-            return $this->executarGeracaoDoBloco($blocoId, $turmaId);
+            return $this->executarGeracaoDoBloco($blocoId, $turmaId, $alunoId);
         } catch (\RuntimeException $e) {
             throw $e;
         } catch (\Throwable $e) {
@@ -605,7 +622,7 @@ class LeitorGabaritoService
     /**
      * @return array{novas:int,atualizadas:int,erros:list<string>}
      */
-    private function executarGeracaoDoBloco(int $blocoId, int $turmaId): array
+    private function executarGeracaoDoBloco(int $blocoId, int $turmaId, int $alunoId): array
     {
         $this->exigirTabelas();
         $provas = $this->provasDoBloco($blocoId);
@@ -624,7 +641,7 @@ class LeitorGabaritoService
         if (!$turmaOk) {
             throw new \RuntimeException('Escolha uma turma deste bloco.');
         }
-        return $this->gerarFolhasConjuntas($provas, $turmaId);
+        return $this->gerarFolhasConjuntas($provas, $turmaId, $blocoId, $alunoId);
     }
 
     /**
@@ -637,7 +654,7 @@ class LeitorGabaritoService
             return [];
         }
         return $this->db->fetchAll(
-            'SELECT f.id, a.nome AS aluno_nome, f.caminho_png
+            'SELECT f.id, f.aluno_id, a.nome AS aluno_nome, f.caminho_png
              FROM leitor_gabarito_folhas f
              INNER JOIN alunos a ON a.id = f.aluno_id
              WHERE f.prova_id = :prova_id AND f.conjunto = 1 AND a.turma_id = :turma_id
@@ -788,29 +805,45 @@ class LeitorGabaritoService
      * @param list<array<string, mixed>> $provas
      * @return array{questoes:list<array<string,mixed>>}
      */
-    private function questoesDoBloco(array $provas): array
+    private function questoesDoBloco(array $materias): array
     {
         $questoes = [];
-        foreach ($provas as $prova) {
-            $montagem = $this->montarQuestoes((int) $prova['id']);
-            $rotulo = trim((string) ($prova['materia_nome'] ?? ''));
-            if ($rotulo === '') {
-                $rotulo = trim((string) ($prova['titulo'] ?? 'Prova'));
-            }
-            $numero = 1;
+        $linhas = 0;
+        foreach ($materias as $materia) {
             $primeira = true;
-            foreach ($montagem['questoes'] as $questao) {
-                $questao['prova_id'] = (int) $prova['id'];
-                $questao['numero'] = $numero;
-                $numero++;
+            foreach ($materia['questoes'] as $item) {
+                if (!$item['incluida'] || !$item['objetiva']) {
+                    continue;
+                }
+                if (count($item['alternativas']) > 5) {
+                    throw new \RuntimeException('O cartão aceita até cinco alternativas por questão.');
+                }
+                $questao = [
+                    'questao_id' => $item['id'], 'numero' => $item['numero'],
+                    'valor' => $item['valor'], 'prova_id' => $materia['prova_id'],
+                    'alternativas' => array_map(static fn($a) => ['id' => $a['id'], 'letra' => $a['letra']], $item['alternativas']),
+                ];
                 if ($primeira) {
-                    $questao['rotulo'] = $rotulo;
+                    $questao['rotulo'] = $materia['materia_nome'];
+                    $linhas++;
                     $primeira = false;
                 }
                 $questoes[] = $questao;
+                $linhas++;
             }
         }
-        return ['questoes' => $questoes];
+        if (!$questoes || $linhas > GeometriaFolha::MAX_QUESTOES) {
+            throw new \RuntimeException('Confira o número de questões objetivas e o limite do cartão.');
+        }
+        return $questoes;
+    }
+
+    private function assinaturaFolha(array $questoes): array
+    {
+        return array_map(static fn($q) => [
+            (int) $q['questao_id'], (int) ($q['prova_id'] ?? 0), (int) ($q['numero'] ?? 0),
+            !empty($q['rotulo']), array_column($q['alternativas'], 'id'),
+        ], $questoes);
     }
 
     /**
@@ -1197,6 +1230,43 @@ class LeitorGabaritoService
         $marcacoes = $this->completarMaterias($leitura, $marcacoes);
         $this->db->beginTransaction();
         try {
+            // Serializa os lançamentos da mesma folha, inclusive em uploads simultâneos.
+            $this->db->fetch('SELECT id FROM leitor_gabarito_folhas WHERE id = ? FOR UPDATE', [$folhaId]);
+            $anterior = $this->db->fetch(
+                "SELECT id FROM leitor_gabarito_leituras
+                 WHERE prova_id = ? AND aluno_id = ? AND conjunto = ? AND status = 'confirmada'
+                   ORDER BY id DESC LIMIT 1 FOR UPDATE",
+                [$provaId, $alunoId, (int) $leitura['conjunto']]
+            );
+            if ($anterior && (int) $anterior['id'] !== (int) $leitura['id']) {
+                $aviso = 'Gabarito repetido. Nota preservada. Confira a leitura #' . (int) $anterior['id'] . '.';
+                if ($letras !== null) {
+                    throw new \RuntimeException($aviso);
+                }
+                $this->gravarResultado((int) $leitura['id'], 'revisao', $aviso, $folhaId, $alunoId, $marcacoes);
+                $this->db->commit();
+                return [];
+            }
+            $originais = [];
+            if ((int) $leitura['conjunto'] === 1) {
+                $layout = new LayoutProvaImpressaService();
+                $pacote = $layout->carregar($this->blocoImpressoId($provaId));
+                if (!$pacote) {
+                    throw new \RuntimeException('Bloco da leitura indisponível.');
+                }
+                $individual = $layout->paraAluno($pacote, $alunoId);
+                $esperadas = $this->questoesDoBloco($individual['materias']);
+                $originais = array_column($individual['materias'], 'original_id', 'prova_id');
+                if (array_column($esperadas, 'questao_id') !== array_column($marcacoes, 'questao_id')
+                    || array_column($esperadas, 'prova_id') !== array_column($marcacoes, 'prova_id')) {
+                    throw new \RuntimeException('O cartão não corresponde à versão atual deste aluno. Confira a prova e o gabarito.');
+                }
+                foreach ($esperadas as $i => $esperada) {
+                    if (array_column($esperada['alternativas'], 'id') !== array_column($marcacoes[$i]['opcoes'], 'alternativa_id')) {
+                        throw new \RuntimeException('As alternativas mudaram. Imprima o cartão atual.');
+                    }
+                }
+            }
             $contagem = [];
             foreach ($marcacoes as $questao) {
                 $provaQuestao = (int) ($questao['prova_id'] ?? 0);
@@ -1269,7 +1339,17 @@ class LeitorGabaritoService
                     );
                 }
                 $notaProva = (new Exam())->recalcularNotaAluno((int) $provaAfetada, $alunoId);
-                if ((int) $provaAfetada === $provaId) {
+                $original = (int) ($originais[$provaAfetada] ?? $provaAfetada);
+                if ($original !== (int) $provaAfetada) {
+                    $destino = $this->db->fetch('SELECT id FROM provas_realizacoes WHERE prova_id = ? AND aluno_id = ? FOR UPDATE', [$original, $alunoId]);
+                    if ($destino) {
+                        $this->db->update("UPDATE provas_realizacoes SET nota = ?, status = 'finalizado', finalizado_em = NOW() WHERE id = ?", [$notaProva, $destino['id']]);
+                    } else {
+                        $this->db->insert("INSERT INTO provas_realizacoes (prova_id, aluno_id, iniciado_em, finalizado_em, nota, status)
+                            VALUES (?, ?, NOW(), NOW(), ?, 'finalizado')", [$original, $alunoId, $notaProva]);
+                    }
+                }
+                if ($original === $provaId) {
                     $notaDaLeitura = $notaProva;
                 }
                 $materias[] = [
@@ -1386,6 +1466,22 @@ class LeitorGabaritoService
         if (!is_array($questoes) || $questoes === []) {
             return [];
         }
+        $recortes = [];
+        try {
+            $leitor = $this->leitor();
+            $foto = $leitor->preparar($this->caminhoAbsoluto($leitura['caminho_scan']));
+            $originais = [];
+            foreach ($questoes as $item) {
+                $item['alternativas'] = [];
+                foreach ($item['opcoes'] ?? [] as $opcao) {
+                    $item['alternativas'][] = ['letra' => $opcao['letra'], 'id' => $opcao['alternativa_id']];
+                }
+                $originais[] = $item;
+            }
+            $recortes = $leitor->recortes($foto, $originais);
+        } catch (\RuntimeException $e) {
+            // Scans antigos ou indisponíveis ainda permitem conferir os percentuais.
+        }
         $questoes = $this->completarMaterias($leitura, $questoes);
         $idsProva = [];
         $idsQuestao = [];
@@ -1440,6 +1536,7 @@ class LeitorGabaritoService
             $certa = (string) ($gabarito[(int) ($questao['questao_id'] ?? 0)] ?? '');
             $valor = (float) ($questao['valor'] ?? 0);
             $acertou = $certa !== '' && $letra === $certa;
+            $questao['recorte'] = $recortes[$questao['questao_id']] ?? null;
             $questao['gabarito'] = $certa;
             $questao['acertou'] = $acertou;
             $grupos[$indice]['questoes'][] = $questao;
@@ -1451,6 +1548,32 @@ class LeitorGabaritoService
             }
         }
         foreach ($grupos as $i => $grupo) {
+            $exam = new Exam();
+            $escala = $exam->escalaImpressaPorAcertos((int) $grupo['prova_id']);
+            if ($escala !== null && $grupo['total'] > 0) {
+                $validas = [];
+                foreach ($exam->getQuestoes($grupo['prova_id']) as $atual) {
+                    if (empty($atual['invalidada'])) {
+                        $validas[(int) $atual['id']] = true;
+                    }
+                }
+                $validas = array_intersect_key($validas, array_flip(array_column($grupo['questoes'], 'questao_id')));
+                $grupo['total'] = count($validas);
+                $grupo['acertos'] = 0;
+                $peso = $escala / max(1, $grupo['total']);
+                foreach ($grupo['questoes'] as $j => $item) {
+                    $valida = isset($validas[$item['questao_id']]);
+                    $grupos[$i]['questoes'][$j]['invalidada'] = !$valida;
+                    $grupos[$i]['questoes'][$j]['valor'] = $valida ? $peso : 0;
+                    if ($valida && $item['acertou']) {
+                        $grupo['acertos']++;
+                    }
+                }
+                $grupos[$i]['total'] = $grupo['total'];
+                $grupos[$i]['acertos'] = $grupo['acertos'];
+                $grupo['nota'] = $grupo['acertos'] * $peso;
+                $grupo['maximo'] = $escala;
+            }
             $grupos[$i]['nota'] = round((float) $grupo['nota'], 2);
             $grupos[$i]['maximo'] = round((float) $grupo['maximo'], 2);
         }
@@ -1778,6 +1901,19 @@ class LeitorGabaritoService
             $params
         );
         $linhas = [];
+        // O histórico vem do mais recente para o mais antigo dentro de cada aluno.
+        $confirmadas = [];
+        foreach ($itens as $i => $item) {
+            if ($item['status'] !== 'confirmada' || !$item['aluno_id']) {
+                continue;
+            }
+            $aluno = (int) $item['aluno_id'];
+            if (isset($confirmadas[$aluno])) {
+                $itens[$i]['status'] = 'repetida';
+                $itens[$i]['mensagem'] = 'Histórico anterior à leitura #' . $confirmadas[$aluno];
+            }
+            $confirmadas[$aluno] ??= (int) $item['id'];
+        }
         foreach ($this->anexarNotasDoBloco($itens, $provas) as $item) {
             foreach ($item['notas'] ?? [] as $nota) {
                 if (!is_array($nota)) {

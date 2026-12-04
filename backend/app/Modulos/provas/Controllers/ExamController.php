@@ -4908,6 +4908,10 @@ class ExamController extends BaseController
         if (!$servico->tabelasProntas() || $provas === [] || $blocoId <= 0) {
             return [];
         }
+        $individual = isset($_GET['aluno_id']) ? (int) $_GET['aluno_id'] : 0;
+        if (isset($_GET['aluno_id']) && $individual <= 0) {
+            return [];
+        }
         $turmasVistas = [];
         $saida = [];
         foreach ($provas as $prova) {
@@ -4925,24 +4929,24 @@ class ExamController extends BaseController
                     continue;
                 }
                 $turmasVistas[$turmaId] = true;
+                if ($individual && !$this->db->fetch('SELECT id FROM alunos WHERE id = ? AND turma_id = ?', [$individual, $turmaId])) {
+                    continue;
+                }
                 $turmaRow = $this->db->fetch(
                     'SELECT nome FROM turmas WHERE id = :id',
                     ['id' => $turmaId]
                 );
                 $turmaNome = is_array($turmaRow) ? (string) ($turmaRow['nome'] ?? '') : '';
                 try {
-                    $resultado = $servico->gerarFolhasDoBloco($blocoId, $turmaId);
+                    $resultado = $servico->gerarFolhasDoBloco($blocoId, $turmaId, $individual);
                     $falhas = $this->falhasPorAluno($resultado['erros'] ?? []);
-                    $folhasTurma = $servico->folhasDoBlocoParaImpressao($blocoId, $turmaId);
-                    if ($folhasTurma === [] && $falhas !== []) {
-                        $saida[] = [
-                            'aluno_nome' => '',
-                            'turma_nome' => $turmaNome,
-                            'imagem' => '',
-                            'erro' => implode(' ', array_slice(array_values($falhas), 0, 3)),
-                        ];
+                    foreach ($resultado['erros'] as $erro) {
+                        $saida[] = ['aluno_nome' => '', 'turma_nome' => $turmaNome, 'imagem' => '', 'erro' => $erro];
                     }
-                    foreach ($folhasTurma as $folha) {
+                    foreach ($servico->folhasDoBlocoParaImpressao($blocoId, $turmaId) as $folha) {
+                        if (!in_array((int) $folha['aluno_id'], $resultado['emitidas'], true)) {
+                            continue;
+                        }
                         $folha['turma_nome'] = $turmaNome;
                         $folha['erro'] = '';
                         try {

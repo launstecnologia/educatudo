@@ -146,7 +146,8 @@ $statusBadge = static function (string $status): string {
 </div>
 <?php if (!$travado): ?>
 <p class="text-sm text-gray-600 mb-6">
-    Chamadas pendentes: <span class="font-medium text-gray-900"><?= (int) ($resumo['chamadas_pendentes'] ?? 0) ?></span>
+    <a class="text-primary underline mr-3" href="<?= URL ?>/admin/resultados-finais/layouts">Regras de homologação</a>
+    Chamadas pendentes: <span class="font-medium text-gray-900"><?= isset($resumo['chamadas_pendentes']) ? (int) $resumo['chamadas_pendentes'] : 'Indisponível' ?></span>
     · Recuperação: <span id="recuperacao" class="font-medium text-gray-900"><?= (int) ($resumo['recuperacao'] ?? 0) ?></span>
 </p>
 <?php else: ?>
@@ -289,7 +290,7 @@ $fechHomologarQs = http_build_query([
                                     <?php else: foreach ($comps as $comp): ?>
                                     <tr>
                                         <td class="pr-4 py-1"><?= htmlspecialchars((string) ($comp['materia_nome'] ?? '')) ?></td>
-                                        <td class="pr-4 py-1"><?= isset($comp['media']) && is_numeric($comp['media']) ? number_format((float) $comp['media'], 1, ',', '.') : '—' ?></td>
+                                        <td class="pr-4 py-1"<?php if (trim((string) ($comp['memoria'] ?? '')) !== ''): ?> title="<?= htmlspecialchars((string) $comp['memoria']) ?>"<?php endif; ?>><?= isset($comp['media']) && is_numeric($comp['media']) ? number_format((float) $comp['media'], 1, ',', '.') : '—' ?></td>
                                         <td class="pr-4 py-1"><?= isset($comp['recuperacao']) && is_numeric($comp['recuperacao']) ? number_format((float) $comp['recuperacao'], 1, ',', '.') : '—' ?></td>
                                         <td class="pr-4 py-1"><?= isset($comp['media_final']) && is_numeric($comp['media_final']) ? number_format((float) $comp['media_final'], 1, ',', '.') : '—' ?></td>
                                         <td class="pr-4 py-1"><?= isset($comp['frequencia_percentual']) && is_numeric($comp['frequencia_percentual']) ? number_format((float) $comp['frequencia_percentual'], 1, ',', '.') . '%' : '—' ?></td>
@@ -308,7 +309,7 @@ $fechHomologarQs = http_build_query([
     </div>
     <?php if (!$travado): ?>
     <div class="px-6 py-4 border-t border-gray-100 flex flex-wrap items-center justify-between gap-3">
-        <p class="text-xs text-gray-500">Homologar grava o resultado oficial. Chamada pendente não impede. Recuperação e exame final ficam de fora até o resultado ser definitivo.</p>
+        <p class="text-xs text-gray-500">Homologar grava o resultado oficial. <?= !empty($preview['config']['exigir_frequencia']) ? 'A escola exige frequência calculada e chamadas vencidas concluídas.' : 'A escola permite homologar com frequência indefinida ou chamadas pendentes.' ?> Recuperação e exame final ficam de fora até o resultado ser definitivo.</p>
         <?php
         $pendTurma = (int) ($resumo['pendencias'] ?? 0);
         $recTurma = (int) ($resumo['recuperacao'] ?? 0);

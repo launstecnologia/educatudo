@@ -3,6 +3,7 @@
 namespace App\Modulos\EducaInclui\Controllers;
 
 use App\Modulos\EducaInclui\Services\EducaIncluiService;
+use App\Modulos\Provas\Services\AssessmentVersionGenerator;
 use App\Modulos\EducaInclui\Services\MascaraResolver;
 use App\Modulos\EducaInclui\Models\MascaraAluno;
 use App\Modulos\EducaInclui\Models\RegraMascara;
@@ -44,6 +45,11 @@ class EducaIncluiController extends \App\Controllers\Admin\AdminBaseController
         if (!$this->enforceAdminPermissionKey('inclusao', 'visualizar', false)) {
             return;
         }
+        $blocoId = (int) ($_GET['bloco'] ?? 0);
+        if ($blocoId > 0) {
+            $this->adaptacoesDoBloco($blocoId);
+            return;
+        }
         $pendentes = $this->versions->listPending();
         $aprovadas = $this->versions->listApproved();
         $flash = $this->getFlashMessage();
@@ -57,6 +63,94 @@ class EducaIncluiController extends \App\Controllers\Admin\AdminBaseController
             'flash' => $flash,
             'csrf_token' => $this->generateCsrfToken(),
         ]);
+    }
+
+    private function participantesDaProva(int $blocoId, int $alunoId = 0): array
+    {
+        return $this->db->fetchAll(
+            "SELECT DISTINCT a.id, a.nome, t.nome AS turma, p.id AS prova_id, p.status, b.titulo,
+                    b.formato_evento, m.nome AS disciplina, (SELECT COUNT(*) FROM provas_questoes q WHERE q.prova_id = p.id) AS total
+             FROM provas_blocos b
+             JOIN provas_blocos_vinculo v ON v.bloco_id = b.id
+             JOIN provas p ON p.id = v.prova_id AND p.deleted_at IS NULL
+             JOIN materias m ON m.id = p.materia_id
+             JOIN provas_turmas pt ON pt.prova_id = p.id
+             JOIN alunos a ON a.turma_id = pt.turma_id AND a.ativo = 1
+             JOIN turmas t ON t.id = a.turma_id
+             WHERE b.id = ? AND b.deleted_at IS NULL AND (? = 0 OR a.id = ?)
+             ORDER BY turma, a.nome, disciplina",
+            [$blocoId, $alunoId, $alunoId]
+        );
+    }
+
+    private function adaptacoesDoBloco(int $blocoId): void
+    {
+        $alunos = [];
+        $efetivas = [];
+        $titulo = '';
+        $impressa = false;
+        foreach ($this->participantesDaProva($blocoId) as $linha) {
+            $id = (int) $linha['id'];
+            $titulo = $linha['titulo'];
+            $impressa = $linha['formato_evento'] === 'prova_impressa';
+            if (!isset($alunos[$id])) {
+                $mascara = $efetivas[$id] ??= MascaraResolver::resolveForAluno($id);
+                if (!$mascara['active']) {
+                    continue;
+                }
+                $regras = $mascara['rules'];
+                $alunos[$id] = [
+                    'nome' => $linha['nome'], 'turma' => $linha['turma'],
+                    'adaptar' => false, 'regras' => $regras, 'mascara' => $mascara['mascara_id'],
+                    'versoes' => [], 'gerar' => false, 'pronta' => true,
+                ];
+            }
+            $regras = $alunos[$id]['regras'];
+            if (!MascaraResolver::requiresClone($regras) || (MascaraResolver::reduceQuestionCount($regras) >= $linha['total']
+                && !MascaraResolver::reduceOptionsKeep($regras) && !\App\Helpers\CatalogoRegraMascara::hasAiRewriteRule($regras))) {
+                continue;
+            }
+            $versao = $this->versions->getAnyFor((int) $linha['prova_id'], $id);
+            $alunos[$id]['adaptar'] = true;
+            if ($versao && !AssessmentVersionGenerator::atual($versao, $alunos[$id]['mascara'], $regras)) {
+                $versao = null;
+            }
+            $alunos[$id]['versoes'][] = ['nome' => $linha['disciplina'], 'versao' => $versao];
+            if (!$versao && $linha['status'] === 'aprovada') {
+                $alunos[$id]['gerar'] = true;
+            }
+            if (($versao['status_aprovacao'] ?? '') !== 'aprovada') {
+                $alunos[$id]['pronta'] = false;
+            }
+        }
+        $this->viewWithLayout('admin', 'admin/inclusao/prova', [
+            'title' => 'Adaptações da prova', 'current_page' => 'inclusao',
+            'user' => $this->auth->getUser(), 'csrf_token' => $this->generateCsrfToken(),
+            'flash' => $this->getFlashMessage(), 'alunos' => $alunos, 'blocoId' => $blocoId,
+            'titulo' => $titulo, 'impressa' => $impressa,
+        ]);
+    }
+
+    private function gerarParaAluno(int $blocoId, int $alunoId): void
+    {
+        $geradas = 0;
+        $mascara = MascaraResolver::resolveForAluno($alunoId);
+        if ($mascara['active']) {
+            $regras = $mascara['rules'];
+            $gerador = new \App\Modulos\Provas\Services\AssessmentVersionGenerator();
+            foreach ($this->participantesDaProva($blocoId, $alunoId) as $linha) {
+                $id = (int) $linha['prova_id'];
+                if ($linha['status'] !== 'aprovada') {
+                    continue;
+                }
+                if ($gerador->ensureDraft($id, $alunoId, (int) $mascara['mascara_id'], $regras, true)) {
+                    $geradas++;
+                }
+            }
+        }
+        $this->setFlashMessage($geradas ? 'Adaptação criada. Confira as questões antes de aprovar.' :
+            'Nenhuma versão criada. Confira a máscara, as reduções e a aprovação da prova.', $geradas ? 'success' : 'error');
+        $this->redirect('/admin/inclusao/versoes?bloco=' . $blocoId);
     }
 
     /**
@@ -76,6 +170,10 @@ class EducaIncluiController extends \App\Controllers\Admin\AdminBaseController
         }
 
 
+        if (isset($_POST['bloco_id'])) {
+            $this->gerarParaAluno((int) $_POST['bloco_id'], (int) ($_POST['aluno_id'] ?? 0));
+            return;
+        }
         $geradas = 0;
         $reescritas = 0;
         $reescritaErros = 0;
@@ -84,7 +182,7 @@ class EducaIncluiController extends \App\Controllers\Admin\AdminBaseController
             $masks = $this->db->fetchAll(
                 "SELECT id, aluno_id, status FROM mascaras_alunos
                  WHERE tipo_adaptacao = 'significativa'
-                   AND status IN ('ativa', 'rascunho')
+                   AND status = 'ativa'
                    AND (data_inicio IS NULL OR data_inicio <= CURDATE())
                    AND (data_fim IS NULL OR data_fim >= CURDATE())"
             );
@@ -117,7 +215,7 @@ class EducaIncluiController extends \App\Controllers\Admin\AdminBaseController
                      LEFT JOIN provas_blocos pb ON pb.id = pbv.bloco_id AND pb.deleted_at IS NULL
                      LEFT JOIN provas_blocos_turmas pbt ON pbt.bloco_id = pbv.bloco_id
                      WHERE p.deleted_at IS NULL
-                       AND p.liberada = 1
+                       AND (p.liberada = 1 OR (pb.formato_evento = 'prova_impressa' AND p.status = 'aprovada'))
                        AND p.ativo = 1
                        AND (p.data_fim IS NULL OR p.data_fim >= NOW())
                        AND NOT EXISTS (SELECT 1 FROM versoes_adaptadas av WHERE av.adapted_prova_id = p.id)
@@ -253,28 +351,22 @@ class EducaIncluiController extends \App\Controllers\Admin\AdminBaseController
         $qOriginais = $this->hidratarQuestoesComAlternativas($exam, $qOriginais);
         $qAdaptadas = $this->hidratarQuestoesComAlternativas($exam, $qAdaptadas);
 
-        // Casa por enunciado normalizado (o clone copia o enunciado verbatim).
-        $norm = static function ($s): string {
-            return trim(preg_replace('/\s+/', ' ', strip_tags((string) $s)));
-        };
-        $adaptByEnun = [];
-        foreach ($qAdaptadas as $qa) {
-            $adaptByEnun[$norm($qa['enunciado'] ?? '')] = $qa;
-        }
-
+        // A seleção usa a mesma semente do gerador, mesmo após reescrita do enunciado.
+        $selecionadas = \App\Modulos\Provas\Services\AssessmentVersionGenerator::selecionarQuestoes(
+            $qOriginais, count($qAdaptadas), (int) $ver['aluno_id']
+        );
+        $posicoes = array_flip(array_column($selecionadas, 'id'));
         $linhas = [];
-        foreach ($qOriginais as $idx => $qo) {
-            $key = $norm($qo['enunciado'] ?? '');
-            $mantida = isset($adaptByEnun[$key]);
+        foreach ($qOriginais as $indice => $original) {
+            $posicao = $posicoes[$original['id']] ?? null;
             $linhas[] = [
-                'numero' => $idx + 1,
-                'enunciado' => $qo['enunciado'] ?? '',
-                'tipo' => $qo['tipo'] ?? '',
-                'valor_original' => (float) ($qo['valor'] ?? 0),
-                'valor_adaptado' => $mantida ? (float) ($adaptByEnun[$key]['valor'] ?? 0) : null,
-                'mantida' => $mantida,
+                'numero' => $indice + 1, 'original' => $original, 'mantida' => $posicao !== null,
+                'adaptada' => $posicao !== null ? $qAdaptadas[$posicao] : null,
+                'numero_adaptado' => $posicao !== null ? $posicao + 1 : null,
             ];
         }
+        $desatualizada = (new \App\Modulos\Provas\Services\AssessmentHasher())->hashProva($originalId)
+            !== ($ver['hash_prova_origem'] ?? '');
 
         $rulesSnapshot = [];
         if (!empty($ver['regras_snapshot_json'])) {
@@ -295,7 +387,7 @@ class EducaIncluiController extends \App\Controllers\Admin\AdminBaseController
         }
 
         $this->viewWithLayout('admin', 'admin/inclusao/versao-diff', [
-            'title' => 'EducaInclui - Diff da versão',
+            'title' => 'EducaInclui - Comparar prova',
             'page_title' => 'EducaInclui',
             'current_page' => 'inclusao',
             'user' => $this->auth->getUser(),
@@ -303,6 +395,8 @@ class EducaIncluiController extends \App\Controllers\Admin\AdminBaseController
             'aluno_nome' => $aluno['nome'] ?? ('Aluno #' . (int) $ver['aluno_id']),
             'prova_original' => $provaOriginal,
             'prova_adaptada' => $provaAdaptada,
+            'desatualizada' => $desatualizada,
+            'blocoId' => (int) ($_GET['bloco'] ?? 0),
             'linhas' => $linhas,
             'total_original' => count($qOriginais),
             'total_adaptada' => count($qAdaptadas),
@@ -326,6 +420,14 @@ class EducaIncluiController extends \App\Controllers\Admin\AdminBaseController
             $this->setFlashMessage('Versão não encontrada.', 'error');
             $this->redirect('/admin/inclusao/versoes');
             return;
+        }
+
+        if ($ver['status_aprovacao'] === 'aprovada') {
+            $bloco = (new \App\Modulos\LeitorGabarito\Services\LeitorGabaritoService())->blocoImpressoId((int) $ver['prova_id']);
+            if ($bloco > 0) {
+                $this->redirect('/admin/provas/blocos/' . $bloco . '/layout/imprimir?aluno_id=' . (int) $ver['aluno_id']);
+                return;
+            }
         }
 
         if (!class_exists('\Dompdf\Dompdf')) {
@@ -471,7 +573,7 @@ class EducaIncluiController extends \App\Controllers\Admin\AdminBaseController
         $questoesHtml = '';
         foreach ($questoes as $idx => $q) {
             $altsHtml = '';
-            if (($q['tipo'] ?? '') === 'multipla_escolha' && !empty($q['alternativas'])) {
+            if (in_array($q['tipo'] ?? '', ['multipla_escolha', 'verdadeiro_falso'], true) && !empty($q['alternativas'])) {
                 foreach ($q['alternativas'] as $altIdx => $alt) {
                     $letter = chr(65 + (int) $altIdx);
                     $altsHtml .= '<div class="alternativa">'
@@ -762,6 +864,14 @@ class EducaIncluiController extends \App\Controllers\Admin\AdminBaseController
             return;
         }
 
+        $mascara = $this->accommodations->getByAluno((int) $ver['aluno_id']);
+        $ultima = $this->versions->getAnyFor((int) $ver['prova_id'], (int) $ver['aluno_id']);
+        if ($acao === 'aprovar' && (!$mascara || (int) ($ultima['id'] ?? 0) !== $versionId
+            || !AssessmentVersionGenerator::atual($ver, (int) $mascara['id'], $this->rules->getMapaPorMascara((int) $mascara['id'])))) {
+            $this->setFlashMessage('A prova mudou. Gere uma nova adaptação antes de aprovar.', 'error');
+            $this->redirect('/admin/inclusao/versoes/' . $versionId . '/diff');
+            return;
+        }
         if ($acao === 'reprovar') {
             $this->versions->reject($versionId, (int) ($user['id'] ?? 0));
             $this->auditLog->record('versao_rejeitada', [
@@ -783,7 +893,8 @@ class EducaIncluiController extends \App\Controllers\Admin\AdminBaseController
             ]);
             $this->setFlashMessage('Versão aprovada. Será entregue ao aluno na próxima abertura da prova.', 'success');
         }
-        $this->redirect('/admin/inclusao/versoes');
+        $blocoId = (int) ($_POST['bloco_id'] ?? 0);
+        $this->redirect('/admin/inclusao/versoes' . ($blocoId > 0 ? '?bloco=' . $blocoId : ''));
     }
 
     public function index(): void
@@ -979,6 +1090,10 @@ class EducaIncluiController extends \App\Controllers\Admin\AdminBaseController
             $this->setFlashMessage('Máscara salva com sucesso.', 'success');
         }
 
+        if (!empty($_POST['bloco_id']) && $nextStep !== 2 && !$andActivate) {
+            $this->redirect('/admin/inclusao/versoes?bloco=' . (int) $_POST['bloco_id']);
+            return;
+        }
         $redirectStep = $nextStep > 0 ? $nextStep : ($andActivate ? 5 : 0);
         $this->redirect('/admin/inclusao/aluno/' . $alunoId . ($redirectStep > 0 ? '?step=' . $redirectStep : ''));
     }
@@ -1030,18 +1145,20 @@ class EducaIncluiController extends \App\Controllers\Admin\AdminBaseController
         $creditsModulo = 'educainclui_analisar_laudo';
         $debitou = false;
         try {
-            $creditos = new \App\Services\CreditosService();
-            if (!$creditos->podeConsumir('escola', \App\Core\CreditosModuleRegistry::ESCOLA_CARTEIRA_USER_ID, $creditsModulo)) {
-                throw new \RuntimeException('TudiCoins insuficientes na carteira da escola para analisar o laudo.');
+            if (\App\Modulos\EducaInclui\Services\EducaIncluiService::COBRAR_TUDICOINS) {
+                $creditos = new \App\Services\CreditosService();
+                if (!$creditos->podeConsumir('escola', \App\Core\CreditosModuleRegistry::ESCOLA_CARTEIRA_USER_ID, $creditsModulo)) {
+                    throw new \RuntimeException('TudiCoins insuficientes na carteira da escola para analisar o laudo.');
+                }
+                $creditos->consumirEscola($creditsModulo, $creditsRef);
+                $debitou = true;
             }
-            $creditos->consumirEscola($creditsModulo, $creditsRef);
-            $debitou = true;
             $jobId = \App\Services\AIJobService::enqueue('inclusao_analisar_laudo', [
                 'mascara_id' => $mascaraId,
                 'aluno_id' => (int) $acc['aluno_id'],
                 'user_id' => (int) ($user['id'] ?? 0),
-                'credits_ref' => $creditsRef,
-                'credits_modulo' => $creditsModulo,
+                'credits_ref' => $debitou ? $creditsRef : '',
+                'credits_modulo' => $debitou ? $creditsModulo : '',
             ], (int) ($user['id'] ?? 0), 'admin');
         } catch (\Throwable $e) {
             if ($debitou) {

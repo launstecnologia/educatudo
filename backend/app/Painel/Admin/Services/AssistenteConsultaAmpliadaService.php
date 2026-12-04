@@ -21,11 +21,79 @@ use App\Modulos\Diario\Models\ClassDiary;
 
 use App\Models\System\BoletimConfig;
 use App\Core\Database;
+use App\Modulos\Provas\Services\Assistente\ConsultaGestao;
 use App\Models\Exams\ExamBlock;
 
 class AssistenteConsultaAmpliadaService
 {
     private $db;
+    private array $usuarioGestao = [];
+
+    public function definirUsuarioGestao(array $usuario): void
+    {
+        $this->usuarioGestao = $usuario;
+    }
+
+    public function gestao(array $args, array $usuario): array
+    {
+        $visao = $args['visao'] ?? '';
+        if (!in_array($visao, ['escola','matriculas','resultados','docentes'], true)) {
+            return ['ok'=>false,'error'=>'Informe se deseja matrículas, docentes ou resultados.'];
+        }
+        $ano = (int) ($args['ano_letivo'] ?? 0) ?: (int) ($this->anoLetivoAtual()['ano'] ?? date('Y'));
+        $turma = null;
+        if ($visao !== 'escola') {
+            $args['_ano_gestao'] = $ano;
+            if (!empty($args['turma_id'])) {
+                $origem = $this->db->fetch('SELECT nome,ano_letivo FROM turmas WHERE id=:id', ['id'=>$args['turma_id']]);
+                if ((int)($origem['ano_letivo'] ?? 0) !== $ano) {
+                    unset($args['turma_id']);
+                    $args['turma_nome'] = $origem['nome'] ?? '';
+                }
+            }
+            $res = $this->resolverTurma($args);
+            if (empty($res['ok'])) {
+                return $res;
+            }
+            $turma = $res['turma'];
+        }
+        return ConsultaGestao::consultar($visao, $ano, $turma, $usuario, $args['filtro'] ?? 'todos');
+    }
+
+    private function aplicarHomologacao(array $quadro, int $aluno, int $ano): array
+    {
+        if (!ConsultaGestao::permite($this->usuarioGestao, 'resultados_finais', 'alunos')) {
+            return $quadro;
+        }
+        if (!$this->db->tableExists('resultado_academico') || !$this->db->tableExists('resultado_academico_itens')) {
+            $quadro['aviso'] = 'Fechamento indisponível. As notas exibidas são do boletim.';
+            return $quadro;
+        }
+        $vinculos = $this->db->fetchAll("SELECT DISTINCT m.turma_id FROM matricula m JOIN ano_letivo al ON al.id=m.ano_letivo_id
+            WHERE m.aluno_id=:aluno AND al.ano=:ano AND m.status IN ('ativa','concluido') LIMIT 2", ['aluno'=>$aluno,'ano'=>$ano]);
+        if (count($vinculos) !== 1) {
+            $quadro['aviso'] = 'Não foi possível identificar uma única turma para confirmar o resultado anual.';
+            return $quadro;
+        }
+        $rows = $this->db->fetchAll("SELECT id, turma_id, rotulo, frequencia_percentual FROM resultado_academico
+            WHERE aluno_id=:aluno AND ano_letivo=:ano AND periodo_tipo='ano' AND periodo_numero=0
+            AND status='homologado' AND turma_id=:turma LIMIT 2", ['aluno'=>$aluno,'ano'=>$ano,'turma'=>$vinculos[0]['turma_id']]);
+        if (count($rows) !== 1) {
+            $quadro['aviso'] = $rows ? 'Mais de uma turma homologada neste ano. Confira a turma no fechamento.' : 'Boletim sem resultado anual homologado.';
+            return $quadro;
+        }
+        $oficial = $rows[0];
+        $itens = $this->db->fetchAll('SELECT materia_id, materia_nome, media_final, recuperacao, rotulo
+            FROM resultado_academico_itens WHERE resultado_id=:id ORDER BY ordem', ['id'=>$oficial['id']]);
+        if (empty($quadro['ok']) && $itens) {
+            $quadro = ['ok'=>true, 'colunas'=>[['codigo'=>'mf','nome'=>'MF','layout_group'=>'final']],
+                'grupos'=>[['titulo'=>'Anual','colspan'=>1]], 'linhas'=>array_map(static fn($item)=>[
+                    'materia_id'=>$item['materia_id'], 'materia'=>$item['materia_nome'], 'notas'=>[],
+                ], $itens)];
+        }
+        return ConsultaGestao::conciliar($quadro, $oficial, $itens);
+    }
+
     private ProvasAlunoConsultaService $alunos;
     private ProvasProfessorConsultaService $professores;
     /** @var array<string,bool> */
@@ -718,6 +786,9 @@ class AssistenteConsultaAmpliadaService
         $ultimoErroQuadro = null;
         foreach ($anosTentar as $anoFiltro) {
             $quadro = $this->montarQuadroBoletimAluno($alunoId, $anoFiltro, $regraId);
+            if (!$regraId && (empty($quadro['ok']) || !$this->quadroBoletimTemNotas($quadro))) {
+                $quadro = $this->aplicarHomologacao(['ok'=>false], $alunoId, $anoFiltro);
+            }
             if (
                 !empty($quadro['ok'])
                 && $this->quadroBoletimTemNotas($quadro)
@@ -725,6 +796,7 @@ class AssistenteConsultaAmpliadaService
                 return [
                     'ok' => true,
                     'formato' => 'quadro_anual',
+                    'homologacao' => $quadro['homologacao'] ?? null,
                     'aluno' => $aluno['aluno'],
                     'ano_letivo' => $anoFiltro,
                     'regra' => $quadro['regra'] ?? null,
@@ -2842,7 +2914,7 @@ class AssistenteConsultaAmpliadaService
             $turmaId = (int) ($turma['turma']['id'] ?? 0);
         }
 
-        $rows = $this->indicadoresDiarioPeriodoCompleto($inicio, $fim, $professorId);
+        $rows = ConsultaGestao::diarios($this->indicadoresDiarioPeriodoCompleto($inicio, $fim, $professorId));
         if ($turmaId > 0) {
             $rows = array_values(array_filter(
                 $rows,
@@ -3296,7 +3368,7 @@ class AssistenteConsultaAmpliadaService
                 'casas_decimais' => $this->casasDecimaisDaRegra($regra),
             ];
             if ($this->quadroBoletimTemNotas($montado)) {
-                return $montado;
+                return $this->aplicarHomologacao($montado, $alunoId, $anoLetivo);
             }
             if ($melhorVazio === null) {
                 $melhorVazio = $montado;
@@ -4089,7 +4161,7 @@ class AssistenteConsultaAmpliadaService
         if ($nome === '') {
             return ['ok' => false, 'error' => 'Informe turma_id ou turma_nome.'];
         }
-        $rows = $this->alunos->buscarTurmasPorNome($nome, 20);
+        $rows = $this->alunos->buscarTurmasPorNome($nome, 20, (int)($filtros['_ano_gestao'] ?? 0));
         if ($rows === []) {
             return ['ok' => false, 'error' => 'Nenhuma turma encontrada.'];
         }

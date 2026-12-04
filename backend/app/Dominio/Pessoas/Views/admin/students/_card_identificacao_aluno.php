@@ -28,6 +28,10 @@ $turmaAnoLabel = $turmaAnoLabel ?? $turmaDisplay;
             </div>
         </div>
         <div class="hidden sm:flex items-center gap-2 shrink-0">
+            <?php if (\App\Core\LayoutHelper::isModuleEnabled('inclusao')): ?>
+            <a href="<?= URL ?>/admin/inclusao/aluno/<?= $alunoIdCard ?>" data-perm-key="inclusao" data-perm-action="visualizar"
+               class="aluno-btn-outline"><i class="fa-solid fa-universal-access mr-2"></i>EducaInclui</a>
+            <?php endif; ?>
             <a href="<?= URL ?>/admin/students/<?= $alunoIdCard ?>/edit"
                data-perm-key="acao_rapida_editar_aluno" data-perm-action="visualizar"
                class="btn-primary-custom inline-flex items-center justify-center px-3 py-2 rounded-lg text-sm font-semibold hover:opacity-90">
@@ -78,6 +82,10 @@ $turmaAnoLabel = $turmaAnoLabel ?? $turmaDisplay;
             </div>
         </div>
         <div class="flex flex-row flex-wrap gap-2 flex-shrink-0">
+            <?php if (\App\Core\LayoutHelper::isModuleEnabled('inclusao')): ?>
+            <a href="<?= URL ?>/admin/inclusao/aluno/<?= $alunoIdCard ?>" data-perm-key="inclusao" data-perm-action="visualizar"
+               class="aluno-btn-outline"><i class="fa-solid fa-universal-access mr-2"></i>EducaInclui</a>
+            <?php endif; ?>
             <a href="<?= URL ?>/admin/students/<?= $alunoIdCard ?>/edit"
                data-perm-key="acao_rapida_editar_aluno" data-perm-action="visualizar"
                class="btn-primary-custom inline-flex items-center justify-center px-4 py-2.5 rounded-lg text-sm font-semibold hover:opacity-90">

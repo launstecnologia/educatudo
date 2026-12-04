@@ -138,6 +138,9 @@ if (!function_exists('educatudo_definir_constantes_tenant')) {
         if (!defined('TENANT_ID')) {
             define('TENANT_ID', (int) $tenant['id']);
         }
+        if (!defined('TENANT_NOME')) {
+            define('TENANT_NOME', trim((string) ($tenant['nome'] ?? '')));
+        }
         if (!defined('TENANT_SLUG')) {
             define('TENANT_SLUG', (string) ($tenant['slug'] ?? ''));
         }

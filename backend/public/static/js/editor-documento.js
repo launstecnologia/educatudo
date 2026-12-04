@@ -27,6 +27,9 @@
           bottom: margin.bottom != null ? margin.bottom : 15,
           left: margin.left != null ? margin.left : 15
         },
+        identidade: page.identidade || '',
+        altura: page.altura || {},
+        paginas: page.paginas || {},
         rodapeNoFim: page.rodapeNoFim === true,
         ocultarCabecalho: page.ocultarCabecalho === true,
         ocultarRodape: page.ocultarRodape === true
@@ -51,6 +54,25 @@
     if (fonteDemonstrativoId > 0) out.fonte_demonstrativo_id = fonteDemonstrativoId;
     var fonteRegraId = parseInt(e.fonte_regra_academica_id, 10) || 0;
     if (fonteRegraId > 0) out.fonte_regra_academica_id = fonteRegraId;
+    // O PHP codifica mapas vazios como []. Propriedades nomeadas de arrays
+    // desaparecem no JSON.stringify, inclusive o preenchimento do bloco.
+    function normalizarCaixa(item) {
+      if (Array.isArray(item.props)) item.props = {};
+      if (Array.isArray(item.style)) item.style = {};
+      if (!item.style) return;
+      ['margin', 'padding'].forEach(function (lado) {
+        if (Array.isArray(item.style[lado])) item.style[lado] = {};
+      });
+    }
+    [out.header, out.body, out.footer].forEach(function (area) {
+      area.sections.forEach(function (secao) {
+        normalizarCaixa(secao);
+        (secao.columns || []).forEach(function (coluna) {
+          normalizarCaixa(coluna);
+          (coluna.elements || []).forEach(normalizarCaixa);
+        });
+      });
+    });
     return stripLogoDuplicado(out);
   }
 
@@ -173,7 +195,18 @@
         img.remove();
       } else {
         img.setAttribute('alt', img.getAttribute('alt') || '');
+        var largura = img.style.width, x = img.style.left, y = img.style.top;
+        var movida = img.style.position === 'relative';
         img.setAttribute('style', 'max-width:100%;height:auto;');
+        if (/^[0-9.]+mm$/.test(largura) && parseFloat(largura) <= 420) {
+          img.style.width = largura;
+          img.style.verticalAlign = 'middle';
+        }
+        if (movida && [x,y].every(function (v) {
+          return /^-?\d+(?:\.\d+)?mm$/.test(v) && Math.abs(parseFloat(v)) <= 420;
+        })) {
+          img.style.position = 'relative'; img.style.left = x; img.style.top = y;
+        }
       }
     });
     return d.innerHTML;
@@ -486,32 +519,6 @@
     return { w: w, h: h, margin: p.margin || { top: 15, right: 15, bottom: 15, left: 15 } };
   }
 
-  /** Quadro PP/PU/CH… só cabe como no PDF de referência: A4 paisagem + tipografia densa. */
-  function garantirPaisagemBoletim() {
-    state.estrutura = state.estrutura || {};
-    state.estrutura.page = state.estrutura.page || {};
-    var page = state.estrutura.page;
-    var mudou = false;
-    if ((page.orientation || 'portrait') !== 'landscape') {
-      page.orientation = 'landscape';
-      mudou = true;
-    }
-    if (String(page.size || 'A4').toUpperCase() !== 'A4') {
-      page.size = 'A4';
-      mudou = true;
-    }
-    page.margin = page.margin || { top: 10, right: 8, bottom: 8, left: 8 };
-    ['top', 'right', 'bottom', 'left'].forEach(function (lado) {
-      var atual = parseFloat(page.margin[lado]);
-      var alvo = lado === 'top' ? 10 : 8;
-      if (!isFinite(atual) || atual > alvo) {
-        page.margin[lado] = alvo;
-        mudou = true;
-      }
-    });
-    return mudou;
-  }
-
   function densificarElementosBoletim() {
     var mudou = false;
     ['header', 'body', 'footer'].forEach(function (role) {
@@ -652,7 +659,6 @@
     }
     el.style = el.style || {};
     if (!el.style.fontSize) el.style.fontSize = 7.5;
-    garantirPaisagemBoletim();
     return true;
   }
 
@@ -876,6 +882,7 @@
   }
 
   C.varsAmostra = Object.assign({}, C.varsPreview || {});
+  C.varsPreview = { logo_html: C.varsAmostra.logo_html || '' };
 
   function varsDaFolha() {
     if ((state.preview || state.demo) && C.varsPreview) return C.varsPreview;
@@ -2803,12 +2810,46 @@
     pintarCamposVariaveis();
   }
 
+  function aplicarIdentidade(modo) {
+    if (!modo || state.preview) return;
+    persistirEdicaoSeHouver();
+    var p = state.estrutura.page;
+    function aplicar(uri) {
+      if (modo === 'escola') {
+        if (['header','footer'].some(function (r) { return areaTemElementos(areaOf(r)); })
+          && !window.confirm('Substituir o cabeçalho e o rodapé pelo padrão da escola? O corpo será mantido.')) return;
+        ['header','footer'].forEach(function (r) {
+          var el = defaultElement('html');
+          el.props.html = sanitizeHtml((C.identidade || {})[r] || (r === 'header'
+            ? '<div style="text-align:center">{{logo_html}}<br><strong>{{escola_nome}}</strong></div>'
+            : '<div style="text-align:center">{{escola_endereco}} · {{escola_docs}}</div>'));
+          areaOf(r).sections = [{ id:uid('s'),type:'section',role:r,columns:[
+            {id:uid('c'),width:100,vAlign:'top',elements:[el]}]}];
+        });
+        p.altura = {}; p.paginas = {}; p.rodapeNoFim = true;
+      }
+      if (uri) p.fundo = uri;
+      p.identidade = modo;
+      p.ocultarCabecalho = p.ocultarRodape = modo === 'branco' || modo === 'fundo';
+      p.imprimirFundo = modo === 'fundo' || (modo === 'livre' && !!p.fundo);
+      state.selected = null;
+      pushHist(); render();
+      setStatus(modo === 'branco' ? 'Áreas ocultas. O texto foi preservado.' : 'Identidade aplicada');
+    }
+    if (modo !== 'fundo') return aplicar();
+    escolherArquivoImagem(function (file) {
+      arquivoParaDataUri(file,function (uri,err) {
+        if (err || !uri) return setStatus(err || 'Não foi possível abrir a imagem.');
+        aplicar(uri);
+      });
+    });
+  }
+
   function render() {
     persistirEdicaoSeHouver();
     if (estruturaTemBlocoBoletim()) {
-      var ajustouFolha = garantirPaisagemBoletim();
       var ajustouFonte = densificarElementosBoletim();
-      if (ajustouFolha || ajustouFonte) {
+      if (ajustouFonte) {
         state.dirty = true;
         scheduleSave();
       }
@@ -2836,7 +2877,13 @@
     var fiel = JSON.stringify(state.estrutura).indexOf('seed-folha') >= 0
       || JSON.stringify(state.estrutura).indexOf('edoc-grade-livre') >= 0;
     paper.classList.toggle('edoc-paper-fiel', fiel);
-    var fundo = (state.estrutura.page && state.estrutura.page.fundo) || '';
+    var pFolha = state.estrutura.page;
+    var menu = $('#edoc-identidade');
+    menu.disabled = !!state.preview;
+    menu.onchange = function () { var modo = menu.value; menu.value = ''; aplicarIdentidade(modo); };
+    var herdar = $('#edoc-layout-padrao');
+    herdar.checked = pFolha.identidade ? pFolha.identidade === 'escola' : herdar.defaultChecked;
+    var fundo = ['branco','escola'].indexOf(pFolha.identidade) < 0 ? pFolha.fundo || '' : '';
     if (/^data:image\/(png|jpeg|jpg|gif|webp);base64,/i.test(fundo)) {
       paper.style.backgroundImage = 'url("' + fundo + '")';
       paper.style.backgroundSize = '100% 100%';
@@ -2849,11 +2896,20 @@
 
     var html = '';
     [['header', 'Cabeçalho'], ['body', 'Corpo'], ['footer', 'Rodapé']].forEach(function (pair) {
-      if (areaOculta(pair[0])) return;
-      var secs = areaOf(pair[0]).sections || [];
+      var role = pair[0];
+      var secs = areaOf(role).sections || [];
+      if (role !== 'body' && (areaOculta(role) || (!areaTemElementos(areaOf(role)) && secs.length <= 1
+          && (!secs.length || (secs[0].columns || []).length <= 1) && !(secs.length && state.selected && state.selected.id === secs[0].id)))) {
+        if (!state.preview) {
+          var margem = role === 'header' ? pg.margin.top : pg.margin.bottom;
+          html += '<button type="button" class="edoc-adicionar" data-empty="' + role + '" style="height:' + Math.max(4,Math.min(14,margem)) + 'mm">+ Adicionar ' + pair[1].toLowerCase() + '</button>';
+        }
+        return;
+      }
       if (fiel && !secs.length) return;
       var areaClass = 'edoc-area' + (pair[0] === 'footer' ? ' edoc-area-footer' : '');
-      html += '<div class="' + areaClass + '" data-role="' + pair[0] + '">';
+      var altura = role === 'body' ? 0 : Math.max(0,Math.min(100,Number((pFolha.altura || {})[role]) || 0));
+      html += '<div style="' + (altura ? 'min-height:' + altura + 'mm' : '') + '" class="' + areaClass + '" data-role="' + pair[0] + '">';
       if (!fiel) html += '<div class="edoc-area-label">' + pair[1] + '</div>';
       if (!secs.length) {
         html += '<div class="edoc-empty edoc-dropzone" data-empty="' + pair[0] + '">Arraste uma estrutura ou um elemento, ou cole com Ctrl+V</div>';
@@ -2953,12 +3009,27 @@
     return url;
   }
 
+  function selecaoPdf() {
+    if (!state.demo) return {};
+    var atual = capturarDemoSel();
+    var pronta = state.demoSel;
+    if (!pronta || pronta.alunoId !== atual.alunoId || pronta.turmaId !== atual.turmaId) return null;
+    return pronta;
+  }
+
   function atualizarLinkPdf() {
     var a = $('#edoc-pdf');
-    if (!a || !C.previewUrl) return;
-    // Prefere a última prévia carregada com sucesso (evita PDF da aluna errada).
-    var sel = (state.demoSel && state.demoSel.alunoId) ? state.demoSel : capturarDemoSel();
-    a.href = urlPreviewComDemo(sel);
+    if (!a) return;
+    var sel = selecaoPdf();
+    var aviso = $('#edoc-aviso-amostra');
+    if (aviso) aviso.hidden = state.demo;
+    if (sel && C.previewUrl) a.href = urlPreviewComDemo(sel);
+    else a.removeAttribute('href');
+    a.setAttribute('aria-disabled', sel ? 'false' : 'true');
+  }
+
+  function avisarSelecaoPdf() {
+    setStatus('Confira a turma e aguarde os dados do aluno ou desmarque a opção de dados reais.');
   }
 
   function desenharReguas(pg) {
@@ -3452,7 +3523,120 @@
     document.addEventListener('mouseup', up);
   }
 
+  var modoBlocos = false;
+
+  function folhaSimples() {
+    var secoes = areaOf('body').sections;
+    if (!secoes.length) return true;
+    if (secoes.length !== 1 || secoes[0].columns.length !== 1) return false;
+    var itens = secoes[0].columns[0].elements || [];
+    return !itens.length || (itens.length === 1 && ['texto','texto_rico'].indexOf(itens[0].type) >= 0
+      && !/<table\b/i.test((itens[0].props || {}).html || ''));
+  }
+
+  function textoDaFolha() {
+    if (!paper.classList.contains('edoc-escrita')) return null;
+    var node = paper.querySelector('[data-role="body"] .edoc-el');
+    if (!node) {
+      escreverNaArea('body');
+      node = paper.querySelector('[data-role="body"] .edoc-el');
+    }
+    if (!node) return null;
+    if (!editando || editando.node !== node) {
+      persistirEdicaoSeHouver();
+      marcarSelecionado(node, node.dataset.id);
+      iniciarEdicaoNaFolha(node);
+      var range = document.createRange();
+      range.selectNodeContents(corpoDoElemento(node));
+      range.collapse(false);
+      var sel = window.getSelection();
+      sel.removeAllRanges(); sel.addRange(range);
+    }
+    return node;
+  }
+
+  function inserirFotoNaFolha(file, ponto) {
+    var node = textoDaFolha();
+    if (!node) return;
+    var body = corpoDoElemento(node);
+    if (ponto) colocarCaretNoPonto(node, ponto.x, ponto.y);
+    var sel = window.getSelection();
+    var range = sel.rangeCount && body.contains(sel.anchorNode) ? sel.getRangeAt(0).cloneRange() : document.createRange();
+    if (!body.contains(range.startContainer)) range.selectNodeContents(body);
+    range.collapse(false);
+    arquivoParaDataUri(file, function (uri, erro) {
+      if (!uri || erro || !body.isConnected || state.preview) {
+        setStatus(erro || 'Selecione novamente a imagem na folha.'); return;
+      }
+      var img = document.createElement('img');
+      img.src = uri; img.alt = '';
+      img.style.cssText = 'width:45mm;max-width:100%;height:auto;vertical-align:middle';
+      range.insertNode(img);
+      range.setStartAfter(img); range.collapse(true);
+      body.focus(); sel.removeAllRanges(); sel.addRange(range);
+      sincronizarBloco(findPath(node.dataset.id).element, body);
+      pushHist();
+      setStatus('Arraste a imagem para posicionar na folha');
+    });
+  }
+
+  function moverFotoNaFolha(e) {
+    var img = e.target.closest('.edoc-escrita [data-role="body"] .edoc-el-body img');
+    if (!img || e.button !== 0 || state.preview) return;
+    e.preventDefault(); e.stopPropagation();
+    var body = img.closest('.edoc-el-body');
+    var el = findPath(img.closest('.edoc-el').dataset.id).element;
+    var inicio = img.getBoundingClientRect(), caixa = body.getBoundingClientRect();
+    var escala = caixa.width / body.offsetWidth;
+    var origemX = img.offsetLeft, origemY = img.offsetTop;
+    var anterior = img.style.cssText;
+    img.setPointerCapture(e.pointerId);
+    var moveu = false;
+    img.onpointermove = function (ev) {
+      var x = Math.max(caixa.left - inicio.left,Math.min(caixa.right - inicio.right,ev.clientX - e.clientX));
+      var y = Math.max(caixa.top - inicio.top,Math.min(caixa.bottom - inicio.bottom,ev.clientY - e.clientY));
+      if (!moveu && Math.abs(x) + Math.abs(y) < 3) return;
+      if (!moveu) {
+        img.style.position = 'relative'; img.style.left = '0'; img.style.top = '0';
+        origemX -= img.offsetLeft; origemY -= img.offsetTop;
+        moveu = true;
+      }
+      img.style.left = ((origemX + x / escala) * 25.4 / 96).toFixed(2) + 'mm';
+      img.style.top = ((origemY + y / escala) * 25.4 / 96).toFixed(2) + 'mm';
+    };
+    img.onlostpointercapture = img.onpointercancel = function (ev) {
+      img.onpointermove = img.onlostpointercapture = img.onpointercancel = null;
+      if (ev.type === 'pointercancel') img.style.cssText = anterior;
+      else if (moveu) { sincronizarBloco(el,body); pushHist(); }
+    };
+  }
+
+  function prepararEscrita() {
+    var menu = $('#edoc-identidade');
+    if (!$('#edoc-modo-blocos')) {
+      menu.insertAdjacentHTML('beforebegin','<button type="button" class="edoc-btn" id="edoc-foto-texto" title="Inserir imagem no cursor"><i class="fa-solid fa-image"></i> Inserir imagem</button><button type="button" class="edoc-btn" id="edoc-modo-blocos"></button>');
+      $('#edoc-modo-blocos').onclick = function () { modoBlocos = !modoBlocos; render(); };
+      $('#edoc-foto-texto').onmousedown = function (e) { e.preventDefault(); };
+      $('#edoc-foto-texto').onclick = function () { escolherArquivoImagem(function (file) { inserirFotoNaFolha(file); }); };
+      paper.addEventListener('pointerdown',moverFotoNaFolha,true);
+      paper.addEventListener('drop',function (e) {
+        if (!paper.classList.contains('edoc-escrita') || !e.target.closest('[data-role="body"]')) return;
+        var file = e.dataTransfer.files[0];
+        if (!file || !/^image\//.test(file.type)) return;
+        e.preventDefault(); e.stopImmediatePropagation();
+        $all('.is-over',paper).forEach(function (n) { n.classList.remove('is-over'); });
+        inserirFotoNaFolha(file,{x:e.clientX,y:e.clientY});
+      },true);
+    }
+    var simples = !state.preview && folhaSimples() && !paper.classList.contains('edoc-paper-fiel');
+    paper.classList.toggle('edoc-escrita',simples && !modoBlocos);
+    $('#edoc-foto-texto').style.display = simples && !modoBlocos ? '' : 'none';
+    $('#edoc-modo-blocos').style.display = simples ? '' : 'none';
+    $('#edoc-modo-blocos').textContent = modoBlocos ? 'Escrita livre' : 'Editar blocos';
+  }
+
   function bindCanvas() {
+    prepararEscrita();
     if (!paper) return;
     if (!paper._edocVarDrop) {
       paper._edocVarDrop = true;
@@ -3533,6 +3717,13 @@
       if (body) body.focus();
     };
     paper.ondblclick = function (e) {
+      if (!state.preview && e.target === paper) {
+        var rect = paper.getBoundingClientRect();
+        var y = (e.clientY - rect.top) / rect.height * mmPage().h;
+        var role = y <= mmPage().margin.top ? 'header' : y >= mmPage().h - mmPage().margin.bottom ? 'footer' : '';
+        var botao = role && paper.querySelector('.edoc-adicionar[data-empty="' + role + '"]');
+        if (botao) botao.click();
+      }
       var th = e.target.closest('th');
       if (!th || !paper.contains(th)) return;
       limparMarcaColuna();
@@ -3580,12 +3771,25 @@
       });
       el.addEventListener('click', function (e) {
         e.stopPropagation();
-        escreverNaArea(el.getAttribute('data-empty'));
+        var role = el.getAttribute('data-empty');
+        if (role !== 'body') {
+          state.estrutura.page[role === 'header' ? 'ocultarCabecalho' : 'ocultarRodape'] = false;
+          if (areaTemElementos(areaOf(role))) {
+            state.selected = null; pushHist(); render(); return;
+          }
+          if (role === 'footer') state.estrutura.page.rodapeNoFim = true;
+        }
+        escreverNaArea(role);
       });
       el.addEventListener('drop', function (e) {
         e.preventDefault();
         e.stopPropagation();
-        soltarNaRole(el.getAttribute('data-empty'), dadosDoArraste(e.dataTransfer));
+        var role = el.getAttribute('data-empty');
+        if (role !== 'body') {
+          state.estrutura.page[role === 'header' ? 'ocultarCabecalho' : 'ocultarRodape'] = false;
+          if (role === 'footer') state.estrutura.page.rodapeNoFim = true;
+        }
+        soltarNaRole(role, dadosDoArraste(e.dataTransfer));
       });
     });
     $all('.edoc-area', paper).forEach(function (area) {
@@ -3956,7 +4160,6 @@
       pathBol.column.elements = pathBol.column.elements || [];
       pathBol.column.elements.push(bol);
       state.selected = { id: bol.id, kind: 'element' };
-      garantirPaisagemBoletim();
       if (!skipHist) pushHist();
       render();
       abrirCardBoletim(true);
@@ -4047,9 +4250,6 @@
     path.column.elements = path.column.elements || [];
     path.column.elements.push(el);
     state.selected = { id: el.id, kind: 'element' };
-    if (tipo === 'boletim' || tipo === 'demonstrativo_notas') {
-      garantirPaisagemBoletim();
-    }
     if (tipo === 'boletim') {
       restaurarPlaceholderBoletim(el);
     }
@@ -4299,7 +4499,7 @@
     return '<div class="edoc-sec-label">PÁGINA</div>'
       + '<label>Papel</label><select data-f="size"><option>A4</option><option>A5</option></select>'
       + '<label>Orientação</label><select data-f="orientation"><option value="portrait">Retrato</option><option value="landscape">Paisagem</option></select>'
-      + '<div class="edoc-sec-label">MARGEM (mm)</div><div class="edoc-box4">'
+      + '<div class="edoc-sec-label">MARGEM DA PÁGINA (mm)</div><div class="edoc-box4">'
       + '<div><label>Topo</label>' + inp('mt', m.top != null ? m.top : 15, 'type="number" min="0" max="40" step="0.1"') + '</div>'
       + '<div><label>Direita</label>' + inp('mr', m.right != null ? m.right : 15, 'type="number" min="0" max="40" step="0.1"') + '</div>'
       + '<div><label>Baixo</label>' + inp('mb', m.bottom != null ? m.bottom : 15, 'type="number" min="0" max="40" step="0.1"') + '</div>'
@@ -4307,7 +4507,14 @@
       + '<div class="edoc-sec-label">CABEÇALHO E RODAPÉ</div>'
       + '<label class="edoc-chk"><input type="checkbox" data-ocultar-area="ocultarCabecalho"' + (p.ocultarCabecalho ? ' checked' : '') + '> Ocultar cabeçalho</label>'
       + '<label class="edoc-chk"><input type="checkbox" data-ocultar-area="ocultarRodape"' + (p.ocultarRodape ? ' checked' : '') + '> Ocultar rodapé</label>'
-      + '<div class="edoc-sec-label">IMAGEM DE REFERÊNCIA</div>'
+      + ['header','footer'].map(function (r) {
+        return '<label>' + (r === 'header' ? 'Cabeçalho' : 'Rodapé') + ' · altura mínima (mm)</label>'
+          + '<input type="number" min="0" max="100" placeholder="Automática" data-altura="' + r + '" value="' + (Number((p.altura || {})[r]) || '') + '">'
+          + '<label>Exibir em</label><select data-repetir="' + r + '"><option value="">Padrão do documento</option><option value="*">Todas as páginas</option><option value="1">Primeira página</option><option value="lista">Páginas específicas</option></select>'
+          + '<input aria-label="Lista de páginas" data-paginas="' + r + '" placeholder="Ex. 1,3,5"  value="' + esc((p.paginas || {})[r] || '') + '">';
+      }).join('')
+      + '<p class="edoc-hint">A contagem usa quebras manuais de página e de seção. Confira o resultado no PDF.</p>'
+      + '<div class="edoc-sec-label">FUNDO E PAPEL TIMBRADO</div>'
       + '<p class="edoc-hint">Fundo da folha para copiar o layout da escola. A impressão só inclui a imagem se você marcar abaixo.</p>'
       + '<button type="button" class="edoc-btn" id="edoc-fundo-escolher">' + (p.fundo ? 'Trocar imagem' : 'Escolher arquivo') + '</button>'
       + (p.fundo ? '<button type="button" class="edoc-btn" id="edoc-fundo-limpar" style="margin-top:6px">Remover imagem</button>' : '')
@@ -4891,9 +5098,9 @@
         + '<div><label>Peso do bloco</label><select data-f="fontWeight"><option value="">Normal</option><option value="bold">Negrito</option></select></div></div>'
         + '<label>Cor</label>' + inp('color', st.color || '#111111', 'type="color"');
     }
-    html += '<div class="edoc-sec-label">MARGEM</div><div class="edoc-box4">'
+    html += '<div class="edoc-sec-label">ESPAÇO EXTERNO (px)</div><div class="edoc-box4">'
       + box4('m', st.margin) + '</div>';
-    html += '<div class="edoc-sec-label">PREENCHIMENTO</div><div class="edoc-box4">'
+    html += '<div class="edoc-sec-label">ESPAÇO INTERNO (px)</div><div class="edoc-box4">'
       + box4('p', st.padding) + '</div>';
     html += '<div class="edoc-sec-label">' + (elementoEhBoletim(el) ? 'BORDA DO BLOCO' : 'BORDA') + '</div>'
       + '<select data-f="borderStyle"><option value="none">Nenhuma</option><option value="solid">Sólida</option><option value="dashed">Tracejada</option><option value="dotted">Pontilhada</option></select>'
@@ -4948,12 +5155,41 @@
           };
         }
       });
+      $all('[data-repetir]',box).forEach(function (menu) {
+        var area = menu.dataset.repetir;
+        var campo = box.querySelector('[data-paginas="' + area + '"]');
+        menu.value = ['', '*', '1'].indexOf(campo.value) >= 0 ? campo.value : 'lista';
+        campo.style.display = menu.value === 'lista' ? '' : 'none';
+        menu.onchange = function () {
+          if (menu.value === 'lista') {
+            campo.style.display = ''; campo.value = ''; campo.focus(); return;
+          }
+          campo.value = menu.value; campo.onchange();
+        };
+      });
+      $all('[data-altura],[data-paginas]',box).forEach(function (campo) {
+        campo.onchange = function () {
+          if (campo.dataset.altura) {
+            p.altura = p.altura || {};
+            p.altura[campo.dataset.altura] = Math.max(0,Math.min(100,Number(campo.value)||0));
+          } else {
+            var valor = campo.value.replace(/\s/g,'');
+            if (valor && !/^(\*|[1-9]\d*(,[1-9]\d*)*)$/.test(valor)) {
+              campo.setCustomValidity('Use *, 1 ou uma lista como 1,3.'); campo.reportValidity(); return;
+            }
+            campo.setCustomValidity('');
+            p.paginas = p.paginas || {}; p.paginas[campo.dataset.paginas] = valor;
+          }
+          pushHist(); render();
+        };
+      });
       var escolherFundo = box.querySelector('#edoc-fundo-escolher');
       if (escolherFundo) {
         escolherFundo.addEventListener('click', function () {
           escolherArquivoImagem(function (file) {
             arquivoParaDataUri(file, function (uri, err) {
               if (err || !uri) { setStatus(err || 'Falha ao carregar imagem.'); return; }
+              p.identidade = 'livre';
               p.fundo = uri;
               pushHist(); render();
               setStatus('Imagem de referência na folha');
@@ -4972,6 +5208,7 @@
       var imp = box.querySelector('#edoc-imprimir-fundo');
       if (imp) {
         imp.addEventListener('change', function () {
+          if (imp.checked && p.fundo) p.identidade = 'livre';
           p.imprimirFundo = !!imp.checked;
           pushHist(); render();
         });
@@ -5359,7 +5596,6 @@
     }
     var camposMantidos = camposVariaveisValidos(state.estrutura.campos_variaveis);
     state.estrutura = normalizarEstrutura(clone(C.layoutSugerido));
-    garantirPaisagemBoletim();
     if (camposMantidos.length) state.estrutura.campos_variaveis = camposMantidos;
     state.selected = null;
     pushHist();
@@ -5377,13 +5613,14 @@
     var pg = state.estrutura.page || {};
     return {
       csrf_token: C.csrf,
+      categoria: C.categoria,
       nome: ($('#edoc-nome') || {}).value || C.modelo.nome,
       codigo: ($('#edoc-codigo-visivel') || $('#edoc-codigo') || {}).value || C.modelo.codigo,
       descricao: C.modelo.descricao || '',
-      ativo: 1,
+      ativo: $('#edoc-ativo').checked ? 1 : 0,
       orientacao: (pg.orientation === 'landscape') ? 'paisagem' : 'retrato',
       formato_papel: String(pg.size || 'A4').toLowerCase() === 'a5' ? 'a5' : 'a4',
-      margem_mm: (pg.margin && pg.margin.top) || 15,
+      margem_mm: pg.margin && pg.margin.top != null ? pg.margin.top : 15,
       usar_layout_padrao: $('#edoc-layout-padrao') && $('#edoc-layout-padrao').checked ? 1 : 0,
       estrutura: state.estrutura
     };
@@ -5406,8 +5643,8 @@
         setStatus(j && j.error ? j.error : 'Falha ao salvar');
         return j;
       }
-      state.dirty = false;
-      setStatus('Salvo automaticamente');
+      state.dirty = saveAgain;
+      if (!saveAgain) setStatus('Salvo automaticamente');
       if (j.id && !C.modelo.id) {
         C.modelo.id = j.id;
         C.saveUrl = C.urlBase + '/admin/modelos-documentos/' + j.id + '/estrutura';
@@ -5416,6 +5653,7 @@
       }
       if (j.id) {
         C.previewUrl = C.urlBase + '/admin/modelos-documentos/' + j.id + '/preview';
+        atualizarLinkPdf();
       }
       return j;
     }).catch(function () {
@@ -5529,10 +5767,6 @@
   function garantirBlocoBoletimNaFolha() {
     var existente = acharElementoBoletim();
     if (existente) {
-      if (garantirPaisagemBoletim()) {
-        pushHist();
-        render();
-      }
       state.selected = { id: existente.id, kind: 'element' };
       return existente;
     }
@@ -5543,10 +5777,6 @@
   function abrirCardBoletim(focar) {
     var card = $('#edoc-boletim-card');
     if (!card) return;
-    if (estruturaTemBlocoBoletim() && garantirPaisagemBoletim()) {
-      pushHist();
-      render();
-    }
     card.hidden = false;
     var status = $('#edoc-demo-status');
     if (status && !status.textContent) {
@@ -5672,7 +5902,6 @@
       path.column.elements = path.column.elements || [];
       path.column.elements.push(el);
       state.selected = { id: el.id, kind: 'element' };
-      garantirPaisagemBoletim();
       pushHist();
       render();
       abrirCardBoletim(true);
@@ -6058,6 +6287,11 @@
         pintarAnos(demoPacote.turmas);
         pintarTurmas(demoPacote.turmas);
         turma.dataset.pronto = '1';
+        if (!demoPacote.turmas.length && !turma.value && real) {
+          real.checked = false;
+          state.demo = false;
+          render();
+        }
         if (!turma.value && demoPacote.turmas.length) {
           turma.value = String(demoPacote.turmas[0].id);
           carregar();
@@ -6141,7 +6375,6 @@
         C.modeloBoletimHtml = data.modelo_boletim_html || '';
         if (data.html_quadro) {
           C.varsPreview.quadro_notas_html = data.html_quadro;
-          garantirPaisagemBoletim();
         }
         // Boletim = layout criado; nunca herda o quadro do Demonstrativo.
         C.varsPreview.boletim_html = data.html_boletim || '';
@@ -6222,7 +6455,13 @@
     }
     function carregar() {
       var n = ++req;
+      var anterior = state.demoSel;
+      state.demoSel = null;
+      C.varsPreview = { logo_html: htmlLogoPreview() };
+      C.modeloQuadroHtml = '';
       C.modeloBoletimHtml = '';
+      atualizarLinkPdf();
+      if (anterior && state.demo) render();
       var rid = regraSelecionadaId();
       var did = demonstrativoSelecionadoId();
       var lid = layoutBoletimSelecionadoId();
@@ -6353,6 +6592,7 @@
   var arquivoPreviaPdf = null;
 
   function alternarResultadoPdf(ativo) {
+    if (ativo && !selecaoPdf()) return avisarSelecaoPdf();
     if (ativo) fecharHtmlExpandido();
     state.preview = ativo;
     document.body.classList.toggle('edoc-result-mode', ativo);
@@ -6384,7 +6624,8 @@
     var frame = $('#edoc-pdf-frame');
     var mensagem = $('#edoc-pdf-message');
     var atualizar = $('#edoc-pdf-refresh');
-    var selecao = (state.demoSel && state.demoSel.alunoId) ? clone(state.demoSel) : capturarDemoSel();
+    var selecao = selecaoPdf();
+    if (!selecao) return avisarSelecaoPdf();
     frame.onload = null;
     frame.onerror = null;
     frame.removeAttribute('src');
@@ -7208,16 +7449,17 @@
     bindAssistenteDocumento();
     onClick('#edoc-preview-mode', function () { alternarResultadoPdf(!state.preview); });
     onClick('#edoc-pdf-refresh', carregarResultadoPdf);
+    $('#edoc-ativo').addEventListener('change', scheduleSave);
     onClick('#edoc-save', save);
     bindEmissao();
     onClick('#edoc-pdf', function (e) {
       e.preventDefault();
       // Congela a aluna/turma da folha ANTES do save (select pode mudar no meio).
-      var snap = (state.demoSel && state.demoSel.alunoId) ? state.demoSel : capturarDemoSel();
+      var snap = selecaoPdf();
+      if (!snap) return avisarSelecaoPdf();
       save().then(function (j) {
         if (!j || !j.ok || !C.previewUrl) return;
-        state.demo = true;
-        registrarDemoSel(snap);
+        if (snap.alunoId ? snap !== selecaoPdf() : state.demo) return avisarSelecaoPdf();
         var base = urlPreviewComDemo(snap);
         var sep = base.indexOf('?') >= 0 ? '&' : '?';
         window.open(base + sep + 't=' + Date.now(), '_blank');
@@ -7245,6 +7487,11 @@
       if (meta && e.key === 's') { e.preventDefault(); if (state.preview) carregarResultadoPdf(); else save(); return; }
       if (state.preview) return;
       if (typing) return;
+      if (e.target === document.body && !meta && !e.altKey && !e.isComposing && e.key.length === 1
+          && !state.selected && paper.classList.contains('edoc-escrita') && !document.querySelector('dialog[open], [aria-modal="true"]:not([hidden]):not([style*="display: none"]):not([style*="display:none"])')) {
+        if (textoDaFolha()) { e.preventDefault(); document.execCommand('insertText',false,e.key); }
+        return;
+      }
       if (meta && e.key === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
       if (meta && (e.key === 'Z' || (e.key === 'z' && e.shiftKey))) { e.preventDefault(); redo(); }
       if (meta && e.key === 'd' && state.selected) {

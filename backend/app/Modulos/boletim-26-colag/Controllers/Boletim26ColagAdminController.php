@@ -112,7 +112,7 @@ class Boletim26ColagAdminController extends BaseController
             return;
         }
         fprintf($saida, chr(0xEF) . chr(0xBB) . chr(0xBF));
-        fputcsv($saida, ['Aluno', 'Turma', 'Bimestre', 'Bloco', 'Matéria', 'Méd. Sem', 'P. Bim', 'Jor. Aluno', 'Média', 'ENAC', 'Méd. Bim', 'Rec. Sem', 'Res. Final', 'Faltas'], ';');
+        fputcsv($saida, ['Aluno', 'Turma', 'Bimestre', 'Bloco', 'Matéria', 'Méd. Sem', 'P. Bim', 'Jor. Aluno', 'Média', 'ENAC', 'Méd. Bim', 'Rec. Sem', 'Rec. Final', 'Res. Final', 'Faltas'], ';');
         foreach ($linhas as $linha) {
             fputcsv($saida, [
                 $linha['aluno'] ?? '',
@@ -127,6 +127,7 @@ class Boletim26ColagAdminController extends BaseController
                 $this->csvNota($linha['enac'] ?? null),
                 $this->csvNota($linha['media_bim'] ?? null),
                 $this->csvNota($linha['rec'] ?? null),
+                $this->csvNota($linha['rec_final'] ?? null),
                 $this->csvNota($linha['resultado'] ?? null),
                 $linha['faltas'] ?? '',
             ], ';');

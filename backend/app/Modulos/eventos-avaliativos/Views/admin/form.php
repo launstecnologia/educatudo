@@ -3155,13 +3155,16 @@ foreach ($familiasTituloJs as $paiTitulo => $cfgTitulo) {
     function atualizarResumo() {
         var abaixo = 0;
         var escolhidos = 0;
+        var pendentes = 0;
         alunos.forEach(function (aluno) {
             if (aluno.abaixo) abaixo += 1;
             if (marcados[chaveAluno(aluno)]) escolhidos += 1;
+            else if (aluno.abaixo) pendentes += 1;
         });
         if (!alunos.length) return;
         resumo.textContent = 'Média ' + notaTexto(media)
             + ' · ' + abaixo + ' abaixo na matéria'
+            + (pendentes ? ' · ' + pendentes + ' abaixo sem convocação. Use “Puxar alunos abaixo da média” para incluir.' : '')
             + ' · ' + escolhidos + (escolhidos === 1 ? ' marcado' : ' marcados')
             + (tabelaPronta ? '' : '. Para gravar por matéria, rode a migration 2026_10_29_eventos_avaliativos_alunos_materia.sql no painel Master.');
     }

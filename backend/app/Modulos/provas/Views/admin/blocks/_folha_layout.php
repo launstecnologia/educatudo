@@ -16,6 +16,9 @@ $fonte = (int) ($layout['tamanho_fonte'] ?? 12);
 $logoAltura = (int) ($layout['altura_logo'] ?? 56);
 $imagemAltura = (int) ($layout['altura_imagem'] ?? 180);
 $classes = ['folha-prova'];
+if (!empty($layout['alternativa_abaixo'])) {
+    $classes[] = 'alternativa-abaixo';
+}
 foreach ([
     'mostrar_logo' => 'sem-logo',
     'mostrar_nome_escola' => 'sem-escola',
@@ -63,6 +66,15 @@ $indiceFolha = 0;
 ?>
 <style>
 .folha-prova { font-family: Georgia, "Times New Roman", serif; font-size: var(--fonte); color: #111; background: #fff; max-width: 210mm; margin: 0 auto; padding: var(--margem); box-shadow: 0 2px 10px rgba(0,0,0,.08); }
+.folha-prova { line-height: 1.5; }
+.folha-prova h1, .folha-prova h2.titulo-materia { font-weight: normal; }
+.folha-prova .enunciado p, .folha-prova .alternativa p { margin: 0; }
+.folha-prova .opcao-prova { display: inline-grid; grid-template-columns: auto minmax(0, 1fr); gap: .45em; max-width: 100%; vertical-align: top; align-items: baseline; }
+.folha-prova .conteudo-opcao { min-width: 0; overflow-wrap: anywhere; }
+.folha-prova .conteudo-opcao > :first-child { margin-top: 0; }
+.folha-prova .conteudo-opcao > :last-child { margin-bottom: 0; }
+.folha-prova.alternativa-abaixo .opcao-prova { grid-template-columns: minmax(0, 1fr); gap: .15em; }
+.folha-prova .folha-pe-texto, .folha-prova .rodape-tela { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .folha-prova .logo { height: var(--logo); width: auto; max-width: 70mm; display: block; margin: 0 auto 8px; object-fit: contain; }
 .folha-prova.logo-esquerda .logo { margin-left: 0; margin-right: auto; }
 .folha-prova.logo-direita .logo { margin-left: auto; margin-right: 0; }
@@ -184,6 +196,9 @@ $indiceFolha = 0;
         <p class="escola" id="cab-escola"><?= htmlspecialchars($nomeEscola, ENT_QUOTES, 'UTF-8') ?></p>
         <h1 id="cab-titulo"><?= htmlspecialchars((string) ($layout['titulo'] ?? ''), ENT_QUOTES, 'UTF-8') ?></h1>
         <p class="subtitulo" id="cab-subtitulo"><?= htmlspecialchars((string) ($layout['subtitulo'] ?? ''), ENT_QUOTES, 'UTF-8') ?></p>
+        <?php if (!empty($pacote['aluno'])): ?>
+            <p class="meta"><strong><?= htmlspecialchars($pacote['aluno']['nome']) ?></strong></p>
+        <?php endif; ?>
         <p class="meta" id="cab-meta"><?= htmlspecialchars(implode(' — ', $meta), ENT_QUOTES, 'UTF-8') ?></p>
         <div class="campos">
             <div class="campo campo-nome"><span>Nome</span><span class="risco"></span></div>
@@ -240,7 +255,12 @@ $indiceFolha = 0;
             <?php endif; ?>
             <?php if (!empty($questao['objetiva'])): ?>
                 <?php foreach ($questao['alternativas'] as $alternativa): ?>
-                <div class="alternativa"><strong><?= htmlspecialchars((string) ($alternativa['letra'] ?? ''), ENT_QUOTES, 'UTF-8') ?>)</strong> <?= $alternativa['html'] ?? '' ?></div>
+                <div class="alternativa">
+                    <div class="opcao-prova">
+                        <strong><?= htmlspecialchars((string) ($alternativa['letra'] ?? ''), ENT_QUOTES, 'UTF-8') ?>)</strong>
+                        <div class="conteudo-opcao"><?= $alternativa['html'] ?? '' ?></div>
+                    </div>
+                </div>
                 <?php endforeach; ?>
             <?php else: ?>
             <div class="linhas"></div>
@@ -254,6 +274,21 @@ $indiceFolha = 0;
     <p class="rodape-tela" id="cab-rodape"><?= htmlspecialchars((string) ($layout['rodape'] ?? ''), ENT_QUOTES, 'UTF-8') ?></p>
 </article>
 <script <?= $csp_nonce_attr ?? \App\Core\CspPolitica::attrNonce() ?>>
+const partesProva = {
+    titulo: '#cab-titulo', subtitulo: '#cab-subtitulo', instrucoes: '#cab-instrucoes',
+    texto_extra: '#cab-texto-extra, #fim-texto-extra', rodape: '#cab-rodape, .folha-pe-texto',
+    materias: '.titulo-materia', questoes: '.enunciado', alternativas: '.alternativa'
+};
+const formatosProva = <?= json_encode((object) ($layout['formatos'] ?? []), JSON_HEX_TAG | JSON_HEX_AMP) ?>;
+function formatarParte(parte) {
+    document.getElementById('folha-prova').querySelectorAll(partesProva[parte]).forEach(function (el) {
+        const estilo = formatosProva[parte] || {};
+        for (const nome of ['fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'textDecoration', 'textAlign', 'lineHeight']) {
+            el.style[nome] = estilo[nome] || '';
+        }
+    });
+}
+Object.keys(partesProva).forEach(formatarParte);
 window.paginarFolha = function () {
     var folha = document.getElementById('folha-prova');
     if (!folha || folha.getAttribute('data-paginando') === '1') return;
@@ -324,8 +359,11 @@ window.paginarFolha = function () {
             pe.className = 'folha-pe';
             var texto = document.createElement('div');
             texto.className = 'folha-pe-texto';
+            texto.textContent = rodape ? rodape.textContent : '';
+            Object.assign(texto.style, formatosProva.rodape || {});
             var num = document.createElement('div');
             num.className = 'folha-num';
+            num.textContent = String(paginas.childElementCount + 1);
             pe.appendChild(texto);
             pe.appendChild(num);
             pag.appendChild(miolo);
@@ -405,6 +443,7 @@ window.paginarFolha = function () {
                 if (espelho) espelho.textContent = textoRodape;
             }
         });
+        formatarParte('rodape');
         folha.classList.add('folha-paginada');
     } finally {
         folha.removeAttribute('data-paginando');

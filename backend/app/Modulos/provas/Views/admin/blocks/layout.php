@@ -20,14 +20,23 @@ $flashTipo = (string) ($flash_type ?? '');
 $flashMsg = (string) ($flash_message ?? '');
 $presets = is_array($presets ?? null) ? $presets : [];
 ?>
-<div class="mb-6 flex flex-wrap items-start justify-between gap-3">
-    <div>
-        <h2 class="text-2xl font-bold text-gray-900 mb-1">Layout da prova</h2>
-        <p class="text-gray-600">A folha é o documento. Clique no texto para escrever e use a coluna ao lado para logo, espaço e páginas.</p>
-    </div>
-    <a href="<?= $baseUrl ?>/admin/provas/blocos/<?= $blocoId ?>/gerenciar" class="text-gray-600 hover:text-gray-900">← Voltar</a>
-</div>
-
+<?php
+$page_header_title = 'Layout da prova';
+$page_header_icon = 'fa-solid fa-table-columns';
+$nomeProva = (string) ($bloco['titulo'] ?? 'Prova');
+$page_header_subtitle = 'Clique em um bloco para formatá-lo. Edite o título e as instruções diretamente na folha.';
+$voltarAdaptacoes = false;
+ob_start();
+?>
+<?php if (\App\Core\LayoutHelper::isModuleEnabled('educainclui')): ?>
+<a href="<?= $baseUrl ?>/admin/inclusao/versoes?bloco=<?= $blocoId ?>" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-gray-300 bg-white text-gray-700 text-sm font-medium hover:bg-gray-50">
+    <i class="fa-solid fa-universal-access" aria-hidden="true"></i> Revisar adaptações
+</a>
+<?php endif; ?>
+<?php
+$acoesProva = ob_get_clean();
+include \App\Core\ViewPaths::adminPartial('cabecalho_prova.php');
+?>
 <?php if ($flashMsg !== ''): ?>
 <div class="mb-4 rounded-lg border px-4 py-3 text-sm <?= $flashTipo === 'error' ? 'bg-red-50 border-red-200 text-red-800' : 'bg-green-50 border-green-200 text-green-800' ?>">
     <?= htmlspecialchars($flashMsg, ENT_QUOTES, 'UTF-8') ?>
@@ -40,46 +49,34 @@ $presets = is_array($presets ?? null) ? $presets : [];
 </div>
 <?php endif; ?>
 
-<?php if ($presets !== [] && !empty($pacote['coluna_pronta'])): ?>
-<div class="mb-4 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
-    <div class="mb-3">
-        <h3 class="text-sm font-semibold text-gray-900">Aplicar modelo</h3>
-        <p class="text-xs text-gray-500 mt-0.5">Um clique troca margem, fonte e logo. As questões do bloco permanecem.</p>
-    </div>
-    <div class="grid gap-3 sm:grid-cols-3">
-        <?php foreach ($presets as $preset): ?>
-            <?php
-            $chavePreset = (string) ($preset['chave'] ?? '');
-            if ($chavePreset === '') {
-                continue;
-            }
-            ?>
-            <form method="post" action="<?= $baseUrl ?>/admin/provas/blocos/<?= $blocoId ?>/layout/aplicar-modelo" class="rounded-lg border border-gray-200 p-3 flex flex-col gap-2">
-                <input type="hidden" name="_token" value="<?= htmlspecialchars((string) ($csrf_token ?? ''), ENT_QUOTES, 'UTF-8') ?>">
-                <input type="hidden" name="modelo" value="<?= htmlspecialchars($chavePreset, ENT_QUOTES, 'UTF-8') ?>">
-                <div class="flex-1">
-                    <div class="text-sm font-medium text-gray-900"><?= htmlspecialchars((string) ($preset['titulo'] ?? ''), ENT_QUOTES, 'UTF-8') ?></div>
-                    <p class="text-xs text-gray-500 mt-1"><?= htmlspecialchars((string) ($preset['descricao'] ?? ''), ENT_QUOTES, 'UTF-8') ?></p>
-                </div>
-                <button type="submit" class="w-full px-3 py-1.5 rounded-lg border border-gray-300 bg-white text-sm font-medium text-gray-800 hover:bg-gray-50">
-                    Aplicar
-                </button>
-            </form>
-        <?php endforeach; ?>
-    </div>
-</div>
-<?php endif; ?>
-
 <style>
-    .editor-layout { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; align-items: start; }
-    .editor-lateral { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow: auto; background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; box-shadow: 0 1px 2px rgba(0,0,0,.04); padding: 14px; }
+    .editor-layout { display: grid; grid-template-columns: minmax(0, 1fr) 248px; gap: 16px; align-items: start; }
+    .editor-lateral { position: sticky; top: 156px; max-height: calc(100vh - 176px); overflow: auto; background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; box-shadow: 0 1px 2px rgba(0,0,0,.04); padding: 14px; }
     .faixa-layout { display: flex; flex-direction: column; gap: 14px; }
     .faixa-grupo { display: flex; flex-direction: column; align-items: stretch; gap: 10px; padding-bottom: 14px; border-bottom: 1px solid #e5e7eb; }
     .faixa-grupo:last-child { border-bottom: 0; padding-bottom: 0; }
     .faixa-grupo .w-24, .faixa-grupo .w-28 { width: 100%; }
     .faixa-checks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; }
-    .editor-acoes { display: flex; flex-direction: column; gap: 8px; }
-    .editor-acoes button { width: 100%; }
+    .ferramentas-prova { position: sticky; top: 64px; z-index: 15; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px; margin-bottom: 12px; background: white; border: 1px solid #dde2eb; border-radius: 12px; box-shadow: 0 2px 5px #13294b0a; }
+    .ferramentas-prova button, .ferramentas-prova select { height: 34px; min-width: 32px; border-radius: 6px; font-size: 13px; color: #344054; }
+    .ferramentas-prova select { padding: 0 28px 0 9px; border: 1px solid #d8dfea; background-color: white; }
+    .ferramentas-prova button:hover, .ferramentas-prova [aria-pressed=true] { background: #f2e9ff; color: #7727bb; }
+    .ferramentas-prova .grupo { display: flex; align-items:center; gap: 2px; border-left: 1px solid #e2e8f0; padding-left: 6px; }
+    .ferramentas-prova .salvar { background: var(--primary-color, #9333ea); color:white; padding: 0 16px; }
+    .ferramentas-prova .salvar:hover { filter: brightness(.94); color: white; }
+    .ferramentas-prova button:disabled { opacity: .35; }
+    .editor-lateral h3 { font-size: 13px; font-weight: 650; color: #344054; }
+    .editor-lateral input { accent-color: var(--primary-color, #9333ea); }
+    .editor-lateral label:has(input[type=range]) { display: grid; grid-template-columns: 1fr auto; font-size: 12px; color: #475467; }
+    .editor-lateral input[type=range] { grid-column: 1 / -1; }
+    .papel-editor { overflow: auto; background: #e6eaf1; padding: 22px; border-radius: 12px; }
+    .modo-editor .parte-ativa { outline: 1px dashed #b489dc !important; outline-offset: 2px; }
+    .folha-prova:not(.modo-editor) .barra-questao,
+    .folha-prova:not(.modo-editor) .folha-fora,
+    .folha-prova:not(.modo-editor) .texto-extra:empty { display: none; }
+    .modo-editor .questao:not(:hover):not(:focus-within) .barra-questao { opacity: 0; pointer-events: none; }
+    @media (hover: none) { .modo-editor .questao .barra-questao { position: static; opacity: 1 !important; pointer-events: auto !important; max-width: 100%; } }
+    @media (max-width: 760px) { .ferramentas-prova { position: static; } .papel-editor { padding: 8px; } }
     @media (max-width: 1100px) {
         .editor-layout { grid-template-columns: 1fr; }
         .editor-lateral { position: static; max-height: none; }
@@ -87,10 +84,10 @@ $presets = is_array($presets ?? null) ? $presets : [];
     .folha-prova.modo-editor.sem-instrucoes .instrucoes,
     .folha-prova.modo-editor.sem-subtitulo .subtitulo,
     .folha-prova.modo-editor.sem-rodape .rodape-tela { display: block !important; }
-    .folha-prova.modo-editor [contenteditable="true"] { min-height: 1.2em; outline: 1px dashed transparent; cursor: text; border-radius: 2px; }
-    .folha-prova.modo-editor [contenteditable="true"]:hover,
-    .folha-prova.modo-editor [contenteditable="true"]:focus { outline-color: #94a3b8; background: #f8fafc; }
-    .folha-prova.modo-editor [contenteditable="true"]:empty::before { content: attr(data-placeholder); color: #94a3b8; font-style: italic; }
+    .folha-prova.modo-editor [contenteditable] { min-height: 1.2em; outline: 1px dashed transparent; cursor: text; border-radius: 2px; }
+    .folha-prova.modo-editor [contenteditable]:hover,
+    .folha-prova.modo-editor [contenteditable]:focus { outline-color: #94a3b8; background: #f8fafc; }
+    .folha-prova.modo-editor [contenteditable]:empty::before { content: attr(data-placeholder); color: #94a3b8; font-style: italic; }
     .folha-prova.modo-editor .questao.fora-da-prova { opacity: .45; }
     .folha-prova.modo-editor .questao { position: relative; }
     .barra-questao { position: absolute; z-index: 2; top: 0; right: 0; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; max-width: 70%; margin: 0; padding: 2px; background: rgba(255,255,255,.94); border: 1px solid #e5e7eb; border-radius: 8px; font-family: system-ui, sans-serif; }
@@ -99,19 +96,78 @@ $presets = is_array($presets ?? null) ? $presets : [];
 </style>
 <form method="post" action="<?= $baseUrl ?>/admin/provas/blocos/<?= $blocoId ?>/layout" id="form-layout">
     <input type="hidden" name="_token" value="<?= htmlspecialchars((string) ($csrf_token ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+    <input type="hidden" name="formatos" id="formatos-prova">
+    <div class="ferramentas-prova" role="group" aria-label="Formatação da prova">
+        <button type="button" id="desfazer" title="Desfazer" aria-label="Desfazer"><i class="fas fa-undo"></i></button>
+        <button type="button" id="refazer" title="Refazer" aria-label="Refazer"><i class="fas fa-redo"></i></button>
+        <select id="parte-prova" aria-label="Bloco de texto">
+            <?php foreach (['titulo'=>'Título', 'subtitulo'=>'Subtítulo', 'instrucoes'=>'Instruções', 'texto_extra'=>'Texto extra', 'materias'=>'Disciplinas', 'questoes'=>'Enunciados', 'alternativas'=>'Alternativas', 'rodape'=>'Rodapé'] as $id => $nome): ?>
+                <option value="<?= $id ?>"><?= $nome ?></option>
+            <?php endforeach; ?>
+        </select>
+        <select data-estilo="fontFamily" aria-label="Fonte">
+            <option value="">Fonte padrão</option>
+            <?php foreach (['Arial', 'Georgia', 'Times New Roman', 'Verdana', 'Courier New'] as $fonte): ?>
+                <option><?= $fonte ?></option>
+            <?php endforeach; ?>
+        </select>
+        <select data-estilo="fontSize" aria-label="Tamanho da fonte">
+            <option value="">Auto</option>
+            <?php for ($tam = 8; $tam <= 36; $tam++): ?>
+                <option value="<?= $tam ?>px"><?= $tam ?></option>
+            <?php endfor; ?>
+        </select>
+        <div class="grupo">
+            <?php foreach (['fontWeight'=>['bold','Negrito'], 'fontStyle'=>['italic','Itálico'], 'textDecoration'=>['underline','Sublinhado']] as $prop => [$valor, $nome]): ?>
+                <button type="button" data-estilo="<?= $prop ?>" value="<?= $valor ?>" aria-label="<?= $nome ?>" title="<?= $nome ?>"><i class="fas fa-<?= $valor ?>"></i></button>
+            <?php endforeach; ?>
+        </div>
+        <div class="grupo">
+            <?php foreach (['left'=>'Alinhar à esquerda','center'=>'Centralizar','right'=>'Alinhar à direita','justify'=>'Justificar'] as $valor => $nome): ?>
+                <button type="button" data-estilo="textAlign" value="<?= $valor ?>" aria-label="<?= $nome ?>" title="<?= $nome ?>"><i class="fas fa-align-<?= $valor ?>"></i></button>
+            <?php endforeach; ?>
+        </div>
+        <select data-estilo="lineHeight" aria-label="Espaçamento entre linhas" title="Espaçamento entre linhas">
+            <option value="">Entrelinhas</option>
+            <option value="1">Simples</option><option value="1.15">1,15</option><option value="1.5">1,5</option><option value="2">Duplo</option>
+        </select>
+        <button type="button" id="limpar-estilo" title="Limpar formatação do bloco" aria-label="Limpar formatação"><i class="fas fa-eraser"></i></button>
+        <div class="flex items-center gap-2 ml-auto">
+            <button type="submit" name="depois" value="imprimir" class="px-3 border border-gray-200"><i class="fas fa-print mr-1"></i> Salvar e imprimir</button>
+            <button type="submit" class="salvar">Salvar</button>
+        </div>
+    </div>
     <div class="editor-layout">
-    <div>
-    <div class="rounded-xl bg-slate-200 px-3 py-8 md:px-6">
+    <div class="papel-editor">
         <?php include __DIR__ . '/_folha_layout.php'; ?>
     </div>
-    </div>
     <aside class="editor-lateral">
-        <div class="editor-acoes mb-4">
-            <button type="submit" class="btn-primary-custom px-4 py-2 rounded-lg text-sm font-medium">Salvar</button>
-            <button type="submit" name="depois" value="imprimir" class="px-4 py-2 rounded-lg border border-gray-300 bg-white text-sm font-medium">Salvar e imprimir</button>
+        <div class="faixa-grupo mb-4">
+
+            <h3>Página A4</h3>
+            <label class="flex flex-col gap-1 text-xs text-gray-600">Texto das alternativas
+                <select name="alternativa_abaixo" class="js-visual border rounded-lg p-2 text-sm text-gray-900">
+                    <option value="0">Ao lado da letra</option>
+                    <option value="1"<?= !empty($layout['alternativa_abaixo']) ? ' selected' : '' ?>>Abaixo da letra</option>
+                </select>
+            </label>
+            <select id="modelo-prova" aria-label="Aplicar modelo" class="border rounded-lg p-2 text-sm">
+                <option value="">Aplicar modelo</option>
+                <?php foreach ($presets as $preset): ?>
+                    <option value="<?= htmlspecialchars($preset['chave']) ?>"><?= htmlspecialchars($preset['titulo']) ?></option>
+                <?php endforeach; ?>
+            </select>
+            <button type="button" id="visualizar-prova" class="border rounded-lg p-2 text-sm" aria-pressed="false">Visualizar impressão</button>
+            <select id="zoom-prova" aria-label="Zoom da folha" class="border rounded-lg p-2 text-sm">
+                <option value="auto">Ajustar à largura</option>
+                <?php foreach ([60, 75, 90, 100, 125, 150] as $zoom): ?>
+                    <option value="<?= $zoom ?>"><?= $zoom ?>%</option>
+                <?php endforeach; ?>
+            </select>
         </div>
         <div class="faixa-layout">
             <div class="faixa-grupo">
+                <h3>Cabeçalho</h3>
                 <label class="inline-flex items-center gap-1.5 text-sm text-gray-800 mb-1">
                     <input type="hidden" name="mostrar_logo" value="0">
                     <input type="checkbox" name="mostrar_logo" value="1" class="js-visual"<?= $marcado('mostrar_logo') ?><?= $logo_url === '' ? ' disabled' : '' ?>>
@@ -134,7 +190,8 @@ $presets = is_array($presets ?? null) ? $presets : [];
                 </label>
             </div>
             <div class="faixa-grupo">
-                <label class="flex flex-col gap-1 text-[11px] text-gray-500 w-24">Texto <span class="js-px text-gray-800" data-for="tamanho_fonte"><?= (int) ($layout['tamanho_fonte'] ?? 12) ?> px</span>
+                <h3>Medidas e espaçamento</h3>
+                <label class="flex flex-col gap-1 text-[11px] text-gray-500 w-24">Fonte geral <span class="js-px text-gray-800" data-for="tamanho_fonte"><?= (int) ($layout['tamanho_fonte'] ?? 12) ?> px</span>
                     <input type="range" id="tamanho_fonte" name="tamanho_fonte" min="10" max="16" value="<?= (int) ($layout['tamanho_fonte'] ?? 12) ?>" class="w-full js-visual">
                 </label>
                 <label class="flex flex-col gap-1 text-[11px] text-gray-500 w-28">Questões <span class="js-px text-gray-800" data-for="espaco_questao"><?= (int) ($layout['espaco_questao'] ?? 12) ?> px</span>
@@ -150,6 +207,7 @@ $presets = is_array($presets ?? null) ? $presets : [];
                     <input type="range" id="altura_imagem" name="altura_imagem" min="60" max="480" value="<?= (int) ($layout['altura_imagem'] ?? 180) ?>" class="w-full js-visual">
                 </label>
             </div>
+            <h3>Campos da prova</h3>
             <div class="faixa-grupo faixa-checks">
                 <label class="inline-flex items-center gap-1.5 text-sm text-gray-800"><input type="hidden" name="mostrar_data" value="0"><input type="checkbox" name="mostrar_data" value="1" class="js-visual"<?= $marcado('mostrar_data') ?>> Data</label>
                 <label class="inline-flex items-center gap-1.5 text-sm text-gray-800"><input type="hidden" name="mostrar_horario" value="0"><input type="checkbox" name="mostrar_horario" value="1" class="js-visual"<?= $marcado('mostrar_horario') ?>> Horário</label>
@@ -259,6 +317,7 @@ $presets = is_array($presets ?? null) ? $presets : [];
     }
 
     function aplicar() {
+        folha.classList.toggle('alternativa-abaixo', campo('alternativa_abaixo') === '1');
         folha.classList.toggle('sem-logo', !campo('mostrar_logo'));
         folha.classList.toggle('sem-escola', !campo('mostrar_nome_escola'));
         folha.classList.toggle('sem-data', !campo('mostrar_data'));
@@ -319,7 +378,7 @@ $presets = is_array($presets ?? null) ? $presets : [];
         var primeiraQuestaoProva = true;
         folha.querySelectorAll('.materia').forEach(function (sec) {
             var visiveis = 0;
-            sec.querySelectorAll('.questao').forEach(function (q) {
+            folha.querySelectorAll('.questao[data-sec="' + sec.dataset.sec + '"]').forEach(function (q) {
                 var id = q.getAttribute('data-qid');
                 var box = form.querySelector('.js-incluir[data-qid="' + id + '"]');
                 var ligada = !box || box.checked;
@@ -339,7 +398,7 @@ $presets = is_array($presets ?? null) ? $presets : [];
                 if (botaoPagina) botaoPagina.classList.toggle('ativa', !!(quebra && quebra.checked));
                 if (botaoFora) botaoFora.textContent = ligada ? 'Tirar da prova' : 'Incluir na prova';
             });
-            sec.classList.toggle('oculta', visiveis === 0 && sec.querySelectorAll('.questao').length === 0);
+            sec.classList.remove('oculta');
             var quebrar = document.getElementById('quebrar_disciplina');
             sec.classList.toggle('quebra-materia', !!(quebrar && quebrar.checked && !primeiraMateria && visiveis > 0));
             if (visiveis > 0) primeiraMateria = false;
@@ -351,7 +410,7 @@ $presets = is_array($presets ?? null) ? $presets : [];
 
     function ligarTexto(el, nome, max) {
         if (!el) return;
-        el.contentEditable = 'true';
+        el.contentEditable = 'plaintext-only';
         el.addEventListener('input', function () {
             var valor = (el.innerText || '').replace(/\u00a0/g, ' ').replace(/\n+$/, '');
             if (valor.length > max) valor = valor.slice(0, max);
@@ -360,7 +419,9 @@ $presets = is_array($presets ?? null) ? $presets : [];
             aplicar();
         });
         el.addEventListener('blur', function () {
-            if (window.paginarFolha) window.paginarFolha();
+            requestAnimationFrame(function () {
+                if (!document.activeElement.isContentEditable) aplicar();
+            });
         });
     }
 
@@ -404,20 +465,21 @@ $presets = is_array($presets ?? null) ? $presets : [];
                 var quebra = form.querySelector('.js-quebra[value="' + id + '"]');
                 if (quebra) {
                     quebra.checked = !quebra.checked;
-                    quebra.dispatchEvent(new Event('change', { bubbles: true }));
+                    quebra.dispatchEvent(new Event('input', { bubbles: true }));
                 }
                 return;
             }
             var box = form.querySelector('.js-incluir[data-qid="' + id + '"]');
             if (box) {
                 box.checked = !box.checked;
-                box.dispatchEvent(new Event('change', { bubbles: true }));
+                box.dispatchEvent(new Event('input', { bubbles: true }));
             }
         });
     });
 
-    form.addEventListener('input', aplicar);
-    form.addEventListener('change', aplicar);
+    form.addEventListener('input', function (evento) {
+        if (evento.target.matches('.js-visual')) aplicar();
+    });
 
     form.querySelectorAll('.js-mover').forEach(function (botao) {
         botao.addEventListener('click', function () {
@@ -429,17 +491,6 @@ $presets = is_array($presets ?? null) ? $presets : [];
             if (!irmao) return;
             if (dir < 0) lista.insertBefore(item, irmao);
             else lista.insertBefore(irmao, item);
-            var id = item.getAttribute('data-qid');
-            var folhaQ = document.getElementById('q-folha-' + id);
-            var sec = folhaQ && folhaQ.parentElement;
-            if (folhaQ && sec) {
-                var outroId = irmao.getAttribute('data-qid');
-                var outro = document.getElementById('q-folha-' + outroId);
-                if (outro) {
-                    if (dir < 0) sec.insertBefore(folhaQ, outro);
-                    else sec.insertBefore(outro, folhaQ);
-                }
-            }
             aplicar();
         });
     });
@@ -466,6 +517,7 @@ $presets = is_array($presets ?? null) ? $presets : [];
         input.addEventListener('input', function () { input.dataset.manual = '1'; });
     });
 
+    <?php include __DIR__ . '/_ferramentas_diagramacao.php'; ?>
     aplicar();
 })();
 </script>

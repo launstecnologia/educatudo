@@ -1184,8 +1184,13 @@ class GrupoRegrasNotas
     public static function normalizarCodigoColuna(string $codigo): string
     {
         $codigo = strtolower(trim($codigo));
+        if ($codigo === '') {
+            return 'media_sem';
+        }
         $codigo = preg_replace('/[^a-z0-9_]+/', '_', $codigo) ?? '';
-        return $codigo;
+        $codigo = trim($codigo, '_');
+
+        return $codigo !== '' ? $codigo : 'media_sem';
     }
 
     public static function normalizarIntervalo($valor): int

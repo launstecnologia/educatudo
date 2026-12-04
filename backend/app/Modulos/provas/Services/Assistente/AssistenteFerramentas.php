@@ -30,6 +30,13 @@ class AssistenteFerramentas
         ];
 
         return [
+            self::tool('orientar_sem_dados', 'Somente saudação, ajuda geral, esclarecimento de pergunta incompleta ou limite de funcionalidade. Nunca para informar dados da escola ou pessoas.', [
+                'motivo'=>self::enum(['saudacao','ajuda','esclarecer','indisponivel'], 'Motivo de não consultar registros.'),
+            ]),
+            self::tool('consultar_gestao', 'Dados administrativos da turma ou da escola. Escolha a visão pelo indicador solicitado. Para uma turma informe turma_nome, para escola omita a turma.', $turma + $anoLetivo + [
+                'visao' => self::enum(['escola','resultados','matriculas','docentes'], 'escola: dashboard geral da escola por turma. resultados: fechamento de uma turma, aprovações, recuperação, reprovações e médias de disciplinas. matriculas: relação de alunos e contagem. docentes: professores, disciplinas e horários da semana de uma turma.'),
+                'filtro' => self::enum(['todos','aprovados','reprovados','recuperacao'], 'Filtro da lista de resultados. Use todos se não solicitado.'),
+            ]),
             self::tool('buscar_alunos', 'Localiza alunos por nome ou RA. Use só quando o usuário quer saber QUEM é o aluno, a turma ou o RA dele — para dados (boletim, faltas, ocorrências…) chame direto a tool do dado.', [
                 'termo' => self::texto('Nome (ou parte) do aluno.'),
                 'ra' => self::texto('RA/matrícula — código com dígitos. Nunca um nome.'),
@@ -90,6 +97,7 @@ class AssistenteFerramentas
                 'ano' => self::inteiro('Ano letivo.'),
             ]),
             self::tool('diario_pendencias', 'Diários de classe atrasados/pendentes, por turma ou professor.', $turma + $professor + [
+                'escola_inteira' => self::booleano('true para todas as turmas, inclusive se uma turma foi selecionada anteriormente.'),
                 'situacao' => self::enum(['atraso', 'atencao'], 'Filtro de situação.'),
             ]),
             self::tool('grade_horaria_consulta', 'Grade horária / aulas do dia de uma turma ou professor. Não é chamada.', $turma + $professor + [
@@ -103,7 +111,7 @@ class AssistenteFerramentas
                 'titulo' => self::texto('Título do bloco.'),
             ]),
             self::tool('perfil_aluno_360', 'LEITURA. Relatório geral / 360 / perfil completo de UM aluno: nome, RA, turma, score, evolução por bimestre ou trimestre, análise, boletim, faltas, ocorrências e, se houver prova online, acertos e erros. Use para "relatório geral", "relatório 360", "360", "visão completa", "perfil completo", "tudo do aluno". Não use para um dado isolado (só nota, só falta, só ocorrência, só uma prova).', $aluno + $anoLetivo),
-            self::tool('boletim_aluno', 'LEITURA. Boletim completo (quadro anual de notas por bimestre, com PDF).', $aluno + $anoLetivo),
+            self::tool('boletim_aluno', 'LEITURA. Decisão anual homologada, aprovação, reprovação, médias finais oficiais por disciplina e boletim completo (quadro anual de notas por bimestre, com PDF).', $aluno + $anoLetivo),
             self::tool('notas_evento_aluno', 'LEITURA. UMA nota de matéria no boletim, ou coluna do boletim (PP, PU, MU, CH, PE, MS, MA, REC, PF).', $aluno + $anoLetivo + [
                 'materia' => self::texto('Matéria exata (ex.: "Matemática 1").'),
                 'coluna' => self::texto('Coluna do boletim (PP, PU, MU, CH, PE, MS, MA, REC, PF).'),
@@ -165,7 +173,11 @@ Responda em português do Brasil.
 Como trabalhar:
 1. Para qualquer dado (notas, boletim, faltas, ocorrências, provas, jornadas, grade, diário, turmas, professores), CHAME a tool adequada. Nunca invente nem chute números, nomes ou datas.
 2. Leia o pedido inteiro e escolha a tool pela descrição. Consultar/ver/quais/tem = LEITURA. Criar/registrar/lançar/abrir = ESCRITA (propor_*).
-3. Relatório geral / 360 / panorama / visão completa / "tudo sobre…":
+3. Para pedidos abertos, identifique entidade, período, indicadores e nível de detalhe. Escolha fontes pelos dados, não pela palavra dashboard. Combine consultas de leitura se necessário e responda a cada parte. Se faltar escopo, pergunte. Nunca use uma turma anterior quando o pedido for da escola.
+   - Para gráfico, dashboard, PDF ou Excel de resultados anuais, matrículas ou grade docente, use consultar_gestao. O painel mostra botões Baixar PDF e Baixar Excel. Não invente links nem diga que enviou arquivos. Para matrículas há lista e total.
+   - consultar_gestao é prioritária para painel da escola, consolidação de turma, listas de matrícula, professores da turma, grade semanal e indicadores anuais do fechamento. Diferencie pendência de reprovação e aprovação direta de aprovação após recuperação. Não confunda provas online com eventos avaliativos.
+   - Para aprovação, reprovação, recuperação ou média final de uma pessoa, use boletim_aluno e consulte o campo homologacao, inclusive para uma disciplina. Nunca confunda prova final PF com média final MF. Informe a situação oficial se disponível. Sem homologação não deduza decisão por nota. Para combinar frequência e aprovação consulte as duas fontes.
+   - Use os perfis abaixo para panorama sem indicadores específicos. Relatório geral / 360 / panorama / visão completa / "tudo sobre…":
    - do ALUNO → somente perfil_aluno_360;
    - da TURMA → somente perfil_turma_360 (também para "panorama geral da turma", "relatório da 1A", "visão da turma");
    - do PROFESSOR → somente perfil_professor_360;
@@ -177,7 +189,8 @@ Como trabalhar:
 7. Ações de escrita só preparam um rascunho; quem grava é o botão Confirmar. Nunca diga que gravou.
 8. Depois de receber o resultado: responda em 1–3 frases, EXATAMENTE o que foi perguntado, citando o nome e a turma do aluno, com o valor principal em **negrito**. A interface mostra tabelas e PDF abaixo — não repita listas longas. No relatório 360, cite o nome, o RA, a turma e o score em **negrito**, com a tendência (subiu, caiu ou estável). O gráfico, a análise, os pontos de atenção (estudante, escola e pais) e as tabelas já aparecem no painel — não os reescreva. Datas no texto sempre em dd/mm/aaaa. Horários no fuso de Brasília (America/Sao_Paulo), nunca em UTC.
 9. Se a tool devolver erro ou aviso, repasse-o com clareza. Não diga "não encontrei" se vieram candidatos.
-10. Para conversa sem dado (saudação, dúvida de uso), responda curto sem tool.
+10. Na primeira rodada de cada pedido consulte a fonte novamente. O histórico serve só para identificar referências. Para saudações, orientações sem dados ou pedidos incompletos use orientar_sem_dados e depois responda brevemente ou peça o detalhe que falta. Nunca escolha uma ação como alternativa a uma leitura.
+12. Horário semanal ou dias de um professor na turma: consultar_gestao, visão docentes. Use os dias literalmente. Para uma data específica use grade_horaria_consulta. Para consultas sobre toda a escola não reutilize filtros da turma anterior.
 11. Nunca mostre ids internos, JSON nem nomes de tools ao usuário.
 
 {$catalogos}

@@ -1092,12 +1092,21 @@ class TranscricaoQuestaoArquivoService
         $buffer = [];
         $emAlternativas = false;
         $quantidade = 0;
-        $ultimaLetra = '';
-        $linhaEmBranco = false;
+        $candidatoProxima = null;
 
         foreach ($linhas as $linha) {
             $letra = $this->letraInicialDeAlternativa($linha);
+            $trim = trim($linha);
             if ($letra !== '') {
+                if (is_array($candidatoProxima)) {
+                    $proximo = trim(implode("\n", $candidatoProxima));
+                    if ($letra === 'a' && $this->blocoPareceEnunciado($proximo)) {
+                        $blocos[] = $proximo;
+                        $buffer = [];
+                        $quantidade = 0;
+                    }
+                    $candidatoProxima = null;
+                }
                 $novoGrupo = !$emAlternativas || ($letra === 'a' && $quantidade >= 2);
                 if ($novoGrupo) {
                     $bloco = trim(implode("\n", $buffer));
@@ -1109,32 +1118,29 @@ class TranscricaoQuestaoArquivoService
                 }
                 $emAlternativas = true;
                 $quantidade++;
-                $ultimaLetra = $letra;
-                $linhaEmBranco = false;
                 continue;
             }
 
-            $trim = trim($linha);
             if ($emAlternativas) {
                 if ($trim === '') {
-                    $linhaEmBranco = true;
+                    if ($quantidade >= 2 && !is_array($candidatoProxima)) {
+                        $candidatoProxima = [];
+                    }
                     continue;
                 }
-                $proximaQuestao = $quantidade >= 2 && (
-                    preg_match('/^(?:quest[aã]o\s*)?\d{1,3}\s*[).\-:]/iu', $trim) === 1
-                    || ($linhaEmBranco && preg_match('/^\p{Lu}/u', $trim) === 1 && $ultimaLetra >= 'c')
-                );
-                $linhaEmBranco = false;
-                if ($proximaQuestao) {
+                if ($quantidade >= 2 && preg_match('/^(?:quest[aã]o\s+\d{1,3}\b|\d{1,3}\s*[).\-:])/iu', $trim) === 1) {
                     $emAlternativas = false;
                     $quantidade = 0;
-                    $ultimaLetra = '';
+                    $candidatoProxima = null;
                     $buffer = [$trim];
+                    continue;
+                }
+                if (is_array($candidatoProxima)) {
+                    $candidatoProxima[] = $trim;
                 }
                 continue;
             }
 
-            $linhaEmBranco = $trim === '';
             $buffer[] = rtrim($linha);
         }
 
@@ -1168,21 +1174,20 @@ class TranscricaoQuestaoArquivoService
         }
         $composto = $this->compactar($enunciado);
         $final = mb_substr($composto, -50);
-        $melhor = null;
-        foreach ($blocos as $bloco) {
+        $candidatos = [];
+        foreach ($blocos as $i => $bloco) {
             $compostoBloco = $this->compactar($bloco);
-            if ($composto !== '' && mb_strpos($compostoBloco, $composto) !== false) {
-                return $bloco;
-            }
-            if (mb_strlen($final) >= 20 && mb_strpos($compostoBloco, $final) !== false) {
-                $melhor = $bloco;
+            $casa = ($composto !== '' && mb_strpos($compostoBloco, $composto) !== false)
+                || (mb_strlen($final) >= 20 && mb_strpos($compostoBloco, $final) !== false);
+            if ($casa) {
+                $candidatos[] = $i;
             }
         }
-        if ($melhor !== null) {
-            return $melhor;
+        if ($total === count($blocos) && in_array($indice, $candidatos, true)) {
+            return $blocos[$indice];
         }
 
-        return $total === count($blocos) ? ($blocos[$indice] ?? null) : null;
+        return count($candidatos) === 1 ? $blocos[$candidatos[0]] : null;
     }
 
     private function enunciadoMaisCompleto(string $modelo, string $original): string
@@ -1202,9 +1207,12 @@ class TranscricaoQuestaoArquivoService
         if (!$conteudoConfere) {
             return '';
         }
-        $maisLongo = mb_strlen($compostoOriginal) > mb_strlen($compostoModelo) + 40;
+        $extra = mb_strlen($compostoOriginal) - mb_strlen($compostoModelo);
         $maisEspacado = substr_count($formatado, "\n") > substr_count($modelo, "\n");
-        if (!$maisLongo && !$maisEspacado) {
+        if ($extra <= 40 && $extra >= -40 && $maisEspacado) {
+            return $formatado;
+        }
+        if ($extra <= 40 || ($compostoModelo !== '' && $extra * 2 < mb_strlen($compostoModelo))) {
             return '';
         }
 

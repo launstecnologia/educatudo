@@ -99,38 +99,38 @@ foreach (($linhas ?? []) as $l) {
     if (!empty($l['mantida'])) { $mantidas++; }
 }
 ?>
-<div class="space-y-6 max-w-5xl">
-    <div class="flex items-center justify-between">
-        <div>
-            <a href="<?= URL ?>/admin/inclusao/versoes" class="text-sm text-gray-500 hover:text-gray-700">&larr; Voltar para a fila</a>
-            <h1 class="text-2xl font-bold text-gray-900 mt-1">Diff — Original × Adaptada</h1>
-            <p class="text-sm text-gray-500">
-                Aluno: <strong><?= htmlspecialchars((string) ($aluno_nome ?? '')) ?></strong>
-                · Prova: <?= htmlspecialchars((string) ($prova_original['titulo'] ?? ('#' . (int) ($versao['prova_id'] ?? 0)))) ?>
-            </p>
-        </div>
-        <div class="flex gap-2">
-            <form method="post" action="<?= URL ?>/admin/inclusao/versoes/gerar" onsubmit="return educaIncluiGerarDiffsLoading(this, 'Gerar agora todos os diffs/versões adaptadas pendentes?');">
-                <input type="hidden" name="_token" value="<?= htmlspecialchars((string) ($csrf_token ?? '')) ?>">
-                <button type="submit" class="btn-primary-custom px-4 py-2 rounded-lg hover:opacity-90 text-sm font-medium">
-                    Gerar todos os diffs
-                </button>
-            </form>
+<?php
+$page_header_title = 'Comparar prova';
+$page_header_icon = 'fa-solid fa-code-compare';
+$nomeProva = (string) ($prova_original['titulo'] ?? 'Prova');
+$page_header_subtitle = ($aluno_nome ?? '') . ' • ' . $nomeProva;
+$voltarAdaptacoes = true;
+ob_start();
+?>
+            <?php if ($desatualizada): ?>
+                <p class="text-amber-800">A prova original mudou. Revise a versão antes de imprimir.</p>
+            <?php elseif ($versao['status_aprovacao'] !== 'aprovada'): ?>
             <form method="post" action="<?= URL ?>/admin/inclusao/versoes/aprovar" data-csp-confirm="Aprovar esta versão?">
                 <input type="hidden" name="_token" value="<?= htmlspecialchars((string) ($csrf_token ?? '')) ?>">
                 <input type="hidden" name="version_id" value="<?= (int) ($versao['id'] ?? 0) ?>">
+                <input type="hidden" name="bloco_id" value="<?= (int) $blocoId ?>">
                 <input type="hidden" name="acao" value="aprovar">
                 <button type="submit" class="btn-primary-custom px-4 py-2 rounded-lg hover:opacity-90 text-sm font-medium">Aprovar</button>
             </form>
+            <?php endif; ?>
             <form method="post" action="<?= URL ?>/admin/inclusao/versoes/aprovar" data-csp-confirm="Reprovar esta versão?">
                 <input type="hidden" name="_token" value="<?= htmlspecialchars((string) ($csrf_token ?? '')) ?>">
                 <input type="hidden" name="version_id" value="<?= (int) ($versao['id'] ?? 0) ?>">
+                <input type="hidden" name="bloco_id" value="<?= (int) $blocoId ?>">
                 <input type="hidden" name="acao" value="reprovar">
-                <button type="submit" class="px-4 py-2 bg-gray-200 hover:bg-gray-300 text-gray-700 rounded-lg text-sm font-medium">Reprovar</button>
+                <button type="submit" class="px-4 py-2 border border-gray-300 bg-white hover:bg-gray-50 text-gray-700 rounded-lg text-sm font-medium">Reprovar</button>
             </form>
-        </div>
-    </div>
 
+<?php
+$acoesProva = ob_get_clean();
+include \App\Core\ViewPaths::adminPartial('cabecalho_prova.php');
+?>
+<div class="space-y-6">
     <?php if (!empty($flash['message'])): ?>
         <div class="rounded-lg px-4 py-3 text-sm <?= ($flash['type'] ?? '') === 'success' ? 'bg-green-50 text-green-800 border border-green-200' : 'bg-red-50 text-red-800 border border-red-200' ?>">
             <?= htmlspecialchars((string) $flash['message']) ?>
@@ -177,48 +177,46 @@ foreach (($linhas ?? []) as $l) {
     </div>
     <?php endif; ?>
 
-    <?php if (empty($reescrita_mapa)): ?>
-    <div class="bg-white border border-gray-200 rounded-xl overflow-hidden">
-        <div class="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
-            <h2 class="text-lg font-semibold text-gray-900">Comparação por questão</h2>
-            <span class="text-sm text-gray-500"><?= $mantidas ?> mantida(s) · <?= (int) ($total_original ?? 0) - $mantidas ?> removida(s)</span>
-        </div>
-        <div class="overflow-x-auto">
-            <table class="min-w-full divide-y divide-gray-100 text-sm">
-                <thead class="bg-gray-50">
-                    <tr class="text-left text-xs font-semibold text-gray-500 uppercase">
-                        <th class="px-4 py-3 w-10">#</th>
-                        <th class="px-4 py-3">Enunciado (original)</th>
-                        <th class="px-4 py-3 w-28">Valor orig.</th>
-                        <th class="px-4 py-3 w-28">Valor adapt.</th>
-                        <th class="px-4 py-3 w-28">Situação</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-gray-100">
-                    <?php foreach (($linhas ?? []) as $l): ?>
-                        <tr class="<?= empty($l['mantida']) ? 'bg-red-50/40' : '' ?>">
-                            <td class="px-4 py-3 text-gray-500"><?= (int) $l['numero'] ?></td>
-                            <td class="px-4 py-3 text-gray-800"><?= htmlspecialchars($resumo((string) $l['enunciado'])) ?></td>
-                            <td class="px-4 py-3 text-gray-600"><?= $fmt((float) $l['valor_original']) ?></td>
-                            <td class="px-4 py-3 text-gray-600"><?= $fmt($l['valor_adaptado']) ?></td>
-                            <td class="px-4 py-3">
-                                <?php if (!empty($l['mantida'])): ?>
-                                    <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-700">Mantida</span>
-                                <?php else: ?>
-                                    <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-700">Removida</span>
-                                <?php endif; ?>
-                            </td>
-                        </tr>
-                    <?php endforeach; ?>
-                </tbody>
-            </table>
-        </div>
-    </div>
-    <?php else: ?>
-    <div class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-        Esta versão teve enunciados <strong>reescritos por IA</strong>; veja o comparativo antes/depois abaixo. (Removidas por redução de questões: <?= max(0, (int) ($total_original ?? 0) - (int) ($total_adaptada ?? 0)) ?>.)
-    </div>
-    <?php endif; ?>
+    <section class="space-y-4">
+        <h2 class="text-lg font-semibold">Questões e gabarito</h2>
+        <?php foreach ($linhas as $linha): ?>
+            <article class="grid grid-cols-1 md:grid-cols-2 rounded-xl bg-white border overflow-hidden">
+                <?php foreach (['original' => 'Original', 'adaptada' => 'Adaptada'] as $lado => $rotulo): ?>
+                    <?php $q = $linha[$lado]; ?>
+                    <div class="p-5 <?= $lado === 'original' ? '' : ($q ? 'bg-green-50' : 'bg-gray-50') ?>">
+                        <?php if (!$q): ?>
+                            <p class="text-sm text-gray-500">Removida na adaptação</p>
+                        <?php else: ?>
+                            <h3 class="font-semibold text-sm mb-3"><?= $rotulo ?> · Questão <?= $lado === 'original' ? $linha['numero'] : $linha['numero_adaptado'] ?> · <?= $fmt((float) $q['valor']) ?> pt</h3>
+                            <div class="text-sm leading-relaxed"><?= \App\Core\LayoutHelper::renderEnunciadoProva($textoEnunciado($q['enunciado'])) ?></div>
+                            <?php if (!empty($q['imagem_url'])): ?>
+                                <img class="max-h-40 my-2" src="<?= htmlspecialchars($imageUrl($q['imagem_url'])) ?>" alt="Imagem da questão">
+                            <?php endif; ?>
+                            <?php foreach ($q['alternativas'] as $indice => $opcao): ?>
+                                <div class="mt-2 flex items-start gap-2 text-sm <?= $opcao['correta'] ? 'font-semibold text-green-800' : '' ?>">
+                                    <span><?= chr(65 + $indice) ?>)</span>
+                                    <div><?= \App\Core\LayoutHelper::renderEnunciadoProva($opcao['texto']) ?></div>
+                                    <?php if ($opcao['correta']): ?><span class="text-xs ml-auto">Correta</span><?php endif; ?>
+                                </div>
+                            <?php endforeach; ?>
+                            <?php if ($lado === 'adaptada' && $versao['status_aprovacao'] === 'pendente'): ?>
+                                <details class="mt-4 text-sm">
+                                    <summary class="cursor-pointer font-medium text-indigo-700">Editar enunciado</summary>
+                                    <form action="<?= URL ?>/admin/inclusao/versoes/questao/editar" method="post" class="mt-2 space-y-2">
+                                        <input type="hidden" name="_token" value="<?= htmlspecialchars($csrf_token) ?>">
+                                        <input type="hidden" name="version_id" value="<?= (int) $versao['id'] ?>">
+                                        <input type="hidden" name="clone_questao_id" value="<?= (int) $q['id'] ?>">
+                                        <textarea aria-label="Enunciado adaptado" required rows="4" name="enunciado" class="w-full p-3 rounded-lg border"><?= htmlspecialchars($textoEnunciado($q['enunciado'])) ?></textarea>
+                                        <button class="btn-primary-custom rounded-lg px-3 py-2">Salvar enunciado</button>
+                                    </form>
+                                </details>
+                            <?php endif; ?>
+                        <?php endif; ?>
+                    </div>
+                <?php endforeach; ?>
+            </article>
+        <?php endforeach; ?>
+    </section>
 
     <?php if (!empty($reescrita_mapa)): ?>
     <div class="bg-white border border-gray-200 rounded-xl overflow-hidden">

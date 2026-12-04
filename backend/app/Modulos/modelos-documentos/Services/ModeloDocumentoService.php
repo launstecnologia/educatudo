@@ -1551,6 +1551,7 @@ class ModeloDocumentoService
         if ($raw !== '') {
             $decoded = json_decode($raw, true);
             if (is_array($decoded) && isset($decoded['body'])) {
+                $decoded = LayoutsHistoricoEscolar::revisarTextos($decoded, (string) ($modelo['codigo'] ?? ''));
                 return $this->normalizarEstrutura($decoded, $modelo);
             }
         }
@@ -1889,7 +1890,16 @@ class ModeloDocumentoService
             throw new \InvalidArgumentException('Informe o nome do modelo.');
         }
         if (trim($payload['codigo']) === '') {
-            $payload['codigo'] = 'modelo_' . date('YmdHis');
+            $prefixo = match ($data['categoria'] ?? '') {
+                'declaracao' => 'declaracao_',
+                'autorizacao' => 'declaracao_aut_',
+                'contrato' => 'contrato_',
+                'oficial' => 'resultado_',
+                default => '',
+            };
+            $payload['codigo'] = $id > 0 && !empty($exist['codigo'])
+                ? $exist['codigo']
+                : $this->codigoDisponivel($prefixo . 'modelo_' . date('YmdHis'));
         }
         if ($id <= 0 && str_starts_with((string) $payload['codigo'], 'resultado_historico_')) {
             $payload['codigo'] = $this->codigoDisponivel((string) $payload['codigo']);
@@ -1901,7 +1911,7 @@ class ModeloDocumentoService
                 [$json, $saved]
             );
         }
-        if (isset($estrutura['emissao']) && is_array($estrutura['emissao'])) {
+        if (!empty($payload['ativo']) && is_array($estrutura['emissao'] ?? null)) {
             $this->liberarEmissaoDuplicada($saved, $estrutura['emissao']);
         }
         return $saved;
@@ -2422,7 +2432,7 @@ class ModeloDocumentoService
         }
         $rows = $this->db->fetchAll(
             'SELECT id, estrutura_json FROM secretaria_modelos_documentos
-             WHERE id <> ? AND estrutura_json LIKE ?',
+             WHERE ativo = 1 AND id <> ? AND estrutura_json LIKE ?',
             [$idMantido, '%"emissao"%']
         );
         foreach ($rows ?: [] as $row) {
@@ -3415,8 +3425,13 @@ HTML;
         $responsaveis = is_array($dados['responsaveis'] ?? null) ? $dados['responsaveis'] : [];
 
         $nomeUnidade = trim((string) ($unidade['razao_social'] ?? ''))
+            ?: trim((string) ($unidade['nome_fantasia'] ?? ''))
             ?: trim((string) ($unidade['nome'] ?? ''))
             ?: 'Instituição de Ensino';
+        if (defined('TENANT_NOME') && TENANT_NOME !== ''
+            && in_array(mb_strtolower($nomeUnidade, 'UTF-8'), ['matriz', 'unidade matriz', 'instituição de ensino'], true)) {
+            $nomeUnidade = TENANT_NOME;
+        }
         $linhaEndereco = trim(implode(', ', array_filter([
             trim((string) ($unidade['endereco'] ?? ''))
                 . (trim((string) ($unidade['numero'] ?? '')) !== '' ? ', ' . $unidade['numero'] : ''),
@@ -3624,6 +3639,7 @@ HTML;
             'periodo_inicio' => $fmt($periodo['inicio'] ?? ''),
             'periodo_fim' => $fmt($periodo['fim'] ?? ''),
             'frequencia_html' => $freqHtml,
+            'frequencia_percentual' => $percTxt ?? '—',
             'data_comparecimento' => $dataComp,
             'periodo_texto' => $esc($periodoTexto !== '' ? $periodoTexto : '—'),
             'periodo_texto_frase' => $periodoTexto !== ''
@@ -4251,11 +4267,17 @@ CSS;
 
         $mioloAltura = number_format(max(20, $altura - (float) $top - (float) $bottom), 1, '.', '');
         // No Dompdf, a margem de html substitui a margem de @page.
-        $resetHtml = $rodapeNoFim ? '' : 'html { margin: 0; padding: 0; background: #fff; }';
+        $deslocarTopo = -(float) $top;
+        $deslocarEsquerda = -(float) $left;
 
         return <<<CSS
   @page { size: {$largura}mm {$altura}mm; margin: {$top}mm {$right}mm {$bottom}mm {$left}mm; }
-  {$resetHtml}
+  html { padding: 0; }
+  body.folha-impressa img.folha-fundo {
+    position: fixed; top: {$deslocarTopo}mm; left: {$deslocarEsquerda}mm;
+    z-index: -1; display: block; max-width: none !important; max-height: none !important;
+    margin: 0; padding: 0; border: 0;
+  }
   body.folha-impressa, body.folha-impressa * {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
@@ -4263,17 +4285,19 @@ CSS;
   body.folha-impressa {
     margin: 0;
     padding: 0;
-    background: #fff;
+    background: transparent;
     font-family: "DejaVu Sans", Arial, Helvetica, sans-serif;
     font-size: 11pt;
     color: #222;
   }
   @supports (display: flex) {
+    body.folha-impressa .doc-pagina-ancorada,
     body.folha-impressa.rodape-no-fim {
       display: flex;
       flex-direction: column;
       min-height: {$mioloAltura}mm;
     }
+    body.folha-impressa .doc-pagina-ancorada > .doc-rodape-fim,
     body.folha-impressa.rodape-no-fim .doc-rodape-fim { margin-top: auto; }
   }
   .doc-rodape-fim { page-break-inside: avoid; break-inside: avoid; }

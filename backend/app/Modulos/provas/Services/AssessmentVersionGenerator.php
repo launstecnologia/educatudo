@@ -44,7 +44,26 @@ class AssessmentVersionGenerator
      * @param array<string,string> $rules
      * @return array<string,mixed>|null  a versão (existente ou recém-criada) ou null se não aplicável
      */
-    public function ensureDraft(int $originalProvaId, int $alunoId, int $mascaraId, array $rules): ?array
+    public static function atual(array $v, int $mascara, array $regras): bool
+    {
+        if (empty($v['adapted_prova_id']) || (int) $v['mascara_id'] !== $mascara
+            || !in_array($v['status_aprovacao'], ['pendente', 'aprovada'], true)) {
+            return false;
+        }
+        $antes = json_decode($v['regras_snapshot_json'] ?? '', true);
+        if (!is_array($antes)) {
+            return false;
+        }
+        foreach (array_merge(['reduce_question_count', 'reduce_options'], \App\Helpers\CatalogoRegraMascara::aiRewriteKeys()) as $key) {
+            if (($antes[$key] ?? null) != ($regras[$key] ?? null)) {
+                return false;
+            }
+        }
+        return !empty($v['hash_prova_origem'])
+            && (new AssessmentHasher())->hashProva((int) $v['prova_id']) === $v['hash_prova_origem'];
+    }
+
+    public function ensureDraft(int $originalProvaId, int $alunoId, int $mascaraId, array $rules, bool $renovar = false): ?array
     {
         $reduce = (int) ($rules['reduce_question_count'] ?? 0);
         $keepOptions = \App\Modulos\EducaInclui\Services\MascaraResolver::reduceOptionsKeep($rules);
@@ -54,7 +73,7 @@ class AssessmentVersionGenerator
         }
 
         $existing = $this->versions->getAnyFor($originalProvaId, $alunoId);
-        if ($existing) {
+        if ($existing && (!$renovar || self::atual($existing, $mascaraId, $rules))) {
             return $existing;
         }
 
@@ -78,19 +97,21 @@ class AssessmentVersionGenerator
 
         // Seleção determinística por aluno (estável); reordena pela ordem original.
         // Quando keep == total, retorna todas na ordem original.
-        $selecionadas = $this->selecionarQuestoes($questoes, $keep, $alunoId);
+        $selecionadas = self::selecionarQuestoes($questoes, $keep, $alunoId);
 
         // TudiCoins: debita carteira da escola antes de gerar (por prova gerada).
         $creditsRef = 'prova:' . $originalProvaId . ':aluno:' . $alunoId;
         $creditsModulo = 'educainclui_gerar_prova';
         $debitou = false;
         try {
-            $creditos = new \App\Services\CreditosService();
-            if (!$creditos->podeConsumir('escola', \App\Core\CreditosModuleRegistry::ESCOLA_CARTEIRA_USER_ID, $creditsModulo)) {
-                throw new \RuntimeException('TudiCoins insuficientes na carteira da escola para gerar prova adaptada.');
+            if (\App\Modulos\EducaInclui\Services\EducaIncluiService::COBRAR_TUDICOINS) {
+                $creditos = new \App\Services\CreditosService();
+                if (!$creditos->podeConsumir('escola', \App\Core\CreditosModuleRegistry::ESCOLA_CARTEIRA_USER_ID, $creditsModulo)) {
+                    throw new \RuntimeException('TudiCoins insuficientes na carteira da escola para gerar prova adaptada.');
+                }
+                $creditos->consumirEscola($creditsModulo, $creditsRef);
+                $debitou = true;
             }
-            $creditos->consumirEscola($creditsModulo, $creditsRef);
-            $debitou = true;
         } catch (\Throwable $eCred) {
             error_log('AssessmentVersionGenerator TudiCoins: ' . $eCred->getMessage());
             return null; // fail-closed: sem TudiCoins / erro de carteira → não gera
@@ -128,7 +149,7 @@ class AssessmentVersionGenerator
             $ordem = 0;
             foreach ($selecionadas as $q) {
                 $alternativas = [];
-                if (($q['tipo'] ?? '') === 'multipla_escolha') {
+                if (in_array($q['tipo'] ?? '', ['multipla_escolha', 'verdadeiro_falso'], true)) {
                     foreach ($this->exam->getAlternativas((int) $q['id']) as $a) {
                         $alternativas[] = [
                             'id' => (int) ($a['id'] ?? 0),
@@ -158,6 +179,7 @@ class AssessmentVersionGenerator
                 'prova_id' => $originalProvaId,
                 'aluno_id' => $alunoId,
                 'mascara_id' => $mascaraId,
+                'gerado_de_versao_id' => $existing['id'] ?? null,
                 'tipo_versao' => 'significativa',
                 'hash_prova_origem' => $hash,
                 'adapted_prova_id' => $adaptedProvaId,
@@ -189,7 +211,7 @@ class AssessmentVersionGenerator
                         'mascara_id' => $mascaraId,
                         'aluno_id' => $alunoId,
                         'prova_id' => $originalProvaId,
-                        'reduce_options_keep' => $keepOptions,
+                        'reduce_options' => $keepOptions,
                         'modes' => [
                             'simplified_instructions' => !empty($rules['simplified_instructions']),
                             'shorten_statement' => !empty($rules['shorten_statement']),
@@ -226,7 +248,7 @@ class AssessmentVersionGenerator
      * @param list<array<string,mixed>> $questoes
      * @return list<array<string,mixed>>
      */
-    private function selecionarQuestoes(array $questoes, int $keep, int $seed): array
+    public static function selecionarQuestoes(array $questoes, int $keep, int $seed): array
     {
         $pool = $questoes;
         usort($pool, static function ($a, $b) use ($seed) {

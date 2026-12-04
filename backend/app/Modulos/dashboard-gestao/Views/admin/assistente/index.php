@@ -96,7 +96,7 @@ $assistenteNome = htmlspecialchars((string) ($assistente_nome ?? 'Tudinha'), ENT
                     <div class="bg-indigo-50 border border-indigo-100 text-indigo-900 rounded-xl px-4 py-3 space-y-1.5 min-w-0">
                         <p class="font-medium">Como começar</p>
                         <ul class="list-disc list-inside text-indigo-800/90 space-y-0.5">
-                            <li>“Como andam as provas da Maria Clara no 2º Ano B?”</li>
+                            <li>“Como faço para lançar notas?”</li>
                             <li>“Como está a saúde da turma 2ªB?”</li>
                             <li>“Quem precisa de atenção na escola em 2024?”</li>
                             <li>“Me dá um relatório 360 da Ana Luiza.”</li>
@@ -117,7 +117,7 @@ $assistenteNome = htmlspecialchars((string) ($assistente_nome ?? 'Tudinha'), ENT
                 <form id="assistente-form" class="flex gap-2">
                     <textarea id="assistente-input" rows="2"
                               class="flex-1 text-sm border border-gray-300 rounded-xl px-3 py-2 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 resize-none"
-                              placeholder="Pergunte sobre aluno, professor, turma, bimestre…"
+                              placeholder="Pergunte como lançar notas, emitir um boletim ou consultar um aluno…"
                               <?= $disponivel ? '' : 'disabled' ?>></textarea>
                     <button type="submit" id="assistente-enviar"
                             class="self-end px-4 py-2.5 bg-indigo-600 text-white text-sm font-medium rounded-xl hover:bg-indigo-700 disabled:opacity-50"
@@ -269,6 +269,24 @@ $assistenteNome = htmlspecialchars((string) ($assistente_nome ?? 'Tudinha'), ENT
             return '<ul class="list-disc pl-4 my-1">' + b.replace(/\n/g, '') + '</ul>';
         });
         t = t.replace(/\n{2,}/g, '</p><p>').replace(/\n/g, '<br>');
+        // Somente links internos já oferecidos pelo menu deste usuário.
+        t = t.replace(/\[ Abrir ([^<>\[\]]+) \]\((\/admin\/[a-z0-9\/-]+)\)$/g, function (_, nome, caminho) {
+            var links = Array.from(document.querySelectorAll('#sidebar a[href]'));
+            function buscar(destino) {
+                var candidatos = links.filter(function (a) {
+                    return a.origin === location.origin && a.pathname === destino;
+                });
+                return candidatos.find(function (a) { return a.textContent.trim().toLowerCase() === nome.toLowerCase(); }) || candidatos[0];
+            }
+            var item = buscar(caminho);
+            if (!item && caminho === '/admin/eventos-avaliativos/boletim') item = buscar('/admin/boletins');
+            if (!item) return '<small>Esse atalho não aparece no seu menu. Confira o módulo e as permissões com a administração.</small>';
+            var a = document.createElement('a');
+            a.href = item.href;
+            a.textContent = 'Abrir ' + item.textContent.trim().replace(/\s+/g, ' ');
+            a.className = 'inline-flex items-center rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-700';
+            return a.outerHTML;
+        });
         return '<div><p>' + t + '</p></div>';
     }
 
@@ -328,7 +346,7 @@ $assistenteNome = htmlspecialchars((string) ($assistente_nome ?? 'Tudinha'), ENT
             welcome.innerHTML = avatarHtml()
                 + '<div class="bg-indigo-50 border border-indigo-100 text-indigo-900 rounded-xl px-4 py-3 space-y-1.5 min-w-0">'
                 + '<p class="font-medium">Como começar</p><ul class="list-disc list-inside text-indigo-800/90 space-y-0.5">'
-                + '<li>“Como andam as provas da Maria Clara no 2º Ano B?”</li>'
+                + '<li>“Como faço para lançar notas?”</li>'
                 + '<li>“Quero ver as jornadas desse aluno.”</li>'
                 + '<li>Use <strong>Novo chat</strong> para separar contextos (um aluno por conversa).</li></ul></div>';
             msgs.appendChild(welcome);
@@ -382,6 +400,84 @@ $assistenteNome = htmlspecialchars((string) ($assistente_nome ?? 'Tudinha'), ENT
         container.appendChild(row);
     }
 
+    function visualizarGestao(bloco, painel, id) {
+        var area = document.createElement('div');
+        area.className = 'space-y-3 rounded-xl border border-slate-200 bg-white p-3';
+        function barras(titulo, pares, base) {
+            if (!pares.length || !base) return;
+            var grupo = document.createElement('div');
+            grupo.innerHTML = '<strong>' + esc(titulo) + '</strong>';
+            pares.forEach(function (par, i) {
+                var cor = ['#4338ca','#0f766e','#be123c','#64748b'][i % 4];
+                var valor = Number(par[1]);
+                if (!Number.isFinite(valor)) return;
+                grupo.innerHTML += '<div class="mt-2 flex justify-between gap-2"><span>' + esc(par[0])
+                    + '</span><b>' + valor.toLocaleString('pt-BR',{maximumFractionDigits:2}) + '</b></div>'
+                    + '<div aria-hidden="true" style="background:#eef2ff;height:9px;border-radius:6px;overflow:hidden"><div style="height:100%;background:'
+                    + cor + ';width:' + Math.max(0,Math.min(100,100*valor/base)) + '%"></div></div>';
+            });
+            area.appendChild(grupo);
+        }
+        var d = painel.indicadores;
+        if (+d.Homologados) {
+            barras('Resultado anual · todos os homologados', [
+                ['Aprovação direta',d.Aprovados - d['Após recuperação']],
+                ['Aprovação após recuperação',d['Após recuperação']],
+                ['Reprovação',d.Reprovados],['Outros',d.Outros]
+            ], +d.Homologados);
+        }
+        if (painel.medias && painel.medias.length) {
+            var notas = painel.medias.map(function (m) { return [m.materia_nome,Number(m.media)]; });
+            barras('Média final por disciplina · comparação com a maior média', notas,
+                Math.max.apply(null,notas.map(function (n) { return n[1]; })) || 1);
+        }
+        if (painel.visao === 'docentes') {
+            var aulas = painel.linhas.map(function (l) { return [l[0] + ' · ' + l[1],l[2] ? l[2].split(', ').length : 0]; });
+            barras('Aulas por semana',aulas,Math.max.apply(null,aulas.map(function (a) { return a[1]; })));
+        }
+        var acoes = document.createElement('div');
+        acoes.className = 'flex flex-wrap gap-2';
+        var aviso = document.createElement('p');
+        aviso.setAttribute('role','status');
+        ['pdf','xlsx'].forEach(function (tipo) {
+            var botao = document.createElement('button');
+            botao.type = 'button';
+            botao.className = 'rounded-lg bg-indigo-700 px-3 py-2 text-sm text-white';
+            var nome = tipo === 'pdf' ? 'Baixar PDF' : 'Baixar Excel';
+            botao.textContent = nome;
+            botao.onclick = async function () {
+                botao.disabled = true;
+                botao.textContent = 'Gerando…';
+                aviso.textContent = '';
+                try {
+                    var res = await fetch(urls.stream.replace(/mensagem-stream$/, 'exportar'), {
+                        method:'POST', headers:{'X-Requested-With':'XMLHttpRequest'},
+                        body:new URLSearchParams({_token:csrf,conversa_id:id,formato:tipo,painel:JSON.stringify(painel)})
+                    });
+                    if (!res.ok) { aviso.textContent = 'Falha ao exportar (' + res.status + '). Reabra a conversa ou refaça a consulta.'; return; }
+                    if (!(res.headers.get('content-type') || '').includes(tipo === 'pdf' ? 'application/pdf' : 'spreadsheetml')) throw Error();
+                    var link = document.createElement('a');
+                    link.href = URL.createObjectURL(await res.blob());
+                    link.download = 'Tudinha-' + painel.visao + '-' + painel.ano_letivo.ano + '.' + tipo;
+                    link.click();
+                    setTimeout(function () { URL.revokeObjectURL(link.href); },60000);
+                } catch (_) {
+                    aviso.textContent = 'Não foi possível baixar. Reabra a conversa salva ou refaça a consulta.';
+                } finally { botao.disabled = false; botao.textContent = nome; }
+            };
+            acoes.appendChild(botao);
+        });
+        if (historicoOn && id) area.appendChild(acoes);
+        else aviso.textContent = 'Para baixar, é necessário salvar a conversa.';
+        if (painel.filtro_lista) {
+            var filtro = document.createElement('p');
+            filtro.textContent = 'Filtro da lista · ' + painel.filtro_lista;
+            area.appendChild(filtro);
+        }
+        area.appendChild(aviso);
+        bloco.insertBefore(area,bloco.querySelector('div.overflow-auto'));
+    }
+
     function renderPainel(container, painel, mensagem) {
         if (mensagem) {
             var intro = document.createElement('div');
@@ -389,6 +485,35 @@ $assistenteNome = htmlspecialchars((string) ($assistente_nome ?? 'Tudinha'), ENT
             container.appendChild(intro);
         }
         if (!painel || !painel.tipo) return;
+
+        if (painel.tipo === 'gestao') {
+            var bloco = document.createElement('section');
+            bloco.className = 'mt-3 space-y-3 min-w-0 text-sm';
+            function tabelaGestao(cabecalho, linhas) {
+                return '<div class="overflow-auto max-h-96 rounded-lg border border-gray-200"><table class="w-full text-left text-sm"><thead class="sticky top-0 bg-slate-100"><tr>'
+                    + cabecalho.map(function (v) { return '<th class="p-2">' + esc(v) + '</th>'; }).join('')
+                    + '</tr></thead><tbody>' + linhas.map(function (linha) {
+                        return '<tr class="border-t">' + linha.map(function (v) {
+                            return '<td class="p-2">' + esc(v) + '</td>';
+                        }).join('') + '</tr>';
+                    }).join('') + '</tbody></table></div>';
+            }
+            bloco.innerHTML = '<strong>' + esc(painel.turma ? painel.turma.nome : 'Escola') + ' · ' + esc(painel.ano_letivo.ano)
+                + '</strong><p>' + esc(painel.fonte) + '</p><div class="flex flex-wrap gap-2">'
+                + Object.keys(painel.indicadores).map(function (k) {
+                    return '<div class="bg-indigo-50 rounded-lg p-3"><div class="text-xs text-indigo-900">' + esc(k)
+                        + '</div><strong class="text-xl">' + esc(painel.indicadores[k]) + '</strong></div>';
+                }).join('') + '</div>' + (painel.aviso ? '<p class="text-xs">' + esc(painel.aviso) + '</p>' : '')
+                + (painel.linhas.length ? tabelaGestao(painel.colunas, painel.linhas) : '<p>Nenhum registro neste filtro.</p>');
+            if (painel.medias && painel.medias.length) {
+                bloco.innerHTML += tabelaGestao(['Disciplina','Média final','Notas'], painel.medias.map(function (m) {
+                    return [m.materia_nome, Number(m.media).toLocaleString('pt-BR', {minimumFractionDigits:2}), m.total];
+                }));
+            }
+            visualizarGestao(bloco, painel, conversaId);
+            container.appendChild(bloco);
+            return;
+        }
 
         if (painel.tipo === 'candidatos') {
             var aviso = document.createElement('p');

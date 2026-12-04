@@ -1119,6 +1119,18 @@ $boletimWizardSteps = [
         return String(periodoInfo(ano).rotulo_campo || 'Bimestre');
     }
 
+    function rotuloCampoPeriodoLc(ano) {
+        return rotuloCampoPeriodo(ano).toLocaleLowerCase('pt-BR');
+    }
+
+    function rotuloCampoPeriodoPlural(ano) {
+        return String(periodoInfo(ano).rotulo_campo_plural || 'Bimestres');
+    }
+
+    function rotuloCampoPeriodoPluralLc(ano) {
+        return rotuloCampoPeriodoPlural(ano).toLocaleLowerCase('pt-BR');
+    }
+
     function rotuloPeriodoNumero(n, ano) {
         var rotulos = periodoInfo(ano).rotulos || {};
         return rotulos[String(n)] || rotulos[n] || (n + 'º ' + rotuloCampoPeriodo(ano));
@@ -1743,17 +1755,19 @@ $boletimWizardSteps = [
             var opts = (estado.pecas_opcoes && estado.pecas_opcoes[key]) || {};
             var bims = normalizarBimestresPeca(opts.bimestres);
             if (!bims.length && periodoNumeroValido(estado.bimestre)) bims = [Number(estado.bimestre)];
-            var btxt = bims.length ? bims.map(function (b) { return b + 'º'; }).join(', ') : 'bimestre da identidade';
+            var btxt = bims.length
+                ? bims.map(function (b) { return rotuloPeriodoNumero(b); }).join(', ')
+                : (rotuloCampoPeriodoLc() + ' da identidade');
             if (key === 'jornada') {
                 var jornadas = [];
                 bims.forEach(function (b) { jornadas = jornadas.concat(jornadasDoBimestre(b)); });
                 var totalJ = estado.jornada_modo === 'selecionadas' ? (estado.jornada_ids || []).length : jornadas.length;
-                html += '<p><strong>' + esc(pecaLabel(key)) + ':</strong> ' + esc(btxt) + ' bimestre · ' + totalJ + ' jornada(s)' + (estado.jornada_modo === 'selecionadas' ? ' marcada(s)' : ' encontrada(s)') + '.</p>';
+                html += '<p><strong>' + esc(pecaLabel(key)) + ':</strong> ' + esc(btxt) + ' · ' + totalJ + ' jornada(s)' + (estado.jornada_modo === 'selecionadas' ? ' marcada(s)' : ' encontrada(s)') + '.</p>';
                 return;
             }
             var eventos = eventosSelecionaveisPeca(key, opts);
             var total = Number(opts.blocos_ids_manual || 0) === 1 ? normalizarIdsJs(opts.blocos_ids).length : eventos.length;
-            html += '<p><strong>' + esc(pecaLabel(key)) + ':</strong> ' + esc(btxt) + ' bimestre · ' + total + ' evento(s)' + (Number(opts.blocos_ids_manual || 0) === 1 ? ' marcado(s)' : ' encontrado(s)') + '.</p>';
+            html += '<p><strong>' + esc(pecaLabel(key)) + ':</strong> ' + esc(btxt) + ' · ' + total + ' evento(s)' + (Number(opts.blocos_ids_manual || 0) === 1 ? ' marcado(s)' : ' encontrado(s)') + '.</p>';
         });
         html += '</div></div>';
         return html;
@@ -1766,10 +1780,12 @@ $boletimWizardSteps = [
         estado.jornada_bimestres = bims.slice();
         var total = 0;
         bims.forEach(function (b) { total += jornadasDoBimestre(b).length; });
-        var rotulo = bims.length ? bims.map(function (b) { return b + 'º'; }).join(', ') : 'bimestre da regra';
+        var rotulo = bims.length
+            ? bims.map(function (b) { return rotuloPeriodoNumero(b); }).join(', ')
+            : (rotuloCampoPeriodoLc() + ' da regra');
         var html = '<div class="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-3">';
         html += '<div><span class="text-xs font-medium text-gray-600">Jornadas vinculadas</span>';
-        html += '<p class="text-xs text-gray-500 mt-0.5">Serão usadas as jornadas do ' + esc(rotulo) + ' bimestre, conforme o bimestre da peça. Encontradas: ' + total + '.</p></div>';
+        html += '<p class="text-xs text-gray-500 mt-0.5">Serão usadas as jornadas do ' + esc(rotulo) + ', conforme o ' + esc(rotuloCampoPeriodoLc()) + ' da peça. Encontradas: ' + total + '.</p></div>';
         var jornadas = [];
         bims.forEach(function (b) { jornadas = jornadas.concat(jornadasDoBimestre(b)); });
         var byJ = {};
@@ -1803,7 +1819,7 @@ $boletimWizardSteps = [
         html += '</div></div>';
         if (dist === 'nota_unica_todas_linhas') html += htmlMateriasJornadaNotaUnica();
         html += '<div><span class="text-xs font-medium text-gray-600">Pontuação por conclusão</span>';
-        html += '<p class="text-xs text-gray-500 mt-0.5">A nota depende de quantas jornadas do bimestre o aluno concluiu.</p>';
+        html += '<p class="text-xs text-gray-500 mt-0.5">A nota depende de quantas jornadas do ' + esc(rotuloCampoPeriodoLc()) + ' o aluno concluiu.</p>';
         html += '<div class="mt-2 flex flex-wrap gap-3 text-sm">';
         html += '<label class="inline-flex items-center gap-1.5"><input type="radio" name="bw-jornada-nota" class="bw-jornada-nota-modo" value="linear"' + ((estado.jornada_nota_modo || 'linear') === 'linear' ? ' checked' : '') + '> Linear (100% = 10)</label>';
         html += '<label class="inline-flex items-center gap-1.5"><input type="radio" name="bw-jornada-nota" class="bw-jornada-nota-modo" value="faixas"' + (estado.jornada_nota_modo === 'faixas' ? ' checked' : '') + '> Tabela por faixas</label>';
@@ -6345,15 +6361,17 @@ $boletimWizardSteps = [
         if (ehModeloSantaMaria()) return previewLocalBoletimSantaMaria();
         var fontes = (estado && estado.fontes_bimestres) || {};
         var faltas = (estado && estado.fontes_faltas) || {};
-        var bims = [1, 2, 3, 4].filter(function (b) {
+        var todosPeriodos = [];
+        var iPeriodoPrev;
+        for (iPeriodoPrev = 1; iPeriodoPrev <= maxPeriodo(); iPeriodoPrev++) todosPeriodos.push(iPeriodoPrev);
+        var bims = todosPeriodos.filter(function (b) {
             return Number(fontes[b] || 0) > 0 || Number(faltas[b] || 0) > 0;
         });
-        if (!bims.length) bims = [1, 2, 3, 4];
-        var labels = { 1: '1º BIMESTRE', 2: '2º BIMESTRE', 3: '3º BIMESTRE', 4: '4º BIMESTRE' };
+        if (!bims.length) bims = todosPeriodos.slice();
         var grupos = bims.map(function (b) {
             return {
                 key: 'b' + b,
-                label: labels[b],
+                label: String(rotuloPeriodoNumero(b) || (b + 'º')).toLocaleUpperCase('pt-BR'),
                 cols: [
                     { codigo: 'b' + b + '_media', nome: 'Média', layout_type: 'media', source_type: 'evento_boletim' },
                     { codigo: 'b' + b + '_faltas', nome: 'Faltas', layout_type: 'faltas', source_type: 'faltas_evento' }
@@ -8282,8 +8300,8 @@ $boletimWizardSteps = [
             html += htmlBlocoVistaOficial(
                 (ehModeloSantaMaria() || pv.modelo_santa_maria) ? 'Boletim (print Santa Maria)' : 'Boletim',
                 (ehModeloSantaMaria() || pv.modelo_santa_maria)
-                    ? 'I–IV bimestre · PP/PU/CH/PE/MU/FAL · semestres · resultado final.'
-                    : 'Médias e faltas por bimestre.',
+                    ? ('I–IV ' + rotuloCampoPeriodoLc() + ' · PP/PU/CH/PE/MU/FAL · semestres · resultado final.')
+                    : ('Médias e faltas por ' + rotuloCampoPeriodoLc() + '.'),
                 corpoBoletim
             );
             return html;
@@ -8896,7 +8914,7 @@ $boletimWizardSteps = [
                 return true;
             }
             if (!silencioso) {
-                avisoLinha = { tipo: 'ok', texto: 'A coluna FAL deste bimestre já está no quadro.' };
+                avisoLinha = { tipo: 'ok', texto: 'A coluna FAL deste ' + rotuloCampoPeriodoLc() + ' já está no quadro.' };
                 renderRevisarDinamico();
             }
             return false;
@@ -8937,10 +8955,10 @@ $boletimWizardSteps = [
             avisoLinha = {
                 tipo: 'ok',
                 texto: (opcoes.linhaId || opcoes.nomeCab)
-                    ? ('Coluna FAL do ' + bim + 'º bimestre colocada no título do período.')
+                    ? ('Coluna FAL do ' + rotuloPeriodoNumero(bim) + ' colocada no título do período.')
                     : (idFal > 0
-                        ? ('Coluna FAL do ' + bim + 'º bimestre adicionada.')
-                        : ('Coluna FAL do ' + bim + 'º bimestre adicionada (sem evento de faltas vinculado — escolha a fonte em Eventos, se houver).'))
+                        ? ('Coluna FAL do ' + rotuloPeriodoNumero(bim) + ' adicionada.')
+                        : ('Coluna FAL do ' + rotuloPeriodoNumero(bim) + ' adicionada (sem evento de faltas vinculado — escolha a fonte em Eventos, se houver).'))
             };
             previewAtual = null;
             renderRevisarDinamico();
@@ -9059,7 +9077,7 @@ $boletimWizardSteps = [
         agruparItensPorPeriodo(eventos).forEach(function (g) {
             if (String(g.chave) === chavePeriodo) rotulo = g.rotulo || '';
         });
-        if (!rotulo && bimFal >= 1) rotulo = bimFal + 'º bimestre';
+        if (!rotulo && bimFal >= 1) rotulo = rotuloPeriodoNumero(bimFal);
         if (!rotulo) rotulo = 'período';
         var nomeDest = destino.nomeCab || 'título do período';
         if (adicionados > 0) {
@@ -9430,7 +9448,7 @@ $boletimWizardSteps = [
             html += '<p id="bw-linha-aviso" class="text-xs font-medium mb-2 ' + clsDica + '">' + esc(avisoLinha.texto) + '</p>';
         }
         html += '<div class="flex flex-wrap items-center gap-2 mb-3">';
-        html += '<input type="text" id="bw-linha-nome" maxlength="40" value="' + esc(nomeLinhaRascunho) + '" placeholder="Ex.: I BIMESTRE" class="px-3 py-1.5 text-xs border border-gray-300 rounded-lg w-56 bg-white">';
+        html += '<input type="text" id="bw-linha-nome" maxlength="40" value="' + esc(nomeLinhaRascunho) + '" placeholder="Ex.: ' + esc(sugestaoTituloClone('p-1') || ('I ' + rotuloCampoPeriodo().toLocaleUpperCase('pt-BR'))) + '" class="px-3 py-1.5 text-xs border border-gray-300 rounded-lg w-56 bg-white">';
         html += '<button type="button" id="bw-criar-linha" class="px-3 py-1.5 text-xs font-medium rounded-lg bg-indigo-600 text-white hover:bg-indigo-700">Novo título do período</button>';
         html += '<button type="button" id="bw-tirar-linha" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-gray-300 text-gray-700 bg-white hover:bg-gray-50">Tirar título</button>';
         html += '</div>';
@@ -9441,7 +9459,10 @@ $boletimWizardSteps = [
         });
         var faixas = faixasCabecalhoPreview(visiveis);
         if (!faixas.length) {
-            html += '<div class="bw-quadro-vazio w-full">Digite o título (ex.: IV BIMESTRE) e clique em Novo título do período — depois arraste os eventos da esquerda</div>';
+            var chaveExVazio = 'p-' + maxPeriodo();
+            var exTituloVazio = sugestaoTituloClone(chaveExVazio)
+                || ((['', 'I', 'II', 'III', 'IV'][maxPeriodo()] || String(maxPeriodo())) + ' ' + rotuloCampoPeriodo().toLocaleUpperCase('pt-BR'));
+            html += '<div class="bw-quadro-vazio w-full">Digite o título (ex.: ' + esc(exTituloVazio) + ') e clique em Novo título do período — depois arraste os eventos da esquerda</div>';
         } else {
             var soltasHtml = '';
             faixas.forEach(function (faixa) {
@@ -9462,7 +9483,7 @@ $boletimWizardSteps = [
                     } else {
                         html += '<button type="button" class="bw-linha-ok" data-linha-id="' + esc(linId) + '" title="Confirmar este título do período" aria-label="Confirmar título do período">Confirmar</button>';
                     }
-                    html += '<button type="button" class="bw-linha-clonar" data-linha-id="' + esc(linId) + '" title="Clonar este título para outro bimestre" aria-label="Clonar título do período">Clonar</button>';
+                    html += '<button type="button" class="bw-linha-clonar" data-linha-id="' + esc(linId) + '" title="Clonar este título para outro ' + esc(rotuloCampoPeriodoLc()) + '" aria-label="Clonar título do período">Clonar</button>';
                     html += '<button type="button" class="bw-linha-x" data-linha-id="' + esc(linId) + '" title="Remover este título do período" aria-label="Remover título do período">×</button>';
                     html += '</div><span class="bw-linha-cols">';
                     (faixa.cols || []).forEach(function (c) { html += htmlChipColuna(c); });
@@ -9804,8 +9825,10 @@ $boletimWizardSteps = [
 
     function sugestaoTituloClone(chavePeriodo) {
         var bim = bimestreDaChavePeriodo(chavePeriodo);
-        if (bim >= 1 && bim <= 4) {
-            return ['', 'I', 'II', 'III', 'IV'][bim] + ' BIMESTRE';
+        var romanos = ['', 'I', 'II', 'III', 'IV'];
+        var campoUp = rotuloCampoPeriodo().toLocaleUpperCase('pt-BR');
+        if (bim >= 1 && bim <= maxPeriodo()) {
+            return (romanos[bim] || String(bim)) + ' ' + campoUp;
         }
         var op = opcoesPeriodoClone().filter(function (o) { return o.chave === chavePeriodo; })[0];
         return op ? String(op.rotulo || '').toUpperCase() : '';
@@ -9817,13 +9840,13 @@ $boletimWizardSteps = [
         var nome = String(clonePainelNome || '').trim();
         if (!nome) nome = sugestaoTituloClone(chave) || ('Cópia de ' + String(nomeOrigem || 'período'));
         var html = '<div class="bw-clone-painel" data-clone-linha="' + esc(linhaId) + '">';
-        html += '<label>Novo título<input type="text" id="bw-clone-nome" maxlength="40" value="' + esc(nome) + '" placeholder="Ex.: II BIMESTRE"></label>';
-        html += '<label>Bimestre destino<select id="bw-clone-periodo">';
+        html += '<label>Novo título<input type="text" id="bw-clone-nome" maxlength="40" value="' + esc(nome) + '" placeholder="Ex.: ' + esc(sugestaoTituloClone('p-2') || ('II ' + rotuloCampoPeriodo().toLocaleUpperCase('pt-BR'))) + '"></label>';
+        html += '<label>' + esc(rotuloCampoPeriodo()) + ' destino<select id="bw-clone-periodo">';
         if (!opcoes.length) {
-            html += '<option value="p-1">1º bimestre</option>';
-            html += '<option value="p-2">2º bimestre</option>';
-            html += '<option value="p-3">3º bimestre</option>';
-            html += '<option value="p-4">4º bimestre</option>';
+            var iPeriodo;
+            for (iPeriodo = 1; iPeriodo <= maxPeriodo(); iPeriodo++) {
+                html += '<option value="p-' + iPeriodo + '">' + esc(rotuloPeriodoNumero(iPeriodo)) + '</option>';
+            }
         } else {
             opcoes.forEach(function (o) {
                 html += '<option value="' + esc(o.chave) + '"' + (o.chave === chave ? ' selected' : '') + '>' + esc(o.rotulo) + '</option>';
@@ -10209,7 +10232,7 @@ $boletimWizardSteps = [
             return false;
         }
         if (!chavePeriodoDestino) {
-            avisoLinha = { tipo: 'erro', texto: 'Escolha o bimestre destino.' };
+            avisoLinha = { tipo: 'erro', texto: 'Escolha o ' + rotuloCampoPeriodoLc() + ' destino.' };
             renderRevisarDinamico();
             return false;
         }
@@ -10240,10 +10263,10 @@ $boletimWizardSteps = [
                 if (o.chave === chavePeriodoDestino) rotuloDest = o.rotulo;
             });
             if (!rotuloDest) rotuloDest = chavePeriodoDestino;
-            var msgJa = 'Esse bimestre já está adicionado'
+            var msgJa = 'Esse ' + rotuloCampoPeriodoLc() + ' já está adicionado'
                 + (rotuloDest ? (' (“' + rotuloDest + '”)') : '')
                 + ' no título “' + jaTem.join('”, “') + '”. '
-                + 'Troque o bimestre destino antes de criar a cópia.';
+                + 'Troque o ' + rotuloCampoPeriodoLc() + ' destino antes de criar a cópia.';
             avisoLinha = { tipo: 'erro', texto: msgJa };
             try { window.alert(msgJa); } catch (errAlert) { /* ignore */ }
             renderRevisarDinamico();
@@ -10264,7 +10287,7 @@ $boletimWizardSteps = [
             return false;
         }
         var bimDest = bimestreDaChavePeriodo(chavePeriodoDestino);
-        var destinoEhPeriodo = bimDest >= 1 && bimDest <= 4 && /^p-\d+$/.test(chavePeriodoDestino);
+        var destinoEhPeriodo = bimDest >= 1 && bimDest <= maxPeriodo() && /^p-\d+$/.test(chavePeriodoDestino);
         var semOrig = semestreOrigemClone(colsOrig);
         var semDest = semestreDestinoClone(chavePeriodoDestino, nomeNovo);
         if (!semDest && semOrig && !destinoEhPeriodo) semDest = semOrig === 1 ? 2 : 1;
@@ -10453,7 +10476,7 @@ $boletimWizardSteps = [
         if (!novasCols.length) {
             avisoLinha = {
                 tipo: 'erro',
-                texto: 'Não foi possível clonar: nenhum evento correspondente no bimestre destino.'
+                texto: 'Não foi possível clonar: nenhum evento correspondente no ' + rotuloCampoPeriodoLc() + ' destino.'
                     + (pulados.length ? (' Faltaram: ' + pulados.join(', ') + '.') : '')
             };
             renderRevisarDinamico();
@@ -10685,7 +10708,7 @@ $boletimWizardSteps = [
                 var campoLinha = document.getElementById('bw-linha-nome');
                 nomeLinhaRascunho = campoLinha ? String(campoLinha.value || '') : nomeLinhaRascunho;
                 if (!String(nomeLinhaRascunho || '').trim()) {
-                    avisoLinha = { tipo: 'erro', texto: 'Escreva o título do período. Ex.: I BIMESTRE.' };
+                    avisoLinha = { tipo: 'erro', texto: 'Escreva o título do período. Ex.: ' + (sugestaoTituloClone('p-1') || ('I ' + rotuloCampoPeriodo().toLocaleUpperCase('pt-BR'))) + '.' };
                     renderRevisarDinamico();
                     campoLinha = document.getElementById('bw-linha-nome');
                     if (campoLinha) campoLinha.focus();
@@ -10779,8 +10802,11 @@ $boletimWizardSteps = [
             var nomeEl = document.getElementById('bw-clone-nome');
             if (sug && nomeEl) {
                 var atual = String(nomeEl.value || '').trim();
+                var campoUpEsc = rotuloCampoPeriodo().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                var reSugPeriodo = new RegExp('^[IVX\\d]+\\s+' + campoUpEsc + '$', 'i');
                 var eraSugestao = !atual
-                    || /^[IVX]+ BIMESTRE$/i.test(atual)
+                    || reSugPeriodo.test(atual)
+                    || /^[IVX]+\s+(?:BIMESTRE|TRIMESTRE|PER[IÍ]ODO)$/i.test(atual)
                     || /^Cópia de /i.test(atual);
                 if (eraSugestao) {
                     nomeEl.value = sug;
@@ -12318,7 +12344,7 @@ $boletimWizardSteps = [
         var sub = document.getElementById('boletim-wizard-subtitulo');
         if (sub) {
             sub.textContent = ehBoletimComposto()
-                ? 'Escolha as médias e as faltas de cada bimestre (eventos já criados)'
+                ? ('Escolha as médias e as faltas de cada ' + rotuloCampoPeriodoLc() + ' (eventos já criados)')
                 : 'Adicione blocos de cálculo, dê um nome, arraste a ordem e salve';
         }
     }
@@ -12458,7 +12484,7 @@ $boletimWizardSteps = [
             html += '<p class="text-sm text-gray-700">Como deseja começar?</p><div class="grid gap-3 mt-2">';
             html += '<div data-origem="zero">' + cardHtml(estado.origem === 'zero', 'Do zero', 'Você escolhe as peças e como cada uma entra na média.') + '</div>';
             html += '<div data-origem="modelo">' + cardHtml(estado.origem === 'modelo', 'Modelo pronto', 'Começa com uma combinação comum da escola.') + '</div>';
-            html += '<div data-origem="clonar">' + cardHtml(estado.origem === 'clonar', 'Clonar outro evento', 'Copia a regra de um bimestre/evento já existente e só ajusta o período.') + '</div>';
+            html += '<div data-origem="clonar">' + cardHtml(estado.origem === 'clonar', 'Clonar outro evento', 'Copia a regra de um ' + rotuloCampoPeriodoLc() + '/evento já existente e só ajusta o período.') + '</div>';
             html += '</div>';
 
             if (estado.origem === 'modelo') {
@@ -12474,7 +12500,7 @@ $boletimWizardSteps = [
                 (catalogo.regras || []).forEach(function (r) {
                     if ((r.exibir_em || 'notas') === 'boletim') return;
                     var label = r.nome || ('Evento #' + r.id);
-                    if (r.bimestre) label += ' · ' + r.bimestre + 'º bim';
+                    if (r.bimestre) label += ' · ' + rotuloPeriodoNumero(r.bimestre, r.ano_letivo || estado.ano_letivo);
                     if (r.ano_letivo) label += ' · ' + r.ano_letivo;
                     html += '<option value="' + Number(r.id) + '"' + (String(estado.clonar_regra_id || '') === String(r.id) ? ' selected' : '') + '>' + esc(label) + '</option>';
                 });
@@ -12797,7 +12823,7 @@ $boletimWizardSteps = [
                     html += '</div></div>';
                 }
                 html += '<div><span class="text-xs font-medium text-gray-600">Matérias nesta área (neste evento)</span>';
-                html += '<p class="text-xs text-gray-500 mt-0.5 mb-2">Altera só este Evento de Notas (este bimestre). Os outros bimestres não mudam. Marque ou desmarque para incluir/excluir filhas.</p>';
+                html += '<p class="text-xs text-gray-500 mt-0.5 mb-2">Altera só este Evento de Notas (este ' + esc(rotuloCampoPeriodoLc()) + '). Os outros ' + esc(rotuloCampoPeriodoPluralLc()) + ' não mudam. Marque ou desmarque para incluir/excluir filhas.</p>';
                 html += '<div class="grid sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto border rounded-lg p-3 bg-white">';
                 materiasDaAreaAtiva().forEach(function (m) {
                     var on = (gl.materias_ids || []).some(function (id) { return Number(id) === Number(m.id); });
@@ -12875,7 +12901,7 @@ $boletimWizardSteps = [
             html += '<p class="text-xs text-gray-500 mt-1">' + (ehVisaoImpressaoEditavel()
                 ? 'Só visualização. Para mudar colunas, títulos ou fórmulas, volte em <strong>Fórmula / Colunas</strong>.'
                 : (ehBoletimComposto()
-                    ? 'Layout oficial: 1º–4º bimestre (Média e Faltas) e FINAL (Média, Rec., Faltas, Resultado). Dados fictícios.'
+                    ? ('Layout oficial: 1º–' + maxPeriodo() + 'º ' + rotuloCampoPeriodoLc() + ' (Média e Faltas) e FINAL (Média, Rec., Faltas, Resultado). Dados fictícios.')
                     : (ehDemonstrativoNotas()
                         ? 'É o quadro com blocos e semanas. Escolha um aluno para usar as notas lançadas. Para mudar ordem ou colunas, volte em <strong>Colunas</strong>.'
                         : (ehEventoNotasPreview()

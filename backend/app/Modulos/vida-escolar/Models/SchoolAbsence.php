@@ -307,16 +307,25 @@ class SchoolAbsence
      *
      * @param int $anoLetivoEvento ano numérico do evento de faltas (ex.: 2026); 0 = usa ano da turma
      */
-    public function listAlunosByTurmas(array $turmasIds, int $anoLetivoEvento = 0): array
+    public function listAlunosByTurmas(array $turmasIds, int $anoLetivoEvento = 0, ?string $dataAula = null): array
     {
         $ids = $this->normalizeIds($turmasIds);
         if ($ids === []) {
             return [];
         }
         $ph = implode(',', array_fill(0, count($ids), '?'));
+        $vigencia = '';
+        $datas = [];
+        if ($dataAula !== null && $this->db->tableExists('matricula')) {
+            $vigencia = " AND (NOT EXISTS (SELECT 1 FROM matricula m WHERE m.aluno_id=a.id AND m.turma_id=a.turma_id)
+                OR EXISTS (SELECT 1 FROM matricula m WHERE m.aluno_id=a.id AND m.turma_id=a.turma_id
+                    AND (m.data_entrada IS NULL OR m.data_entrada <= ?)
+                    AND (m.data_saida IS NULL OR m.data_saida >= ?)))";
+            $datas = [$dataAula, $dataAula];
+        }
         $hasChamada = $this->db->fetch("SHOW TABLES LIKE 'alunos_turma_chamada'");
         if ($hasChamada !== false) {
-            $params = array_merge([$anoLetivoEvento, $anoLetivoEvento], $ids);
+            $params = array_merge([$anoLetivoEvento, $anoLetivoEvento], $ids, $datas);
 
             return $this->db->fetchAll(
                 "SELECT a.id, a.nome, a.turma_id, t.nome AS turma_nome, c.numero_chamada
@@ -329,7 +338,7 @@ class SchoolAbsence
                       ORDER BY al.id DESC LIMIT 1),
                      (SELECT al2.id FROM ano_letivo al2 ORDER BY al2.ano DESC LIMIT 1)
                    )
-                 WHERE a.ativo = 1 AND a.turma_id IN ($ph)
+                 WHERE a.ativo = 1 AND a.turma_id IN ($ph){$vigencia}
                  ORDER BY t.nome ASC, COALESCE(c.numero_chamada, 99999) ASC, a.nome ASC",
                 $params
             ) ?: [];
@@ -339,9 +348,9 @@ class SchoolAbsence
             "SELECT a.id, a.nome, a.turma_id, t.nome AS turma_nome, NULL AS numero_chamada
              FROM alunos a
              INNER JOIN turmas t ON t.id = a.turma_id
-             WHERE a.ativo = 1 AND a.turma_id IN ($ph)
+             WHERE a.ativo = 1 AND a.turma_id IN ($ph){$vigencia}
              ORDER BY t.nome ASC, a.nome ASC",
-            $ids
+            array_merge($ids, $datas)
         ) ?: [];
     }
 

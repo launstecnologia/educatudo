@@ -627,7 +627,7 @@ class ClassDiary
      *
      * @return list<array<string,mixed>>
      */
-    public function slotsSemDiario(int $turmaId, string $inicio, string $fim, bool $somenteVencidas = true): array
+    public function slotsSemDiario(int $turmaId, string $inicio, string $fim, bool $somenteVencidas = true, bool $paraFechamento = false): array
     {
         if ($turmaId <= 0 || $inicio === '' || $fim === '') {
             return [];
@@ -664,17 +664,21 @@ class ClassDiary
             $porDia[(int) ($grade['dia_semana'] ?? 0)][] = $grade;
         }
         $existentes = $this->db->fetchAll(
-            'SELECT grade_horaria_id, data_aula
+            'SELECT grade_horaria_id, data_aula, status
              FROM diario_aulas
              WHERE turma_id = :turma AND data_aula BETWEEN :inicio AND :fim',
             ['turma' => $turmaId, 'inicio' => $inicio, 'fim' => $fim]
         ) ?: [];
         $tem = [];
         foreach ($existentes as $row) {
+            if ($paraFechamento && $row['status'] === 'rascunho') {
+                continue;
+            }
             $tem[(int) ($row['grade_horaria_id'] ?? 0) . '|' . (string) ($row['data_aula'] ?? '')] = true;
         }
         $naoLetivos = $this->datasNaoLetivas($inicio, $fim, $turmaId);
         $out = [];
+        $agora = date('Y-m-d H:i:s');
         $start = new DateTime($inicio);
         $end = new DateTime($fim);
         for ($dia = clone $start; $dia <= $end; $dia->modify('+1 day')) {
@@ -685,6 +689,9 @@ class ClassDiary
             $n = (int) $dia->format('N');
             foreach ($porDia[$n] ?? [] as $grade) {
                 $chave = (int) $grade['id'] . '|' . $data;
+                if ($paraFechamento && $data . ' ' . $grade['horario_ate'] > $agora) {
+                    continue;
+                }
                 if (isset($tem[$chave])) {
                     continue;
                 }
@@ -698,7 +705,7 @@ class ClassDiary
 
     public function contarChamadasVencidas(int $turmaId, string $inicio, string $fim): int
     {
-        return count($this->slotsSemDiario($turmaId, $inicio, $fim, true));
+        return count($this->slotsSemDiario($turmaId, $inicio, $fim, true, true));
     }
 
     /**

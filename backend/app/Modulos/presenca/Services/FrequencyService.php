@@ -26,6 +26,21 @@ class FrequencyService
         $this->db = $db ?? Database::getInstance();
     }
 
+    // Preserva registros legados sem matrícula e ignora chamadas fora do vínculo.
+    private const VIGENCIA = " AND (
+        NOT EXISTS (SELECT 1 FROM matricula m WHERE m.aluno_id=df.aluno_id AND m.turma_id=da.turma_id)
+        OR EXISTS (SELECT 1 FROM matricula m WHERE m.aluno_id=df.aluno_id AND m.turma_id=da.turma_id
+            AND (m.data_entrada IS NULL OR m.data_entrada <= da.data_aula)
+            AND (m.data_saida IS NULL OR m.data_saida >= da.data_aula)))";
+
+    private ?bool $temMatricula = null;
+
+    private function vigenciaSql(): string
+    {
+        $this->temMatricula ??= $this->db->tableExists('matricula');
+        return $this->temMatricula ? self::VIGENCIA : '';
+    }
+
     private function schemaPronto(): bool
     {
         static $ok = null;
@@ -70,6 +85,7 @@ class FrequencyService
              FROM diario_frequencias df
              INNER JOIN diario_aulas da ON da.id = df.diario_aula_id
              WHERE da.turma_id = :turma_id AND da.status = 'finalizada'
+               " . $this->vigenciaSql() . "
                AND da.data_aula BETWEEN :inicio AND :fim{$materiaSql}",
             $params
         );
@@ -105,6 +121,7 @@ class FrequencyService
              FROM diario_frequencias df
              INNER JOIN diario_aulas da ON da.id = df.diario_aula_id
              WHERE df.aluno_id = :aluno_id AND da.turma_id = :turma_id AND da.status = 'finalizada'
+               " . $this->vigenciaSql() . "
                AND da.data_aula BETWEEN :inicio AND :fim{$materiaSql}",
             $params
         );
@@ -146,6 +163,7 @@ class FrequencyService
              INNER JOIN diario_frequencias df ON df.diario_aula_id = da.id
              INNER JOIN alunos a ON a.id = df.aluno_id
              WHERE da.turma_id = :turma_id AND da.status = 'finalizada'
+               " . $this->vigenciaSql() . "
                AND da.data_aula BETWEEN :inicio AND :fim{$materiaSql}
              GROUP BY a.id, a.nome
              ORDER BY a.nome ASC",
@@ -188,6 +206,7 @@ class FrequencyService
              FROM diario_aulas da
              INNER JOIN diario_frequencias df ON df.diario_aula_id = da.id AND df.aluno_id = :aluno_id
              WHERE da.turma_id = :turma_id AND da.status = 'finalizada'
+               " . $this->vigenciaSql() . "
                AND da.data_aula BETWEEN :inicio AND :fim
              GROUP BY da.materia_id",
             [
@@ -257,6 +276,7 @@ class FrequencyService
              INNER JOIN alunos a ON a.id = df.aluno_id
              INNER JOIN turmas t ON t.id = da.turma_id
              WHERE da.status = 'finalizada'
+               " . $this->vigenciaSql() . "
                AND da.data_aula BETWEEN :inicio AND :fim{$turmaSql}
              GROUP BY a.id, a.nome, da.turma_id, t.nome
              HAVING total_aulas > 0
@@ -296,7 +316,8 @@ class FrequencyService
                 FROM diario_aulas da
                 INNER JOIN diario_frequencias df ON df.diario_aula_id = da.id
                 WHERE da.status = 'finalizada'
-                  AND da.data_aula BETWEEN :inicio AND :fim{$turmaSql}
+                  " . $this->vigenciaSql() . "
+               AND da.data_aula BETWEEN :inicio AND :fim{$turmaSql}
                 GROUP BY df.aluno_id
                 HAVING COUNT(df.id) > 0
                    AND (SUM(CASE WHEN df.situacao IN ('presente','atraso') THEN 1 ELSE 0 END) / COUNT(df.id)) * 100 < :minimo
@@ -324,6 +345,7 @@ class FrequencyService
              INNER JOIN diario_frequencias df ON df.diario_aula_id = da.id
              INNER JOIN materias m ON m.id = da.materia_id
              WHERE da.turma_id = :turma_id AND da.status = 'finalizada'
+               " . $this->vigenciaSql() . "
                AND da.data_aula BETWEEN :inicio AND :fim
              GROUP BY da.materia_id, m.nome
              ORDER BY m.nome ASC",
@@ -361,6 +383,7 @@ class FrequencyService
              FROM diario_frequencias df
              INNER JOIN diario_aulas da ON da.id = df.diario_aula_id
              WHERE da.status = 'finalizada'
+               " . $this->vigenciaSql() . "
                AND da.data_aula BETWEEN :inicio AND :fim{$turmaSql}",
             array_merge(['inicio' => $inicio, 'fim' => $fim], $turmaParams)
         );
@@ -408,7 +431,7 @@ class FrequencyService
                     SUM(CASE WHEN df.situacao = 'falta_justificada' THEN 1 ELSE 0 END) AS justificadas
              FROM diario_frequencias df
              INNER JOIN diario_aulas da ON da.id = df.diario_aula_id
-             WHERE da.status = 'finalizada' AND da.data_aula = :data_aula{$turmaSql}",
+             WHERE da.status = 'finalizada' AND da.data_aula = :data_aula{$turmaSql}" . $this->vigenciaSql(),
             $params
         );
         $total = (int) ($row['total'] ?? 0);
@@ -457,6 +480,7 @@ class FrequencyService
              INNER JOIN diario_aulas da ON da.id = df.diario_aula_id
              {$curso['join']}
              WHERE da.status = 'finalizada'
+               " . $this->vigenciaSql() . "
                AND da.data_aula BETWEEN :inicio AND :fim{$turmaSql}
              GROUP BY MONTH(da.data_aula){$groupCurso}",
             array_merge([
@@ -538,6 +562,7 @@ class FrequencyService
              INNER JOIN diario_aulas da ON da.id = df.diario_aula_id
              INNER JOIN turmas t ON t.id = da.turma_id
              WHERE da.status = 'finalizada'
+               " . $this->vigenciaSql() . "
                AND da.data_aula BETWEEN :inicio AND :fim{$turmaSql}
              GROUP BY t.id, t.nome",
             array_merge(['inicio' => $inicio, 'fim' => $fim], $turmaParams)

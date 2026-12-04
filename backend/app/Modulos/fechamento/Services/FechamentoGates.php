@@ -60,7 +60,7 @@ class FechamentoGates
     public static function mensagemChamadasPendentes(int $quantidade): string
     {
         $quantidade = max(0, $quantidade);
-        return 'Há ' . $quantidade . ' chamada(s) vencida(s) sem diário. A homologação não depende da presença.';
+        return 'Há ' . $quantidade . ' chamada(s) vencida(s) sem diário.';
     }
 
     /**
@@ -95,7 +95,7 @@ class FechamentoGates
     }
 
     /**
-     * Conferir turma não inicia fechamento. Chamada vencida não impede: a presença fica de fora.
+     * Conferir turma não inicia fechamento. As pendências críticas já consideram a regra da escola.
      *
      * @param array<string,mixed> $resumo
      * @return list<string>
@@ -115,6 +115,20 @@ class FechamentoGates
             $erros[] = 'Há ' . $pend . ' pendência(s) crítica(s). Resolva antes de iniciar o fechamento.';
         }
         return $erros;
+    }
+
+    public static function pendenciaFrequencia(array $config, ?float $percentual): ?string
+    {
+        if (empty($config['exigir_frequencia'])) {
+            return null;
+        }
+        if (!isset($config['chamadas_pendentes'])) {
+            return 'Não foi possível conferir as chamadas';
+        }
+        if ((int) $config['chamadas_pendentes'] > 0) {
+            return $percentual === null ? 'Frequência indefinida e chamadas pendentes' : 'Chamadas pendentes';
+        }
+        return $percentual === null ? 'Frequência indefinida' : null;
     }
 
     public static function rotuloPendenciaProcessual(string $situacao): string

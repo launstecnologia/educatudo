@@ -28,7 +28,10 @@ $descHeader = is_array($evento_descricao ?? null) ? $evento_descricao : [];
 $periodoHeader = trim((string) ($descHeader['periodo_texto'] ?? ''));
 if ($periodoHeader === '') {
     $bimHeader = (int) ($bloco['bimestre'] ?? 0);
-    $periodoHeader = $bimHeader > 0 ? ($bimHeader . 'º bimestre') : '';
+    $anoHeader = (int) ($bloco['ano_letivo'] ?? 0);
+    $periodoHeader = $bimHeader > 0
+        ? (new \App\Modulos\RegrasAcademicas\Models\RecuperacaoConfig())->rotuloVisivel($anoHeader, $bimHeader)
+        : '';
 }
 $tituloEventoHeader = trim((string) ($bloco['titulo'] ?? 'Evento'));
 ?>
@@ -155,6 +158,11 @@ $trilhaItens = \App\Helpers\TrilhaAdmin::montar(
         Voltar
     </a>
     <div class="flex flex-wrap items-center gap-2 justify-end">
+        <?php if (\App\Core\LayoutHelper::isModuleEnabled('educainclui')): ?>
+            <a class="<?= $btnCabecalhoGerenciar ?>" href="<?= URL ?>/admin/inclusao/versoes?bloco=<?= (int) $bloco['id'] ?>">
+                <i class="fa-solid fa-universal-access"></i> Adaptar prova
+            </a>
+        <?php endif; ?>
         <?php if ($provaImpressa): ?>
         <a href="<?= URL ?>/admin/provas/blocos/<?= (int) $bloco['id'] ?>/layout"
            class="<?= $btnCabecalhoGerenciar ?>"
@@ -237,6 +245,11 @@ $trilhaItens = \App\Helpers\TrilhaAdmin::montar(
             <p class="text-gray-600 text-sm"><?= htmlspecialchars($subtituloGerenciar) ?></p>
         </div>
         <div class="flex flex-wrap gap-2 justify-end">
+            <?php if (\App\Core\LayoutHelper::isModuleEnabled('educainclui')): ?>
+            <a class="<?= $btnCabecalhoGerenciar ?>" href="<?= URL ?>/admin/inclusao/versoes?bloco=<?= (int) $bloco['id'] ?>">
+                <i class="fa-solid fa-universal-access"></i> Adaptar prova
+            </a>
+        <?php endif; ?>
             <?php if ($provaImpressa): ?>
             <a href="<?= URL ?>/admin/provas/blocos/<?= (int) $bloco['id'] ?>/layout/imprimir"
                class="btn-primary-custom inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold"

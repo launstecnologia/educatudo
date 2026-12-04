@@ -45,6 +45,7 @@ test.beforeEach(async ({ page }) => {
   });
   await page.goto('http://editor.localhost/admin/modelos-documentos/21/editor');
   await expect(page.locator('#edoc-paper')).toBeVisible();
+  await page.getByText('Adicionar conteúdo', { exact: true }).click();
 });
 
 async function criarTabela(page: Page, linhas = 3, colunas = 4) {
@@ -192,6 +193,7 @@ for (const falha of ['html', 'erro'] as const) {
 
 
 test('a tabela cabe na coluna escolhida e Ajustar à tela mostra a folha inteira', async ({ page }) => {
+  await page.getByText('Dividir a folha', { exact: true }).click();
   await page.getByRole('button', { name: '2 colunas', exact: true }).click();
   const coluna = page.locator('#edoc-paper .edoc-col').last();
   await coluna.click();
@@ -453,7 +455,7 @@ test('cadastro organiza os campos individuais e a busca encontra foto e respons�
   const cadastro = page.locator('.edoc-tool-group').filter({ has: page.locator('summary > span', { hasText: /^Cadastro$/ }) });
   await cadastro.locator(':scope > summary').click();
   for (const nome of ['Aluno', 'Pais e responsáveis', 'Escola', 'Turma', 'Série', 'Curso', 'Matrícula']) {
-    await expect(cadastro.locator('summary').filter({ hasText: new RegExp('^' + nome + '$') })).toBeVisible();
+    await expect(cadastro.locator('summary .edoc-var-titulo').filter({ hasText: new RegExp('^' + nome + '$') })).toBeVisible();
   }
 });
 
@@ -470,4 +472,109 @@ test('autorização adiciona campo de emissão obrigatório sem duplicar a defin
   expect(campos.find((c: any) => c.chave === 'cv_aut_local')).toMatchObject({ rotulo: 'Local', obrigatorio: true, mascara: 'texto' });
   await page.reload();
   expect(await page.evaluate(() => (window as any).EDOC.estrutura.campos_variaveis)).toContainEqual(expect.objectContaining({ chave: 'cv_aut_local' }));
+});
+
+
+test('reabrir boletim em retrato preserva tamanho e margens escolhidos', async ({ page }) => {
+  await selecionarHtmlBoletim(page, '<div>{{boletim_html}}</div>');
+  ultimoSalvo.estrutura.page = { size: 'A4', orientation: 'portrait', margin: { top: 24, right: 18, bottom: 20, left: 21 } };
+  await page.reload();
+  await page.locator('#edoc-save').click();
+  await expect(page.locator('#edoc-status')).toHaveText('Salvo automaticamente');
+  expect(ultimoSalvo.orientacao).toBe('retrato');
+  expect(ultimoSalvo.estrutura.page.margin).toEqual({ top: 24, right: 18, bottom: 20, left: 21 });
+});
+
+test('preenchimento sobre estilo vazio do PHP persiste após recarga', async ({ page }) => {
+  await selecionarHtmlBoletim(page, '<div>{{boletim_html}}</div>');
+  ultimoSalvo.estrutura.body.sections[0].columns[0].elements[0].style = [];
+  await page.reload();
+  await page.locator('.edoc-el[data-type="boletim"]').click();
+  const recuo = page.locator('[data-f="p_left"]');
+  await recuo.fill('12');
+  await recuo.press('Tab');
+  await page.locator('#edoc-save').click();
+  await expect(page.locator('#edoc-status')).toHaveText('Salvo automaticamente');
+  expect(ultimoSalvo.estrutura.body.sections[0].columns[0].elements[0].style.padding.left).toBe(12);
+  await page.reload();
+  await page.locator('.edoc-el[data-type="boletim"]').click();
+  await expect(recuo).toHaveValue('12');
+});
+
+test('identidade visual preserva o corpo e recolhe as áreas vazias', async ({page}) => {
+  const papel = page.locator('#edoc-paper');
+  const menu = page.locator('#edoc-identidade');
+  await expect(papel.locator('.edoc-area')).toHaveCount(1);
+  await papel.locator('[data-role="body"] .edoc-col').click();
+  await page.keyboard.type('Texto preservado');
+  await menu.selectOption('escola');
+  await expect(papel.locator('.edoc-area')).toHaveCount(3);
+  await menu.selectOption('branco');
+  await expect(papel.locator('.edoc-area')).toHaveCount(1);
+  await expect(papel).toContainText('Texto preservado');
+  await menu.selectOption('livre');
+  await expect(papel.locator('.edoc-area')).toHaveCount(3);
+  await page.locator('#edoc-save').click();
+  await expect.poll(() => ultimoSalvo?.estrutura.page.identidade).toBe('livre');
+  await page.reload();
+  await expect(papel).toContainText('Texto preservado');
+  await expect(papel.locator('.edoc-area')).toHaveCount(3);
+});
+
+test('margens permitem adicionar texto sem reservar espaço inicial', async ({page}) => {
+  for (const role of ['header','footer']) {
+    const botao = page.locator('.edoc-adicionar[data-empty="'+role+'"]');
+    await expect(botao).toHaveCSS('position','absolute');
+    await botao.click();
+    await page.keyboard.type('Teste ' + role);
+    await expect(page.locator('#edoc-paper [data-role="'+role+'"]')).toContainText('Teste ' + role);
+  }
+});
+
+test('papel timbrado ocupa a folha e permite voltar ao branco sem perder o arquivo', async ({page}) => {
+  const menu = page.locator('#edoc-identidade');
+  const seletor = page.waitForEvent('filechooser');
+  await menu.selectOption('fundo');
+  await (await seletor).setFiles({name:'timbrado.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aF9sAAAAASUVORK5CYII=', 'base64')});
+  const papel = page.locator('#edoc-paper');
+  await expect(papel).toHaveCSS('background-image', /data:image/);
+  await expect(papel).toHaveCSS('background-size', '100% 100%');
+  await page.locator('#edoc-save').click();
+  await expect.poll(() => ultimoSalvo?.estrutura.page.imprimirFundo).toBe(true);
+  await menu.selectOption('branco');
+  await expect(papel).toHaveCSS('background-image','none');
+  await menu.selectOption('livre');
+  await expect(papel).toHaveCSS('background-image',/data:image/);
+});
+
+test('escrita contínua e arraste de imagem persistem na folha', async ({page}) => {
+  const folha = page.locator('#edoc-paper.edoc-escrita');
+  await folha.locator('[data-role="body"] .edoc-col').click();
+  await page.keyboard.type('Primeira linha');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Segunda linha');
+  const corpo = folha.locator('[data-role="body"] .edoc-el-body');
+  await expect(corpo).toContainText('Segunda linha');
+  await expect(folha.locator('.edoc-el-toolbar')).toBeHidden();
+  expect((await corpo.boundingBox())!.height).toBeGreaterThan(300);
+  const seletor = page.waitForEvent('filechooser');
+  await page.locator('#edoc-foto-texto').click();
+  await (await seletor).setFiles({name:'foto.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aF9sAAAAASUVORK5CYII=', 'base64')});
+  const foto = corpo.locator('img');
+  await expect(foto).toBeVisible();
+  await foto.scrollIntoViewIfNeeded();
+  const antes = (await foto.boundingBox())!;
+  await page.mouse.move(antes.x+8,antes.y+8);
+  await page.mouse.down();
+  await page.mouse.move(antes.x+88,antes.y+68,{steps:8});
+  await page.mouse.up();
+  await expect(foto).toHaveCSS('position','relative');
+  expect((await foto.boundingBox())!.x-antes.x).toBeCloseTo(80,0);
+  await page.locator('#edoc-save').click();
+  await expect.poll(()=>JSON.stringify(ultimoSalvo)).toContain('relative');
+  await page.reload();
+  await expect(foto).toHaveCSS('position','relative');
+  await expect(corpo).toContainText('Primeira linha');
+  await page.locator('#edoc-modo-blocos').click();
+  await expect(page.locator('#edoc-paper')).not.toHaveClass(/edoc-escrita/);
 });

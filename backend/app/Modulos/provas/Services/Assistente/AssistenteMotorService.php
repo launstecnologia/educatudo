@@ -85,7 +85,7 @@ class AssistenteMotorService
 
             try {
                 for ($rodada = 0; $rodada < self::MAX_RODADAS; $rodada++) {
-                    $resp = $this->openai->chatCompletionComFerramentas($mensagens, $definicoes, $this->modelo, 1500);
+                    $resp = $this->openai->chatCompletionComFerramentas($mensagens, $definicoes, $this->modelo, 1500, 0.2, $rodada === 0);
                     $usoTokens['prompt_tokens'] += (int) ($resp['prompt_tokens'] ?? 0);
                     $usoTokens['completion_tokens'] += (int) ($resp['completion_tokens'] ?? 0);
                     $usoTokens['total_tokens'] += (int) ($resp['total_tokens'] ?? $resp['tokens_usados'] ?? 0);
@@ -171,6 +171,9 @@ class AssistenteMotorService
         if (!in_array($tool, AssistenteFerramentas::nomes(), true)) {
             return $this->saida(['ok' => false, 'error' => 'Ferramenta desconhecida.'], $estado, $args, null, null);
         }
+        if ($tool === 'orientar_sem_dados') {
+            return $this->saida(['ok'=>true, 'aviso'=>'Sem consulta a registros. Oriente sobre o uso, peça esclarecimento ou consulte a fonte adequada antes de informar qualquer dado.'], $estado, $args, null, null);
+        }
         if ($tool === 'propor_criar_ocorrencia') {
             return $this->executarOcorrencia($args, $estado);
         }
@@ -179,7 +182,13 @@ class AssistenteMotorService
         }
         $estado['pendente'] = null;
 
+        $escolaInteira = ($tool === 'consultar_gestao' && ($args['visao'] ?? '') === 'escola')
+            || ($tool === 'diario_pendencias' && !empty($args['escola_inteira']));
+        if ($escolaInteira) {
+            unset($args['turma_id'], $args['turma_nome'], $args['turma']);
+        }
         if (!empty($args['turma_nome'])) {
+            $estado['turma_id'] = null;
             $estado['turma_ativa'] = (string) $args['turma_nome'];
         }
         if ((int) ($args['ano_letivo'] ?? 0) > 0) {
@@ -191,7 +200,13 @@ class AssistenteMotorService
             'saude_turma', 'perfil_turma_360', 'resumo_provas_turma', 'ocorrencias_turma',
             'saude_academica', 'diario_pendencias', 'grade_horaria_consulta', 'buscar_blocos',
         ];
-        if (in_array($tool, $toolsTurma, true)) {
+        if ($tool === 'consultar_gestao' && empty($args['ano_letivo']) && !empty($estado['ano_letivo'])) {
+            $args['ano_letivo'] = (int) $estado['ano_letivo'];
+        }
+        if ($tool === 'consultar_gestao' && ($args['visao'] ?? '') !== 'escola') {
+            $toolsTurma[] = $tool;
+        }
+        if (!$escolaInteira && in_array($tool, $toolsTurma, true)) {
             if ((int) ($args['turma_id'] ?? 0) <= 0 && empty($args['turma_nome']) && empty($args['turma'])) {
                 if ((int) ($estado['turma_id'] ?? 0) > 0) {
                     $args['turma_id'] = (int) $estado['turma_id'];

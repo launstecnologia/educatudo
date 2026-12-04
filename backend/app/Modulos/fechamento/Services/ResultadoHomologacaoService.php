@@ -3,6 +3,7 @@
 namespace App\Modulos\Fechamento\Services;
 
 use App\Modulos\Boletim26Colag\Services\Boletim26ColagService;
+use App\Modulos\VidaEscolar\Services\VidaEscolarService;
 use App\Modulos\Diario\Models\ClassDiary;
 use App\Modulos\Presenca\Services\FrequencyService;
 use App\Core\Database;
@@ -28,6 +29,8 @@ class ResultadoHomologacaoService
     private $db;
     /** @var array<string,bool> */
     private array $snapshotPeriodoCache = [];
+    /** @var array<int, list<array<string,mixed>>> */
+    private array $colunasRegraCache = [];
     /** @var array<int,?int> */
     private array $cargaHorariaCache = [];
     private ?FechamentoPeriodo $periodoModel = null;
@@ -107,6 +110,8 @@ class ResultadoHomologacaoService
             'outros' => 0,
         ];
 
+        $resumo['chamadas_pendentes'] = $this->contarChamadasPendentes($turmaId, $periodo['inicio'], $periodo['fim']);
+        $config['chamadas_pendentes'] = $resumo['chamadas_pendentes'];
         foreach ($alunos as $aluno) {
             $linha = $this->montarLinhaPreview(
                 $aluno,
@@ -147,7 +152,6 @@ class ResultadoHomologacaoService
             }
         }
 
-        $resumo['chamadas_pendentes'] = $this->contarChamadasPendentes($turmaId, $periodo['inicio'], $periodo['fim']);
 
         $pode = $resumo['pendencias'] === 0
             && $resumo['total'] > 0
@@ -683,6 +687,7 @@ class ResultadoHomologacaoService
                 'carga_horaria' => $somenteResumo ? null : $this->cargaHoraria($mid),
                 'media' => $media,
                 'recuperacao' => $recItem,
+                'memoria' => is_array($cel) ? trim((string) ($cel['memoria'] ?? '')) : '',
                 'media_final' => $avaliadoItem['media_final'],
                 'faltas' => $freq['faltas'] ?? null,
                 'frequencia_percentual' => $freq['percentual'],
@@ -793,9 +798,12 @@ class ResultadoHomologacaoService
             $pendencias[] = 'Notas incompletas';
             $pendenciasCriticas[] = 'notas';
         }
-        if ($config['exigir_frequencia'] && ($freq['percentual'] ?? null) === null && !$transferido && !$usouSituacaoGravada) {
-            $pendencias[] = 'Frequência pendente';
-            $pendenciasCriticas[] = 'frequencia';
+        if (!$transferido && !$persistidoHomologado) {
+            $motivoFrequencia = FechamentoGates::pendenciaFrequencia($config, $freq['percentual'] ?? null);
+            if ($motivoFrequencia !== null) {
+                $pendencias[] = $motivoFrequencia;
+                $pendenciasCriticas[] = 'frequencia';
+            }
         }
         if ($config['exigir_conselho'] && empty($conselho['sessao_finalizada']) && !$transferido && !$usouSituacaoGravada) {
             $pendencias[] = 'Conselho pendente';
@@ -886,15 +894,16 @@ class ResultadoHomologacaoService
         return $row ?: ['id' => $turmaId, 'nome' => 'Turma'];
     }
 
-    private function contarChamadasPendentes(int $turmaId, string $inicio, string $fim): int
+    private function contarChamadasPendentes(int $turmaId, string $inicio, string $fim): ?int
     {
         if ($turmaId <= 0 || $inicio === '' || $fim === '') {
-            return 0;
+            return null;
         }
         try {
             return $this->diario->contarChamadasVencidas($turmaId, $inicio, $fim);
         } catch (\Throwable $e) {
-            return 0;
+            error_log('Não foi possível conferir as chamadas do período: ' . $e->getMessage());
+            return null;
         }
     }
 
@@ -913,6 +922,22 @@ class ResultadoHomologacaoService
         }
 
         return '';
+    }
+
+    /** Médias anuais publicadas antes do exame, por aluno e matéria. */
+    public function mediasParaExame(int $turmaId, int $ano): array
+    {
+        $resultado = $this->notasDoBoletim($turmaId, $ano, 'ano', 0, true);
+        $medias = [];
+        foreach ($resultado['por_aluno'] as $aluno => $componentes) {
+            foreach ($componentes as $item) {
+                $materia = (int) ($item['materia_id'] ?? 0);
+                if ($materia > 0 && !empty($item['memoria']) && is_numeric($item['media'] ?? null)) {
+                    $medias[$aluno . '|' . $materia] = (float) $item['media'];
+                }
+            }
+        }
+        return $medias;
     }
 
     /**
@@ -935,7 +960,7 @@ class ResultadoHomologacaoService
 
         $rows = $this->db->fetchAll(
             "SELECT g.aluno_id, g.materia_id, g.materia_nome, g.media_final, g.notas_json,
-                    r.nota_minima_aprovacao, r.bimestre
+                    g.regra_id, r.nota_minima_aprovacao, r.bimestre
              FROM boletim_resultados_gerados g
              INNER JOIN boletim_regras r ON r.id = g.regra_id
              INNER JOIN alunos a ON a.id = g.aluno_id
@@ -958,11 +983,12 @@ class ResultadoHomologacaoService
         $vistoCel = [];
         $vistoBim = [];
         $accAno = [];
+        $snapshots = [];
         $agregarAno = !($periodoTipo === 'bimestre' && $periodoNumero >= 1 && $periodoNumero <= 4);
         foreach ($rows as $row) {
             $nome = trim((string) ($row['materia_nome'] ?? ''));
-            if ($nome === '') {
-                $nome = 'Sem componente';
+            if ($nome === '' || in_array($nome, ['—', '-', '–', 'Sem componente'], true)) {
+                continue;
             }
             $chave = mb_strtolower($nome);
             if (!isset($vistosComp[$chave])) {
@@ -993,7 +1019,12 @@ class ResultadoHomologacaoService
                 'bimestre' => (int) ($row['bimestre'] ?? 0),
             ];
             if ($agregarAno) {
-                $bimKey = $celKey . '|' . max(0, (int) ($row['bimestre'] ?? 0));
+                $bimNumero = (int) ($row['bimestre'] ?? 0);
+                if ($bimNumero < 1 || $bimNumero > 4) {
+                    $this->guardarSnapshotAnual($snapshots, $row, $cel);
+                    continue;
+                }
+                $bimKey = $celKey . '|' . $bimNumero;
                 if (isset($vistoBim[$bimKey])) {
                     continue;
                 }
@@ -1015,16 +1046,135 @@ class ResultadoHomologacaoService
         }
 
         if ($agregarAno) {
-            $porAluno = $this->agregarNotasAnuais($accAno);
+            $porAluno = $this->agregarNotasAnuais($accAno, $notaMinima);
             // O painel pede só o resumo de todas as turmas. O demonstrativo Colag
             // é pesado e trava a lista; a ata e a turma pedem a média completa.
             if (!$somenteResumo && Boletim26ColagService::ativo()) {
                 $porAluno = self::incluirAlunosSemBoletimGerado($porAluno, $alunoIds, $componentes);
                 $porAluno = $this->aplicarMediasDoBoletimColag($porAluno, $turmaId, $anoLetivo);
+            } elseif (!Boletim26ColagService::ativo()) {
+                // Fora do Colag, o boletim anual vigente prevalece sobre a média bruta da ficha.
+                $porAluno = $this->aplicarSnapshotAnual($porAluno, $snapshots, $anoLetivo);
             }
         }
 
         return ['componentes' => $componentes, 'por_aluno' => $porAluno, 'nota_minima' => $notaMinima];
+    }
+
+    /**
+     * O boletim anual não entra como um período a mais na média.
+     *
+     * @param array<string, array<string,mixed>> $snapshots
+     * @param array<string,mixed> $row
+     * @param array<string,mixed> $cel
+     */
+    private function guardarSnapshotAnual(array &$snapshots, array $row, array $cel): void
+    {
+        $chave = (string) ($cel['chave'] ?? '');
+        $alunoId = (int) ($cel['aluno_id'] ?? 0);
+        if ($chave === '' || $alunoId <= 0) {
+            return;
+        }
+        $indice = $alunoId . '|' . $chave;
+        $regraId = (int) ($row['regra_id'] ?? 0);
+        $colunas = $this->colunasDaRegra($regraId);
+        $notas = json_decode((string) ($row['notas_json'] ?? ''), true);
+        $peso = is_array($notas) ? count($notas) : 0;
+        $atual = $snapshots[$indice]['peso'] ?? -1;
+        if ($peso < $atual) {
+            return;
+        }
+        $snapshots[$indice] = [
+            'cel' => $cel,
+            'notas' => is_array($notas) ? $notas : [],
+            'colunas' => $colunas,
+            'peso' => $peso,
+        ];
+    }
+
+    /**
+     * @param array<int, array<string, array<string,mixed>>> $porAluno
+     * @param array<string, array<string,mixed>> $snapshots
+     * @return array<int, array<string, array<string,mixed>>>
+     */
+    private function aplicarSnapshotAnual(array $porAluno, array $snapshots, int $anoLetivo): array
+    {
+        if ($snapshots === []) {
+            return $porAluno;
+        }
+        $vida = new VidaEscolarService();
+        $cache = [];
+        foreach ($snapshots as $item) {
+            $cel = is_array($item['cel'] ?? null) ? $item['cel'] : [];
+            $alunoId = (int) ($cel['aluno_id'] ?? 0);
+            $chave = (string) ($cel['chave'] ?? '');
+            $materiaId = (int) ($cel['materia_id'] ?? 0);
+            if ($alunoId <= 0 || $chave === '') {
+                continue;
+            }
+            if (!isset($cache[$alunoId])) {
+                $cache[$alunoId] = $vida->notasExternasPorMateria($alunoId, $anoLetivo);
+            }
+            $externas = $materiaId > 0 && isset($cache[$alunoId][$materiaId]) && is_array($cache[$alunoId][$materiaId])
+                ? $cache[$alunoId][$materiaId]
+                : [];
+            $lido = LeituraCicloAnual::resumir(
+                is_array($item['notas'] ?? null) ? $item['notas'] : [],
+                is_array($item['colunas'] ?? null) ? $item['colunas'] : [],
+                $externas
+            );
+            if ($lido['media'] === null && isset($porAluno[$alunoId][$chave]['media']) && is_numeric($porAluno[$alunoId][$chave]['media'])) {
+                continue;
+            }
+            $porAluno[$alunoId][$chave] = [
+                'nome' => (string) ($cel['nome'] ?? 'Componente'),
+                'materia_id' => $materiaId > 0 ? $materiaId : ($cel['materia_id'] ?? null),
+                'media' => $lido['media'],
+                'recuperacao' => $lido['recuperacao'],
+                'media_antes_rec' => $lido['recuperacao'] !== null ? $lido['media'] : null,
+                'memoria' => $lido['memoria'],
+            ];
+        }
+
+        return $porAluno;
+    }
+
+    /**
+     * @return list<array<string,mixed>>
+     */
+    private function colunasDaRegra(int $regraId): array
+    {
+        if ($regraId <= 0) {
+            return [];
+        }
+        if (isset($this->colunasRegraCache[$regraId])) {
+            return $this->colunasRegraCache[$regraId];
+        }
+        $rows = $this->db->fetchAll(
+            'SELECT codigo, nome, source_type, config_json
+             FROM boletim_componentes
+             WHERE regra_id = :id
+             ORDER BY ordem ASC, id ASC',
+            ['id' => $regraId]
+        ) ?: [];
+        $colunas = [];
+        foreach ($rows as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $cfg = json_decode((string) ($row['config_json'] ?? ''), true);
+            $layout = is_array($cfg['layout'] ?? null) ? $cfg['layout'] : [];
+            $colunas[] = [
+                'codigo' => (string) ($row['codigo'] ?? ''),
+                'nome' => (string) ($row['nome'] ?? ''),
+                'source_type' => (string) ($row['source_type'] ?? ''),
+                'layout_group' => (string) ($layout['group'] ?? ($cfg['layout_group'] ?? '')),
+                'layout_type' => (string) ($layout['type'] ?? ($cfg['layout_type'] ?? '')),
+            ];
+        }
+        $this->colunasRegraCache[$regraId] = $colunas;
+
+        return $colunas;
     }
 
     /**
@@ -1033,7 +1183,7 @@ class ResultadoHomologacaoService
      * @param array<string, list<array<string,mixed>>> $accAno
      * @return array<int, array<string, array<string,mixed>>>
      */
-    private function agregarNotasAnuais(array $accAno): array
+    private function agregarNotasAnuais(array $accAno, float $notaMinima): array
     {
         $porAluno = [];
         foreach ($accAno as $itens) {
@@ -1060,7 +1210,7 @@ class ResultadoHomologacaoService
             $mediaAnual = $medias !== []
                 ? self::abreviarMediaAnual(array_sum($medias) / count($medias))
                 : null;
-            $recAno = ($mediaAnual !== null && $mediaAnual < 6.0) ? $rec : null;
+            $recAno = ($mediaAnual !== null && $mediaAnual < $notaMinima) ? $rec : null;
             $porAluno[$alunoId][$chave] = [
                 'nome' => (string) ($primeiro['nome'] ?? 'Componente'),
                 'materia_id' => $primeiro['materia_id'] ?? null,

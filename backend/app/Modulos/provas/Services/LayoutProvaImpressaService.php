@@ -3,6 +3,8 @@
 namespace App\Modulos\Provas\Services;
 
 use App\Core\Database;
+use App\Modulos\EducaInclui\Services\MascaraResolver;
+use App\Modulos\EducaInclui\Models\VersaoAdaptada;
 use App\Core\LayoutHelper;
 use App\Modulos\Provas\Models\Exam;
 
@@ -77,26 +79,106 @@ class LayoutProvaImpressaService
         ];
     }
 
+    /** Resolve o caderno e o cartão pela mesma versão, mantendo o vínculo da matéria original. */
+    public function paraAluno(array $pacote, int $alunoId): array
+    {
+        $vinculos = $this->db->fetchAll(
+            'SELECT pt.prova_id FROM provas_turmas pt JOIN alunos a ON a.turma_id = pt.turma_id
+             JOIN provas_blocos_vinculo v ON v.prova_id = pt.prova_id
+             WHERE a.id = ? AND a.ativo = 1 AND v.bloco_id = ?',
+            [$alunoId, $pacote['bloco']['id']]
+        );
+        $permitidas = array_flip(array_column($vinculos, 'prova_id'));
+        $filtrar = static fn(array $materias): array => array_values(array_filter(
+            $materias, static fn($m) => isset($permitidas[$m['original_id']])
+        ));
+        $pacote['materias'] = $filtrar($pacote['materias']);
+        if (!$pacote['materias']) {
+            throw new \RuntimeException('Aluno fora das turmas desta prova.');
+        }
+        $mascara = MascaraResolver::resolveForAluno($alunoId);
+        if (!$mascara['active']) {
+            return $pacote;
+        }
+        $regras = $mascara['rules'];
+        $versoes = [];
+        if (MascaraResolver::requiresClone($regras)) {
+            $modelo = new VersaoAdaptada();
+            foreach ($pacote['materias'] as $materia) {
+                $original = (int) $materia['prova_id'];
+                $versao = $modelo->getAnyFor($original, $alunoId);
+                $limite = MascaraResolver::reduceQuestionCount($regras);
+                if ($limite > 0 && $limite >= count($materia['questoes'])
+                    && !MascaraResolver::reduceOptionsKeep($regras)
+                    && !\App\Helpers\CatalogoRegraMascara::hasAiRewriteRule($regras)) {
+                    continue;
+                }
+                if (($versao['status_aprovacao'] ?? '') !== 'aprovada'
+                    || !AssessmentVersionGenerator::atual($versao, (int) $mascara['mascara_id'], $regras)
+                    || empty($versao['adapted_prova_id'])) {
+                    throw new \RuntimeException('Revise e aprove a versão de ' . $materia['materia_nome'] . ' no EducaInclui.');
+                }
+                $versoes[$original] = (int) $versao['adapted_prova_id'];
+            }
+            if ($versoes) {
+                $pacote['materias'] = $this->materiasDoBloco((int) $pacote['bloco']['id'], $pacote['layout'], $versoes, $alunoId);
+                $pacote['materias'] = $filtrar($pacote['materias']);
+            }
+        }
+        $tamanhos = ['media' => 15, 'grande' => 18, 'extra_grande' => 22, 'extra-grande' => 22];
+        $minimo = max($tamanhos[MascaraResolver::fontSize($regras)] ?? 0, $tamanhos[$regras['visual_font_size'] ?? ''] ?? 0);
+        $espaco = ['medio' => '1.5', 'grande' => '2'][$regras['visual_text_spacing'] ?? ''] ?? null;
+        foreach (['questoes', 'alternativas', 'instrucoes', 'texto_extra', 'materias'] as $parte) {
+            $estilo = $pacote['layout']['formatos'][$parte] ?? [];
+            if ($minimo) {
+                $estilo['fontSize'] = max($minimo, (int) ($estilo['fontSize'] ?? $pacote['layout']['tamanho_fonte'])) . 'px';
+            }
+            if ($espaco) {
+                $estilo['lineHeight'] = $espaco;
+            }
+            $pacote['layout']['formatos'][$parte] = $estilo;
+        }
+        return $pacote;
+    }
+
+    public function alunoDoBloco(int $blocoId, int $alunoId): array
+    {
+        $aluno = $this->db->fetch(
+            'SELECT a.id, a.nome, a.turma_id FROM alunos a
+             JOIN provas_turmas pt ON pt.turma_id = a.turma_id
+             JOIN provas_blocos_vinculo v ON v.prova_id = pt.prova_id
+             WHERE a.id = ? AND v.bloco_id = ? AND a.ativo = 1 LIMIT 1',
+            [$alunoId, $blocoId]
+        );
+        if (!$aluno) {
+            throw new \RuntimeException('Aluno fora das turmas desta prova.');
+        }
+        return $aluno;
+    }
+
     /**
      * Modelos prontos do sistema (não são templates da escola).
      *
-     * @return list<array{chave: string, titulo: string, descricao: string}>
+     * @return list<array{chave: string, titulo: string, descricao: string, ajustes: array}>
      */
     public function listarModelos(): array
     {
         return [
             [
                 'chave' => 'classico',
+                'ajustes' => $this->mesclarModeloVisual([], 'classico'),
                 'titulo' => 'Clássico',
                 'descricao' => 'Margem e fonte padrão, logo no centro.',
             ],
             [
                 'chave' => 'compacto',
+                'ajustes' => $this->mesclarModeloVisual([], 'compacto'),
                 'titulo' => 'Compacto',
                 'descricao' => 'Menos espaço entre questões e fonte menor.',
             ],
             [
                 'chave' => 'logo_grande',
+                'ajustes' => $this->mesclarModeloVisual([], 'logo_grande'),
                 'titulo' => 'Logo grande',
                 'descricao' => 'Logo maior à esquerda e margem ampla.',
             ],
@@ -335,6 +417,35 @@ class LayoutProvaImpressaService
             return substr($valor, 0, $max);
         };
 
+        $formatos = $origem['formatos'] ?? [];
+        if (is_string($formatos)) {
+            $formatos = json_decode($formatos, true);
+        }
+        $base['formatos'] = [];
+        $permitidos = [
+            'fontFamily' => ['Arial', 'Georgia', 'Times New Roman', 'Verdana', 'Courier New'],
+            'fontWeight' => ['bold', 'normal'],
+            'fontStyle' => ['italic', 'normal'],
+            'textDecoration' => ['underline', 'none'],
+            'textAlign' => ['left', 'center', 'right', 'justify'],
+            'lineHeight' => ['1', '1.15', '1.5', '2'],
+        ];
+        foreach (['titulo', 'subtitulo', 'instrucoes', 'texto_extra', 'rodape', 'questoes', 'alternativas', 'materias'] as $parte) {
+            $estilo = $formatos[$parte] ?? null;
+            if (!is_array($estilo)) {
+                continue;
+            }
+            foreach ($permitidos as $atributo => $valores) {
+                if (in_array($estilo[$atributo] ?? null, $valores, true)) {
+                    $base['formatos'][$parte][$atributo] = $estilo[$atributo];
+                }
+            }
+            if (is_string($estilo['fontSize'] ?? null) && preg_match('/^(?:[89]|[12][0-9]|3[0-6])px$/D', $estilo['fontSize'])) {
+                $base['formatos'][$parte]['fontSize'] = $estilo['fontSize'];
+            }
+        }
+
+        $base['alternativa_abaixo'] = $bool($origem, 'alternativa_abaixo', false);
         $base['mostrar_logo'] = $bool($origem, 'mostrar_logo', true);
         $base['mostrar_nome_escola'] = $bool($origem, 'mostrar_nome_escola', true);
         $base['mostrar_data'] = $bool($origem, 'mostrar_data', true);
@@ -409,7 +520,7 @@ class LayoutProvaImpressaService
      * @param array<string, mixed> $layout
      * @return list<array<string, mixed>>
      */
-    private function materiasDoBloco(int $blocoId, array $layout): array
+    private function materiasDoBloco(int $blocoId, array $layout, array $versoes = [], int $alunoId = 0): array
     {
         $provas = $this->db->fetchAll(
             "SELECT p.id, p.titulo, p.materia_id, pr.nome AS professor_nome, m.nome AS materia_nome
@@ -425,7 +536,7 @@ class LayoutProvaImpressaService
 
         $idsProva = [];
         foreach ($provas as $prova) {
-            $idsProva[] = (int) ($prova['id'] ?? 0);
+            $idsProva[] = $versoes[$prova['id']] ?? (int) $prova['id'];
         }
         $alternativas = $this->alternativasDasProvas($idsProva);
         $salvas = is_array($layout['materias'] ?? null) ? $layout['materias'] : [];
@@ -433,10 +544,30 @@ class LayoutProvaImpressaService
         $saida = [];
 
         foreach ($provas as $prova) {
-            $provaId = (int) ($prova['id'] ?? 0);
+            $originalId = (int) $prova['id'];
+            $provaId = $versoes[$originalId] ?? $originalId;
             $mid = (int) ($prova['materia_id'] ?? 0);
             $questoes = $provaId > 0 ? $this->provaModel->getQuestoes($provaId) : [];
-            $cfgBruto = $salvas[(string) $provaId] ?? ($salvas[$provaId] ?? null);
+            if (isset($versoes[$originalId]) && !$questoes) {
+                throw new \RuntimeException('A versão individual está sem questões. Confira o EducaInclui.');
+            }
+            $cfgBruto = $salvas[$originalId] ?? null;
+            if ($originalId !== $provaId && is_array($cfgBruto)) {
+                $originais = AssessmentVersionGenerator::selecionarQuestoes(
+                    $this->provaModel->getQuestoes($originalId), count($questoes), $alunoId
+                );
+                $ids = array_combine(array_column($originais, 'id'), array_column($questoes, 'id'));
+                foreach (['ordem', 'incluir', 'quebras'] as $campo) {
+                    $cfgBruto[$campo] = array_filter(array_map(static fn($id) => $ids[$id] ?? null, $this->listaInts($cfgBruto[$campo] ?? [])));
+                }
+                $imagensOriginais = $cfgBruto['imagens'] ?? [];
+                $cfgBruto['imagens'] = [];
+                foreach ($ids as $antes => $depois) {
+                    if (isset($imagensOriginais[$antes])) {
+                        $cfgBruto['imagens'][$depois] = $imagensOriginais[$antes];
+                    }
+                }
+            }
             $temCfg = is_array($cfgBruto);
             $cfg = $temCfg ? $cfgBruto : [];
             $incluir = $temCfg ? array_flip($this->listaInts($cfg['incluir'] ?? [])) : null;
@@ -475,6 +606,12 @@ class LayoutProvaImpressaService
                 ];
             }
             $linhas = $this->ordenar($linhas, $this->listaInts($cfg['ordem'] ?? []));
+            $numero = 0;
+            foreach ($linhas as $i => $linha) {
+                if ($linha['objetiva'] && $linha['incluida']) {
+                    $linhas[$i]['numero'] = ++$numero;
+                }
+            }
             $saida[] = [
                 'materia_id' => $mid,
                 'materia_nome' => trim((string) ($prova['materia_nome'] ?? '')) !== ''
@@ -482,6 +619,7 @@ class LayoutProvaImpressaService
                     : (string) ($prova['titulo'] ?? 'Disciplina'),
                 'professor_nome' => trim((string) ($prova['professor_nome'] ?? '')),
                 'prova_id' => $provaId,
+                'original_id' => $originalId,
                 'questoes' => $linhas,
             ];
         }
@@ -530,6 +668,7 @@ class LayoutProvaImpressaService
         $saida = [];
         foreach (array_slice($alts, 0, 6) as $i => $alt) {
             $saida[] = [
+                'id' => (int) $alt['id'],
                 'letra' => $letras[$i] ?? '',
                 'html' => LayoutHelper::renderEnunciadoProva((string) ($alt['texto'] ?? '')),
             ];

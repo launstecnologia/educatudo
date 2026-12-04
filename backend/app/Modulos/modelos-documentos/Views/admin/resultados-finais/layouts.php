@@ -24,12 +24,12 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
 
     <div class="bg-white rounded-xl shadow-lg p-6 w-full">
         <h3 class="text-lg font-semibold text-gray-900 mb-1">Pendências críticas do fechamento</h3>
-        <p class="text-sm text-gray-500 mb-4">Homologação é bloqueada enquanto houver pendência marcada como obrigatória.</p>
+        <p class="text-sm text-gray-500 mb-4">As exigências valem para esta escola, tanto na homologação individual quanto em lote. Ao exigir frequência, uma chamada vencida em aberto bloqueia novos resultados da turma no período.</p>
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
             <?php
             $checks = [
                 'exigir_notas' => ['Notas completas', !empty($config['exigir_notas'])],
-                'exigir_frequencia' => ['Frequência lançada', !empty($config['exigir_frequencia'])],
+                'exigir_frequencia' => ['Frequência calculada e chamadas vencidas concluídas', !empty($config['exigir_frequencia'])],
                 'exigir_conselho' => ['Conselho finalizado', !empty($config['exigir_conselho'])],
             ];
             foreach ($checks as $name => [$lab, $on]):

@@ -95,4 +95,16 @@ class FechamentoGatesTest extends TestCase
         $this->assertStringContainsString('aprovado ou reprovado', FechamentoGates::mensagemAlunosEmRecuperacao(1));
         $this->assertStringContainsString('3 alunos', FechamentoGates::mensagemAlunosEmRecuperacao(3));
     }
+
+    public function testFrequenciaOpcionalEObrigatoria(): void
+    {
+        self::assertNotNull(FechamentoGates::pendenciaFrequencia(['exigir_frequencia' => true], 90));
+        $regra = ['exigir_frequencia' => true, 'chamadas_pendentes' => 1];
+        self::assertNull(FechamentoGates::pendenciaFrequencia(['chamadas_pendentes' => 1], null));
+        self::assertNotNull(FechamentoGates::pendenciaFrequencia($regra, 100));
+        self::assertNotNull(FechamentoGates::pendenciaFrequencia($regra, null));
+        $regra['chamadas_pendentes'] = 0;
+        self::assertNotNull(FechamentoGates::pendenciaFrequencia($regra, null));
+        self::assertNull(FechamentoGates::pendenciaFrequencia($regra, 0));
+    }
 }

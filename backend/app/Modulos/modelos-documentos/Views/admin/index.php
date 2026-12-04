@@ -158,6 +158,10 @@ if ($layoutsHistorico !== []):
                            class="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
                             <i class="fa-solid fa-pen text-gray-400 w-4 text-center"></i> Editar
                         </a>
+                        <a href="<?= URL ?>/admin/modelos-documentos/editor?duplicar=<?= $rowId ?>"
+                           class="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
+                            <i class="fa-solid fa-copy text-gray-400 w-4 text-center"></i> Duplicar
+                        </a>
                         <?php if (!$codigoSistema): ?>
                         <div class="border-t border-gray-100 my-1"></div>
                         <form method="post" action="<?= URL ?>/admin/modelos-documentos/excluir"

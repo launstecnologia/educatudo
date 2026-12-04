@@ -14,6 +14,8 @@ if (!class_exists('EducaIncluiService', false)) {
  */
 class EducaIncluiService
 {
+    public const COBRAR_TUDICOINS = false;
+
     private const ALLOWED_MIME = ['application/pdf', 'image/png', 'image/jpeg'];
     private const MAX_FILE_BYTES = 15 * 1024 * 1024; // 15MB
 

@@ -123,6 +123,7 @@ $router->get('/admin/assistente/conversa', 'Modulos/provas/ProvasAlunoAssistente
 $router->post('/admin/assistente/conversas/criar', 'Modulos/provas/ProvasAlunoAssistenteController@criarConversa');
 $router->post('/admin/assistente/conversas/renomear', 'Modulos/provas/ProvasAlunoAssistenteController@renomearConversa');
 $router->post('/admin/assistente/conversas/excluir', 'Modulos/provas/ProvasAlunoAssistenteController@excluirConversa');
+$router->post('/admin/assistente/exportar', 'Modulos/provas/ProvasAlunoAssistenteController@exportar');
 $router->post('/admin/assistente/mensagem', 'Modulos/provas/ProvasAlunoAssistenteController@mensagem');
 $router->post('/admin/assistente/mensagem-stream', 'Modulos/provas/ProvasAlunoAssistenteController@mensagemStream');
 $router->post('/admin/assistente/ferramenta', 'Modulos/provas/ProvasAlunoAssistenteController@ferramenta');

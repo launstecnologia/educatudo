@@ -1849,7 +1849,17 @@ class ProntuarioVidaEscolarService
 
             $cols = [];
             $linhas = [];
+            // Um quadro salvo antes da validação da transferência não contém
+            // as médias externas. Reutilize o motor da regra, sem gravar o resultado.
+            $anoQuadro = (int) ($regra['ano_letivo'] ?? 0);
             $gerado = $cfg->getGeneratedBoletimByAlunoAndRegra($alunoId, $regraId);
+            if ($anoQuadro >= 2000 && !empty($gerado['linhas']) && is_array($gerado['linhas'])) {
+                $materias = array_column($gerado['linhas'], 'materia_id');
+                $externas = (new VidaEscolarService())->notasExternasPorMateria($alunoId, $anoQuadro);
+                if (array_intersect($materias, array_keys($externas)) !== []) {
+                    $gerado = null;
+                }
+            }
             if (is_array($gerado) && !empty($gerado['colunas']) && !empty($gerado['linhas'])) {
                 $linhasBase = is_array($gerado['linhas']) ? $gerado['linhas'] : [];
                 $regraHier = $this->enriquecerRegraComAgrupamentosCadastro($regra, $linhasBase);

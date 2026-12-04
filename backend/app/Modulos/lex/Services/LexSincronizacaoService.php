@@ -975,15 +975,65 @@ class LexSincronizacaoService
         return $ids;
     }
 
+    private static function registrarSituacaoAluno(
+        \PDO $tenant,
+        int $alunoId,
+        string $anterior,
+        string $novo,
+        string $motivo,
+        string $observacao
+    ): void {
+        try {
+            (new \App\Dominio\Pessoas\Services\AlunoSituacaoLogService())->registrar(
+                $alunoId,
+                $anterior,
+                $novo,
+                $motivo,
+                $observacao,
+                0,
+                $tenant,
+                'lex'
+            );
+        } catch (\Throwable $e) {
+            error_log('[lex] situação do aluno ' . $alunoId . ': ' . $e->getMessage());
+        }
+    }
+
     private static function fecharMatricula(\PDO $tenant, int $idLocal, string $idLex): void
     {
         if ($idLocal > 0) {
+            $alunoId = 0;
+            $turmaNome = '';
+            try {
+                $consulta = $tenant->prepare(
+                    "SELECT m.aluno_id, t.nome AS turma_nome
+                       FROM matricula m
+                       LEFT JOIN turmas t ON t.id = m.turma_id
+                      WHERE m.id = :id AND m.status = 'ativa'"
+                );
+                $consulta->execute(['id' => $idLocal]);
+                $matricula = $consulta->fetch(\PDO::FETCH_ASSOC) ?: null;
+                if ($matricula) {
+                    $alunoId = (int) ($matricula['aluno_id'] ?? 0);
+                    $turmaNome = trim((string) ($matricula['turma_nome'] ?? ''));
+                }
+            } catch (\Throwable $e) {
+                $alunoId = 0;
+            }
             $st = $tenant->prepare(
                 "UPDATE matricula
                     SET status = 'transferido', data_saida = CURDATE()
                   WHERE id = :id AND status = 'ativa'"
             );
             $st->execute(['id' => $idLocal]);
+            if ($alunoId > 0) {
+                $obs = 'Matrícula #' . $idLocal;
+                if ($turmaNome !== '') {
+                    $obs .= ' da turma ' . $turmaNome;
+                }
+                $obs .= ' marcada como transferida pela sincronização Lex.';
+                self::registrarSituacaoAluno($tenant, $alunoId, 'ATIVA', 'TRANSFERIDO', 'LEX', $obs);
+            }
         }
         $st = $tenant->prepare(
             "UPDATE lex_vinculos SET status = 'inativo'
@@ -1005,8 +1055,29 @@ class LexSincronizacaoService
             'turma' => 'turmas',
         ][$tipo] ?? '';
         if ($tabela !== '' && $idLocal > 0) {
+            $estavaAtivo = false;
+            if ($tipo === 'aluno') {
+                try {
+                    $consulta = $tenant->prepare('SELECT ativo FROM alunos WHERE id = :id');
+                    $consulta->execute(['id' => $idLocal]);
+                    $antes = $consulta->fetch(\PDO::FETCH_ASSOC) ?: null;
+                    $estavaAtivo = $antes && (int) ($antes['ativo'] ?? 0) === 1;
+                } catch (\Throwable $e) {
+                    $estavaAtivo = false;
+                }
+            }
             $st = $tenant->prepare('UPDATE `' . $tabela . '` SET ativo = 0 WHERE id = :id');
             $st->execute(['id' => $idLocal]);
+            if ($tipo === 'aluno' && $estavaAtivo) {
+                self::registrarSituacaoAluno(
+                    $tenant,
+                    $idLocal,
+                    'ACTIVE',
+                    'INACTIVE',
+                    'LEX',
+                    'Aluno inativado pela sincronização Lex.'
+                );
+            }
         }
         $st = $tenant->prepare(
             "UPDATE lex_vinculos SET status = 'inativo'

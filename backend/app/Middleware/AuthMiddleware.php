@@ -217,6 +217,19 @@ class AuthMiddleware
             header('Location: ' . URL . '/admin/dashboard');
             exit;
         }
+        // Busca auxiliar do financeiro/matrícula (/admin/alunos/*). Cadastro fica em /admin/students.
+        if (is_string($path) && ($path === '/admin/alunos' || str_starts_with($path, '/admin/alunos/'))) {
+            if (
+                !empty($permissions['financeiro_dashboard']['visualizar'])
+                || !empty($permissions['processos_matricula']['visualizar'])
+                || !empty($permissions['alunos']['visualizar'])
+            ) {
+                return true;
+            }
+            http_response_code(302);
+            header('Location: ' . URL . '/admin/dashboard');
+            exit;
+        }
 
         $resolved = AdminPermissionMatrix::resolveModuleAndAction((string) ($_SERVER['REQUEST_URI'] ?? ''), (string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
         $moduleKey = $resolved['module_key'] ?? null;
@@ -232,6 +245,16 @@ class AuthMiddleware
         }
 
         if (!empty($permissions[$moduleKey][$actionKey])) {
+            return true;
+        }
+
+        // Coordenação corrige nota já lançada pelo professor nesta tela.
+        if ($moduleKey === 'provas_online'
+            && is_string($path)
+            && str_contains($path, '/lancar-notas-coordenacao')
+            && !empty($permissions['provas_online']['visualizar'])
+            && in_array((string) ($user['perfil_admin'] ?? ''), ['dev', 'diretor', 'coordenador'], true)
+        ) {
             return true;
         }
 
