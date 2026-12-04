@@ -3004,22 +3004,22 @@ class Boletim26ColagService
 
     /**
      * Média anual com recuperação final.
-     * O +1 do 4º bimestre já está na média. A rec só entra se foi lançada
-     * e só substitui quando min(7, rec) fica maior que essa média.
-     * Nota 8 vira 7. Média que já passou disso permanece.
+     * O +1 do 4º bimestre já está na média. A rec só entra se foi lançada.
+     * Soma média + rec. Quando a soma chega em 10, (média + rec) / 2 dá 5
+     * e o resultado vira 7. Não passa de 7 por causa da rec e não abaixa
+     * uma média que já é maior. Ex.: média 5,5 + rec 4,5 = 10 → 7.
      */
     public static function mediaComRecuperacaoFinal(?float $media, ?float $recFinal): ?float
     {
         if ($media === null || $recFinal === null) {
             return $media;
         }
-        $limitada = min(7.0, $recFinal);
-        $teto = round($limitada * 2, 0, PHP_ROUND_HALF_UP) / 2;
-        if ($teto > $media) {
-            return $teto;
+        $soma = round($media + $recFinal, 2);
+        if ($soma < 10.0) {
+            return $media;
         }
 
-        return $media;
+        return max($media, 7.0);
     }
 
     private function meio(float $valor): float
