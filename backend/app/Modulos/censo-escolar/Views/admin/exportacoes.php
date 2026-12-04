@@ -53,7 +53,7 @@ $esc = static fn ($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
                 <td class="px-4 py-3"><?= $esc($ex['nome_original'] ?? '') ?></td>
                 <td class="px-4 py-3 font-mono text-xs"><?= $esc(substr((string) ($ex['hash_sha256'] ?? ''), 0, 16)) ?>…</td>
                 <td class="px-4 py-3"><?= (int) ($ex['total_linhas'] ?? 0) ?></td>
-                <td class="px-4 py-3"><?= $esc($ex['gerado_em'] ?? '') ?></td>
+                <td class="px-4 py-3"><?= $esc($fmtData($ex['gerado_em'] ?? '', 'd/m/Y H:i')) ?></td>
                 <td class="px-4 py-3 text-right">
                     <a class="text-indigo-600 font-medium" href="<?= URL ?>/admin/censo/<?= $eid ?>/exportacoes/<?= (int) $ex['id'] ?>/download">Baixar</a>
                 </td>

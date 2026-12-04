@@ -913,7 +913,9 @@ class ArquivosService
         $temFiltroAtivo = !empty($filtros['materia_id'])
             || !empty($filtros['professor_id'])
             || !empty($filtros['turma_id'])
-            || !empty($filtros['assunto']);
+            || !empty($filtros['assunto'])
+            || !empty($filtros['data_de'])
+            || !empty($filtros['data_ate']);
 
         $filtrosListagem = $filtros;
         if ($pastaAtualId !== null) {
@@ -922,7 +924,7 @@ class ArquivosService
             $filtrosListagem['pasta_id'] = 'null';
         }
 
-        $perPage = 15;
+        $perPage = 10;
         $page = max(1, (int) ($filtros['page'] ?? 1));
         $result = $this->arquivoModel->listAdmin($filtrosListagem, $perPage, $page);
 
