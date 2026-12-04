@@ -1,23 +1,37 @@
-<?php
-require_once dirname(__DIR__, 2) . '/compartilhado/_ui.php';
-$base = defined('URL') ? URL : '';
-$celularBiblioteca = true;
-$campoCamera = $modo === 'obra' ? 'isbn' : 'etiqueta';
-?>
-<form class="bg-white rounded-xl p-4 space-y-4" id="captura-celular" method="post" action="<?= biblioteca_h($base . '/admin/biblioteca/captura') ?>">
-    <h1 class="font-semibold text-xl"><?= biblioteca_h($rotulo) ?></h1>
-    <p>As leituras serão enviadas ao computador conectado.</p>
-    <input type="hidden" name="_token" value="<?= biblioteca_h($csrf_token) ?>">
-    <input type="hidden" name="canal" value="<?= biblioteca_h($canal) ?>">
-    <input type="hidden" name="modo" value="<?= biblioteca_h($modo) ?>">
-    <input type="hidden" name="acao" value="enviar">
-    <input type="hidden" id="<?= $campoCamera ?>" name="codigo">
-    <?php require __DIR__ . '/_camera.php'; ?>
-    <?php if ($modo === 'obra'): ?>
-        <p>Para identificar a obra com IA, fotografe apenas a capa. Para pesquisar o ISBN, aponte para a contracapa.</p>
-        <button type="button" id="fotografar" class="btn-primary-custom p-3 rounded-lg">Fotografar capa e enviar</button>
-        <input type="file" capture="environment" accept="image/*" hidden>
+<!doctype html>
+<html lang="pt-BR"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Biblioteca · EducaTudo</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f7fb;color:#102441;font:16px/1.45 system-ui}
+main{max-width:560px;margin:auto;padding:20px}h1{font-size:23px;margin:6px 0 16px}
+small{color:#536882}section{background:white;padding:16px;border:1px solid #dce5f0;border-radius:16px;margin:14px 0}
+button,input{font:inherit;border:1px solid #b8c7d9;border-radius:10px;background:white;color:#0b305c;padding:12px;width:100%;margin:6px 0}
+button{font-weight:600}button.enviar{background:#0b305c;color:white;border:0}button:disabled{opacity:.45}
+img{max-height:230px;max-width:100%;border-radius:10px}p{margin:8px 0} [role=status]{color:#155b48;font-size:15px}
+</style></head><body><main>
+<small>EDUCATUDO · BIBLIOTECA</small>
+<h1><?= htmlspecialchars($rotulo, ENT_QUOTES, 'UTF-8') ?></h1>
+<?php if (!$modo): ?>
+<p>Atualize a página no computador e escaneie o novo QR Code.</p>
+<?php else: ?>
+<p>Confira cada foto e toque em Enviar. Os dados aparecem no computador.</p>
+<?php foreach ($modo === 'obra' ? ['codigo' => '1. Código de barras (ISBN)', 'foto' => '2. Capa do livro'] : ['codigo' => 'Etiqueta do exemplar'] as $tipo => $titulo): ?>
+<section data-tipo="<?= $tipo ?>">
+    <strong><?= $titulo ?></strong>
+    <input type="file" accept="image/*" capture="environment" hidden>
+    <button type="button" class="tirar">Tirar foto</button>
+    <img hidden alt="Prévia da foto">
+    <?php if ($tipo === 'codigo'): ?>
+        <input type="text" aria-label="Código lido" placeholder="Código lido ou digitado" autocomplete="off" maxlength="128">
+    <?php else: ?>
+        <small>Envie apenas a capa. A IA vai identificar o livro.</small>
     <?php endif; ?>
-    <p role="status" id="envio-celular" class="font-medium"></p>
-</form>
-<script defer src="<?= biblioteca_h($base) ?>/assets/biblioteca/conexao.js"></script>
+    <button type="button" class="enviar" disabled>Enviar <?= $tipo === 'codigo' ? 'código' : 'capa' ?></button>
+    <p role="status"></p>
+</section>
+<?php endforeach; ?>
+<script defer src="<?= htmlspecialchars(URL) ?>/assets/zxing-browser/zxing-browser.min.js"></script>
+<script defer src="<?= htmlspecialchars(URL) ?>/assets/biblioteca/celular.js"></script>
+<?php endif; ?>
+</main></body></html>

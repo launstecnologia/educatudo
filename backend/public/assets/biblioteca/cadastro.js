@@ -8,7 +8,27 @@
     const aviso = painel.querySelector('[role=status]');
     const buscar = document.getElementById('buscar-isbn');
     const preenchidos = new Map();
-    let versao = 0;
+    const versoes = {foto:0, isbn:0};
+    const pendentes = new Set();
+    const progresso = document.createElement('progress');
+    progresso.hidden = true;
+    progresso.setAttribute('aria-label', 'Buscando informações do livro');
+    painel.insertBefore(progresso, aviso);
+    const fontes = {};
+    const prioridade = new Set();
+    function atualizar() {
+        progresso.hidden = !pendentes.size;
+        painel.setAttribute('aria-busy', String(!!pendentes.size));
+        aviso.textContent = pendentes.size
+            ? 'Buscando informações… ' + [...pendentes].map(k => k === 'foto' ? 'Analisando a capa com IA' : 'Consultando ISBN').join(' · ')
+            : Object.values(fontes).join(' ');
+    }
+    form.addEventListener('submit', e => {
+        if (!pendentes.size) return;
+        e.preventDefault();
+        painel.scrollIntoView({block: 'center'});
+        aviso.textContent = 'Aguarde a consulta terminar antes de salvar.';
+    });
     async function preparar(arquivo) {
         const imagem = new Image();
         imagem.src = URL.createObjectURL(arquivo);
@@ -24,8 +44,9 @@
             return new File([blob], 'capa.jpg', {type:'image/jpeg'});
         } finally { URL.revokeObjectURL(imagem.src); }
     }
-    function aplicar(valores) {
+    function aplicar(valores, origem = 'isbn') {
         for (const [nome, valor] of Object.entries(valores)) {
+            if (origem === 'foto' && (prioridade.has(nome) || (nome === 'isbn' && campos.isbn.value))) continue;
             const campo = campos.namedItem(nome);
             if (!campo || (campo.value && campo.value !== preenchidos.get(nome))) continue;
             if (nome === 'categoria_nome' || nome === 'editora_nome') {
@@ -34,20 +55,23 @@
                 const opcao = [...seletor.options].find(o => o.text.trim().toLowerCase() === String(valor).toLowerCase());
                 if (opcao) { seletor.value = opcao.value; continue; }
             }
+            if (origem === 'isbn') prioridade.add(nome);
             campo.value = valor;
             preenchidos.set(nome, campo.value);
         }
     }
     async function consultar(arquivo) {
         painel.querySelector("[data-edicao]")?.remove();
-        const atual = ++versao;
-        aviso.textContent = arquivo ? 'Identificando a capa…' : 'Pesquisando ISBN…';
+        const tipo = arquivo ? 'foto' : 'isbn';
+        const atual = ++versoes[tipo];
+        pendentes.add(tipo);
+        atualizar();
         const dados = new FormData();
         dados.set('_token', campos._token.value);
         try {
             if (arquivo) {
                 const capa = await preparar(arquivo);
-                if (atual !== versao) return;
+                if (atual !== versoes[tipo]) return;
                 const lista = new DataTransfer();
                 lista.items.add(capa);
                 campos.capa.files = lista.files;
@@ -60,11 +84,11 @@
             }
             const resposta = await fetch(painel.dataset.url, {method:'POST', body:dados, headers:{Accept:'application/json'}});
             const json = await resposta.json();
-            if (atual !== versao) return;
-            if (json.erro) { aviso.textContent = json.erro; return; }
-            aplicar(json.dados);
-            aviso.textContent = [json.aviso, json.fonte + '. Confira os dados antes de salvar.'].filter(Boolean).join(' ');
-            if (json.sugestao) {
+            if (atual !== versoes[tipo]) return;
+            if (json.erro) { fontes[tipo] = json.erro; return; }
+            aplicar(json.dados, tipo);
+            fontes[tipo] = [json.aviso, json.fonte + '. Confira os dados antes de salvar.'].filter(Boolean).join(' ');
+            if (json.sugestao && !campos.isbn.value) {
                 const ficha = json.sugestao;
                 const caixa = document.createElement('div');
                 caixa.className = 'mt-3 rounded-lg border bg-white p-3 space-y-2';
@@ -90,7 +114,12 @@
                 painel.append(caixa);
             }
         } catch {
-            if (atual === versao) aviso.textContent = 'Não foi possível analisar. Tente outra foto ou pesquise pelo ISBN.';
+            if (atual === versoes[tipo]) fontes[tipo] = 'Não foi possível analisar. Tente outra foto ou pesquise pelo ISBN.';
+        } finally {
+            if (atual === versoes[tipo]) {
+                pendentes.delete(tipo);
+                atualizar();
+            }
         }
     }
     painel.querySelector('[data-foto]').onclick = () => { foto.setAttribute('capture','environment'); foto.click(); };

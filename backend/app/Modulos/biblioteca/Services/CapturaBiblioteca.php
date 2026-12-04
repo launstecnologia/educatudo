@@ -33,9 +33,31 @@ final class CapturaBiblioteca
         return in_array(RedisCache::get(self::chave($usuario, $canal)), ['todos', $modo], true);
     }
 
+    public static function emitir(int $usuario, string $canal, string $modo): ?string
+    {
+        if (!self::autorizado($usuario, $canal, $modo)) {
+            return null;
+        }
+        $token = bin2hex(random_bytes(24));
+        $valor = json_encode(compact('usuario', 'canal', 'modo'), JSON_THROW_ON_ERROR);
+        return RedisCache::set(self::chave(0, $token), $valor, 600) ? $token : null;
+    }
+
+    public static function acesso(string $token): ?array
+    {
+        if (!preg_match('/^[a-f0-9]{48}$/D', $token)) {
+            return null;
+        }
+        $dados = json_decode(RedisCache::get(self::chave(0, $token)) ?? '', true);
+        return $dados && self::autorizado($dados['usuario'], $dados['canal'], $dados['modo']) ? $dados : null;
+    }
+
     public static function enviar(int $usuario, string $canal, string $modo, string $codigo, ?array $foto): bool
     {
         if (!self::autorizado($usuario, $canal, $modo)) {
+            return false;
+        }
+        if ($foto && $modo !== 'obra') {
             return false;
         }
         $dados = ['modo' => $modo];
@@ -53,7 +75,12 @@ final class CapturaBiblioteca
             $dados['codigo'] = $codigo;
         }
         $chave = self::chave($usuario, $canal);
-        return RedisCache::gravarSeAusente($chave . ':leitura', json_encode($dados, JSON_THROW_ON_ERROR), 120);
+        RedisCache::gravarSeAusente($chave . ':modo', $modo, 600);
+        if (RedisCache::get($chave . ':modo') !== $modo) {
+            return false;
+        }
+        $slot = $foto ? ':foto' : ':codigo';
+        return RedisCache::gravarSeAusente($chave . $slot, json_encode($dados, JSON_THROW_ON_ERROR), 600);
     }
 
     public static function consultar(int $usuario, string $canal, string $modo): array
@@ -62,21 +89,29 @@ final class CapturaBiblioteca
         if (!RedisCache::get($chave)) {
             return ['erro' => 'Conexão expirada. Atualize a página para gerar outro QR Code.'];
         }
-        $item = RedisCache::get($chave . ':leitura');
-        if (!$item) {
+        $origem = RedisCache::get($chave . ':modo');
+        if (!$origem) {
             return [];
         }
-        $dados = json_decode($item, true);
         if ($modo === 'todos') {
-            return ['destino' => self::MODOS[$dados['modo']][1]];
+            return ['destino' => self::MODOS[$origem][1]];
         }
-        if ($modo !== $dados['modo']) {
-            return ['erro' => 'O código pertence a outro formulário. Escaneie o QR Code desta tela.'];
+        if ($modo !== $origem) {
+            return ['erro' => 'Leitura destinada a outro formulário.'];
         }
-        if (!RedisCache::delete($chave . ':leitura')) {
-            return [];
+        foreach ([':codigo', ':foto'] as $slot) {
+            $item = RedisCache::get($chave . $slot);
+            if (!$item || $item === 'recebido' || !RedisCache::gravarSeAusente($chave . $slot . ':entregue', '1', 600)) {
+                continue;
+            }
+            RedisCache::set($chave . $slot, 'recebido', 600);
+            $dados = json_decode($item, true);
+            $dados['fim'] = $modo !== 'obra' || RedisCache::get($chave . ($slot === ':foto' ? ':codigo' : ':foto')) === 'recebido';
+            if ($dados['fim']) {
+                RedisCache::delete($chave);
+            }
+            return $dados;
         }
-        RedisCache::delete($chave);
-        return $dados;
+        return [];
     }
 }

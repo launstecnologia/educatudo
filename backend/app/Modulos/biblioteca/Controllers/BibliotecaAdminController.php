@@ -45,23 +45,6 @@ class BibliotecaAdminController extends \App\Painel\Admin\Controllers\AdminBaseC
         ]);
     }
 
-    public function celular(): void
-    {
-        $modo = (string) ($_GET['modo'] ?? '');
-        $canal = (string) ($_GET['canal'] ?? '');
-        if (!CapturaBiblioteca::autorizado($this->operadorId(), $canal, $modo)) {
-            $this->setFlashMessage('Use a mesma conta do computador e escaneie um QR Code válido.', 'error');
-            $this->redirect('/admin/biblioteca');
-            return;
-        }
-        if (!$this->pronto(CapturaBiblioteca::MODOS[$modo][2], 'cadastrar')) {
-            return;
-        }
-        $this->viewWithLayout('admin', 'admin/biblioteca/celular', $this->dados('Leitor do celular', 'biblioteca') + [
-            'modo' => $modo, 'canal' => $canal, 'rotulo' => CapturaBiblioteca::MODOS[$modo][0],
-        ]);
-    }
-
     public function captura(): void
     {
         header('Cache-Control: no-store');
@@ -72,15 +55,6 @@ class BibliotecaAdminController extends \App\Painel\Admin\Controllers\AdminBaseC
         $canal = (string) ($_POST['canal'] ?? '');
         $acao = (string) ($_POST['acao'] ?? '');
         $usuario = $this->operadorId();
-        if ($acao === 'enviar') {
-            $modo = (string) ($_POST['modo'] ?? '');
-            if (!isset(CapturaBiblioteca::MODOS[$modo]) || !$this->pronto(CapturaBiblioteca::MODOS[$modo][2], 'cadastrar')) {
-                return;
-            }
-            $ok = CapturaBiblioteca::enviar($usuario, $canal, $modo, trim((string) ($_POST['codigo'] ?? '')), $_FILES['foto'] ?? null);
-            $this->json($ok ? ['ok' => true] : ['erro' => 'Confira a leitura e o computador. Se a conexão expirou, escaneie um novo QR Code.']);
-            return;
-        }
         $this->json(CapturaBiblioteca::consultar($usuario, $canal, $acao === 'receber' ? (string) ($_POST['modo'] ?? '') : 'todos'));
     }
 
@@ -91,6 +65,9 @@ class BibliotecaAdminController extends \App\Painel\Admin\Controllers\AdminBaseC
             return;
         }
         try {
+            if (session_status() === PHP_SESSION_ACTIVE) {
+                session_write_close();
+            }
             $servico = new \App\Modulos\Biblioteca\Services\IdentificacaoLivro();
             $this->json($servico->identificar(trim((string) ($_POST['isbn'] ?? '')), $_FILES['foto'] ?? null));
         } catch (\InvalidArgumentException $e) {
