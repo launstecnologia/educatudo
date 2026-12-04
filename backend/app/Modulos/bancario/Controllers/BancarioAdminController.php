@@ -36,10 +36,15 @@ class BancarioAdminController extends \App\Controllers\Admin\AdminBaseController
             $this->setFlashMessage('Integração não encontrada.', 'error');
             $this->redirect('/admin/finance/bancario');
         }
+        $escolha = (string) ($_GET['instituicao'] ?? '');
+        if (!in_array($escolha, ['banco_do_brasil', 'asaas'], true)) {
+            $escolha = '';
+        }
         $this->tela('admin/bancario/formulario', $id > 0 ? 'Editar integração' : 'Nova integração', [
             'formulario' => $formulario,
             'instituicoes' => $servico->instituicoesNaTela(),
             'cofre_pronto' => $this->cofrePronto(),
+            'escolha' => $escolha,
         ]);
     }
 
@@ -55,7 +60,14 @@ class BancarioAdminController extends \App\Controllers\Admin\AdminBaseController
         } catch (BancarioException $e) {
             $this->setFlashMessage($e->getMessage(), 'error');
             $id = (int) ($_POST['id'] ?? 0);
-            $this->redirect($id > 0 ? '/admin/finance/bancario/nova?id=' . $id : '/admin/finance/bancario/nova');
+            if ($id > 0) {
+                $this->redirect('/admin/finance/bancario/nova?id=' . $id);
+            }
+            $codigo = trim((string) ($_POST['provedor_codigo'] ?? ''));
+            $extra = in_array($codigo, ['banco_do_brasil', 'asaas'], true)
+                ? '?instituicao=' . rawurlencode($codigo)
+                : '';
+            $this->redirect('/admin/finance/bancario/nova' . $extra);
         }
     }
 

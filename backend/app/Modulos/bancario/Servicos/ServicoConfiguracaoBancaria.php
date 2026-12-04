@@ -91,9 +91,14 @@ final class ServicoConfiguracaoBancaria
             throw new BancarioException('integracao_ausente', 'Integração não encontrada.');
         }
 
-        $provedorCodigo = $atual !== null ? (string) $atual['provedor_codigo'] : trim((string) ($post['provedor_codigo'] ?? ''));
-        if ($provedorCodigo === 'simulado' || !$this->habilitado($provedorCodigo)) {
-            throw new BancarioException('provedor_ausente', 'A escola só escolhe Banco do Brasil ou Asaas.');
+        $provedorCodigo = $atual !== null
+            ? (string) $atual['provedor_codigo']
+            : self::codigoDaEscolha((string) ($post['provedor_codigo'] ?? ''));
+        if ($provedorCodigo === 'simulado' || !in_array($provedorCodigo, ['banco_do_brasil', 'asaas'], true)) {
+            throw new BancarioException('provedor_ausente', 'Escolha Banco do Brasil ou Asaas.');
+        }
+        if (!$this->habilitado($provedorCodigo)) {
+            throw new BancarioException('provedor_ausente', 'Essa instituição não está liberada no catálogo do master.');
         }
         $ambiente = $atual !== null
             ? AmbienteBancario::deTexto((string) $atual['ambiente'])
@@ -397,6 +402,16 @@ final class ServicoConfiguracaoBancaria
             throw new BancarioException('integracao_ausente', 'Integração não encontrada.');
         }
         return $linha;
+    }
+
+    private static function codigoDaEscolha(string $escolha): string
+    {
+        $escolha = mb_strtolower(trim($escolha));
+        return match ($escolha) {
+            'banco_do_brasil', 'banco do brasil' => 'banco_do_brasil',
+            'asaas' => 'asaas',
+            default => $escolha,
+        };
     }
 
     private function habilitado(string $codigo): bool

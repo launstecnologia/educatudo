@@ -18,9 +18,14 @@ $marcado = static function (string $chave) use ($formulario): bool {
 };
 $segredos = is_array($formulario) ? ($formulario['segredos'] ?? []) : [];
 $ativo = 'integracoes';
+$codigoAtual = $editando ? (string) ($formulario['provedor_codigo'] ?? '') : (string) ($escolha ?? '');
 include __DIR__ . '/_topo.php';
 ?>
-<form method="post" action="<?= URL ?>/admin/finance/bancario/salvar" class="w-full space-y-6 mt-6" autocomplete="off">
+<style>
+.bancario-form:not(:has(select[name="provedor_codigo"] option[value="banco_do_brasil"]:checked)):not(:has(input[name="provedor_codigo"][value="banco_do_brasil"])) .campo-banco_do_brasil { display: none; }
+.bancario-form:not(:has(select[name="provedor_codigo"] option[value="asaas"]:checked)):not(:has(input[name="provedor_codigo"][value="asaas"])) .campo-asaas { display: none; }
+</style>
+<form method="post" action="<?= URL ?>/admin/finance/bancario/salvar" class="bancario-form w-full space-y-6 mt-6" autocomplete="off">
     <input type="hidden" name="_token" value="<?= $esc($csrf_token) ?>">
     <?php if ($editando): ?>
     <input type="hidden" name="id" value="<?= (int) $formulario['id'] ?>">
@@ -51,7 +56,7 @@ include __DIR__ . '/_topo.php';
                 <?php else: ?>
                 <select name="provedor_codigo" required class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white">
                     <?php foreach ($instituicoes as $item): ?>
-                    <option value="<?= $esc($item['codigo']) ?>"><?= $esc($item['nome']) ?></option>
+                    <option value="<?= $esc($item['codigo']) ?>" <?= $codigoAtual === (string) $item['codigo'] ? 'selected' : '' ?>><?= $esc($item['nome']) ?></option>
                     <?php endforeach; ?>
                 </select>
                 <?php endif; ?>
@@ -85,7 +90,8 @@ include __DIR__ . '/_topo.php';
             <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal-600 text-sm font-semibold text-white">2</span>
             <div>
                 <p class="text-sm font-semibold text-gray-900">Conta de recebimento</p>
-                <p class="text-sm text-gray-500 mt-0.5">Agência e conta da escola. No Asaas, use a identificação da conta da escola.</p>
+                <p class="campo-banco_do_brasil text-sm text-gray-500 mt-0.5">Agência e conta da escola. No teste de sandbox, qualquer número serve.</p>
+                <p class="campo-asaas text-sm text-gray-500 mt-0.5">Use a identificação da conta Asaas da escola na agência e na conta.</p>
             </div>
         </div>
         <div class="p-5 grid grid-cols-1 md:grid-cols-4 gap-4">
@@ -116,7 +122,7 @@ include __DIR__ . '/_topo.php';
             <?php if (empty($cofre_pronto)): ?>
             <p class="text-sm text-amber-800">Sem BANCARIO_ENCRYPTION_KEY a gravação do segredo é recusada.</p>
             <?php endif; ?>
-            <div>
+            <div class="campo-banco_do_brasil">
                 <p class="text-sm font-medium text-gray-900 mb-3">Banco do Brasil</p>
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <label class="block text-sm"><span class="font-medium text-gray-700">Convênio</span>
@@ -138,15 +144,15 @@ include __DIR__ . '/_topo.php';
                         <input type="password" name="gw-dev-app-key" autocomplete="new-password" placeholder="<?= in_array('gw-dev-app-key', $segredos, true) ? 'Gravado. Deixe em branco para manter.' : '' ?>" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white">
                     </label>
                 </div>
+                <p class="mt-4 text-xs text-gray-500">O certificado mTLS do Banco do Brasil entra na fase de conexão. Esta tela não recebe arquivo.</p>
             </div>
-            <div>
+            <div class="campo-asaas">
                 <p class="text-sm font-medium text-gray-900 mb-3">Asaas da escola</p>
                 <label class="block text-sm">
                     <span class="font-medium text-gray-700">Chave da conta Asaas da escola</span>
                     <input type="password" name="api_key" autocomplete="new-password" placeholder="<?= in_array('api_key', $segredos, true) ? 'Gravada. Deixe em branco para manter.' : '' ?>" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white">
                 </label>
             </div>
-            <p class="text-xs text-gray-500">O certificado mTLS do Banco do Brasil entra na fase de conexão. Esta tela não recebe arquivo.</p>
         </div>
     </section>
 
