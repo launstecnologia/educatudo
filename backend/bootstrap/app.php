@@ -67,7 +67,14 @@ if (!file_exists(BASE_PATH . '/vendor/autoload.php')) {
     die('ERRO CRÍTICO: Diretório vendor não encontrado! Execute "composer install" no servidor.');
 }
 
-require_once BASE_PATH . '/vendor/autoload.php';
+$autoloadComposer = require_once BASE_PATH . '/vendor/autoload.php';
+// A pasta do módulo é minúscula. No Linux o prefixo genérico App\ procura Bancario e a classe não abre.
+if ($autoloadComposer instanceof \Composer\Autoload\ClassLoader) {
+    $pastaBancario = BASE_PATH . '/app/Modulos/bancario';
+    if (is_dir($pastaBancario)) {
+        $autoloadComposer->addPsr4('App\\Modulos\\Bancario\\', $pastaBancario . DIRECTORY_SEPARATOR);
+    }
+}
 
 // Helper de sanitização de rich text (rich_text_render / rich_text) disponível em todas as views.
 require_once BASE_PATH . '/app/Helpers/RichTextHelper.php';

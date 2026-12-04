@@ -173,7 +173,7 @@ trap - EXIT
 
 mkdir -p backend/storage/logs backend/storage/cache backend/storage/sessions backend/uploads
 
-if [[ ! -f backend/vendor/autoload.php || backend/composer.lock -nt backend/vendor/autoload.php ]]; then
+if [[ ! -f backend/vendor/autoload.php || backend/composer.lock -nt backend/vendor/autoload.php || backend/composer.json -nt backend/vendor/autoload.php ]]; then
   echo "==> Instalando dependencias PHP"
   docker run --rm \
     -v "$ROOT/backend:/var/www/html" \
