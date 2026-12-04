@@ -34,7 +34,7 @@ class PresencaCadastroCatracaService
             ? "(SELECT pi.valor FROM presenca_identificadores pi WHERE pi.aluno_id = a.id AND pi.tipo = 'cartao' ORDER BY pi.id DESC LIMIT 1)"
             : 'NULL';
 
-        $where = '1=1';
+        $where = '1=1' . $this->filtroAlunosAtivos($cols) . $this->filtroCodigoPreenchido($mapa, $cols, $cartao !== 'NULL');
         $params = [];
         if ($desde !== null && isset($cols['updated_at'])) {
             $where .= ' AND a.updated_at >= :desde';
@@ -305,6 +305,39 @@ class PresencaCadastroCatracaService
             }
         }
         return trim((string) ($row['ra'] ?? ''));
+    }
+
+    /**
+     * @param array<string, bool> $cols
+     */
+    private function filtroAlunosAtivos(array $cols): string
+    {
+        $partes = [];
+        if (isset($cols['ativo'])) {
+            $partes[] = 'a.ativo = 1';
+        }
+        if (isset($cols['status'])) {
+            $partes[] = "a.status IN ('ACTIVE', 'PENDING')";
+        }
+        return $partes === [] ? '' : ' AND ' . implode(' AND ', $partes);
+    }
+
+    /**
+     * @param array<string, bool> $cols
+     */
+    private function filtroCodigoPreenchido(string $mapa, array $cols, bool $temCartao): string
+    {
+        $ra = isset($cols['ra']) ? "TRIM(COALESCE(a.ra, '')) <> ''" : '1=0';
+        if ($mapa === 'aluno_id') {
+            return ' AND a.id > 0';
+        }
+        if ($mapa === 'codigo_aluno' && isset($cols['codigo_aluno'])) {
+            return " AND (TRIM(COALESCE(a.codigo_aluno, '')) <> '' OR {$ra})";
+        }
+        if ($mapa === 'cartao' && $temCartao) {
+            return " AND (EXISTS (SELECT 1 FROM presenca_identificadores pi WHERE pi.aluno_id = a.id AND pi.tipo = 'cartao' AND TRIM(pi.valor) <> '') OR {$ra})";
+        }
+        return isset($cols['ra']) ? " AND {$ra}" : '';
     }
 
     /**

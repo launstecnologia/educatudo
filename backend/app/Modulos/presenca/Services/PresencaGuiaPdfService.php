@@ -196,7 +196,7 @@ X-API-Key: &lt;token&gt;</pre>
     <tr><td>Responsáveis</td><td><span class="metodo">GET</span></td><td>{$responsaveis}</td></tr>
   </table>
   <p>Até 500 passagens por POST. Cadastro paginado: <code>por_pagina</code> padrão 100, máximo 200. <code>alterados_desde</code> é opcional, em ISO-8601, e traz só o que mudou.</p>
-  <div class="nota">O campo <code>codigo</code> e o <code>codigo_aluno</code> das passagens são o RA. Quem saiu da escola continua na lista com <code>situacao: inativo</code>. Não enviamos CPF, foto, endereço nem senha. Funcionário da catraca não entra nesta API.</div>
+  <div class="nota">O campo <code>codigo</code> e o <code>codigo_aluno</code> das passagens são o RA. A lista traz só aluno ativo, e o total é a quantidade dessa lista. Quem saiu da escola não aparece. Não enviamos CPF, foto, endereço nem senha. Funcionário da catraca não entra nesta API.</div>
 
   <h2>4. Passagens</h2>
   <p>Corpo em lista JSON. Um objeto único também é aceito.</p>

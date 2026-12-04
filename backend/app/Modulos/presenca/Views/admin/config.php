@@ -197,7 +197,7 @@ include __DIR__ . '/../../../../Views/admin/_partials/page_header_list.php'; ?>
         </div>
 
         <ul class="list-disc pl-5 space-y-1">
-            <li><code>codigo_aluno</code> é o identificador da integração (padrão: RA). Quem saiu da escola continua na lista como inativo.</li>
+            <li><code>codigo_aluno</code> é o identificador da integração (padrão: RA). A lista traz só aluno ativo, e o total é a quantidade dessa lista.</li>
             <li>O mesmo <code>id_evento</code> não grava a passagem de novo. Resposta 200: aceito, duplicado ou aluno não encontrado (fica gravado). 400: dado inválido ou lote acima de 500. 401: token errado. 500: a catraca pode reenviar.</li>
             <li>A falta de quem não passou na catraca depende do cron <code>presenca_corte.php</code> (a cada 15 min, no horário escolar) e do corte configurado acima. Entrada depois do corte recalcula o dia.</li>
         </ul>
