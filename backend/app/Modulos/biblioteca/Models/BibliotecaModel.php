@@ -763,24 +763,24 @@ class BibliotecaModel
         $where = ['1=1'];
         $params = [];
         if (!empty($filtros['status'])) {
-            $where[] = 'p.status = :status';
+            $where[] = 'pend.status = :status';
             $params['status'] = $filtros['status'];
         }
         if (!empty($filtros['leitor_id'])) {
-            $where[] = 'p.leitor_id = :leitor_id';
+            $where[] = 'pend.leitor_id = :leitor_id';
             $params['leitor_id'] = (int) $filtros['leitor_id'];
         }
 
         return $this->db->fetchAll(
-            'SELECT p.*, em.previsto_para, ex.tombo, o.titulo, ' . $this->selectNomeLeitor() . '
-             FROM biblioteca_pendencias p
-             INNER JOIN biblioteca_leitores l ON l.id = p.leitor_id
-             LEFT JOIN biblioteca_emprestimos em ON em.id = p.emprestimo_id
+            'SELECT pend.*, em.previsto_para, ex.tombo, o.titulo, ' . $this->selectNomeLeitor() . '
+             FROM biblioteca_pendencias pend
+             INNER JOIN biblioteca_leitores l ON l.id = pend.leitor_id
+             LEFT JOIN biblioteca_emprestimos em ON em.id = pend.emprestimo_id
              LEFT JOIN biblioteca_exemplares ex ON ex.id = em.exemplar_id
              LEFT JOIN biblioteca_obras o ON o.id = ex.obra_id
              ' . $this->joinsLeitor() . '
              WHERE ' . implode(' AND ', $where) . '
-             ORDER BY p.criado_em DESC
+             ORDER BY pend.criado_em DESC
              LIMIT ' . (int) $limit . ' OFFSET ' . (int) $offset,
             $params
         );
