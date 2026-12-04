@@ -37,6 +37,7 @@ $manual = in_array($statusAtual, ['disponivel', 'danificado', 'perdido'], true) 
         <div>
             <label class="block text-sm font-medium mb-1">Código de barras</label>
             <input name="codigo_barras" value="<?= biblioteca_h($exemplar['codigo_barras'] ?? '') ?>" class="w-full px-4 py-2 border border-gray-300 rounded-lg">
+            <?php $campoCamera = 'codigo_barras'; require __DIR__ . '/_camera.php'; ?>
         </div>
         <div>
             <label class="block text-sm font-medium mb-1">Localização</label>

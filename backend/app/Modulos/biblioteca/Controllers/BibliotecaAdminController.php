@@ -43,6 +43,22 @@ class BibliotecaAdminController extends \App\Painel\Admin\Controllers\AdminBaseC
         ]);
     }
 
+    public function identificar(): void
+    {
+        if (!$this->pronto('biblioteca_acervo', 'cadastrar') || !$this->csrfOk()) {
+            $this->json(['erro' => 'Atualize a página e tente de novo.'], 403);
+            return;
+        }
+        try {
+            $servico = new \App\Modulos\Biblioteca\Services\IdentificacaoLivro();
+            $this->json($servico->identificar(trim((string) ($_POST['isbn'] ?? '')), $_FILES['foto'] ?? null));
+        } catch (\InvalidArgumentException $e) {
+            $this->json(['erro' => $e->getMessage()], 422);
+        } catch (\Throwable $e) {
+            $this->json(['erro' => 'Consulta indisponível. Tente o ISBN ou preencha manualmente.'], 503);
+        }
+    }
+
     public function obraForm($id = null): void
     {
         $id = (int) $id;

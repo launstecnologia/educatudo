@@ -286,6 +286,17 @@ class BibliotecaModel
         return is_array($row) ? $row : null;
     }
 
+    public function exemplarUnicoPorCodigo(string $codigo): ?int
+    {
+        $itens = $this->db->fetchAll(
+            'SELECT id FROM biblioteca_exemplares WHERE ativo = 1
+             AND (tombo = :tombo OR codigo_barras = :barras) LIMIT 2',
+            ['tombo' => $codigo, 'barras' => $codigo]
+        );
+
+        return count($itens) === 1 ? (int) $itens[0]['id'] : null;
+    }
+
     public function obterExemplarPorCodigo(string $codigo, bool $travar = false): ?array
     {
         $sql = 'SELECT ex.*, o.titulo AS obra_titulo, o.ativo AS obra_ativa
@@ -707,7 +718,7 @@ class BibliotecaModel
         [$where, $params] = $this->whereEmprestimos($filtros);
 
         return $this->db->fetchAll(
-            'SELECT em.*, ex.tombo, o.titulo, o.capa, ' . $this->selectNomeLeitor() . ',
+            'SELECT em.*, ex.obra_id, ex.tombo, o.titulo, o.capa, ' . $this->selectNomeLeitor() . ',
                     t.id AS turma_id, t.nome AS turma_nome
              FROM biblioteca_emprestimos em
              INNER JOIN biblioteca_exemplares ex ON ex.id = em.exemplar_id
@@ -728,6 +739,10 @@ class BibliotecaModel
         if (!empty($filtros['status'])) {
             $where[] = 'r.status = :status';
             $params['status'] = $filtros['status'];
+        }
+        if (!empty($filtros['exemplar_id'])) {
+            $where[] = 'r.exemplar_id = :exemplar_id';
+            $params['exemplar_id'] = (int) $filtros['exemplar_id'];
         }
         if (!empty($filtros['obra_id'])) {
             $where[] = 'r.obra_id = :obra_id';
@@ -877,15 +892,15 @@ class BibliotecaModel
         $juncao = $this->joinsLeitor();
 
         return $this->db->fetchAll(
-            'SELECT tipo, quando, titulo, nome FROM (
-                SELECT \'emprestimo\' AS tipo, em.emprestado_em AS quando, o.titulo AS titulo, ' . $nome . ' AS nome
+            'SELECT tipo, quando, titulo, nome, reserva_id FROM (
+                SELECT \'emprestimo\' AS tipo, em.emprestado_em AS quando, o.titulo AS titulo, ' . $nome . ' AS nome, NULL AS reserva_id
                 FROM biblioteca_emprestimos em
                 INNER JOIN biblioteca_exemplares ex ON ex.id = em.exemplar_id
                 INNER JOIN biblioteca_obras o ON o.id = ex.obra_id
                 INNER JOIN biblioteca_leitores l ON l.id = em.leitor_id
                 ' . $juncao . '
                 UNION ALL
-                SELECT \'devolucao\', em.devolvido_em, o.titulo, ' . $nome . '
+                SELECT \'devolucao\', em.devolvido_em, o.titulo, ' . $nome . ', NULL
                 FROM biblioteca_emprestimos em
                 INNER JOIN biblioteca_exemplares ex ON ex.id = em.exemplar_id
                 INNER JOIN biblioteca_obras o ON o.id = ex.obra_id
@@ -893,7 +908,8 @@ class BibliotecaModel
                 ' . $juncao . '
                 WHERE em.devolvido_em IS NOT NULL
                 UNION ALL
-                SELECT \'reserva\', r.criado_em, o.titulo, ' . $nome . '
+                SELECT \'reserva\', r.criado_em, o.titulo, ' . $nome . ',
+                       CASE WHEN r.status = \'disponibilizada\' THEN r.id END
                 FROM biblioteca_reservas r
                 INNER JOIN biblioteca_obras o ON o.id = r.obra_id
                 INNER JOIN biblioteca_leitores l ON l.id = r.leitor_id
@@ -1039,6 +1055,10 @@ class BibliotecaModel
         $params = [];
         if (empty($filtros['incluir_inativas'])) {
             $where[] = 'o.ativo = 1';
+        }
+        if (isset($filtros['obra_id'])) {
+            $where[] = 'o.id = :obra_id';
+            $params['obra_id'] = (int) $filtros['obra_id'];
         }
         if (!empty($filtros['categoria_id'])) {
             $where[] = 'o.categoria_id = :categoria_id';

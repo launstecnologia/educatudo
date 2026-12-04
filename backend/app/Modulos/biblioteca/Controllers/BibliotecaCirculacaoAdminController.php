@@ -98,6 +98,49 @@ class BibliotecaCirculacaoAdminController extends \App\Painel\Admin\Controllers\
         $this->json(['itens' => $itens]);
     }
 
+    public function retirada(): void
+    {
+        if (!$this->pronto('biblioteca_circulacao', 'cadastrar') || !$this->pronto('biblioteca_reservas')) {
+            return;
+        }
+        $servico = $this->circulacao();
+        $id = (int) ($_GET['reserva'] ?? 0);
+        $codigo = '';
+        $erro = '';
+        $reserva = null;
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            if (!$this->csrfOk()) {
+                $this->redirect('/admin/biblioteca/retirada');
+                return;
+            }
+            $codigo = strtoupper(trim((string) ($_POST['codigo'] ?? '')));
+            if (isset($_POST['confirmar'])) {
+                $resultado = $servico->liberarRetirada((int) $_POST['confirmar'], $codigo, $this->operadorId());
+                if (!empty($resultado['ok'])) {
+                    $this->concluir($resultado, 'Empréstimo registrado. Devolução até ' . date('d/m/Y', strtotime($resultado['previsto_para'])) . '.', '/admin/biblioteca/emprestimos');
+                    return;
+                }
+                $erro = $resultado['erro'];
+            } else {
+                $modelo = $servico->model();
+                $exemplar = $codigo !== '' ? $modelo->exemplarUnicoPorCodigo($codigo) : null;
+                if ($exemplar) {
+                    $linhas = $modelo->listarReservas(['exemplar_id' => $exemplar, 'status' => 'disponibilizada'], 2, 0);
+                    if (count($linhas) === 1 && (!$id || $id === (int) $linhas[0]['id']) && $linhas[0]['expira_em'] >= date('Y-m-d H:i:s')) {
+                        $reserva = $linhas[0];
+                    }
+                }
+                if (!$reserva) {
+                    $erro = 'Nenhuma reserva pronta corresponde a esta etiqueta. Confira o tombo e o prazo de retirada.';
+                }
+            }
+        }
+        $this->viewWithLayout('admin', 'admin/biblioteca/retirada', $this->dados('Liberar retirada', 'biblioteca_reservas') + [
+            'reserva' => $reserva, 'codigo' => $codigo, 'erro' => $erro, 'reservaId' => $id,
+            'previsto' => $servico->sugerirPrevistoPara(),
+        ]);
+    }
+
     public function salvarEmprestimo(): void
     {
         if (!$this->pronto('biblioteca_circulacao', 'cadastrar') || !$this->csrfOk()) {
@@ -113,7 +156,8 @@ class BibliotecaCirculacaoAdminController extends \App\Painel\Admin\Controllers\
         $exemplar = $exemplarId > 0 ? $model->obterExemplar($exemplarId) : null;
         if ($exemplar === null) {
             $codigo = strtoupper(trim((string) ($_POST['codigo'] ?? '')));
-            $exemplar = $codigo !== '' ? $model->obterExemplarPorCodigo($codigo) : null;
+            $codigoId = $codigo !== '' ? $model->exemplarUnicoPorCodigo($codigo) : null;
+            $exemplar = $codigoId ? $model->obterExemplar($codigoId) : null;
         }
         if ($exemplar === null) {
             $this->setFlashMessage('Selecione um exemplar disponível pelo tombo ou pela busca.', 'error');

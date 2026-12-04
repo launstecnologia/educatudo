@@ -102,6 +102,7 @@ $label = 'block text-sm font-medium text-gray-700 mb-1';
                         <label for="emprestimo_busca_exemplar" class="<?= $label ?>">Buscar tombo, código ou título <span class="text-red-500">*</span></label>
                         <input type="search" id="emprestimo_busca_exemplar" autocomplete="off" placeholder="Ex.: tombo ou nome da obra"
                                class="<?= $campo ?>">
+            <?php $campoCamera = 'emprestimo_busca_exemplar'; require __DIR__ . '/_camera.php'; ?>
                     </div>
                     <div id="emprestimo_exemplar_escolhido" class="hidden rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-900"></div>
                     <div id="emprestimo_exemplar_resultados" class="hidden overflow-hidden rounded-xl border border-gray-200 bg-white divide-y divide-gray-100"></div>

@@ -6,6 +6,9 @@
  */
 
 $router->get('/admin/biblioteca', 'Modulos/biblioteca/BibliotecaAdminController@index');
+$router->post('/admin/biblioteca/identificar', 'Modulos/biblioteca/BibliotecaAdminController@identificar');
+$router->get('/admin/biblioteca/retirada', 'Modulos/biblioteca/BibliotecaCirculacaoAdminController@retirada');
+$router->post('/admin/biblioteca/retirada', 'Modulos/biblioteca/BibliotecaCirculacaoAdminController@retirada');
 $router->get('/admin/biblioteca/acervo', 'Modulos/biblioteca/BibliotecaAdminController@acervo');
 $router->get('/admin/biblioteca/acervo/nova', 'Modulos/biblioteca/BibliotecaAdminController@obraForm');
 $router->post('/admin/biblioteca/acervo/salvar', 'Modulos/biblioteca/BibliotecaAdminController@salvarObra');

@@ -25,6 +25,21 @@ class BibliotecaCirculacaoService
         return $this->vencimento($inicio, $this->model->config());
     }
 
+    public function liberarRetirada(int $reservaId, string $codigo, int $operadorId): array
+    {
+        $codigo = strtoupper(trim($codigo));
+        $reserva = $this->model->obterReserva($reservaId);
+        if (!$reserva || $reserva['status'] !== 'disponibilizada') {
+            return ['ok' => false, 'erro' => 'A reserva não está pronta para retirada.'];
+        }
+        $id = (int) $reserva['exemplar_id'];
+        if (!$codigo || $this->model->exemplarUnicoPorCodigo($codigo) !== $id) {
+            return ['ok' => false, 'erro' => 'Código incorreto ou ambíguo. Leia a etiqueta do exemplar reservado.'];
+        }
+
+        return $this->emprestar($id, (int) $reserva['leitor_id'], $operadorId, 'admin', false, '', null, $reservaId, $codigo);
+    }
+
     public function emprestar(
         int $exemplarId,
         int $leitorId,
@@ -32,11 +47,13 @@ class BibliotecaCirculacaoService
         string $operadorTipo,
         bool $excecao,
         string $motivo,
-        ?string $previstoPara = null
+        ?string $previstoPara = null,
+        ?int $reservaId = null,
+        ?string $codigoLido = null
     ): array {
         $this->expirarReservas();
 
-        return $this->transacao(function () use ($exemplarId, $leitorId, $operadorId, $operadorTipo, $excecao, $motivo, $previstoPara) {
+        return $this->transacao(function () use ($exemplarId, $leitorId, $operadorId, $operadorTipo, $excecao, $motivo, $previstoPara, $reservaId, $codigoLido) {
             $exemplar = $this->model->obterExemplar($exemplarId, true);
             if ($exemplar === null || (int) $exemplar['ativo'] !== 1) {
                 throw new BibliotecaOperacaoException('Exemplar não encontrado.');
@@ -98,6 +115,15 @@ class BibliotecaCirculacaoService
                 if ($primeiroAguardando !== null && (int) $primeiroAguardando['leitor_id'] === $leitorId) {
                     $reservaParaAtender = $primeiroAguardando;
                 }
+            }
+
+            if ($reservaId !== null && (
+                !$seguraEste || $exemplar['status'] !== 'reservado'
+                || (int) $reservaDesteExemplar['id'] !== $reservaId
+                || (string) $reservaDesteExemplar['expira_em'] < date('Y-m-d H:i:s')
+                || !in_array($codigoLido, [strtoupper($exemplar['tombo']), strtoupper($exemplar['codigo_barras'] ?? '')], true)
+            )) {
+                throw new BibliotecaOperacaoException('Reserva ou etiqueta alterada. Confira novamente o exemplar.');
             }
 
             $previsto = $this->normalizarPrevisto($previstoPara, $hoje, $config);

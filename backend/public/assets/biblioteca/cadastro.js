@@ -1,0 +1,75 @@
+(() => {
+    const painel = document.getElementById('identificar-livro');
+    if (!painel) return;
+    const form = painel.closest('form');
+    const campos = form.elements;
+    const foto = painel.querySelector('input');
+    const previa = painel.querySelector('img');
+    const aviso = painel.querySelector('[role=status]');
+    const buscar = document.getElementById('buscar-isbn');
+    const preenchidos = new Map();
+    let versao = 0;
+    async function preparar(arquivo) {
+        const imagem = new Image();
+        imagem.src = URL.createObjectURL(arquivo);
+        try {
+            await imagem.decode();
+            const escala = Math.min(1, 1600 / Math.max(imagem.width, imagem.height));
+            const tela = document.createElement('canvas');
+            tela.width = Math.round(imagem.width * escala);
+            tela.height = Math.round(imagem.height * escala);
+            tela.getContext('2d').drawImage(imagem, 0, 0, tela.width, tela.height);
+            const blob = await new Promise(ok => tela.toBlob(ok, 'image/jpeg', 0.84));
+            if (!blob || blob.size > 2097152) throw Error('Escolha uma foto menor.');
+            return new File([blob], 'capa.jpg', {type:'image/jpeg'});
+        } finally { URL.revokeObjectURL(imagem.src); }
+    }
+    async function consultar(arquivo) {
+        const atual = ++versao;
+        aviso.textContent = arquivo ? 'Identificando a capa…' : 'Pesquisando ISBN…';
+        const dados = new FormData();
+        dados.set('_token', campos._token.value);
+        try {
+            if (arquivo) {
+                const capa = await preparar(arquivo);
+                if (atual !== versao) return;
+                const lista = new DataTransfer();
+                lista.items.add(capa);
+                campos.capa.files = lista.files;
+                if (previa.src) URL.revokeObjectURL(previa.src);
+                previa.src = URL.createObjectURL(capa);
+                previa.hidden = false;
+                dados.set('foto', capa);
+            } else {
+                dados.set('isbn', campos.isbn.value);
+            }
+            const resposta = await fetch(painel.dataset.url, {method:'POST', body:dados, headers:{Accept:'application/json'}});
+            const json = await resposta.json();
+            if (atual !== versao) return;
+            if (json.erro) { aviso.textContent = json.erro; return; }
+            for (const [nome, valor] of Object.entries(json.dados)) {
+                const campo = campos.namedItem(nome);
+                if (!campo || (campo.value && campo.value !== preenchidos.get(nome))) continue;
+                if (nome === 'categoria_nome' || nome === 'editora_nome') {
+                    const seletor = campos.namedItem(nome.replace('_nome','_id'));
+                    if (Number(seletor.value)) continue;
+                    const opcao = [...seletor.options].find(o => o.text.trim().toLowerCase() === String(valor).toLowerCase());
+                    if (opcao) { seletor.value = opcao.value; continue; }
+                }
+                campo.value = valor;
+                preenchidos.set(nome, campo.value);
+            }
+            aviso.textContent = json.fonte + '. Confira os dados antes de salvar.';
+        } catch {
+            if (atual === versao) aviso.textContent = 'Não foi possível analisar. Tente outra foto ou pesquise pelo ISBN.';
+        }
+    }
+    painel.querySelector('[data-foto]').onclick = () => { foto.setAttribute('capture','environment'); foto.click(); };
+    painel.querySelector('[data-arquivo]').onclick = () => { foto.removeAttribute('capture'); foto.click(); };
+    foto.onchange = () => { if (foto.files[0]) consultar(foto.files[0]); foto.value = ''; };
+    buscar.onclick = () => consultar();
+    campos.isbn.addEventListener('leitura-biblioteca', () => consultar());
+    campos.isbn.addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); consultar(); }
+    });
+})();

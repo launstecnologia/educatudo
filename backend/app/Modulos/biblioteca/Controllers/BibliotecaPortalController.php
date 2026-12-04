@@ -45,11 +45,13 @@ abstract class BibliotecaPortalController extends \App\Core\BaseController
         $leitor = $this->leitorAtual();
         $filtros = ['q' => str_replace(['%', '_'], '', trim((string) ($_GET['q'] ?? ''))), 'categoria_id' => (int) ($_GET['categoria_id'] ?? 0)];
         $model = $this->catalogo->model();
-        $total = $model->contarObras($filtros);
+        $detalhe = isset($_GET['obra']);
+        $consulta = $detalhe ? ['obra_id' => (int) $_GET['obra']] : $filtros;
+        $total = $model->contarObras($consulta);
         $porPagina = 12;
         $paginas = max(1, (int) ceil($total / $porPagina));
         $page = max(1, min((int) ($_GET['page'] ?? 1), $paginas));
-        $obras = $model->listarObras($filtros, $porPagina, ($page - 1) * $porPagina);
+        $obras = $model->listarObras($consulta, $porPagina, ($page - 1) * $porPagina);
         $flash = $this->getFlashMessage();
         $this->viewWithLayout($this->layout(), $this->viewPortal(), [
             'title' => 'Biblioteca - EducaTudo',
@@ -60,6 +62,9 @@ abstract class BibliotecaPortalController extends \App\Core\BaseController
             'flash_type' => $flash['type'] ?? 'info',
             'base_url' => $this->baseUrl(),
             'obras' => $obras,
+            'detalhe' => $detalhe,
+            'origemMeus' => ($_GET['origem'] ?? '') === 'meus',
+            'paginaOrigem' => max(1, (int) ($_GET['page'] ?? 1)),
             'categorias' => $model->categorias(),
             'filtros' => $filtros,
             'pagination' => ['page' => $page, 'total_pages' => $paginas, 'total' => $total],

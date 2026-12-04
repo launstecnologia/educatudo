@@ -36,6 +36,9 @@ include __DIR__ . '/_cabecalho.php';
                 <td class="px-4 py-3"><?= biblioteca_badge((string) $reserva['status']) ?></td>
                 <td class="px-4 py-3"><?= biblioteca_data($reserva['expira_em']) ?></td>
                 <td class="px-4 py-3">
+                    <?php if ($reserva['status'] === 'disponibilizada'): ?>
+                        <a class="inline-block btn-primary-custom rounded-lg px-3 py-2 text-sm" href="<?= biblioteca_h($base . '/admin/biblioteca/retirada?reserva=' . (int) $reserva['id']) ?>">Liberar retirada</a>
+                    <?php endif; ?>
                     <?php if (in_array($reserva['status'], ['aguardando', 'disponibilizada'], true)): ?>
                     <form method="post" action="<?= biblioteca_h($base . '/admin/biblioteca/reservas/' . (int) $reserva['id'] . '/cancelar') ?>">
                         <input type="hidden" name="_token" value="<?= biblioteca_h($csrf_token) ?>">

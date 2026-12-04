@@ -3,8 +3,16 @@ require_once __DIR__ . '/_ui.php';
 $base = defined('URL') ? URL : '';
 $destino = $base . ($base_url ?? '/biblioteca');
 $aba = $aba ?? 'catalogo';
+$detalhe = $detalhe ?? false;
+$consultaOrigem = array_filter($filtros ?? []) + ['page' => $paginaOrigem ?? $pagination['page'] ?? 1];
 ?>
 <div class="w-full biblioteca-portal">
+    <style>
+        .biblioteca-portal .cartao-obra {position:relative}
+        .biblioteca-portal .abrir-obra::after {content:"";position:absolute;inset:0;border-radius:14px}
+        .biblioteca-portal .abrir-obra:hover::after,.biblioteca-portal .abrir-obra:focus-visible::after {box-shadow:0 0 0 2px #53769a}
+        .biblioteca-portal .cartao-obra button,.biblioteca-portal .cartao-obra a.acao {position:relative;z-index:1}
+    </style>
     <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
         <div class="flex items-center gap-3">
             <span class="bg-primary rounded-xl p-3 text-white">
@@ -67,10 +75,10 @@ $aba = $aba ?? 'catalogo';
                         $prazo = $item['previsto_para'] ?? '';
                         $atrasado = $status === 'ativo' && $prazo && $prazo < ($hoje ?? date('Y-m-d'));
                     ?>
-                        <article class="movimento">
+                        <article class="movimento cartao-obra">
                             <div class="mini"><?= biblioteca_miniatura($item) ?></div>
                             <div class="min-w-0 flex-1">
-                                <h3 class="font-semibold text-gray-900 text-lg"><?= biblioteca_h($item['titulo']) ?></h3>
+                                <h3 class="font-semibold text-gray-900 text-lg"><a class="abrir-obra" href="<?= biblioteca_h($destino . '?origem=meus&obra=' . (int) $item['obra_id']) ?>"><?= biblioteca_h($item['titulo']) ?></a></h3>
                                 <div class="mt-1">
                                     <?php if ($status === 'disponibilizada'): ?>
                                         <span class="rounded-full px-2 py-1 text-xs font-semibold bg-green-100 text-green-800">Pronto para retirada</span>
@@ -116,10 +124,16 @@ $aba = $aba ?? 'catalogo';
         <?php
         $podeReservar = !empty($leitor['ativo']) && \App\Modulos\Biblioteca\Services\BibliotecaRegras::reservaHabilitada($config ?? [], (string) $leitor['tipo_referencia']);
         ?>
+        <?php if ($detalhe): ?>
+            <a class="inline-block mb-4 text-accent font-medium" href="<?= biblioteca_h($destino . (!empty($origemMeus) ? '/meus' : '?' . http_build_query($consultaOrigem))) ?>">
+                ← <?= !empty($origemMeus) ? 'Voltar às reservas e empréstimos' : 'Voltar ao catálogo' ?>
+            </a>
+        <?php else: ?>
         <form method="get" role="search" class="mb-5 flex gap-2 rounded-xl bg-white p-3 shadow-sm">
             <input type="search" name="q" aria-label="Buscar no acervo" value="<?= biblioteca_h($filtros['q'] ?? '') ?>" placeholder="Título, autor ou ISBN" class="min-w-0 flex-1 px-4 py-2 border border-gray-300 rounded-lg">
             <button class="px-5 py-2 rounded-lg bg-primary text-white font-medium" type="submit">Buscar</button>
         </form>
+        <?php endif; ?>
         <?php if (!$podeReservar && !empty($leitor['ativo'])): ?>
             <p class="mb-4 text-sm">A escola desativou as reservas para seu perfil.</p>
         <?php endif; ?>
@@ -131,6 +145,11 @@ $aba = $aba ?? 'catalogo';
             .biblioteca-portal .ficha {flex:1;min-width:0;overflow-wrap:anywhere}
             .biblioteca-portal .acao {display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:8px 16px;border-radius:9px;font-size:14px;font-weight:600}
             .biblioteca-portal .acao:hover {filter:brightness(1.15)}
+            .biblioteca-portal .livro.detalhes {align-items:flex-start;gap:28px;padding:clamp(18px,3vw,36px)}
+            .biblioteca-portal .detalhes .capa {width:clamp(150px,20vw,240px)}
+            .biblioteca-portal .detalhes dl {display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));margin:20px 0;padding:16px 0;border-block:1px solid #e2e8f0}
+            .biblioteca-portal .detalhes dt {color:#64748b;font-size:13px}
+            @media(max-width:640px){.biblioteca-portal .livro.detalhes{flex-direction:column;gap:16px}.biblioteca-portal .detalhes .capa{align-self:center}.biblioteca-portal .detalhes .ficha{width:100%}}
             @media(max-width:480px){.biblioteca-portal .livro{padding:12px;gap:12px}}
         </style>
         <div class="estante">
@@ -141,11 +160,25 @@ $aba = $aba ?? 'catalogo';
                 $livres = (int) ($obra['disponiveis'] ?? 0);
                 $total = (int) ($obra['exemplares'] ?? 0);
             ?>
-                <article class="livro bg-white rounded-xl shadow-sm">
+                <article class="livro bg-white rounded-xl shadow-sm <?= $detalhe ? 'detalhes' : 'cartao-obra' ?>">
                     <div class="capa"><?= biblioteca_miniatura($obra) ?></div>
                     <div class="ficha">
-                        <h2 class="font-semibold text-lg text-gray-900"><?= biblioteca_h($obra['titulo']) ?></h2>
-                        <p class="text-sm text-gray-500"><?= biblioteca_h($obra['autores']) ?></p>
+                        <?php if ($detalhe): ?>
+                            <h2 class="text-2xl font-bold text-gray-900"><?= biblioteca_h($obra['titulo']) ?></h2>
+                            <?php if (!empty($obra['subtitulo'])): ?><p><?= biblioteca_h($obra['subtitulo']) ?></p><?php endif; ?>
+                            <p class="mt-1 text-gray-600"><?= biblioteca_h($obra['autores'] ?: 'Autoria não informada') ?></p>
+                            <h3 class="mt-5 mb-2 font-semibold">Sinopse</h3>
+                            <p class="text-gray-700 leading-relaxed"><?= nl2br(biblioteca_h(trim((string) ($obra['descricao'] ?? '')) ?: 'Sinopse ainda não cadastrada.')) ?></p>
+                            <dl>
+                                <?php foreach (['categoria_nome'=>'Categoria', 'editora_nome'=>'Editora', 'edicao'=>'Edição', 'ano_publicacao'=>'Ano', 'paginas'=>'Páginas', 'idioma'=>'Idioma', 'isbn'=>'ISBN', 'colecao'=>'Coleção', 'volume'=>'Volume'] as $campo => $rotulo):
+                                    if (empty($obra[$campo])) continue; ?>
+                                    <div><dt><?= $rotulo ?></dt><dd class="font-medium"><?= biblioteca_h($obra[$campo]) ?></dd></div>
+                                <?php endforeach; ?>
+                            </dl>
+                        <?php else: ?>
+                            <h2 class="font-semibold text-lg text-gray-900"><a class="abrir-obra" href="<?= biblioteca_h($destino . '?' . http_build_query(['obra' => (int) $obra['id']] + $consultaOrigem)) ?>"><?= biblioteca_h($obra['titulo']) ?></a></h2>
+                            <p class="text-sm text-gray-500"><?= biblioteca_h($obra['autores']) ?></p>
+                        <?php endif; ?>
                         <?php if ($ativa): ?>
                             <?php if ($ativa['status'] === 'disponibilizada'): ?>
                                 <p class="mt-3 text-sm font-semibold text-green-800">Pronto para retirada</p>
@@ -155,18 +188,23 @@ $aba = $aba ?? 'catalogo';
                             <?php else: ?>
                                 <p class="mt-3 text-sm font-semibold text-amber-800">Sua posição na fila: <?= (int) $ativa['posicao'] ?>ª</p>
                             <?php endif; ?>
-                            <a class="acao mt-3 border text-accent" href="<?= biblioteca_h($destino . '/meus') ?>">Ver reserva</a>
+                            <?php if ($detalhe): ?>
+                                <a class="acao mt-3 border text-accent" href="<?= biblioteca_h($destino . '/meus') ?>">Ver reserva</a>
+                            <?php endif; ?>
                         <?php else: ?>
                             <p class="mt-3 text-sm font-medium <?= $livres ? 'text-green-800' : 'text-gray-500' ?>">
                                 <?= $livres ? ($livres === 1 ? '1 exemplar disponível' : $livres . ' exemplares disponíveis') : ($total ? 'Todos os exemplares estão ocupados' : 'Sem exemplares') ?>
                             </p>
-                            <?php if ($podeReservar && $total): ?>
+                            <?php if ($detalhe && $podeReservar && $total): ?>
                                 <form method="post" action="<?= biblioteca_h($destino . '/reservas') ?>" class="mt-3">
                                     <input type="hidden" name="_token" value="<?= biblioteca_h($csrf_token) ?>">
                                     <input type="hidden" name="obra_id" value="<?= (int) $obra['id'] ?>">
                                     <button class="acao bg-primary text-white" type="submit"><?= $livres ? 'Reservar livro' : 'Entrar na fila' ?></button>
                                 </form>
                             <?php endif; ?>
+                        <?php endif; ?>
+                        <?php if (!$detalhe): ?>
+                            <a class="acao mt-3 bg-primary text-white" href="<?= biblioteca_h($destino . '?' . http_build_query(['obra' => (int) $obra['id']] + $consultaOrigem)) ?>">Detalhes</a>
                         <?php endif; ?>
                     </div>
                 </article>

@@ -165,7 +165,10 @@ $trilhaItens = \App\Helpers\TrilhaAdmin::montar('', '', $trilha);
                         </span>
                     </td>
                     <td class="px-5 py-3 text-gray-800"><?= biblioteca_h($linha['titulo'] ?? '') ?></td>
-                    <td class="px-5 py-3"><span class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium <?= biblioteca_h($selo[1]) ?>"><?= biblioteca_h($selo[0]) ?></span></td>
+                    <td class="px-5 py-3"><span class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium <?= biblioteca_h($selo[1]) ?>"><?= biblioteca_h($selo[0]) ?></span>
+                    <?php if (!empty($linha['reserva_id'])): ?>
+                        <a class="inline-block btn-primary-custom rounded-lg px-3 py-2 text-sm" href="<?= biblioteca_h($base . '/admin/biblioteca/retirada?reserva=' . (int) $linha['reserva_id']) ?>">Liberar retirada</a>
+                    <?php endif; ?></td>
                     <td class="px-5 py-3 text-gray-500"><?= $quando ? date('d/m/Y · H:i', $quando) : '—' ?></td>
                 </tr>
             <?php endforeach; endif; ?>

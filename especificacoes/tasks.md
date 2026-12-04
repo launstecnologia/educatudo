@@ -199,3 +199,7 @@
 ## Biblioteca — 04/12/2026
 - Vincular indicadores às consultas filtradas e alternar miniaturas/lista no acervo.
 - Armazenar capas por escola no serviço de mídia. Exibir catálogo, reservas, histórico e aviso de atraso do próprio leitor nos portais de aluno e professor.
+
+## Biblioteca — leitura pelo celular e retirada
+- Conferir tombo ou código do exemplar reservado antes de emprestar ao leitor da reserva.
+- QR administrativo para câmera, cadastro por foto com IA e consulta bibliográfica, leitura de ISBN, etiquetas e empréstimos. Revisar antes de gravar.
