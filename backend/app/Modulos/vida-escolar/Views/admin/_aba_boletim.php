@@ -601,7 +601,7 @@ $rotuloAbaFicha = static function (array $f): array {
                                 continue;
                             }
                             $notaPeriodo = ($celLayout['nota'] === null || $celLayout['nota'] === '') ? null : (float) $celLayout['nota'];
-                            if (isset($servicoColag) && $resultadosColag !== []) {
+                            if (($celLayout['origem'] ?? '') !== 'externa' && isset($servicoColag) && $resultadosColag !== []) {
                                 $notaColagPeriodo = $servicoColag->buscarResultado(
                                     $resultadosColag,
                                     $numCel,
@@ -653,7 +653,7 @@ $rotuloAbaFicha = static function (array $f): array {
                                         $c['nota'] = null;
                                         $c['status'] = 'fechada';
                                     }
-                                } elseif ($peca === 'media' && $periodoCol > 0 && isset($servicoColag) && $resultadosColag !== []) {
+                                } elseif ($peca === 'media' && $periodoCol > 0 && (!is_array($c) || ($c['origem'] ?? '') !== 'externa') && isset($servicoColag) && $resultadosColag !== []) {
                                     $notaColag = $servicoColag->buscarResultado(
                                         $resultadosColag,
                                         $periodoCol,
@@ -790,7 +790,7 @@ $rotuloAbaFicha = static function (array $f): array {
                                     $c['nota'] = null;
                                     $c['status'] = 'fechada';
                                 }
-                            } elseif (isset($servicoColag) && $resultadosColag !== []) {
+                            } elseif ((!is_array($c) || ($c['origem'] ?? '') !== 'externa') && isset($servicoColag) && $resultadosColag !== []) {
                                 $notaColag = $servicoColag->buscarResultado(
                                     $resultadosColag,
                                     (int) $p,

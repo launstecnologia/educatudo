@@ -872,13 +872,13 @@ class VidaEscolarPdfService
                     }
                 } else {
                     $origemExterna = is_array($c) && ($c['origem'] ?? '') === 'externa';
-                    $notaColag = $this->notaColag($resultadosColag, (int) $p, $materiaId, $nome);
-                    if ($notaColag !== null) {
-                        if (!is_array($c)) {
-                            $c = ['nota' => $notaColag, 'faltas' => null, 'origem' => 'colag'];
-                        } else {
-                            $c['nota'] = $notaColag;
-                            if (!$origemExterna) {
+                    if (!$origemExterna) {
+                        $notaColag = $this->notaColag($resultadosColag, (int) $p, $materiaId, $nome);
+                        if ($notaColag !== null) {
+                            if (!is_array($c)) {
+                                $c = ['nota' => $notaColag, 'faltas' => null, 'origem' => 'colag'];
+                            } else {
+                                $c['nota'] = $notaColag;
                                 $c['origem'] = 'colag';
                             }
                         }
