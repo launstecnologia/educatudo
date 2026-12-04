@@ -37,6 +37,7 @@ class MediaServeController extends BaseController
         'simulados_questoes' => 'simulados/questoes',
         'simulados_alternativas' => 'simulados/alternativas',
         'educashop' => 'educashop',
+        'biblioteca' => 'biblioteca',
     ];
 
     /** Tipos que podem aparecer em páginas públicas (login, branding). */
@@ -64,7 +65,7 @@ class MediaServeController extends BaseController
             'layout', 'dashboard_sliders', 'professores', 'avatars', 'essays_proposals',
             'redacoes', 'provas_questoes', 'chat', 'jornadas_exercicios', 'jornadas_documentos',
             'jornadas_videos', 'arquivos', 'apostilas', 'tickets', 'notifications', 'fale_com_escola',
-            'educashop',
+            'educashop', 'biblioteca',
         ];
         if ($type === '' || $key === '' || !in_array($type, $allowedTypes, true)) {
             http_response_code(400);
@@ -95,7 +96,7 @@ class MediaServeController extends BaseController
         }
 
         $config = $this->config;
-        if ($type === 'fale_com_escola') {
+        if (in_array($type, ['fale_com_escola', 'biblioteca'], true)) {
             $config['media'] = array_merge($config['media'] ?? [], ['tenant_prefix' => true]);
         }
         $resolvedTenant = strtolower(trim((string) (

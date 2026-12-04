@@ -5,7 +5,7 @@ $destino = $base . ($base_url ?? '/biblioteca');
 $aba = $aba ?? 'catalogo';
 ?>
 <div class="max-w-5xl mx-auto">
-    <div class="flex items-center justify-between gap-3 mb-4">
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
         <h1 class="text-2xl font-bold text-gray-900">Biblioteca</h1>
         <div class="flex gap-2 text-sm">
             <a class="px-3 py-1.5 rounded-full <?= $aba === 'catalogo' ? 'bg-primary text-white' : 'bg-white border' ?>" href="<?= biblioteca_h($destino) ?>">Catálogo</a>
@@ -27,7 +27,12 @@ $aba = $aba ?? 'catalogo';
             <?php foreach ($emprestimos ?? [] as $linha): ?>
                 <div class="bg-white rounded-xl shadow-sm p-4">
                     <p class="font-medium"><?= biblioteca_h($linha['titulo']) ?></p>
-                    <p class="text-sm text-gray-500">Tombo <?= biblioteca_h($linha['tombo']) ?> · devolver até <?= biblioteca_data($linha['previsto_para']) ?></p>
+                    <p class="text-sm text-gray-500">Tombo <?= biblioteca_h($linha['tombo']) ?> ·
+                        <?php if ($linha['status'] === 'devolvido' && !empty($linha['devolvido_em'])): ?>
+                            devolvido em <?= biblioteca_data($linha['devolvido_em']) ?>
+                        <?php else: ?>
+                            prazo <?= biblioteca_data($linha['previsto_para']) ?>
+                        <?php endif; ?></p>
                     <div class="mt-2"><?= biblioteca_badge((string) $linha['status'], (string) ($hoje ?? ''), (string) $linha['previsto_para']) ?></div>
                 </div>
             <?php endforeach; ?>
@@ -59,6 +64,7 @@ $aba = $aba ?? 'catalogo';
                 $posicao = $posicoes[(int) $obra['id']] ?? null;
             ?>
                 <article class="bg-white rounded-xl shadow-sm p-4">
+                    <div class="float-left mr-3"><?= biblioteca_miniatura($obra) ?></div>
                     <h2 class="font-semibold text-gray-900"><?= biblioteca_h($obra['titulo']) ?></h2>
                     <p class="text-sm text-gray-500"><?= biblioteca_h($obra['autores']) ?></p>
                     <p class="text-sm mt-2"><?= (int) ($obra['disponiveis'] ?? 0) ?> disponível(is) de <?= (int) ($obra['exemplares'] ?? 0) ?></p>
@@ -73,5 +79,6 @@ $aba = $aba ?? 'catalogo';
                 </article>
             <?php endforeach; endif; ?>
         </div>
+        <?php biblioteca_paginas($pagination ?? [], array_filter($filtros ?? [])); ?>
     <?php endif; ?>
 </div>

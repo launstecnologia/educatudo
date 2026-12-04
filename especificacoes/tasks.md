@@ -195,3 +195,7 @@
 - [x] Lançamento de notas da coordenação — baixar em Excel o histórico completo de alterações do evento pelo painel Histórico. — 2026-11-25
 
 - [x] Colag — controlar por ano e perfil a exibição das notas bimestrais e do boletim consolidado nos portais web dos alunos e responsáveis do ensino médio.
+
+## Biblioteca — 04/12/2026
+- Vincular indicadores às consultas filtradas e alternar miniaturas/lista no acervo.
+- Armazenar capas por escola no serviço de mídia. Exibir catálogo, reservas, histórico e aviso de atraso do próprio leitor nos portais de aluno e professor.

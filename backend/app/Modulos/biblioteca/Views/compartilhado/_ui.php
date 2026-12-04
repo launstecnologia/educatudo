@@ -10,6 +10,17 @@ if (!function_exists('biblioteca_h')) {
         return htmlspecialchars((string) $valor, ENT_QUOTES, 'UTF-8');
     }
 
+    function biblioteca_miniatura(array $obra): string
+    {
+        $capa = (string) ($obra['capa'] ?? '');
+        if ($capa === '') {
+            return '<span aria-hidden="true" class="inline-flex items-center justify-center rounded bg-blue-50 text-blue-900" style="width:42px;height:60px">📘</span>';
+        }
+        $url = (defined('URL') ? URL : '') . (str_starts_with($capa, '/uploads/')
+            ? $capa : '/media/serve?type=biblioteca&key=' . rawurlencode($capa));
+        return '<img src="' . biblioteca_h($url) . '" alt="" loading="lazy" width="42" height="60" class="rounded object-cover" style="width:42px;height:60px">';
+    }
+
     function biblioteca_data($valor): string
     {
         $texto = trim((string) $valor);

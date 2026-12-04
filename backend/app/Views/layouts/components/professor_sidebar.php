@@ -240,14 +240,7 @@ if (isset($user['avatar_url']) && is_string($user['avatar_url'])) {
                 </svg>
                 <span class="sidebar-text">Dashboard</span>
             </a>
-            <?php if (\App\Core\FeatureGate::isModuleEnabled('biblioteca')): ?>
-            <a href="<?= URL ?>/professor/biblioteca" class="flex items-center px-4 py-3 <?= ($current_page ?? '') === 'biblioteca' ? 'text-white bg-white/20' : 'text-purple-100 hover:bg-white/20 hover:text-white' ?> rounded-xl transition-all duration-200 hover:scale-105">
-                <svg class="w-5 h-5 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C6.477 5 2 8.477 2 12.253V19a1 1 0 001 1h5.5a1 1 0 001-1v-2.5a1 1 0 011-1H15a1 1 0 011 1V20a1 1 0 001 1H21a1 1 0 001-1v-6.747C22 8.477 17.523 5 12 5z"></path>
-                </svg>
-                <span class="sidebar-text">Biblioteca</span>
-            </a>
-            <?php endif; ?>
+            <?php include __DIR__ . '/biblioteca_portal.php'; ?>
             <?php if (\App\Core\FeatureGate::isModuleEnabled('diario_classe')): ?>
             <a href="<?= URL ?>/professor/diarios" class="flex items-center px-4 py-3 <?= ($current_page ?? '') === 'diarios_classe' ? 'text-white bg-white/20' : 'text-purple-100 hover:bg-white/20 hover:text-white' ?> rounded-xl transition-all duration-200 hover:scale-105">
                 <svg class="w-5 h-5 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -329,14 +322,7 @@ if (isset($user['avatar_url']) && is_string($user['avatar_url'])) {
                 </svg>
                 <span class="sidebar-text">Dashboard</span>
             </a>
-            <?php if (\App\Core\FeatureGate::isModuleEnabled('biblioteca')): ?>
-            <a href="<?= URL ?>/professor/biblioteca" class="flex items-center px-4 py-3 <?= ($current_page ?? '') === 'biblioteca' ? 'text-white bg-white/20' : 'text-purple-100 hover:bg-white/20 hover:text-white' ?> rounded-xl transition-all duration-200 hover:scale-105">
-                <svg class="w-5 h-5 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C6.477 5 2 8.477 2 12.253V19a1 1 0 001 1h5.5a1 1 0 001-1v-2.5a1 1 0 011-1H15a1 1 0 011 1V20a1 1 0 001 1H21a1 1 0 001-1v-6.747C22 8.477 17.523 5 12 5z"></path>
-                </svg>
-                <span class="sidebar-text">Biblioteca</span>
-            </a>
-            <?php endif; ?>
+            <?php include __DIR__ . '/biblioteca_portal.php'; ?>
             <a href="<?= URL ?>/professor/grade-horaria" class="flex items-center px-4 py-3 <?= ($current_page ?? '') === 'grade_horaria' ? 'text-white bg-white/20' : 'text-purple-100 hover:bg-white/20 hover:text-white' ?> rounded-xl transition-all duration-200 hover:scale-105">
                 <svg class="w-5 h-5 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path>

@@ -660,6 +660,7 @@
                     </svg>
                     <span class="sidebar-text">Grade Horária</span>
                 </a>
+                <?php include __DIR__ . '/components/biblioteca_portal.php'; ?>
                 <?php if (\App\Core\LayoutHelper::isModuleEnabled('drive')): ?>
                 <a href="<?= URL ?>/drive" class="flex items-center px-4 py-3 <?= ($current_page ?? '') === 'drive' ? 'text-white bg-white/20' : 'text-purple-100 hover:bg-white/20 hover:text-white' ?> rounded-xl transition-all duration-200 hover:scale-105">
                     <svg class="w-6 h-6 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">

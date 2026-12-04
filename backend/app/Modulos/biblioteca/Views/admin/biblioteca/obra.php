@@ -9,6 +9,8 @@ include __DIR__ . '/_cabecalho.php';
 ?>
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
     <div class="bg-white rounded-xl shadow-lg p-5 lg:col-span-2 text-sm text-gray-700 space-y-2">
+        <?= biblioteca_miniatura($obra) ?>
+        <h2 class="font-semibold"><?= biblioteca_h($obra['titulo']) ?></h2>
         <p><span class="text-gray-500">ISBN:</span> <?= biblioteca_h($obra['isbn'] ?: '—') ?></p>
         <p><span class="text-gray-500">Editora:</span> <?= biblioteca_h($obra['editora_nome'] ?: '—') ?> · <?= biblioteca_h($obra['edicao'] ?: 'sem edição') ?> · <?= biblioteca_h($obra['ano_publicacao'] ?: '—') ?></p>
         <p><span class="text-gray-500">Categoria:</span> <?= biblioteca_h($obra['categoria_nome'] ?: '—') ?></p>

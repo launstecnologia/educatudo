@@ -34,38 +34,38 @@ $trilhaItens = \App\Helpers\TrilhaAdmin::montar('', '', $trilha);
 
 
 <div class="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-    <div class="rounded-2xl border border-blue-200 bg-blue-50 p-5 shadow-sm">
+    <a href="<?= biblioteca_h($base . '/admin/biblioteca/acervo') ?>" class="block transition-shadow hover:shadow-md focus-visible:ring-2 rounded-2xl border border-blue-200 bg-blue-50 p-5 shadow-sm">
         <div class="flex items-start justify-between">
             <p class="text-sm font-semibold text-blue-900">Obras cadastradas</p>
             <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-600 text-white shadow-sm"><i class="fa-solid fa-book" aria-hidden="true"></i></span>
         </div>
         <p class="mt-3 text-3xl font-bold text-blue-950"><?= number_format($obras, 0, ',', '.') ?></p>
         <p class="mt-1 text-sm font-medium text-blue-800"><?= number_format($exemplares, 0, ',', '.') ?> exemplares</p>
-    </div>
-    <div class="rounded-2xl border border-green-200 bg-green-50 p-5 shadow-sm">
+    </a>
+    <a href="<?= biblioteca_h($base . '/admin/biblioteca/exemplares?status=disponivel') ?>" class="block transition-shadow hover:shadow-md focus-visible:ring-2 rounded-2xl border border-green-200 bg-green-50 p-5 shadow-sm">
         <div class="flex items-start justify-between">
             <p class="text-sm font-semibold text-green-900">Disponíveis</p>
             <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-green-600 text-white shadow-sm"><i class="fa-solid fa-circle-check" aria-hidden="true"></i></span>
         </div>
         <p class="mt-3 text-3xl font-bold text-green-800"><?= number_format($disponiveis, 0, ',', '.') ?></p>
         <p class="mt-1 text-sm font-medium text-green-800"><?= biblioteca_h($percentual) ?>% do acervo</p>
-    </div>
-    <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    </a>
+    <a href="<?= biblioteca_h($base . '/admin/biblioteca/emprestimos?situacao=ativo') ?>" class="block transition-shadow hover:shadow-md focus-visible:ring-2 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <div class="flex items-start justify-between">
             <p class="text-sm font-semibold text-slate-800">Empréstimos ativos</p>
             <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-700 text-white shadow-sm"><i class="fa-solid fa-right-left" aria-hidden="true"></i></span>
         </div>
         <p class="mt-3 text-3xl font-bold text-slate-900"><?= number_format($ativos, 0, ',', '.') ?></p>
         <p class="mt-1 text-sm font-medium text-slate-600"><?= $devolucoesHoje === 1 ? '1 devolução hoje' : $devolucoesHoje . ' devoluções hoje' ?></p>
-    </div>
-    <div class="rounded-2xl border border-red-200 bg-red-50 p-5 shadow-sm">
+    </a>
+    <a href="<?= biblioteca_h($base . '/admin/biblioteca/emprestimos?situacao=atrasado') ?>" class="block transition-shadow hover:shadow-md focus-visible:ring-2 rounded-2xl border border-red-200 bg-red-50 p-5 shadow-sm">
         <div class="flex items-start justify-between">
             <p class="text-sm font-semibold text-red-900">Em atraso</p>
             <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-red-600 text-white shadow-sm"><i class="fa-solid fa-clock" aria-hidden="true"></i></span>
         </div>
         <p class="mt-3 text-3xl font-bold text-red-700"><?= number_format($vencidos, 0, ',', '.') ?></p>
         <p class="mt-1 text-sm font-medium text-red-800">Necessitam atenção</p>
-    </div>
+    </a>
 </div>
 
 <div class="mb-6">

@@ -260,18 +260,16 @@ class BibliotecaCatalogoService
         if (!isset($exts[$mime])) {
             return ['ok' => false, 'erro' => 'A capa deve ser JPG, PNG ou WebP.'];
         }
-        $slug = defined('TENANT_SLUG') ? (string) TENANT_SLUG : 'escola';
-        $slug = preg_replace('/[^a-z0-9_-]/i', '', $slug) ?: 'escola';
-        $dir = dirname(__DIR__, 4) . '/public/uploads/' . $slug . '/biblioteca';
-        if (!is_dir($dir) && !mkdir($dir, 0755, true) && !is_dir($dir)) {
-            return ['ok' => false, 'erro' => 'Não foi possível guardar a capa.'];
-        }
-        $nome = 'capa_' . date('YmdHis') . '_' . bin2hex(random_bytes(4)) . '.' . $exts[$mime];
-        if (!move_uploaded_file($tmp, $dir . '/' . $nome)) {
+        $config = require dirname(__DIR__, 4) . '/config/app.php';
+        $config['media']['tenant_prefix'] = true;
+        $storage = new \App\Infra\Services\MediaStorageService($config);
+        $chave = 'capas/' . bin2hex(random_bytes(16)) . '.' . $exts[$mime];
+        if (!$storage->put('biblioteca', $chave, $tmp, $mime)) {
+            error_log('Biblioteca: falha ao armazenar capa. ' . $storage->getLastError());
             return ['ok' => false, 'erro' => 'Não foi possível guardar a capa.'];
         }
 
-        return ['ok' => true, 'caminho' => '/uploads/' . $slug . '/biblioteca/' . $nome];
+        return ['ok' => true, 'caminho' => $chave];
     }
 
     private function transacao(callable $fn): array

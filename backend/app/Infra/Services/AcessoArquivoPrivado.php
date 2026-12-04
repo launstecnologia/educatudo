@@ -37,6 +37,14 @@ class AcessoArquivoPrivado
         if (!empty($_SESSION['master_user_id']) || in_array($tipo, ['admin', 'admin_escola'], true)) {
             return true;
         }
+        if ($type === 'biblioteca') {
+            return $userId > 0 && in_array($tipo, ['aluno', 'professor'], true)
+                && \App\Core\LayoutHelper::isModuleEnabled('biblioteca')
+                && is_array(Database::getInstance()->fetch(
+                    'SELECT id FROM biblioteca_obras WHERE capa = :chave AND ativo = 1 LIMIT 1',
+                    ['chave' => $key]
+                ));
+        }
         if ($type === 'fale_com_escola') {
             return self::podeLerFaleComEscola($tipo, $userId, $key);
         }
