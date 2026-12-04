@@ -21,6 +21,10 @@ $router->get('/admin/provas/resultado-aluno/{id}/{alunoId}/historico-respostas',
 $router->get('/admin/provas/resultado-aluno/{id}/{alunoId}', 'Modulos/provas/ExamController@visualizarResultadoAluno');
 $router->post('/admin/provas/liberar-tentativa/{provaId}/{alunoId}', 'Modulos/provas/ExamController@liberarTentativa');
 $router->post('/admin/provas/validar-tentativa/{provaId}/{alunoId}', 'Modulos/provas/ExamController@validarTentativaCancelada');
+$router->post('/admin/provas/adicionar-questao/{id}', 'Modulos/provas/ExamController@adicionarQuestao');
+$router->post('/admin/provas/atualizar-questao/{id}/{questaoId}', 'Modulos/provas/ExamController@atualizarQuestao');
+$router->post('/admin/provas/remover-questao/{id}/{questaoId}', 'Modulos/provas/ExamController@removerQuestao');
+$router->post('/admin/provas/remover-questoes/{id}', 'Modulos/provas/ExamController@removerQuestoes');
 $router->get('/admin/provas/blocos', function() {
     header('Location: ' . URL . '/admin/provas');
     exit;

@@ -1,4 +1,5 @@
 
+<?php $apiProvas = rtrim((string) URL, '/') . (!empty($is_admin_edit) ? '/admin/provas' : '/professor/provas'); ?>
 <!-- Header Section -->
 <div class="mb-8">
     <div class="flex justify-between items-center">
@@ -995,7 +996,7 @@ async function importarLista(lista) {
         };
 
         try {
-            var response = await fetch('<?= URL ?>/professor/provas/adicionar-questao/<?= $prova['id'] ?>', {
+            var response = await fetch('<?= $apiProvas ?>/adicionar-questao/<?= $prova['id'] ?>', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload),
@@ -2481,7 +2482,7 @@ document.getElementById('lerImagemForm').addEventListener('submit', function(e) 
 });
 
 function salvarQuestoesTranscritas(questoes) {
-    var url = '<?= URL ?>/professor/provas/adicionar-questao/<?= (int) $prova['id'] ?>';
+    var url = '<?= $apiProvas ?>/adicionar-questao/<?= (int) $prova['id'] ?>';
     var cadeia = Promise.resolve();
     questoes.forEach(function(questao) {
         cadeia = cadeia.then(function() {
@@ -2726,7 +2727,7 @@ document.getElementById('adicionarQuestaoForm').addEventListener('submit', funct
         alternativas: formData.get('tipo') === 'multipla_escolha' ? JSON.parse(formData.get('alternativas')) : []
     };
     
-    fetch('<?= URL ?>/professor/provas/adicionar-questao/<?= $prova['id'] ?>', {
+    fetch('<?= $apiProvas ?>/adicionar-questao/<?= $prova['id'] ?>', {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
@@ -3244,7 +3245,7 @@ function removerQuestao(questaoId) {
         return;
     }
     
-    fetch('<?= URL ?>/professor/provas/remover-questao/<?= $prova['id'] ?>/' + questaoId, {
+    fetch('<?= $apiProvas ?>/remover-questao/<?= $prova['id'] ?>/' + questaoId, {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
@@ -3308,7 +3309,7 @@ function excluirQuestoesSelecionadas() {
     }
     var botao = document.getElementById('btn-excluir-questoes');
     if (botao) botao.disabled = true;
-    fetch('<?= URL ?>/professor/provas/remover-questoes/<?= (int) $prova['id'] ?>', {
+    fetch('<?= $apiProvas ?>/remover-questoes/<?= (int) $prova['id'] ?>', {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
@@ -3728,7 +3729,7 @@ document.getElementById('editarQuestaoForm').addEventListener('submit', function
         alternativas: formData.get('tipo') === 'multipla_escolha' ? JSON.parse(formData.get('alternativas')) : []
     };
     
-    fetch('<?= URL ?>/professor/provas/atualizar-questao/<?= $prova['id'] ?>/' + questaoId, {
+    fetch('<?= $apiProvas ?>/atualizar-questao/<?= $prova['id'] ?>/' + questaoId, {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
