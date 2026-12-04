@@ -20,8 +20,8 @@ try {
 }
 ?>
 <a href="<?= htmlspecialchars($urlBiblioteca, ENT_QUOTES, 'UTF-8') ?>" class="flex items-center px-4 py-3 text-white rounded-xl hover:bg-white/20 <?= ($current_page ?? '') === 'biblioteca' ? 'bg-white/20' : '' ?>">
-    <svg class="w-6 h-6 mr-3 sidebar-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-        <path stroke-width="2" stroke-linejoin="round" d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/>
+    <svg width="24" height="24" class="w-6 h-6 mr-3 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+        <path stroke-width="2" stroke-linejoin="round" d="M12 6.5C9 4 5 4 2 5v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1.5ZM12 7v13"/>
     </svg>
     <span class="sidebar-text">Biblioteca</span>
 </a>

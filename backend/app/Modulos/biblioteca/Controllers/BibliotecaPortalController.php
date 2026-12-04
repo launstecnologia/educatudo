@@ -50,12 +50,6 @@ abstract class BibliotecaPortalController extends \App\Core\BaseController
         $paginas = max(1, (int) ceil($total / $porPagina));
         $page = max(1, min((int) ($_GET['page'] ?? 1), $paginas));
         $obras = $model->listarObras($filtros, $porPagina, ($page - 1) * $porPagina);
-        $posicoes = [];
-        if ($leitor !== null) {
-            foreach ($obras as $obra) {
-                $posicoes[(int) $obra['id']] = $model->posicaoFila((int) $obra['id'], (int) $leitor['id']);
-            }
-        }
         $flash = $this->getFlashMessage();
         $this->viewWithLayout($this->layout(), $this->viewPortal(), [
             'title' => 'Biblioteca - EducaTudo',
@@ -70,7 +64,7 @@ abstract class BibliotecaPortalController extends \App\Core\BaseController
             'filtros' => $filtros,
             'pagination' => ['page' => $page, 'total_pages' => $paginas, 'total' => $total],
             'leitor' => $leitor,
-            'posicoes' => $posicoes,
+            'ativas' => $leitor ? $model->reservasAtivasDoLeitor((int) $leitor['id']) : [],
             'config' => $model->config(),
             'aba' => 'catalogo',
         ] + $this->contextoLayout());
@@ -95,7 +89,7 @@ abstract class BibliotecaPortalController extends \App\Core\BaseController
             'base_url' => $this->baseUrl(),
             'leitor' => $leitor,
             'emprestimos' => $leitor ? $model->listarEmprestimos(['leitor_id' => (int) $leitor['id'], 'hoje' => $hoje], 50, 0) : [],
-            'reservas' => $leitor ? $model->listarReservas(['leitor_id' => (int) $leitor['id']], 30, 0) : [],
+            'reservas' => $leitor ? $model->listarReservas(['portal' => true, 'leitor_id' => (int) $leitor['id']], 30, 0) : [],
             'hoje' => $hoje,
             'config' => $model->config(),
             'aba' => 'meus',

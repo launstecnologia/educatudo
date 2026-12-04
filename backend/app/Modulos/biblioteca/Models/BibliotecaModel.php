@@ -750,7 +750,9 @@ class BibliotecaModel
              LEFT JOIN biblioteca_exemplares ex ON ex.id = r.exemplar_id
              ' . $this->joinsLeitor() . '
              WHERE ' . implode(' AND ', $where) . '
-             ORDER BY r.criado_em
+             ORDER BY ' . (!empty($filtros['portal'])
+                ? "CASE WHEN r.status IN ('disponibilizada', 'aguardando') THEN 0 ELSE 1 END, r.criado_em DESC, r.id DESC"
+                : 'r.criado_em, r.id') . '
              LIMIT ' . (int) $limit . ' OFFSET ' . (int) $offset,
             $params
         );
@@ -998,20 +1000,21 @@ class BibliotecaModel
         );
     }
 
-    public function posicaoFila(int $obraId, int $leitorId): ?int
+    public function reservasAtivasDoLeitor(int $leitorId): array
     {
-        $minha = $this->reservaAtiva($obraId, $leitorId);
-        if ($minha === null) {
-            return null;
-        }
-        $row = $this->db->fetch(
-            'SELECT COUNT(*) AS n FROM biblioteca_reservas
-             WHERE obra_id = :obra AND status IN (\'aguardando\', \'disponibilizada\')
-               AND (criado_em < :criado OR (criado_em = :criado AND id <= :id))',
-            ['obra' => $obraId, 'criado' => $minha['criado_em'], 'id' => (int) $minha['id']]
+        $linhas = $this->db->fetchAll(
+            "SELECT r.obra_id, r.status, r.expira_em,
+                    CASE WHEN r.status = 'aguardando' THEN (
+                        SELECT COUNT(*) FROM biblioteca_reservas f
+                        WHERE f.obra_id = r.obra_id AND f.status = 'aguardando'
+                          AND (f.criado_em < r.criado_em OR (f.criado_em = r.criado_em AND f.id <= r.id))
+                    ) END AS posicao
+             FROM biblioteca_reservas r
+             WHERE r.leitor_id = :leitor AND r.status IN ('aguardando', 'disponibilizada')",
+            ['leitor' => $leitorId]
         );
 
-        return (int) ($row['n'] ?? 1);
+        return array_column($linhas, null, 'obra_id');
     }
 
     private function acharOuCriarCatalogo(string $tabela, string $nome): int
