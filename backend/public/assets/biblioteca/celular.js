@@ -1,18 +1,23 @@
 document.querySelectorAll('section[data-tipo]').forEach(secao => {
-    const seletor = secao.querySelector('[type=file]');
+    const seletores = secao.querySelectorAll('input[type=file]');
     const codigo = secao.querySelector('[type=text]');
     const imagem = secao.querySelector('img');
     const tirar = secao.querySelector('.tirar');
     const enviar = secao.querySelector('.enviar');
     const aviso = secao.querySelector('[role=status]');
     let foto;
-    tirar.onclick = () => seletor.click();
+    function bloquear(valor) {
+        enviar.disabled = valor;
+        seletores.forEach(campo => { campo.disabled = valor; });
+        if (codigo) codigo.disabled = valor;
+    }
     if (codigo) codigo.oninput = () => { enviar.disabled = !codigo.value.trim(); };
-    seletor.onchange = async () => {
+    async function lerFoto(evento) {
+        const seletor = evento.target;
         if (!seletor.files.length) return;
-        enviar.disabled = tirar.disabled = true;
+        bloquear(true);
         foto = null;
-        if (codigo) { codigo.value = ''; codigo.disabled = true; }
+        if (codigo) codigo.value = '';
         aviso.textContent = codigo ? 'Lendo o código…' : 'Preparando a foto…';
         if (imagem.src) URL.revokeObjectURL(imagem.src);
         imagem.src = URL.createObjectURL(seletor.files[0]);
@@ -37,17 +42,17 @@ document.querySelectorAll('section[data-tipo]').forEach(secao => {
         } catch {
             aviso.textContent = codigo ? 'Não consegui ler. Fotografe o código na horizontal ou digite os números.' : 'Tente outra foto da capa.';
         } finally {
-            tirar.disabled = false;
-            tirar.textContent = 'Tirar outra foto';
+            seletores.forEach(campo => { campo.disabled = false; });
+            tirar.querySelector('span').textContent = 'Tirar outra foto';
             if (codigo) codigo.disabled = false;
         }
-    };
+    }
+    seletores.forEach(campo => campo.addEventListener('change', lerFoto));
     enviar.onclick = async () => {
         const dados = new FormData();
         if (codigo) dados.set('codigo', codigo.value.trim());
         else dados.set('foto', foto, 'capa.jpg');
-        enviar.disabled = tirar.disabled = true;
-        if (codigo) codigo.disabled = true;
+        bloquear(true);
         aviso.textContent = 'Enviando…';
         try {
             const r = await fetch(location.pathname, {method:'POST', body:dados, credentials:'omit'});
@@ -55,11 +60,10 @@ document.querySelectorAll('section[data-tipo]').forEach(secao => {
             if (!json.ok) throw Error(json.erro);
             aviso.textContent = 'Enviado. Acompanhe o processamento no computador.';
             enviar.textContent = 'Enviado ✓';
-            tirar.hidden = true;
+            seletores.forEach(campo => { campo.closest('label').hidden = true; });
         } catch (e) {
             aviso.textContent = e.message || 'Falha no envio. Tente novamente.';
-            enviar.disabled = tirar.disabled = false;
-            if (codigo) codigo.disabled = false;
+            bloquear(false);
         }
     };
 });

@@ -9,6 +9,12 @@ small{color:#536882}section{background:white;padding:16px;border:1px solid #dce5
 button,input{font:inherit;border:1px solid #b8c7d9;border-radius:10px;background:white;color:#0b305c;padding:12px;width:100%;margin:6px 0}
 button{font-weight:600}button.enviar{background:#0b305c;color:white;border:0}button:disabled{opacity:.45}
 img{max-height:230px;max-width:100%;border-radius:10px}p{margin:8px 0} [role=status]{color:#155b48;font-size:15px}
+.tirar,.galeria{display:block;position:relative;overflow:hidden;text-align:center;color:#0b305c;cursor:pointer}
+.tirar{border:1px solid #b8c7d9;border-radius:10px;padding:12px;margin:8px 0;font-weight:600}
+.galeria{padding:9px;font-size:15px;text-decoration:underline}
+section label input[type=file]{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;border:0;opacity:0;cursor:pointer;font-size:16px}
+section label:focus-within{outline:2px solid #2563eb;outline-offset:2px}
+section label[hidden]{display:none}
 </style></head><body><main>
 <small>EDUCATUDO · BIBLIOTECA</small>
 <h1><?= htmlspecialchars($rotulo, ENT_QUOTES, 'UTF-8') ?></h1>
@@ -19,8 +25,13 @@ img{max-height:230px;max-width:100%;border-radius:10px}p{margin:8px 0} [role=sta
 <?php foreach ($modo === 'obra' ? ['codigo' => '1. Código de barras (ISBN)', 'foto' => '2. Capa do livro'] : ['codigo' => 'Etiqueta do exemplar'] as $tipo => $titulo): ?>
 <section data-tipo="<?= $tipo ?>">
     <strong><?= $titulo ?></strong>
-    <input type="file" accept="image/*" capture="environment" hidden>
-    <button type="button" class="tirar">Tirar foto</button>
+    <label class="tirar">
+        <span>Tirar foto</span>
+        <input type="file" accept="image/*" capture="environment" aria-label="Tirar foto de <?= htmlspecialchars($titulo) ?>">
+    </label>
+    <label class="galeria">Escolher foto da galeria
+        <input type="file" accept="image/*" aria-label="Escolher foto de <?= htmlspecialchars($titulo) ?>">
+    </label>
     <img hidden alt="Prévia da foto">
     <?php if ($tipo === 'codigo'): ?>
         <input type="text" aria-label="Código lido" placeholder="Código lido ou digitado" autocomplete="off" maxlength="128">
@@ -31,7 +42,7 @@ img{max-height:230px;max-width:100%;border-radius:10px}p{margin:8px 0} [role=sta
     <p role="status"></p>
 </section>
 <?php endforeach; ?>
-<script defer src="<?= htmlspecialchars(URL) ?>/assets/zxing-browser/zxing-browser.min.js"></script>
-<script defer src="<?= htmlspecialchars(URL) ?>/assets/biblioteca/celular.js"></script>
+<script <?= \App\Core\CspPolitica::attrNonce() ?> defer src="<?= htmlspecialchars(URL) ?>/assets/zxing-browser/zxing-browser.min.js"></script>
+<script <?= \App\Core\CspPolitica::attrNonce() ?> defer src="<?= htmlspecialchars(URL) ?>/assets/biblioteca/celular.js?v=2"></script>
 <?php endif; ?>
 </main></body></html>
