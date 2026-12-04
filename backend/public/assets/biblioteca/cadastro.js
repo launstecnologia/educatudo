@@ -26,6 +26,7 @@
     form.addEventListener('submit', e => {
         if (!pendentes.size) return;
         e.preventDefault();
+        mostrarPainel();
         painel.scrollIntoView({block: 'center'});
         aviso.textContent = 'Aguarde a consulta terminar antes de salvar.';
     });
@@ -57,10 +58,15 @@
             }
             if (origem === 'isbn') prioridade.add(nome);
             campo.value = valor;
+            if (nome === 'isbn') campo.dispatchEvent(new Event('input'));
             preenchidos.set(nome, campo.value);
         }
     }
+    function mostrarPainel() {
+        painel.closest('dialog')?.dispatchEvent(new Event('mostrar-identificacao'));
+    }
     async function consultar(arquivo) {
+        mostrarPainel();
         painel.querySelector("[data-edicao]")?.remove();
         const tipo = arquivo ? 'foto' : 'isbn';
         const atual = ++versoes[tipo];

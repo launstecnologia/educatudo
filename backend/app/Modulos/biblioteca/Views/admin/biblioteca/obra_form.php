@@ -11,20 +11,6 @@ $action = $editando ? $base . '/admin/biblioteca/acervo/' . (int) $obra['id'] . 
 <div class="mb-4"><a class="text-sm text-gray-600" href="<?= biblioteca_h($base . '/admin/biblioteca/acervo') ?>">← Voltar ao acervo</a></div>
 <form method="post" action="<?= biblioteca_h($action) ?>" enctype="multipart/form-data" class="bg-white rounded-xl shadow-lg p-6 w-full space-y-6">
     <input type="hidden" name="_token" value="<?= biblioteca_h($csrf_token) ?>">
-    <?php if (!$editando): ?>
-    <section id="identificar-livro" data-url="<?= biblioteca_h($base . '/admin/biblioteca/identificar') ?>" class="rounded-xl border p-4 space-y-3 bg-blue-50">
-        <h2 class="font-semibold text-lg">Cadastrar pela capa ou pelo ISBN</h2>
-        <p class="text-sm">Fotografe apenas a capa. A imagem será analisada pela IA e usada como capa do cadastro. A busca no Google Livros e na Open Library usa o ISBN ou o título e o autor.</p>
-        <div class="flex flex-wrap gap-3">
-            <button type="button" class="btn-primary-custom rounded-lg px-4 py-2" data-foto>Tirar foto da capa</button>
-            <button type="button" class="bg-white border rounded-lg px-4 py-2" data-arquivo>Escolher foto</button>
-        </div>
-        <input type="file" accept="image/*" capture="environment" hidden>
-        <img hidden width="104" alt="Prévia da capa" class="rounded-lg">
-        <p role="status" class="text-sm"></p>
-    </section>
-    <script defer src="<?= biblioteca_h($base) ?>/assets/biblioteca/cadastro.js?v=4"></script>
-    <?php endif; ?>
     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
         <div class="md:col-span-2">
             <label class="block text-sm font-medium mb-1">Título</label>
@@ -35,10 +21,65 @@ $action = $editando ? $base . '/admin/biblioteca/acervo/' . (int) $obra['id'] . 
             <input name="subtitulo" value="<?= biblioteca_h($obra['subtitulo'] ?? '') ?>" class="w-full px-4 py-2 border border-gray-300 rounded-lg">
         </div>
         <div>
-            <label class="block text-sm font-medium mb-1">ISBN</label>
-            <input name="isbn" value="<?= biblioteca_h($obra['isbn'] ?? '') ?>" class="w-full px-4 py-2 border border-gray-300 rounded-lg" placeholder="Opcional">
-            <?php if (!$editando): ?><button type="button" id="buscar-isbn" class="text-accent text-sm mt-2">Pesquisar ISBN</button><?php endif; ?>
-            <?php $campoCamera = 'isbn'; require __DIR__ . '/_camera.php'; ?>
+            <label for="isbn" class="block text-sm font-medium mb-1">ISBN</label>
+            <div class="flex gap-2">
+                <input id="isbn" name="isbn" value="<?= biblioteca_h($obra['isbn'] ?? '') ?>" class="flex-1 min-w-0 px-4 py-2 border border-gray-300 rounded-lg" placeholder="Opcional">
+                <button type="button" id="abrir-identificacao" aria-haspopup="dialog" aria-controls="painel-identificacao" class="btn-primary-custom rounded-lg px-3 py-2 text-sm inline-flex items-center gap-2">
+                    <svg class="w-5 h-5" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                        <path d="M3 8V3h5m8 0h5v5M3 16v5h5m8 0h5v-5M6 8v8m4-8v8m3-8v8m4-8v8"/>
+                    </svg>
+                    <?= $editando ? 'Ler ISBN' : 'Identificar' ?>
+                </button>
+            </div>
+            <dialog id="painel-identificacao" aria-labelledby="titulo-identificacao">
+                <header class="flex items-center justify-between gap-3 border-b p-5">
+                    <h2 id="titulo-identificacao" class="text-xl font-semibold"><?= $editando ? 'Ler ISBN' : 'Identificar livro' ?></h2>
+                    <button type="button" data-fechar aria-label="Fechar painel" class="rounded-lg px-3 py-2 text-xl">×</button>
+                </header>
+                <div class="conteudo-identificacao p-5 space-y-5">
+                    <section>
+                        <label for="isbn-painel" class="block font-semibold mb-2">ISBN</label>
+                        <div class="flex gap-2">
+                            <input id="isbn-painel" autofocus class="border rounded-lg px-3 py-2 min-w-0 flex-1" placeholder="Digite ou leia o código">
+                            <?php if (!$editando): ?>
+                                <button type="button" id="buscar-isbn" class="btn-primary-custom rounded-lg px-4 py-2 text-sm">Pesquisar</button>
+                            <?php endif; ?>
+                        </div>
+                        <?php $campoCamera = 'isbn'; require __DIR__ . '/_camera.php'; ?>
+                    </section>
+                    <?php if (!$editando): ?>
+                    <section id="identificar-livro" data-url="<?= biblioteca_h($base . '/admin/biblioteca/identificar') ?>" class="rounded-xl border p-4 space-y-3 bg-blue-50">
+                        <h2 class="font-semibold text-base">Foto da capa</h2>
+                        <p class="text-sm">Fotografe apenas a capa. A imagem será analisada pela IA e usada como capa do cadastro. A busca no Google Livros e na Open Library usa o ISBN ou o título e o autor.</p>
+                        <div class="flex flex-wrap gap-3">
+                            <button type="button" class="btn-primary-custom rounded-lg px-4 py-2" data-foto>Tirar foto da capa</button>
+                            <button type="button" class="bg-white border rounded-lg px-4 py-2" data-arquivo>Escolher foto</button>
+                        </div>
+                        <input type="file" accept="image/*" capture="environment" hidden>
+                        <img hidden width="104" alt="Prévia da capa" class="rounded-lg">
+                        <p role="status" class="text-sm"></p>
+                    </section>
+                    <script defer src="<?= biblioteca_h($base) ?>/assets/biblioteca/cadastro.js?v=5"></script>
+                    <?php endif; ?>
+                </div>
+                <footer class="border-t p-4 flex justify-end">
+                    <button type="button" data-fechar class="btn-primary-custom px-5 py-2 rounded-lg">Voltar ao formulário</button>
+                </footer>
+            </dialog>
+            <style>
+                #painel-identificacao {position:fixed;inset:0 0 0 auto;margin:0;padding:0;border:0;width:min(100%,520px);max-width:100%;height:100%;height:100dvh;max-height:100%;background:white;color:inherit;box-shadow:-8px 0 32px #0f172a20}
+                #painel-identificacao[open] {display:flex;flex-direction:column}
+                #painel-identificacao::backdrop {background:rgba(15,23,42,.45)}
+                #painel-identificacao .conteudo-identificacao {flex:1;overflow:auto;overscroll-behavior:contain}
+                #painel-identificacao footer {padding-bottom:max(16px,env(safe-area-inset-bottom))}
+                #painel-identificacao input {font-size:16px}
+                html:has(#painel-identificacao[open]) {overflow:hidden}
+                @media(prefers-reduced-motion:no-preference) {
+                    #painel-identificacao[open] {animation:entrada-isbn .2s ease-out}
+                    @keyframes entrada-isbn {from{transform:translateX(100%)}to{transform:translateX(0)}}
+                }
+            </style>
+            <script defer src="<?= biblioteca_h($base) ?>/assets/biblioteca/painel-isbn.js"></script>
         </div>
         <div>
             <label class="block text-sm font-medium mb-1">Edição</label>
