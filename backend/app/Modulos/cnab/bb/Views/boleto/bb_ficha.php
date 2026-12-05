@@ -15,6 +15,7 @@ $agenciaConta = trim(($carteira['agencia'] ?? '') . (!empty($carteira['digito_ag
     . trim(($carteira['numero_conta'] ?? '') . (!empty($carteira['digito_conta']) ? '-' . $carteira['digito_conta'] : ''));
 $instrucoes = $ctx['instrucoes'] ?? [];
 $logoData = $ctx['logo_data_uri'] ?? '';
+$logoBb = $ctx['logo_bb_data_uri'] ?? '';
 $aluno = $ctx['aluno_nome'] ?? '';
 $competencia = $ctx['competencia'] ?? '';
 $descricao = $ctx['descricao'] ?? '';
@@ -32,17 +33,21 @@ $hCarne = $formato === 'carne';
   <div class="recibo">
     <table class="topo">
       <tr>
-        <td class="logo-escola" style="width:28%">
+        <td class="logo-escola" style="width:26%">
           <?php if ($logoData !== ''): ?>
           <img src="<?= $esc($logoData) ?>" alt="Logo" style="max-height:36px;max-width:140px">
           <?php else: ?>
           <strong><?= $esc($carteira['nome_beneficiario'] ?? '') ?></strong>
           <?php endif; ?>
         </td>
-        <td class="banco" style="width:18%;border-right:2px solid #000;border-left:2px solid #000;text-align:center;font-size:14px;font-weight:bold">
-          Banco do Brasil S.A.<br><span style="font-size:16px">001-9</span>
+        <td class="banco" style="width:22%;border-right:2px solid #000;border-left:2px solid #000;text-align:center;font-size:11px;font-weight:bold;vertical-align:middle">
+          <?php if ($logoBb !== ''): ?>
+          <img src="<?= $esc($logoBb) ?>" alt="BB" style="height:28px;width:28px;vertical-align:middle;margin-right:4px">
+          <?php endif; ?>
+          <span style="vertical-align:middle">Banco do Brasil S.A.</span><br>
+          <span style="font-size:16px">001-9</span>
         </td>
-        <td class="linha-dig" style="width:54%;font-size:11px;font-weight:bold;letter-spacing:0.3px;padding-left:6px">
+        <td class="linha-dig" style="width:52%;font-size:11px;font-weight:bold;letter-spacing:0.3px;padding-left:6px">
           <?= $esc($linha) ?>
         </td>
       </tr>
@@ -77,7 +82,12 @@ $hCarne = $formato === 'carne';
   <div class="compensacao">
     <table class="topo">
       <tr>
-        <td class="banco-cod" style="width:12%;font-size:15px;font-weight:bold;border-right:2px solid #000;text-align:center">001-9</td>
+        <td class="banco-cod" style="width:18%;font-size:14px;font-weight:bold;border-right:2px solid #000;text-align:center;vertical-align:middle">
+          <?php if ($logoBb !== ''): ?>
+          <img src="<?= $esc($logoBb) ?>" alt="BB" style="height:26px;width:26px;vertical-align:middle;margin-right:3px">
+          <?php endif; ?>
+          <span style="vertical-align:middle">001-9</span>
+        </td>
         <td class="linha-dig" style="font-size:12px;font-weight:bold;letter-spacing:0.4px;padding-left:8px"><?= $esc($linha) ?></td>
       </tr>
     </table>

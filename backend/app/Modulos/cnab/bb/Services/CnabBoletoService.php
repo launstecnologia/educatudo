@@ -7,6 +7,7 @@ use App\Core\LayoutHelper;
 use App\Modulos\Cnab\Bb\Models\CnabCarteira;
 use App\Modulos\Cnab\Bb\Util\CnabBoletoCodigo;
 use App\Modulos\Cnab\Bb\Util\CnabCodigoBarrasItf;
+use App\Modulos\Cnab\Bb\Util\CnabLogoBb;
 use Dompdf\Dompdf;
 use Dompdf\Options;
 
@@ -146,6 +147,7 @@ class CnabBoletoService
                     'Boleto de DEMONSTRAÇÃO — NÃO PAGÁVEL.',
                 ],
                 'logo_data_uri' => '',
+                'logo_bb_data_uri' => CnabLogoBb::pngDataUri(),
             ],
             'modo' => 'teste',
         ];
@@ -291,6 +293,7 @@ class CnabBoletoService
             'instrucoes' => $instrucoes,
             'endereco_beneficiario' => $enderecoBenef,
             'logo_data_uri' => $this->logoEscolaDataUri(),
+            'logo_bb_data_uri' => CnabLogoBb::pngDataUri(),
         ];
     }
 
