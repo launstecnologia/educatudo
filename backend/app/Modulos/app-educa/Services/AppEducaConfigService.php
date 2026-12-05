@@ -275,6 +275,12 @@ class AppEducaConfigService
             return $url;
         }
         $host = trim((string) ($config['escola_dominio'] ?? ''));
+        if ($host === '' && defined('TENANT_DOMAIN')) {
+            $host = trim((string) TENANT_DOMAIN);
+        }
+        if ($host === '') {
+            $host = trim((string) env('APP_URL', ''));
+        }
         $host = preg_replace('#^https?://#i', '', $host) ?? '';
         $host = rtrim($host, '/');
         if ($host === '') {
