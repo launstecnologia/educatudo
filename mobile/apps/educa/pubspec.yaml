@@ -29,14 +29,15 @@ flutter_launcher_icons:
   android: true
   ios: true
   remove_alpha_ios: true
-  # Placeholder inicial — identidade App Educa (assets dedicados nas fases seguintes)
-  image_path: assets/images/colegio_educa_app_icon.png
-  adaptive_icon_background: "#0B6E4F"
-  adaptive_icon_foreground: assets/images/colegio_educa_app_icon.png
+  image_path: assets/images/appeduca_icon.png
+  adaptive_icon_background: "#FF7900"
+  adaptive_icon_foreground: assets/images/appeduca_icon.png
 
 flutter:
   uses-material-design: true
   assets:
+    - assets/images/appeduca_icon.png
+    - assets/images/appeduca_logo_colorida.png
     - assets/images/colag_logo.png
     - assets/images/educatudo_logo_orange.png
     - assets/images/educatudo_app_icon_orange.png

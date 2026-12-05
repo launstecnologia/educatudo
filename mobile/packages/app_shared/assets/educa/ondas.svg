@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 390 120" preserveAspectRatio="none">
+  <!-- Laranja à direita (atrás) -->
+  <path fill="#FF9800" d="M90 120 C160 95 210 20 280 18 C340 16 370 8 390 0 V120 H90Z"/>
+  <!-- Roxo à esquerda (frente) -->
+  <path fill="#5A2D91" d="M0 35 C70 30 110 95 190 105 C250 112 300 120 390 120 H0 V35Z"/>
+</svg>

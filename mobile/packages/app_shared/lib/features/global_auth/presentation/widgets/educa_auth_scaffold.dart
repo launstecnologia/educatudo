@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/theme/educa_assets.dart';
 import '../../../../core/theme/product_theme.dart';
 
-/// Marca App Educa (sem depender de asset do app).
+/// Marca App Educa (ícone oficial).
 class EducaBrandMark extends StatelessWidget {
   const EducaBrandMark({this.size = 72, super.key});
 
@@ -24,10 +25,16 @@ class EducaBrandMark extends StatelessWidget {
         ),
       ],
     ),
-    child: Icon(
-      Icons.school_rounded,
-      size: size * 0.55,
-      color: ProductTheme.appEduca.primary,
+    clipBehavior: Clip.antiAlias,
+    child: Image.asset(
+      EducaAssets.icone,
+      package: EducaAssets.package,
+      fit: BoxFit.cover,
+      errorBuilder: (_, _, _) => Icon(
+        Icons.school_rounded,
+        size: size * 0.55,
+        color: ProductTheme.appEduca.primary,
+      ),
     ),
   );
 }

@@ -25,10 +25,10 @@ class ProductTheme {
   /// Cores da escola entram por cima via `SchoolPalette.applyTo` depois que
   /// o responsável escolhe um vínculo.
   static const appEduca = ProductTheme(
-    primary: Color(0xFF0B6E4F),
-    navy: Color(0xFF0A3D2E),
-    sky: Color(0xFF3DDC97),
-    canvas: Color(0xFFF3FAF7),
+    primary: Color(0xFFFF7900),
+    navy: Color(0xFF5A2D91),
+    sky: Color(0xFFFF9800),
+    canvas: Color(0xFFFFFFFF),
   );
 
   ProductTheme copyWith({

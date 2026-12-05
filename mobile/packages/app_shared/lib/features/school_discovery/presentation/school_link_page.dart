@@ -171,27 +171,54 @@ class _SchoolLinkPageState extends ConsumerState<SchoolLinkPage> {
       );
     }
     final resolved = ref.watch(_resolvedSchoolProvider(intent));
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Vincular escola'),
-        leading: BackButton(
-          onPressed: () => context.canPop()
-              ? context.pop()
-              : context.go('/escolas/descobrir'),
-        ),
-      ),
-      body: SafeArea(
-        child: resolved.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (error, _) => _ResolveError(
-            message: error is ApiException
-                ? error.message
-                : 'Não foi possível encontrar a escola.',
-            onRetry: () => ref.invalidate(_resolvedSchoolProvider(intent)),
+    return resolved.when(
+      loading: () => Scaffold(
+        appBar: AppBar(
+          title: const Text('Vincular escola'),
+          leading: BackButton(
+            onPressed: () => context.canPop()
+                ? context.pop()
+                : context.go('/escolas/descobrir'),
           ),
-          data: _buildBody,
+        ),
+        body: const Center(child: CircularProgressIndicator()),
+      ),
+      error: (error, _) => Scaffold(
+        appBar: AppBar(
+          title: const Text('Vincular escola'),
+          leading: BackButton(
+            onPressed: () => context.canPop()
+                ? context.pop()
+                : context.go('/escolas/descobrir'),
+          ),
+        ),
+        body: _ResolveError(
+          message: error is ApiException
+              ? error.message
+              : 'Não foi possível encontrar a escola.',
+          onRetry: () => ref.invalidate(_resolvedSchoolProvider(intent)),
         ),
       ),
+      data: (school) {
+        // A partir daqui a UI usa a identidade da escola (cor/logo).
+        final schoolTheme = school.palette?.applyTo(ProductTheme.appEduca);
+        final themed = schoolTheme?.light ?? Theme.of(context);
+        return Theme(
+          data: themed,
+          child: Scaffold(
+            appBar: AppBar(
+              title: const Text('Vincular escola'),
+              foregroundColor: themed.colorScheme.primary,
+              leading: BackButton(
+                onPressed: () => context.canPop()
+                    ? context.pop()
+                    : context.go('/escolas/descobrir'),
+              ),
+            ),
+            body: SafeArea(child: _buildBody(school)),
+          ),
+        );
+      },
     );
   }
 

@@ -179,14 +179,17 @@ class AppEducaConfigService
 
     /**
      * Identidade pública da escola no formato do contrato do app (sem escola_id nem slug).
+     * Se cor/logo do App Educa estiverem vazios, herda a aparência da escola (config_layout).
      *
      * @param array<string, mixed> $config
      * @return array{code:string,name:string,logo_url:?string,theme:array<string,string>,welcome_message:?string,link_methods:list<string>}
      */
     public function identidadePublica(array $config): array
     {
+        $config = $this->enriquecerComAparenciaDaEscola($config);
         $nome = trim((string) ($config['nome_exibicao'] ?? ''));
         $cor = $config['cor_primaria'] !== null && $config['cor_primaria'] !== '' ? (string) $config['cor_primaria'] : null;
+        $logo = $config['logo_url'] !== null && $config['logo_url'] !== '' ? (string) $config['logo_url'] : null;
         $metodos = [];
         if ((int) ($config['permite_codigo'] ?? 1) === 1) {
             $metodos[] = 'credentials';
@@ -197,11 +200,87 @@ class AppEducaConfigService
         return [
             'code' => $config['codigo_escola'] !== null ? (string) $config['codigo_escola'] : '',
             'name' => $nome !== '' ? $nome : (string) ($config['escola_nome'] ?? ''),
-            'logo_url' => $config['logo_url'] !== null && $config['logo_url'] !== '' ? (string) $config['logo_url'] : null,
+            'logo_url' => $logo !== null ? $this->absolutizarUrl($logo, $config) : null,
             'theme' => $cor !== null ? ['primary' => $cor, 'primary_color' => $cor] : [],
             'welcome_message' => $config['mensagem_boas_vindas'] !== null && $config['mensagem_boas_vindas'] !== '' ? (string) $config['mensagem_boas_vindas'] : null,
             'link_methods' => $metodos,
         ];
+    }
+
+    /**
+     * Completa cor/logo ausentes com a aparência já configurada no painel da escola.
+     *
+     * @param array<string, mixed> $config
+     * @return array<string, mixed>
+     */
+    private function enriquecerComAparenciaDaEscola(array $config): array
+    {
+        $precisaCor = trim((string) ($config['cor_primaria'] ?? '')) === '';
+        $precisaLogo = trim((string) ($config['logo_url'] ?? '')) === '';
+        if (!$precisaCor && !$precisaLogo) {
+            return $config;
+        }
+        $escolaId = (int) ($config['escola_id'] ?? 0);
+        if ($escolaId <= 0) {
+            return $config;
+        }
+        try {
+            $db = (new AppEducaTenantService())->conexao($escolaId);
+            $linhas = $db->fetchAll(
+                "SELECT config_key, config_value FROM config_layout
+                 WHERE config_key IN (
+                    'primary_color', 'button_primary_color',
+                    'logo_1x1_url', 'logo_login_url', 'logo_url', 'logo_navbar_url'
+                 )"
+            );
+            $mapa = [];
+            foreach ($linhas as $linha) {
+                $chave = (string) ($linha['config_key'] ?? '');
+                $valor = trim((string) ($linha['config_value'] ?? ''));
+                if ($chave !== '' && $valor !== '') {
+                    $mapa[$chave] = $valor;
+                }
+            }
+            if ($precisaCor) {
+                foreach (['button_primary_color', 'primary_color'] as $chave) {
+                    $candidato = $mapa[$chave] ?? '';
+                    if (preg_match('/^#[0-9A-Fa-f]{6}$/', $candidato) === 1) {
+                        $config['cor_primaria'] = strtoupper($candidato);
+                        break;
+                    }
+                }
+            }
+            if ($precisaLogo) {
+                foreach (['logo_1x1_url', 'logo_login_url', 'logo_url', 'logo_navbar_url'] as $chave) {
+                    if (!empty($mapa[$chave])) {
+                        $config['logo_url'] = $mapa[$chave];
+                        break;
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+            error_log('[AppEduca] fallback aparência escola ' . $escolaId . ': ' . $e->getMessage());
+        }
+        return $config;
+    }
+
+    /** @param array<string, mixed> $config */
+    private function absolutizarUrl(string $url, array $config): string
+    {
+        $url = trim($url);
+        if ($url === '' || preg_match('#^https?://#i', $url) === 1) {
+            return $url;
+        }
+        if (!str_starts_with($url, '/')) {
+            return $url;
+        }
+        $host = trim((string) ($config['escola_dominio'] ?? ''));
+        $host = preg_replace('#^https?://#i', '', $host) ?? '';
+        $host = rtrim($host, '/');
+        if ($host === '') {
+            return $url;
+        }
+        return 'https://' . $host . $url;
     }
 
     /** @return list<array<string, mixed>> */

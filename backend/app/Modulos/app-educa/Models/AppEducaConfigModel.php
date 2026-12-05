@@ -27,7 +27,7 @@ class AppEducaConfigModel extends AppEducaMasterModel
     public function buscarEscola(int $escolaId): ?array
     {
         $linha = $this->buscarUm(
-            'SELECT c.*, e.nome AS escola_nome, e.slug AS escola_slug, e.ativo AS escola_ativa
+            'SELECT c.*, e.nome AS escola_nome, e.slug AS escola_slug, e.dominio AS escola_dominio, e.ativo AS escola_ativa
              FROM app_educa_escolas_config c
              INNER JOIN escolas e ON e.id = c.escola_id
              WHERE c.escola_id = :escola_id LIMIT 1',
@@ -40,7 +40,7 @@ class AppEducaConfigModel extends AppEducaMasterModel
     public function buscarPorCodigo(string $codigo): ?array
     {
         $linha = $this->buscarUm(
-            'SELECT c.*, e.nome AS escola_nome, e.slug AS escola_slug, e.ativo AS escola_ativa
+            'SELECT c.*, e.nome AS escola_nome, e.slug AS escola_slug, e.dominio AS escola_dominio, e.ativo AS escola_ativa
              FROM app_educa_escolas_config c
              INNER JOIN escolas e ON e.id = c.escola_id
              WHERE c.codigo_escola = :codigo LIMIT 1',

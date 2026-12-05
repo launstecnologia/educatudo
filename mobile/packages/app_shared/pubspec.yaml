@@ -28,6 +28,7 @@ dependencies:
   qr_flutter: ^4.1.0
   path_provider: ^2.1.6
   open_filex: ^5.0.0
+  flutter_svg: ^2.2.0
 
 dev_dependencies:
   flutter_test:
@@ -36,3 +37,11 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/educa/logo-colorida.png
+    - assets/educa/logo-laranja.png
+    - assets/educa/logo-branca.png
+    - assets/educa/icone-educa.png
+    - assets/educa/escola-ilustracao.png
+    - assets/educa/ondas.svg
+    - assets/educa/icone-escola.svg
