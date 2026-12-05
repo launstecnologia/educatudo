@@ -36,8 +36,9 @@ final class GeradorCnab240Bb
             $somaValores += (float) $t['valor_nominal'];
         }
 
+        // Header lote + segmentos + trailer lote.
         $qtdRegistrosLote = 2 + (count($titulos) * 2);
-        $linhas[] = $this->trailerLote(1, $qtdRegistrosLote + 1, count($titulos), $somaValores);
+        $linhas[] = $this->trailerLote(1, $qtdRegistrosLote, count($titulos), $somaValores);
         $linhas[] = $this->trailerArquivo(1, count($linhas) + 1);
 
         $conteudo = implode("\r\n", $linhas) . "\r\n";
@@ -60,7 +61,7 @@ final class GeradorCnab240Bb
         $r = new RegistroCnab();
         $r->add('001')->add('0000')->add('0')->blank(9)
             ->add($tipoInsc)->num($doc, 14)
-            ->num((string) $carteira['convenio'], 9)->zero(4)->add('012')->blank(2)
+            ->add($this->codigoConvenioBb($carteira)) // 20 pos. (33-52)
             ->num((string) $carteira['agencia'], 5)
             ->alpha((string) ($carteira['digito_agencia'] ?? ' '), 1)
             ->num((string) $carteira['numero_conta'], 12)
@@ -86,9 +87,10 @@ final class GeradorCnab240Bb
         $doc = preg_replace('/\D+/', '', (string) $carteira['documento_beneficiario']) ?? '';
         $tipoInsc = strlen($doc) > 11 ? '2' : '1';
         $r = new RegistroCnab();
-        $r->add('001')->num($lote, 4)->add('1')->add('R')->add('01')->add('00')->add('042')->add(' ')
+        // Forma de lançamento (12-13) em branco na cobrança BB.
+        $r->add('001')->num($lote, 4)->add('1')->add('R')->add('01')->blank(2)->add('042')->add(' ')
             ->add($tipoInsc)->num($doc, 15)
-            ->num((string) $carteira['convenio'], 9)->zero(4)->add('012')->blank(2)
+            ->add($this->codigoConvenioBb($carteira)) // 20 pos. (34-53)
             ->num((string) $carteira['agencia'], 5)
             ->alpha((string) ($carteira['digito_agencia'] ?? ' '), 1)
             ->num((string) $carteira['numero_conta'], 12)
@@ -101,6 +103,20 @@ final class GeradorCnab240Bb
             ->zero(8)
             ->blank(33);
         return $r->build();
+    }
+
+    /**
+     * Campo "Código do Convênio no Banco" — 20 posições (manual BB CNAB 240).
+     * convênio(9) + cobr. cedente(4) + carteira(2) + variação(3) + brancos(2).
+     *
+     * @param array<string,mixed> $carteira
+     */
+    private function codigoConvenioBb(array $carteira): string
+    {
+        $convenio = CnabCampo::num((string) $carteira['convenio'], 9);
+        $carteiraCob = CnabCampo::num((string) $carteira['carteira_cobranca'], 2);
+        $variacao = CnabCampo::num((string) ($carteira['variacao'] ?? '0'), 3);
+        return $convenio . '0000' . $carteiraCob . $variacao . '  ';
     }
 
     /** @param array<string,mixed> $carteira @param array<string,mixed> $t */
