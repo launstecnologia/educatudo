@@ -103,7 +103,7 @@ class AppEducaVinculoModel extends AppEducaMasterModel
         $filtro = $apenasAtivos ? "AND v.status = 'ativo'" : '';
         return $this->buscarTodos(
             "SELECT v.id, v.uuid, v.escola_id, v.responsavel_id, v.status, v.origem, v.vinculado_em, v.ultimo_acesso_em,
-                    e.nome AS escola_nome, e.ativo AS escola_ativa,
+                    e.nome AS escola_nome, e.slug AS escola_slug, e.dominio AS escola_dominio, e.ativo AS escola_ativa,
                     c.codigo_escola, c.nome_exibicao, c.cor_primaria, c.logo_url,
                     COALESCE(c.master_autoriza, 0) AS master_autoriza, COALESCE(c.escola_habilita, 0) AS escola_habilita
              FROM app_educa_vinculos v

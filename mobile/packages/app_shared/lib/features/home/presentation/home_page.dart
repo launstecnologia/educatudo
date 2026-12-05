@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/config/product_config.dart';
 import '../../../core/network/api_exception.dart';
+import '../../../core/theme/educa_assets.dart';
 import '../../auth/domain/parent.dart';
 import '../../auth/presentation/session_controller.dart';
 import '../../communication/data/notifications_repository.dart';
@@ -14,6 +15,7 @@ import '../../school_calendar/domain/school_event.dart';
 import '../../students/domain/student.dart';
 import '../../students/presentation/selected_student_controller.dart';
 import '../../students/presentation/student_avatar.dart';
+import '../../vinculos/presentation/educa_context_controller.dart';
 import '../../vinculos/presentation/widgets/educa_context_switchers.dart';
 import '../data/home_repository.dart';
 
@@ -23,6 +25,13 @@ class HomePage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final parent = ref.watch(sessionControllerProvider).value,
         student = ref.watch(selectedStudentProvider);
+    final product = ref.watch(productConfigProvider);
+    final schoolLogoUrl = product.isEduca
+        ? ref.watch(educaContextProvider).value?.activeVinculo?.school.logoUrl
+        : null;
+    final schoolName = product.isEduca
+        ? ref.watch(educaContextProvider).value?.activeVinculo?.school.name
+        : null;
     final notifications = ref.watch(notificationHistoryProvider);
     final unread = notifications.maybeWhen(
       data: (items) => items.any((item) => !item.read),
@@ -56,6 +65,9 @@ class HomePage extends ConsumerWidget {
               student: student,
               topInset: top,
               unread: unread,
+              schoolLogoUrl: schoolLogoUrl,
+              schoolName: schoolName,
+              useSchoolBranding: product.isEduca,
               onNotifications: () => context.push('/notifications'),
               onProfile: () => _profile(context, ref),
               onChange: () => context.go('/students'),
@@ -391,6 +403,9 @@ class _HomeHeader extends StatelessWidget {
     required this.student,
     required this.topInset,
     required this.unread,
+    this.schoolLogoUrl,
+    this.schoolName,
+    this.useSchoolBranding = false,
     required this.onNotifications,
     required this.onProfile,
     required this.onChange,
@@ -401,6 +416,9 @@ class _HomeHeader extends StatelessWidget {
   final Student student;
   final double topInset;
   final bool unread;
+  final String? schoolLogoUrl;
+  final String? schoolName;
+  final bool useSchoolBranding;
   final VoidCallback onNotifications, onProfile, onChange;
 
   @override
@@ -433,11 +451,10 @@ class _HomeHeader extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: Image.asset(
-                  'assets/images/colegio_educa_logo_branca.png',
-                  height: 46,
-                  alignment: Alignment.centerLeft,
-                  fit: BoxFit.contain,
+                child: _HeaderSchoolLogo(
+                  logoUrl: schoolLogoUrl,
+                  schoolName: schoolName,
+                  useSchoolBranding: useSchoolBranding,
                 ),
               ),
               _HeaderIcon(
@@ -526,6 +543,80 @@ class _HomeHeader extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Logo no header: no App Educa usa a marca da escola (horizontal ou 1x1);
+/// no white label mantém o asset do Colégio Educa.
+class _HeaderSchoolLogo extends StatelessWidget {
+  const _HeaderSchoolLogo({
+    this.logoUrl,
+    this.schoolName,
+    this.useSchoolBranding = false,
+  });
+
+  final String? logoUrl;
+  final String? schoolName;
+  final bool useSchoolBranding;
+
+  static const _height = 46.0;
+  static const _maxWidth = 220.0;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!useSchoolBranding) {
+      return Image.asset(
+        'assets/images/colegio_educa_logo_branca.png',
+        height: _height,
+        alignment: Alignment.centerLeft,
+        fit: BoxFit.contain,
+      );
+    }
+    final url = logoUrl?.trim();
+    if (url != null && url.isNotEmpty) {
+      return Align(
+        alignment: Alignment.centerLeft,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            maxWidth: _maxWidth,
+            maxHeight: _height,
+          ),
+          child: Image.network(
+            url,
+            height: _height,
+            fit: BoxFit.contain,
+            alignment: Alignment.centerLeft,
+            errorBuilder: (_, _, _) => _fallbackName(),
+            loadingBuilder: (context, child, progress) =>
+                progress == null ? child : _fallbackName(),
+          ),
+        ),
+      );
+    }
+    return _fallbackName();
+  }
+
+  Widget _fallbackName() {
+    final name = (schoolName ?? '').trim();
+    if (name.isNotEmpty) {
+      return Text(
+        name,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 18,
+          fontWeight: FontWeight.w800,
+        ),
+      );
+    }
+    return Image.asset(
+      EducaAssets.logoBranca,
+      package: EducaAssets.package,
+      height: _height,
+      alignment: Alignment.centerLeft,
+      fit: BoxFit.contain,
     );
   }
 }

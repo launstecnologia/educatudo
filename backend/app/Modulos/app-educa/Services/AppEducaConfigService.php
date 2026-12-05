@@ -2,6 +2,7 @@
 
 namespace App\Modulos\AppEduca\Services;
 
+use App\Helpers\AvatarUrlHelper;
 use App\Modulos\AppEduca\Models\AppEducaConfigModel;
 
 /**
@@ -306,16 +307,104 @@ class AppEducaConfigService
         return $config;
     }
 
-    /** @param array<string, mixed> $config */
-    private function absolutizarUrl(string $url, array $config): string
+    /**
+     * URL absoluta no domínio da escola (logo, foto, media/serve).
+     * No App Educa a constante URL aponta para a API global — não use-a para mídia do tenant.
+     *
+     * @param array<string, mixed> $config
+     */
+    public function absolutizarUrl(string $url, array $config): string
     {
         $url = trim($url);
-        if ($url === '' || preg_match('#^https?://#i', $url) === 1) {
+        if ($url === '') {
             return $url;
+        }
+        if (preg_match('#^https?://#i', $url) === 1) {
+            $path = parse_url($url, PHP_URL_PATH);
+            $query = parse_url($url, PHP_URL_QUERY);
+            if (!is_string($path) || $path === '') {
+                return $url;
+            }
+            $relativo = $path . (is_string($query) && $query !== '' ? '?' . $query : '');
+            $comHostEscola = $this->comHostDaEscola($relativo, $config);
+            return $comHostEscola !== $relativo ? $comHostEscola : $url;
         }
         if (!str_starts_with($url, '/')) {
             return $url;
         }
+        return $this->comHostDaEscola($url, $config);
+    }
+
+    /**
+     * Foto/avatar do tenant: normaliza caminho legado e ancora no domínio da escola.
+     * Não usa `define(TENANT_SLUG)` — a listagem de vínculos pode misturar várias escolas.
+     *
+     * @param array<string, mixed> $config
+     */
+    public function urlMidiaEscola(?string $raw, array $config): ?string
+    {
+        $raw = trim((string) $raw);
+        if ($raw === '') {
+            return null;
+        }
+        $slug = trim((string) ($config['escola_slug'] ?? ''));
+        if ($slug === '' && defined('TENANT_SLUG')) {
+            $slug = trim((string) TENANT_SLUG);
+        }
+
+        $pathOnly = parse_url($raw, PHP_URL_PATH);
+        $pathOnly = is_string($pathOnly) && $pathOnly !== '' ? $pathOnly : $raw;
+
+        if (str_contains($pathOnly, '/media/serve') || str_contains($raw, 'media/serve')) {
+            $query = [];
+            $queryString = parse_url($raw, PHP_URL_QUERY);
+            if (is_string($queryString) && $queryString !== '') {
+                parse_str($queryString, $query);
+            }
+            if ($slug !== '' && empty($query['tenant'])) {
+                $query['tenant'] = $slug;
+            }
+            $path = '/media/serve' . ($query !== [] ? '?' . http_build_query($query) : '');
+            return $this->absolutizarUrl($path, $config);
+        }
+
+        if (str_contains($pathOnly, '/uploads/avatars/') || str_contains($pathOnly, 'uploads/avatars/')) {
+            $filename = basename($pathOnly);
+            if ($filename !== '' && $filename !== '.' && $filename !== '..') {
+                return $this->absolutizarUrl(
+                    AvatarUrlHelper::buildStoredAvatarPath($filename, $slug !== '' ? $slug : null),
+                    $config
+                );
+            }
+        }
+
+        $normalizado = AvatarUrlHelper::normalizeAdminAvatarUrl($raw);
+        if ($normalizado === null || $normalizado === '') {
+            return null;
+        }
+        if ($slug !== '' && str_contains($normalizado, 'media/serve')) {
+            $normalizado = $this->forcarTenantNaUrl($normalizado, $slug);
+        }
+        return $this->absolutizarUrl($normalizado, $config);
+    }
+
+    /** Garante `tenant=` com o slug da escola do vínculo (não o da sessão/API global). */
+    private function forcarTenantNaUrl(string $url, string $slug): string
+    {
+        $path = parse_url($url, PHP_URL_PATH);
+        $queryString = parse_url($url, PHP_URL_QUERY);
+        $query = [];
+        if (is_string($queryString) && $queryString !== '') {
+            parse_str($queryString, $query);
+        }
+        $query['tenant'] = $slug;
+        $base = is_string($path) && $path !== '' ? $path : '/media/serve';
+        return $base . '?' . http_build_query($query);
+    }
+
+    /** @param array<string, mixed> $config */
+    private function comHostDaEscola(string $pathComQuery, array $config): string
+    {
         $host = trim((string) ($config['escola_dominio'] ?? ''));
         if ($host === '' && defined('TENANT_DOMAIN')) {
             $host = trim((string) TENANT_DOMAIN);
@@ -326,9 +415,9 @@ class AppEducaConfigService
         $host = preg_replace('#^https?://#i', '', $host) ?? '';
         $host = rtrim($host, '/');
         if ($host === '') {
-            return $url;
+            return $pathComQuery;
         }
-        return 'https://' . $host . $url;
+        return 'https://' . $host . $pathComQuery;
     }
 
     /** @return list<array<string, mixed>> */

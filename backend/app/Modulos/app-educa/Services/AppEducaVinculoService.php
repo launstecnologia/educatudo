@@ -246,11 +246,20 @@ class AppEducaVinculoService
         $saida = [];
         foreach ($this->vinculos->listarDaConta($contaId, true) as $l) {
             $disponivel = (int) $l['escola_ativa'] === 1 && (int) $l['master_autoriza'] === 1 && (int) $l['escola_habilita'] === 1;
-            $identidade = $this->configService->identidadePublica([
-                'codigo_escola' => $l['codigo_escola'], 'nome_exibicao' => $l['nome_exibicao'], 'escola_nome' => $l['escola_nome'],
-                'cor_primaria' => $l['cor_primaria'], 'logo_url' => $l['logo_url'], 'mensagem_boas_vindas' => null,
-                'permite_codigo' => 1, 'permite_convite' => 1,
-            ]);
+            $metaEscola = [
+                'escola_id' => (int) $l['escola_id'],
+                'escola_slug' => (string) ($l['escola_slug'] ?? ''),
+                'escola_dominio' => (string) ($l['escola_dominio'] ?? ''),
+                'codigo_escola' => $l['codigo_escola'],
+                'nome_exibicao' => $l['nome_exibicao'],
+                'escola_nome' => $l['escola_nome'],
+                'cor_primaria' => $l['cor_primaria'],
+                'logo_url' => $l['logo_url'],
+                'mensagem_boas_vindas' => null,
+                'permite_codigo' => 1,
+                'permite_convite' => 1,
+            ];
+            $identidade = $this->configService->identidadePublica($metaEscola);
             $saida[] = [
                 'id' => (string) $l['uuid'],
                 'status' => (string) $l['status'],
@@ -259,17 +268,26 @@ class AppEducaVinculoService
                 'last_access_at' => $this->iso($l['ultimo_acesso_em']),
                 'available' => $disponivel,
                 'school' => $identidade,
-                'students' => $disponivel ? $this->alunosDoVinculo((int) $l['escola_id'], (int) $l['responsavel_id']) : [],
+                'students' => $disponivel
+                    ? $this->alunosDoVinculo((int) $l['escola_id'], (int) $l['responsavel_id'], $metaEscola)
+                    : [],
             ];
         }
         return $saida;
     }
 
-    /** @return list<array<string, mixed>> */
-    private function alunosDoVinculo(int $escolaId, int $responsavelId): array
+    /**
+     * @param array<string, mixed> $metaEscola
+     * @return list<array<string, mixed>>
+     */
+    private function alunosDoVinculo(int $escolaId, int $responsavelId, array $metaEscola = []): array
     {
         try {
-            return (new AppEducaContextoService())->alunos($this->tenant->conexao($escolaId), $responsavelId);
+            return (new AppEducaContextoService())->alunos(
+                $this->tenant->conexao($escolaId),
+                $responsavelId,
+                $metaEscola
+            );
         } catch (\Throwable $e) {
             error_log('[AppEduca] não foi possível ler alunos da escola ' . $escolaId . ': ' . $e->getMessage());
             return [];
@@ -451,7 +469,11 @@ class AppEducaVinculoService
             'linked_at' => $this->iso($vinculo['vinculado_em'] ?? null),
             'available' => true,
             'school' => $this->configService->identidadePublica($config),
-            'students' => $this->alunosDoVinculo((int) $vinculo['escola_id'], (int) $vinculo['responsavel_id']),
+            'students' => $this->alunosDoVinculo(
+                (int) $vinculo['escola_id'],
+                (int) $vinculo['responsavel_id'],
+                $config
+            ),
         ];
     }
 

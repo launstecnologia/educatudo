@@ -468,7 +468,9 @@ class _SchoolLinkPageState extends ConsumerState<SchoolLinkPage> {
             keyboardType: TextInputType.emailAddress,
             autocorrect: false,
             decoration: const InputDecoration(
-              labelText: 'E-mail para a conta App Educa',
+              labelText: 'Seu e-mail',
+              helperText:
+                  'A escola não tem e-mail neste cadastro. Usamos só para abrir seu acesso.',
               prefixIcon: Icon(Icons.email_outlined),
             ),
           ),

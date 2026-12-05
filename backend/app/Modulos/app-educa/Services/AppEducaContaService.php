@@ -425,9 +425,12 @@ class AppEducaContaService
         $emailEscola = self::normalizarEmail((string) ($responsavel['email'] ?? ''));
         $email = $emailEscola ?? $emailInformado;
         if ($email === null) {
-            throw new AppEducaExcecao('email_required', 'Informe o e-mail para abrir sua conta App Educa.', 422, [
-                'email' => 'Obrigatório quando a escola não tem e-mail do responsável.',
-            ]);
+            throw new AppEducaExcecao(
+                'email_required',
+                'A escola não tem e-mail cadastrado para este responsável. Informe o seu e-mail para abrir o acesso.',
+                422,
+                ['email' => 'Obrigatório quando a escola não tem e-mail do responsável.']
+            );
         }
 
         $nome = trim((string) ($responsavel['nome'] ?? ''));

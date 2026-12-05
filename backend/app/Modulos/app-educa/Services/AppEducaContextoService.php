@@ -3,7 +3,6 @@
 namespace App\Modulos\AppEduca\Services;
 
 use App\Core\Database;
-use App\Helpers\AvatarUrlHelper;
 use App\Modulos\AppEduca\Models\AppEducaConfigModel;
 use App\Modulos\AppEduca\Models\AppEducaMasterModel;
 use App\Modulos\AppEduca\Models\AppEducaVinculoModel;
@@ -106,7 +105,7 @@ class AppEducaContextoService
                 'name' => (string) $responsavel['nome'],
                 'email' => $responsavel['email'] !== null ? (string) $responsavel['email'] : null,
             ] : null,
-            'students' => $this->alunos($db, (int) $vinculo['responsavel_id']),
+            'students' => $this->alunos($db, (int) $vinculo['responsavel_id'], $config),
         ];
     }
 
@@ -116,15 +115,26 @@ class AppEducaContextoService
         return $this->configService->identidadePublica($config)['theme'];
     }
 
-    /** @return list<array<string, mixed>> alunos que o responsável pode acessar (mesma política e formato da API WL) */
-    public function alunos(Database $db, int $responsavelId): array
+    /**
+     * Alunos que o responsável pode acessar (mesma política e formato da API WL).
+     * photo_url sempre no domínio da escola — a API Educa não serve o storage do tenant.
+     *
+     * @param array<string, mixed>|null $config meta da escola (dominio/slug) para absolutizar mídia
+     * @return list<array<string, mixed>>
+     */
+    public function alunos(Database $db, int $responsavelId, ?array $config = null): array
     {
         if (!class_exists('ParentStudentAccessPolicy', true)) {
             require_once dirname(__DIR__, 3) . '/Policies/ParentStudentAccessPolicy.php';
         }
         $alunos = (new \ParentStudentAccessPolicy($db))->studentsFor($responsavelId);
-        return array_map(static function (array $a): array {
-            $foto = !empty($a['foto_url']) ? AvatarUrlHelper::normalizeAdminAvatarUrl((string) $a['foto_url']) : null;
+        $meta = $config ?? [];
+        $configService = $this->configService;
+        return array_map(static function (array $a) use ($meta, $configService): array {
+            $foto = $configService->urlMidiaEscola(
+                !empty($a['foto_url']) ? (string) $a['foto_url'] : null,
+                $meta
+            );
             return [
                 'id' => (int) $a['id'],
                 'name' => (string) $a['nome'],
