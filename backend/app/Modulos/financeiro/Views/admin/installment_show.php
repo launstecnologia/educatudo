@@ -9,35 +9,37 @@ $statusBadge = match($installment['status']) {
     'renegociado' => 'bg-indigo-100 text-indigo-800',
     default       => 'bg-amber-100 text-amber-800',
 };
-?>
 
-<!-- Cabeçalho -->
-<div class="mb-6">
-    <div class="flex items-start gap-4 flex-wrap">
-        <a href="<?= URL ?>/admin/finance/contracts/<?= (int)$installment['contract_id'] ?>"
-           class="inline-flex items-center justify-center w-10 h-10 rounded-lg border border-gray-200 bg-white text-gray-500 hover:bg-gray-50 hover:text-gray-700 transition-colors flex-shrink-0"
-           aria-label="Voltar">
-            <i class="fa-solid fa-arrow-left"></i>
-        </a>
-        <div class="flex-1 min-w-0">
-            <h2 class="text-2xl font-bold text-gray-900 mb-1"><?= $esc($installment['descricao']) ?></h2>
-            <p class="text-sm text-gray-600"><?= $esc($installment['aluno_nome'] ?? '') ?></p>
-        </div>
-        <div class="flex items-center gap-3 flex-shrink-0">
-            <a href="<?= URL ?>/admin/finance/contracts/<?= (int)$installment['contract_id'] ?>"
-               class="inline-flex items-center px-4 py-2 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 transition-colors">
-                Contrato
-            </a>
-            <a href="<?= URL ?>/admin/finance/installments/<?= (int)$installment['id'] ?>/boleto"
-               target="_blank" rel="noopener"
-               title="Boleto Banco do Brasil"
-               aria-label="Boleto Banco do Brasil"
-               class="inline-flex items-center justify-center w-10 h-10 border border-sky-200 rounded-lg bg-white hover:bg-sky-50 transition-colors">
-                <?php $bbSize = 24; include __DIR__ . '/_icone_bb.php'; ?>
-            </a>
-        </div>
-    </div>
-</div>
+$page_header_back_url = URL . '/admin/finance/contracts/' . (int) $installment['contract_id'];
+$page_header_back_label = 'Contrato';
+$page_header_title = (string) ($installment['descricao'] ?? 'Parcela');
+$page_header_icon = 'fa-solid fa-receipt';
+$page_header_subtitle_html = $esc($installment['aluno_nome'] ?? '')
+    . ' <span class="ml-2 inline-flex px-2 py-0.5 rounded-full text-xs font-semibold ' . $statusBadge . '">'
+    . $esc(ucfirst((string) ($installment['status'] ?? '')))
+    . '</span>';
+
+ob_start();
+$bbSize = 22;
+?>
+<a href="<?= URL ?>/admin/finance/installments/<?= (int)$installment['id'] ?>/boleto"
+   target="_blank" rel="noopener"
+   title="Boleto Banco do Brasil"
+   aria-label="Boleto Banco do Brasil"
+   class="inline-flex items-center justify-center w-10 h-10 border border-sky-200 rounded-lg bg-white hover:bg-sky-50 transition-colors">
+    <?php include __DIR__ . '/_icone_bb.php'; ?>
+</a>
+<?php
+$page_header_actions = ob_get_clean();
+$trilha = [
+    ['label' => 'Financeiro', 'url' => URL . '/admin/financeiro-escolar'],
+    ['label' => 'Contratos', 'url' => URL . '/admin/finance/contracts'],
+    ['label' => 'Contrato #' . (int) $installment['contract_id'], 'url' => $page_header_back_url],
+    ['label' => $page_header_title],
+];
+include \App\Core\ViewPaths::adminPartial('page_header_form.php');
+include \App\Core\ViewPaths::adminPartial('flash_message.php');
+?>
 
 <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
 

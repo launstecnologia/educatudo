@@ -9,46 +9,45 @@ $statusBadge = match($contract['status']) {
     'encerrado' => 'bg-indigo-100 text-indigo-800',
     default     => 'bg-slate-100 text-slate-700',
 };
-?>
 
-<!-- Cabeçalho -->
-<div class="mb-6">
-    <div class="flex items-start gap-4 flex-wrap">
-        <a href="<?= URL ?>/admin/finance/contracts"
-           class="inline-flex items-center justify-center w-10 h-10 rounded-lg border border-gray-200 bg-white text-gray-500 hover:bg-gray-50 hover:text-gray-700 transition-colors flex-shrink-0"
-           aria-label="Voltar">
-            <i class="fa-solid fa-arrow-left"></i>
-        </a>
-        <div class="flex-1 min-w-0">
-            <h2 class="text-2xl font-bold text-gray-900 mb-1">Contrato #<?= (int)$contract['id'] ?></h2>
-            <p class="text-sm text-gray-600"><?= $esc($contract['aluno_nome'] ?? '') ?> &middot; <?= $esc($contract['ano_letivo_nome'] ?? '') ?></p>
-        </div>
-        <div class="flex items-center gap-3 flex-shrink-0">
-            <a href="<?= URL ?>/admin/finance/contracts"
-               class="inline-flex items-center px-4 py-2 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 transition-colors">
-                Contratos
-            </a>
-            <?php if ($contract['status'] === 'rascunho'): ?>
-            <form method="POST" action="<?= URL ?>/admin/finance/contracts/<?= (int)$contract['id'] ?>/activate" class="inline">
-                <input type="hidden" name="_token" value="<?= $esc($csrf_token) ?>">
-                <button type="submit"
-                        class="inline-flex items-center px-4 py-2.5 bg-primary text-primary rounded-lg text-sm font-semibold hover:opacity-90 transition-colors shadow-sm">
-                    Ativar Contrato
-                </button>
-            </form>
-            <?php elseif ($contract['status'] === 'ativo'): ?>
-            <form method="POST" action="<?= URL ?>/admin/finance/contracts/<?= (int)$contract['id'] ?>/cancel" class="inline">
-                <input type="hidden" name="_token" value="<?= $esc($csrf_token) ?>">
-                <button type="submit"
-                        data-csp-confirm="Cancelar contrato?"
-                        class="inline-flex items-center px-4 py-2 border border-red-200 rounded-lg text-sm font-medium text-red-600 bg-white hover:bg-red-50 transition-colors">
-                    Cancelar Contrato
-                </button>
-            </form>
-            <?php endif; ?>
-        </div>
-    </div>
-</div>
+$page_header_back_url = URL . '/admin/finance/contracts';
+$page_header_back_label = 'Contratos';
+$page_header_title = 'Contrato #' . (int) $contract['id'];
+$page_header_icon = 'fa-solid fa-file-contract';
+$page_header_subtitle_html = $esc($contract['aluno_nome'] ?? '')
+    . (!empty($contract['ano_letivo_nome']) ? ' · ' . $esc($contract['ano_letivo_nome']) : '')
+    . ' <span class="ml-2 inline-flex px-2 py-0.5 rounded-full text-xs font-semibold ' . $statusBadge . '">'
+    . $esc(ucfirst((string) ($contract['status'] ?? '')))
+    . '</span>';
+
+ob_start();
+if ($contract['status'] === 'rascunho'): ?>
+<form method="POST" action="<?= URL ?>/admin/finance/contracts/<?= (int)$contract['id'] ?>/activate" class="inline">
+    <input type="hidden" name="_token" value="<?= $esc($csrf_token) ?>">
+    <button type="submit" class="btn-primary-custom inline-flex items-center px-4 py-2.5 rounded-lg text-sm font-semibold shadow-sm hover:opacity-90 transition-colors">
+        Ativar Contrato
+    </button>
+</form>
+<?php elseif ($contract['status'] === 'ativo'): ?>
+<form method="POST" action="<?= URL ?>/admin/finance/contracts/<?= (int)$contract['id'] ?>/cancel" class="inline">
+    <input type="hidden" name="_token" value="<?= $esc($csrf_token) ?>">
+    <button type="submit"
+            data-csp-confirm="Cancelar contrato?"
+            class="inline-flex items-center px-4 py-2.5 border border-red-200 rounded-lg text-sm font-medium text-red-600 bg-white hover:bg-red-50 transition-colors">
+        Cancelar Contrato
+    </button>
+</form>
+<?php
+endif;
+$page_header_actions = ob_get_clean();
+$trilha = [
+    ['label' => 'Financeiro', 'url' => URL . '/admin/financeiro-escolar'],
+    ['label' => 'Contratos', 'url' => URL . '/admin/finance/contracts'],
+    ['label' => $page_header_title],
+];
+include \App\Core\ViewPaths::adminPartial('page_header_form.php');
+include \App\Core\ViewPaths::adminPartial('flash_message.php');
+?>
 
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
 <!-- Coluna principal -->
