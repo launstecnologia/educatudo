@@ -122,7 +122,8 @@ $statusBadge = match($contract['status']) {
                     <div class="flex gap-2 justify-end">
                         <?php if ($inst['status'] !== 'pago' && $inst['status'] !== 'cancelado'): ?>
                         <a href="<?= URL ?>/admin/finance/installments/<?= (int)$inst['id'] ?>"
-                           class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 text-xs font-medium hover:bg-blue-100 transition-colors">
+                           class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 text-xs font-medium hover:bg-blue-100 transition-colors">
+                            <i class="fa-solid fa-money-bill-wave" aria-hidden="true"></i>
                             Pagar
                         </a>
                         <?php endif; ?>
