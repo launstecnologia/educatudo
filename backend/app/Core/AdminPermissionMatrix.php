@@ -89,6 +89,7 @@ class AdminPermissionMatrix
             'modo_manutencao' => ['label' => 'Modo Manutenção', 'prefixes' => ['/admin/maintenance']],
             'slider_dashboard' => ['label' => 'Slider Dashboard', 'prefixes' => ['/admin/settings']],
             'avatares_alunos' => ['label' => 'Avatares dos Alunos', 'prefixes' => ['/admin/avatares-alunos']],
+            'app_educa' => ['label' => 'App Educa', 'prefixes' => ['/admin/configuracoes/aplicativos']],
             'dev_settings' => ['label' => 'Dev Settings (dev)', 'prefixes' => ['/admin/dev']],
             'tickets_dev' => ['label' => 'Tickets (dev)', 'prefixes' => ['/admin/dev/tickets', '/admin/tickets']],
 

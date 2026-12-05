@@ -34,7 +34,20 @@ ws-server/node_modules/
 
 # Materiais locais ainda fora do fluxo principal de commit
 testes/
-familia/
+
+# Mobile workspace (Flutter) — builds locais
+mobile/**/.dart_tool/
+mobile/**/build/
+mobile/**/.flutter-plugins
+mobile/**/.flutter-plugins-dependencies
+mobile/**/**/Generated.xcconfig
+mobile/**/ios/Pods/
+mobile/**/ios/.symlinks/
+mobile/**/**/google-services.json
+mobile/**/**/GoogleService-Info.plist
+mobile/**/android/key.properties
+mobile/**/**/*.jks
+mobile/**/**/*.keystore
 AGENTS.md
 CLAUDE.md
 package.json
@@ -55,3 +68,7 @@ backend/public/assets/guia-onboarding/
 
 # PDFs gerados em runtime
 backend/documentos/emissoes/
+
+mobile/**/**/*.jks.bak
+mobile/**/**/key.properties*.bak
+mobile/**/**/upload-keystore*.jks*

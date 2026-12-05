@@ -140,6 +140,20 @@ Gestão de Presença: após o horário de corte da 1ª aula da turma, marca falt
 
 **Logs:** `storage/logs/ai_jobs_cron.log` + tabelas `cron_execucoes*`
 
+### 2f. `app_educa_push_sincronizar.php` e `app_educa_lgpd_expurgo.php`
+
+App Educa (aplicativo multi-escola dos responsáveis). Só tocam em escolas com o app autorizado e habilitado.
+
+- `app_educa_push_sincronizar.php`: copia a fila de push dos responsáveis (tenant) para as notificações da conta (master) e envia o FCM pendente. Idempotente.
+- `app_educa_lgpd_expurgo.php`: executa exclusões de conta vencidas (após a carência), expira convites e expurga sessões, notificações e auditoria antigas.
+
+```
+* * * * * /usr/bin/php /caminho/projeto/backend/cron/app_educa_push_sincronizar.php >> /caminho/projeto/backend/storage/logs/cron_app_educa_push.log 2>&1
+30 3 * * * /usr/bin/php /caminho/projeto/backend/cron/app_educa_lgpd_expurgo.php >> /caminho/projeto/backend/storage/logs/cron_app_educa_lgpd.log 2>&1
+```
+
+**Pré-requisito:** migrations master `2026_12_05_app_educa_*_master.sql`. Docs: `docs/app-educa/CONFIGURACAO_MASTER.md`.
+
 ## ⚙️ Como Configurar o Cron Job
 
 ### Opção 1: Via cPanel

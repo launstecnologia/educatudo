@@ -1,0 +1,273 @@
+<?php
+
+namespace App\Modulos\AppEduca\Services;
+
+use App\Modulos\AppEduca\Models\AppEducaConfigModel;
+
+/**
+ * Configuração do App Educa no MASTER: liga/desliga global, autorização do master por escola,
+ * habilitação pela escola, identidade pública e código da escola.
+ *
+ * Padrão de toda escola nova: master_autoriza = 0 e escola_habilita = 0.
+ */
+class AppEducaConfigService
+{
+    private const ALFABETO_CODIGO = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    private const TAMANHO_CODIGO = 8;
+
+    private AppEducaConfigModel $model;
+    private AppEducaFeaturesService $features;
+    private AppEducaAuditoriaService $auditoria;
+
+    public function __construct(?AppEducaConfigModel $model = null, ?AppEducaFeaturesService $features = null, ?AppEducaAuditoriaService $auditoria = null)
+    {
+        $this->model = $model ?? new AppEducaConfigModel();
+        $this->features = $features ?? new AppEducaFeaturesService($this->model);
+        $this->auditoria = $auditoria ?? new AppEducaAuditoriaService();
+    }
+
+    public function appAtivo(): bool
+    {
+        return $this->model->obterGlobal('app_ativo', '1') === '1';
+    }
+
+    public function cadastroAberto(): bool
+    {
+        return $this->model->obterGlobal('cadastro_aberto', '1') === '1';
+    }
+
+    public function versaoTermos(): string
+    {
+        return (string) $this->model->obterGlobal('termos_versao', '1.0');
+    }
+
+    public function versaoPrivacidade(): string
+    {
+        return (string) $this->model->obterGlobal('privacidade_versao', '1.0');
+    }
+
+    /** @return array<string, mixed>|null */
+    public function escola(int $escolaId): ?array
+    {
+        return $this->model->buscarEscola($escolaId);
+    }
+
+    /**
+     * @param array<string, mixed>|null $config
+     */
+    public function disponivel(?array $config): bool
+    {
+        return $config !== null
+            && $this->appAtivo()
+            && (int) $config['escola_ativa'] === 1
+            && (int) $config['master_autoriza'] === 1
+            && (int) $config['escola_habilita'] === 1;
+    }
+
+    public function escolaDisponivel(int $escolaId): bool
+    {
+        return $this->disponivel($this->model->buscarEscola($escolaId));
+    }
+
+    /**
+     * Resumo do status para os painéis.
+     *
+     * @return array{master_autoriza:bool,escola_habilita:bool,disponivel:bool,motivo:?string}
+     */
+    public function status(?array $config): array
+    {
+        $master = $config !== null && (int) $config['master_autoriza'] === 1;
+        $escola = $config !== null && (int) $config['escola_habilita'] === 1;
+        $motivo = null;
+        if (!$this->appAtivo()) {
+            $motivo = 'O App Educa está desligado globalmente.';
+        } elseif (!$master) {
+            $motivo = 'Aguardando autorização do master.';
+        } elseif (!$escola) {
+            $motivo = 'A escola ainda não habilitou o App Educa.';
+        } elseif ($config !== null && (int) $config['escola_ativa'] !== 1) {
+            $motivo = 'Escola inativa.';
+        }
+        return ['master_autoriza' => $master, 'escola_habilita' => $escola, 'disponivel' => $motivo === null, 'motivo' => $motivo];
+    }
+
+    public function autorizarPeloMaster(int $escolaId, bool $autoriza, ?int $masterUserId): void
+    {
+        $this->model->definirAutorizacaoMaster($escolaId, $autoriza, $masterUserId);
+        $this->auditoria->registrar($autoriza ? 'master_autorizou_escola' : 'master_revogou_escola', [
+            'escola_id' => $escolaId, 'ator' => 'master', 'ator_id' => $masterUserId,
+        ]);
+    }
+
+    public function habilitarPelaEscola(int $escolaId, bool $habilita, ?int $usuarioId): void
+    {
+        $config = $this->model->buscarEscola($escolaId);
+        if ($habilita && ($config === null || (int) $config['master_autoriza'] !== 1)) {
+            throw new AppEducaExcecao('not_authorized_by_master', 'O App Educa ainda não foi autorizado para esta escola.', 403);
+        }
+        $this->model->definirHabilitacaoEscola($escolaId, $habilita);
+        if ($habilita && $config !== null && ($config['codigo_escola'] ?? null) === null) {
+            $this->gerarCodigoEscola($escolaId);
+        }
+        $this->auditoria->registrar($habilita ? 'escola_habilitou_app' : 'escola_desabilitou_app', [
+            'escola_id' => $escolaId, 'ator' => 'escola', 'ator_id' => $usuarioId,
+        ]);
+    }
+
+    /** @param array<string, mixed> $entrada formulário com checkboxes por feature */
+    public function salvarFeaturesMaster(int $escolaId, array $entrada, ?int $masterUserId): void
+    {
+        $this->model->gravarFeaturesMaster($escolaId, $this->features->mapaDeFormulario($entrada));
+        $this->auditoria->registrar('master_atualizou_features', ['escola_id' => $escolaId, 'ator' => 'master', 'ator_id' => $masterUserId]);
+    }
+
+    /** @param array<string, mixed> $entrada */
+    public function salvarFeaturesEscola(int $escolaId, array $entrada, ?int $usuarioId): void
+    {
+        $config = $this->model->buscarEscola($escolaId);
+        if ($config === null) {
+            throw new AppEducaExcecao('not_authorized_by_master', 'O App Educa ainda não foi autorizado para esta escola.', 403);
+        }
+        $liberadas = $this->features->liberadasPeloMaster($config);
+        $mapa = $this->features->mapaDeFormulario($entrada);
+        foreach ($mapa as $chave => $ligada) {
+            // A escola não consegue ligar o que o master bloqueou.
+            if (!($liberadas[$chave] ?? false)) {
+                $mapa[$chave] = false;
+            }
+        }
+        $this->model->gravarFeaturesEscola($escolaId, $mapa);
+        $this->auditoria->registrar('escola_atualizou_features', ['escola_id' => $escolaId, 'ator' => 'escola', 'ator_id' => $usuarioId]);
+    }
+
+    /**
+     * @param array<string, mixed> $entrada
+     * @return array<string, mixed> dados validados e gravados
+     */
+    public function salvarIdentidade(int $escolaId, array $entrada, ?int $usuarioId): array
+    {
+        $dados = [
+            'nome_exibicao' => $this->texto($entrada['nome_exibicao'] ?? null, 160, 'nome_exibicao'),
+            'cor_primaria' => $this->cor($entrada['cor_primaria'] ?? null),
+            'logo_url' => $this->url($entrada['logo_url'] ?? null),
+            'mensagem_boas_vindas' => $this->texto($entrada['mensagem_boas_vindas'] ?? null, 500, 'mensagem_boas_vindas'),
+            'permite_codigo' => $this->booleano($entrada['permite_codigo'] ?? null) ? 1 : 0,
+            'permite_convite' => $this->booleano($entrada['permite_convite'] ?? null) ? 1 : 0,
+        ];
+        $this->model->gravarIdentidade($escolaId, $dados);
+        $this->auditoria->registrar('escola_atualizou_identidade', ['escola_id' => $escolaId, 'ator' => 'escola', 'ator_id' => $usuarioId]);
+        return $dados;
+    }
+
+    /** Gera (ou regera, invalidando o anterior) o código público da escola. */
+    public function gerarCodigoEscola(int $escolaId, ?int $usuarioId = null): string
+    {
+        $alfabeto = self::ALFABETO_CODIGO;
+        for ($tentativa = 0; $tentativa < 20; $tentativa++) {
+            $codigo = '';
+            for ($i = 0; $i < self::TAMANHO_CODIGO; $i++) {
+                $codigo .= $alfabeto[random_int(0, strlen($alfabeto) - 1)];
+            }
+            if (!$this->model->codigoExiste($codigo)) {
+                $this->model->gravarCodigo($escolaId, $codigo);
+                $this->auditoria->registrar('codigo_escola_gerado', ['escola_id' => $escolaId, 'ator' => 'escola', 'ator_id' => $usuarioId]);
+                return $codigo;
+            }
+        }
+        throw new \RuntimeException('Não foi possível gerar um código de escola único.');
+    }
+
+    /**
+     * Identidade pública da escola no formato do contrato do app (sem escola_id nem slug).
+     *
+     * @param array<string, mixed> $config
+     * @return array{code:string,name:string,logo_url:?string,theme:array<string,string>,welcome_message:?string,link_methods:list<string>}
+     */
+    public function identidadePublica(array $config): array
+    {
+        $nome = trim((string) ($config['nome_exibicao'] ?? ''));
+        $cor = $config['cor_primaria'] !== null && $config['cor_primaria'] !== '' ? (string) $config['cor_primaria'] : null;
+        $metodos = [];
+        if ((int) ($config['permite_codigo'] ?? 1) === 1) {
+            $metodos[] = 'credentials';
+        }
+        if ((int) ($config['permite_convite'] ?? 1) === 1) {
+            $metodos[] = 'invite';
+        }
+        return [
+            'code' => $config['codigo_escola'] !== null ? (string) $config['codigo_escola'] : '',
+            'name' => $nome !== '' ? $nome : (string) ($config['escola_nome'] ?? ''),
+            'logo_url' => $config['logo_url'] !== null && $config['logo_url'] !== '' ? (string) $config['logo_url'] : null,
+            'theme' => $cor !== null ? ['primary' => $cor, 'primary_color' => $cor] : [],
+            'welcome_message' => $config['mensagem_boas_vindas'] !== null && $config['mensagem_boas_vindas'] !== '' ? (string) $config['mensagem_boas_vindas'] : null,
+            'link_methods' => $metodos,
+        ];
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function listarGlobal(): array
+    {
+        return $this->model->listarEscolas();
+    }
+
+    /** @param array<string, mixed> $entrada */
+    public function salvarGlobais(array $entrada, ?int $masterUserId): void
+    {
+        $this->model->gravarGlobal('app_ativo', $this->booleano($entrada['app_ativo'] ?? null) ? '1' : '0');
+        $this->model->gravarGlobal('cadastro_aberto', $this->booleano($entrada['cadastro_aberto'] ?? null) ? '1' : '0');
+        $features = $this->features->mapaDeFormulario(is_array($entrada['features'] ?? null) ? $entrada['features'] : []);
+        $json = json_encode($features, JSON_UNESCAPED_UNICODE);
+        $this->model->gravarGlobal('features_master', $json !== false ? $json : '{}');
+        foreach (['termos_versao', 'privacidade_versao'] as $chave) {
+            $versao = trim((string) ($entrada[$chave] ?? ''));
+            if ($versao !== '' && preg_match('/^[0-9A-Za-z._-]{1,20}$/', $versao) === 1) {
+                $this->model->gravarGlobal($chave, $versao);
+            }
+        }
+        $this->auditoria->registrar('master_atualizou_config_global', ['ator' => 'master', 'ator_id' => $masterUserId]);
+    }
+
+    private function texto($valor, int $max, string $campo): ?string
+    {
+        $texto = trim(strip_tags((string) ($valor ?? '')));
+        if ($texto === '') {
+            return null;
+        }
+        if (mb_strlen($texto) > $max) {
+            throw new AppEducaExcecao('validation_error', "O campo {$campo} excede {$max} caracteres.", 422, [$campo => 'Muito longo.']);
+        }
+        return $texto;
+    }
+
+    private function cor($valor): ?string
+    {
+        $cor = trim((string) ($valor ?? ''));
+        if ($cor === '') {
+            return null;
+        }
+        if (preg_match('/^#[0-9a-fA-F]{6}$/', $cor) !== 1) {
+            throw new AppEducaExcecao('validation_error', 'Cor inválida. Use o formato #RRGGBB.', 422, ['cor_primaria' => 'Formato inválido.']);
+        }
+        return strtoupper($cor);
+    }
+
+    /** Aceita URL https absoluta ou caminho relativo iniciado em "/". */
+    private function url($valor): ?string
+    {
+        $url = trim((string) ($valor ?? ''));
+        if ($url === '') {
+            return null;
+        }
+        $ehHttps = preg_match('#^https://[^\s<>"\']+$#i', $url) === 1;
+        $ehRelativo = preg_match('#^/(?!/)[^\s<>"\']*$#', $url) === 1;
+        if ((!$ehHttps && !$ehRelativo) || strlen($url) > 500) {
+            throw new AppEducaExcecao('validation_error', 'URL da logo inválida. Use https:// ou um caminho iniciado em /.', 422, ['logo_url' => 'URL inválida.']);
+        }
+        return $url;
+    }
+
+    private function booleano($valor): bool
+    {
+        return $valor === true || $valor === 1 || $valor === '1' || $valor === 'on' || $valor === 'true';
+    }
+}

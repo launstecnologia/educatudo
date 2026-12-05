@@ -8,6 +8,7 @@
 require __DIR__ . '/routes/master.php';
 require __DIR__ . '/routes/public.php';
 require __DIR__ . '/routes/api_v1.php';
+require __DIR__ . '/routes/api_app_v1.php';
 
 // Rotas públicas dos módulos (sem login). routes.php entra só dentro do Auth.
 // Inclui nested (ex.: Modulos/cnab/bb/routes.public.php).

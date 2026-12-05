@@ -12,8 +12,24 @@ class JWTService
     private $ttl;
     private $algorithm = 'HS256';
 
-    public function __construct()
+    /**
+     * @param array{secret?:string, ttl?:int}|null $opcoes Segredo/TTL próprios (App Educa). Sem opções: JWT_SECRET/JWT_TTL (white label, inalterado).
+     */
+    public function __construct(?array $opcoes = null)
     {
+        if ($opcoes !== null && array_key_exists('secret', $opcoes)) {
+            $secret = trim((string) $opcoes['secret']);
+            $ttl = (int) ($opcoes['ttl'] ?? 900);
+            if (strlen($secret) < 32) {
+                throw new \RuntimeException(
+                    'APP_EDUCA_JWT_SECRET não configurado ou fraco. Defina um valor aleatório com pelo menos 32 caracteres no .env (ex.: openssl rand -hex 32).'
+                );
+            }
+            $this->secret = $secret;
+            $this->ttl = $ttl > 0 ? $ttl : 900;
+            return;
+        }
+
         $secret = trim((string) env('JWT_SECRET', ''));
         if (strlen($secret) < 32) {
             throw new \RuntimeException(
@@ -22,6 +38,23 @@ class JWTService
         }
         $this->secret = $secret;
         $this->ttl = (int) (env('JWT_TTL', 86400)); // 24h default
+    }
+
+    /**
+     * JWT do App Educa: segredo (APP_EDUCA_JWT_SECRET) e TTL (APP_EDUCA_JWT_TTL, padrão 900s) separados do white label.
+     * Sem fallback para JWT_SECRET: falha fechada se não configurado.
+     */
+    public static function paraAppEduca(): self
+    {
+        return new self([
+            'secret' => (string) env('APP_EDUCA_JWT_SECRET', ''),
+            'ttl' => (int) env('APP_EDUCA_JWT_TTL', 900),
+        ]);
+    }
+
+    public function ttl(): int
+    {
+        return (int) $this->ttl;
     }
 
     /**

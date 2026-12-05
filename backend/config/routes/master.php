@@ -161,3 +161,10 @@ $router->post('/master/teste-exercicios/gerar', 'Master/MasterTesteExerciciosCon
 // No subdomínio master: master.educatudo.com/teste-exercicios
 $router->get('/teste-exercicios', 'Master/MasterTesteExerciciosController@index');
 $router->post('/teste-exercicios/gerar', 'Master/MasterTesteExerciciosController@gerar');
+
+// App Educa (aplicativo multi-escola dos responsáveis)
+$router->get('/master/app-educa', 'Master/MasterAppEducaController@index');
+$router->post('/master/app-educa', 'Master/MasterAppEducaController@salvarGlobal');
+$router->post('/master/app-educa/escolas/{id}/autorizar', 'Master/MasterAppEducaController@autorizarEscola');
+$router->get('/master/escolas/{id}/aplicativos', 'Master/MasterAppEducaController@escolaDetalhe');
+$router->post('/master/escolas/{id}/aplicativos', 'Master/MasterAppEducaController@escolaSalvar');

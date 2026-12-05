@@ -78,6 +78,15 @@ class LayoutHelper
     }
 
     /**
+     * Descarta só o cache em memória do request (sem tocar no Redis).
+     * Usado quando o tenant passa a ser conhecido depois do bootstrap (API App Educa).
+     */
+    public static function resetarCacheMemoria(): void
+    {
+        self::$config = null;
+    }
+
+    /**
      * Invalida o cache em memória e no Redis após gravar config_layout.
      */
     public static function invalidateCache(): void

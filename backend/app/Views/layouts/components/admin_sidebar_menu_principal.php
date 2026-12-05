@@ -831,6 +831,13 @@ if (\App\Core\FeatureGate::isModuleEnabled('biblioteca') && $canViewSidebar($cha
             <span class="sidebar-text text-sm">Instituição</span>
         </a>
         <?php endif; ?>
+        <?php if ($canViewSidebar(['app_educa'])): ?>
+        <a href="<?= URL ?>/admin/configuracoes/aplicativos/app-educa" class="<?= $linkCls(str_starts_with((string) $cp, 'app_educa') || $cp === 'aplicativos_app_educa') ?>">
+            <i class="fa-solid fa-mobile-screen-button w-4 h-4 mr-3"></i>
+            <span class="sidebar-text text-sm">App Educa</span>
+        </a>
+        <?php endif; ?>
+
         <?php if ($canViewSidebar(['modo_manutencao'])): ?>
         <a href="<?= URL ?>/admin/maintenance/painel" class="<?= $linkCls($cp === 'maintenance_panel') ?>">
             <i class="fa-solid fa-screwdriver-wrench w-4 h-4 mr-3"></i>

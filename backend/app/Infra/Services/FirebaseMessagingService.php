@@ -12,10 +12,14 @@ class FirebaseMessagingService
     private ?string $accessToken = null;
     private int $accessTokenExpiresAt = 0;
 
-    public function __construct()
+    /**
+     * @param string|null $projectId Projeto FCM próprio (App Educa). Null = FIREBASE_PROJECT_ID (white label).
+     * @param string|null $credentialsPath Service account próprio. Null = FIREBASE_SERVICE_ACCOUNT_PATH.
+     */
+    public function __construct(?string $projectId = null, ?string $credentialsPath = null)
     {
-        $this->projectId = trim((string) $this->config('FIREBASE_PROJECT_ID', ''));
-        $this->credentialsPath = trim((string) $this->config('FIREBASE_SERVICE_ACCOUNT_PATH', ''));
+        $this->projectId = trim((string) ($projectId ?? $this->config('FIREBASE_PROJECT_ID', '')));
+        $this->credentialsPath = trim((string) ($credentialsPath ?? $this->config('FIREBASE_SERVICE_ACCOUNT_PATH', '')));
         if ($this->credentialsPath !== '' && $this->credentialsPath[0] !== '/') {
             $this->credentialsPath = dirname(__DIR__, 3) . '/' . ltrim($this->credentialsPath, '/');
         }

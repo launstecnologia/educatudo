@@ -1,0 +1,10 @@
+name: educatudo_mobile
+publish_to: none
+
+environment:
+  sdk: ^3.12.2
+
+workspace:
+  - packages/app_shared
+  - apps/whitelabel
+  - apps/educa
