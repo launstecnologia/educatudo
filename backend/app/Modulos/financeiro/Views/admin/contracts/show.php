@@ -122,24 +122,24 @@ $statusBadge = match($contract['status']) {
                     <div class="flex gap-2 justify-end">
                         <?php if ($inst['status'] !== 'pago' && $inst['status'] !== 'cancelado'): ?>
                         <a href="<?= URL ?>/admin/finance/installments/<?= (int)$inst['id'] ?>"
-                           class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 text-xs font-medium hover:bg-blue-100 transition-colors">
-                            <i class="fa-solid fa-money-bill-wave" aria-hidden="true"></i>
-                            Pagar
+                           class="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition-colors"
+                           title="Registrar pagamento"
+                           aria-label="Registrar pagamento">
+                            <i class="fa-solid fa-circle-check text-sm" aria-hidden="true"></i>
                         </a>
                         <?php endif; ?>
                         <?php
                         $boletoCnab = (string) ($inst['boleto_cnab'] ?? 'simulado');
                         $tituloBoleto = $boletoCnab === 'aguardando'
-                            ? 'Boleto Banco do Brasil (teste — NÃO PAGÁVEL)'
-                            : 'Boleto Banco do Brasil';
-                        $bbSize = 22;
+                            ? 'Baixar boleto BB (teste — NÃO PAGÁVEL)'
+                            : 'Baixar boleto Banco do Brasil';
                         ?>
                         <a href="<?= URL ?>/admin/finance/installments/<?= (int)$inst['id'] ?>/boleto"
-                           class="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-sky-200 bg-white hover:bg-sky-50 transition-colors"
+                           class="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-sky-200 bg-sky-50 text-sky-800 hover:bg-sky-100 transition-colors"
                            target="_blank" rel="noopener"
                            title="<?= $esc($tituloBoleto) ?>"
                            aria-label="<?= $esc($tituloBoleto) ?>">
-                            <?php include __DIR__ . '/../_icone_bb.php'; ?>
+                            <i class="fa-solid fa-file-arrow-down text-sm" aria-hidden="true"></i>
                         </a>
                     </div>
                 </td>
