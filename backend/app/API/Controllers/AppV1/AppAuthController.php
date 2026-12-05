@@ -110,4 +110,19 @@ class AppAuthController extends AppBaseController
             AppEducaRespostaApi::sucesso($resultado);
         });
     }
+
+    /**
+     * Entrada pelo convite (QR/link/código): abre sessão + vínculo sem cadastro manual.
+     */
+    public function entrarPeloConvite(): void
+    {
+        $this->executar(function (): void {
+            $entrada = $this->entrada();
+            $resultado = (new AppEducaContaService())->entrarPeloConvite(
+                $entrada,
+                $this->dispositivoDaEntrada($entrada)
+            );
+            AppEducaRespostaApi::sucesso($resultado);
+        });
+    }
 }

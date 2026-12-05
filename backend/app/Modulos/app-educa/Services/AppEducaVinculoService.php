@@ -329,6 +329,37 @@ class AppEducaVinculoService
     }
 
     /**
+     * Valida o token de convite e devolve escola + responsável (para entrarPeloConvite).
+     * Não consome o convite — o consumo fica em vincularPorConvite.
+     *
+     * @return array{config: array<string,mixed>, responsavel: array<string,mixed>, convite: array<string,mixed>}
+     */
+    public function prepararEntradaPorConvite(string $token): array
+    {
+        $ip = AppEducaLimiteTaxaService::ipCliente() ?? 'desconhecido';
+        $this->limite->exigir('link_ip', $ip, 30, 900);
+
+        $convite = AppEducaConviteService::buscarValido($this->convites, $token);
+        $escolaId = $convite !== null ? (int) $convite['escola_id'] : 0;
+        $config = $convite !== null ? $this->config->buscarEscola($escolaId) : null;
+        if ($convite === null || $config === null || !$this->configService->disponivel($config) || (int) $config['permite_convite'] !== 1) {
+            throw new AppEducaExcecao('invite_invalid', 'Convite inválido, expirado ou indisponível.', 422);
+        }
+
+        $responsavelId = (int) $convite['responsavel_id'];
+        $db = $this->tenant->conexao($escolaId);
+        $responsavel = $db->fetch(
+            'SELECT id, nome, email FROM responsaveis WHERE id = :id AND ativo = 1 LIMIT 1',
+            ['id' => $responsavelId]
+        );
+        if (!$responsavel) {
+            throw new AppEducaExcecao('invite_invalid', 'Convite inválido, expirado ou indisponível.', 422);
+        }
+
+        return ['config' => $config, 'responsavel' => $responsavel, 'convite' => $convite];
+    }
+
+    /**
      * Entrada sem conta global: prova CPF+senha na escola, devolve dados do responsável
      * para criar/abrir a conta App Educa e vincular.
      *

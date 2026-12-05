@@ -36,6 +36,18 @@ class GlobalAuthRepository {
       'email': email.trim().toLowerCase(),
   });
 
+  /// Convite (QR/link/código): abre sessão + vínculo sem cadastro manual.
+  Future<GlobalAuthResult> loginWithInvite({
+    required String inviteToken,
+    String? email,
+    bool acceptedTerms = true,
+  }) => _session('/auth/entrar-convite', {
+    'invite_token': inviteToken.trim(),
+    'accepted_terms': acceptedTerms,
+    if (email != null && email.trim().isNotEmpty)
+      'email': email.trim().toLowerCase(),
+  });
+
   /// Pode voltar sem token quando o servidor exige confirmar o e-mail antes.
   Future<GlobalAuthResult> register({
     required String name,

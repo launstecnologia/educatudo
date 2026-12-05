@@ -109,18 +109,40 @@ class _SchoolLinkPageState extends ConsumerState<SchoolLinkPage> {
     final loggedIn = ref.read(globalAuthControllerProvider).value != null;
     try {
       if (!loggedIn && method == SchoolLinkMethod.invite) {
-        final podeCpf = school.linkMethods.contains(
-          SchoolLinkMethod.credentials,
-        );
-        setState(() {
-          _loading = false;
-          _error = podeCpf
-              ? 'Para aceitar convite, entre na conta App Educa ou use CPF e senha da escola.'
-              : 'Esta escola só aceita convite. Entre ou crie sua conta no App Educa e abra o link/QR do convite.';
-        });
-        return;
-      }
-      if (!loggedIn && method == SchoolLinkMethod.credentials) {
+        // QR/código do convite abre a sessão e vincula — sem formulário de cadastro.
+        final error = await ref
+            .read(globalAuthControllerProvider.notifier)
+            .loginWithInvite(
+              inviteToken: inviteToken!,
+              email: _askEmail ? _email.text.trim() : null,
+            );
+        if (!mounted) return;
+        if (error != null) {
+          final lower = error.toLowerCase();
+          final precisaLoginApp =
+              lower.contains('já tem conta') || lower.contains('entre com');
+          if (precisaLoginApp) {
+            final codigo = (widget.code ?? school.code).trim();
+            ref.read(pendingLinkIntentProvider.notifier).set(
+              SchoolLinkIntent(
+                code: codigo.isEmpty ? null : codigo,
+                inviteToken: inviteToken,
+              ),
+            );
+            setState(() => _loading = false);
+            context.push('/login');
+            return;
+          }
+          setState(() {
+            _loading = false;
+            _error = error;
+            if (lower.contains('e-mail') || lower.contains('email')) {
+              _askEmail = true;
+            }
+          });
+          return;
+        }
+      } else if (!loggedIn && method == SchoolLinkMethod.credentials) {
         // Fluxo principal: CPF+senha da escola cria/abre a conta App Educa.
         final error = await ref
             .read(globalAuthControllerProvider.notifier)
@@ -393,10 +415,7 @@ class _SchoolLinkPageState extends ConsumerState<SchoolLinkPage> {
       _error = null;
       _inviteCode.text = token;
     });
-    // Só conclui na hora se já estiver logado; senão o campo fica preenchido.
-    if (ref.read(globalAuthControllerProvider).value != null) {
-      await _submit(school);
-    }
+    await _submit(school);
   }
 
   Widget _inviteForm(SchoolBrand school) {
@@ -407,7 +426,7 @@ class _SchoolLinkPageState extends ConsumerState<SchoolLinkPage> {
       children: [
         Text(
           hasToken
-              ? 'Você recebeu um convite de ${school.name}. Confirme para vincular sua conta.'
+              ? 'Você recebeu um convite de ${school.name}. Confirme para entrar e vincular.'
               : 'Cole o código do convite, o link enviado pela escola ou leia o QR Code.',
           style: const TextStyle(fontSize: 14.5, height: 1.4),
         ),
@@ -438,6 +457,19 @@ class _SchoolLinkPageState extends ConsumerState<SchoolLinkPage> {
             icon: const Icon(Icons.qr_code_scanner),
             label: Text(
               canScan ? 'Ler QR Code do convite' : 'Leitor de QR indisponível',
+            ),
+          ),
+        ],
+        if (_askEmail) ...[
+          const SizedBox(height: 14),
+          TextField(
+            key: const Key('linkInviteEmailField'),
+            controller: _email,
+            keyboardType: TextInputType.emailAddress,
+            autocorrect: false,
+            decoration: const InputDecoration(
+              labelText: 'E-mail para a conta App Educa',
+              prefixIcon: Icon(Icons.email_outlined),
             ),
           ),
         ],
@@ -472,11 +504,30 @@ class _SchoolBrandCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final logo = school.logoUrl;
     return Center(
       key: const Key('schoolBrandCard'),
       child: Semantics(
         label: school.name,
-        child: SchoolLogoAvatar(school: school, size: 96),
+        // Logos de escola costumam ser horizontais: área larga, não quadrado pequeno.
+        child: logo == null
+            ? SchoolLogoAvatar(school: school, size: 128)
+            : ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: 320,
+                  maxHeight: 140,
+                ),
+                child: Image.network(
+                  logo,
+                  height: 140,
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, _, _) =>
+                      SchoolLogoAvatar(school: school, size: 128),
+                  loadingBuilder: (context, child, progress) => progress == null
+                      ? child
+                      : SchoolLogoAvatar(school: school, size: 128),
+                ),
+              ),
       ),
     );
   }

@@ -67,6 +67,16 @@ class GlobalAuthController extends AsyncNotifier<GlobalUser?> {
         ),
   );
 
+  /// Entrada pelo convite (QR/link/código): cria sessão e vínculo sem cadastro.
+  Future<String?> loginWithInvite({
+    required String inviteToken,
+    String? email,
+  }) => _authenticate(
+    () => ref
+        .read(globalAuthRepositoryProvider)
+        .loginWithInvite(inviteToken: inviteToken, email: email),
+  );
+
   /// Retorna `null` com sessão aberta, ou [verificationRequired] quando a conta
   /// foi criada mas o servidor pede confirmação de e-mail.
   Future<String?> register({

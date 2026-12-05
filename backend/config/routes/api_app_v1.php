@@ -25,6 +25,7 @@ $router->post('/api/app/v1/auth/recover', 'Api/AppV1/AppAuthController@recuperar
 $router->post('/api/app/v1/auth/reset', 'Api/AppV1/AppAuthController@redefinirSenha');
 // Quem já tem CPF+senha na escola (sem conta App Educa ainda).
 $router->post('/api/app/v1/auth/entrar-escola', 'Api/AppV1/AppAuthController@entrarPelaEscola');
+$router->post('/api/app/v1/auth/entrar-convite', 'Api/AppV1/AppAuthController@entrarPeloConvite');
 // Descoberta pública (código/QR) — rate limit no service.
 $router->get('/api/app/v1/schools/resolve', 'Api/AppV1/AppEscolasController@resolverPublico');
 

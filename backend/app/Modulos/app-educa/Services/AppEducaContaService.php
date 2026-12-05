@@ -394,6 +394,104 @@ class AppEducaContaService
         ];
     }
 
+    /**
+     * Entrada pelo convite individual (QR/link/código). A posse do token prova o
+     * convite da escola: cria a conta App Educa se preciso, vincula e emite sessão
+     * — sem formulário de cadastro nem CPF/senha.
+     *
+     * @param array<string, mixed> $entrada invite_token|convite|token, email?, accepted_terms
+     * @param array{device_id?:string,platform?:string,app_version?:string} $dispositivo
+     * @return array<string, mixed> tokens + user + vinculo
+     */
+    public function entrarPeloConvite(array $entrada, array $dispositivo = []): array
+    {
+        $ip = AppEducaLimiteTaxaService::ipCliente() ?? 'desconhecido';
+        $this->limite->exigir('entrada_convite_ip', $ip, 20, 900);
+
+        if (!$this->config->appAtivo()) {
+            throw new AppEducaExcecao('app_unavailable', 'App Educa indisponível no momento.', 503);
+        }
+
+        $token = trim((string) ($entrada['invite_token'] ?? $entrada['convite'] ?? $entrada['token'] ?? ''));
+        $emailInformado = self::normalizarEmail((string) ($entrada['email'] ?? ''));
+        $aceite = $entrada['accepted_terms'] ?? $entrada['aceite_termos'] ?? false;
+        $aceiteOk = ($aceite === true || $aceite === 1 || $aceite === '1' || $aceite === 'true');
+
+        $vinculos = new AppEducaVinculoService();
+        $prep = $vinculos->prepararEntradaPorConvite($token);
+        $config = $prep['config'];
+        $responsavel = $prep['responsavel'];
+
+        $emailEscola = self::normalizarEmail((string) ($responsavel['email'] ?? ''));
+        $email = $emailEscola ?? $emailInformado;
+        if ($email === null) {
+            throw new AppEducaExcecao('email_required', 'Informe o e-mail para abrir sua conta App Educa.', 422, [
+                'email' => 'Obrigatório quando a escola não tem e-mail do responsável.',
+            ]);
+        }
+
+        $nome = trim((string) ($responsavel['nome'] ?? ''));
+        if (mb_strlen($nome) < 3) {
+            $nome = 'Responsável';
+        }
+
+        $conta = $this->contas->buscarPorEmail($email);
+        $contaNova = false;
+        if ($conta === null) {
+            if (!$aceiteOk) {
+                throw new AppEducaExcecao('validation_error', 'É necessário aceitar os termos de uso.', 422, [
+                    'accepted_terms' => 'Obrigatório na primeira entrada.',
+                ]);
+            }
+            if (!$this->config->cadastroAberto()) {
+                throw new AppEducaExcecao('registration_closed', 'Cadastro indisponível no momento.', 403);
+            }
+            // Senha aleatória: o responsável pode definir depois em "Esqueci a senha".
+            $id = $this->contas->criar(
+                $nome,
+                $email,
+                null,
+                password_hash(bin2hex(random_bytes(32)), PASSWORD_DEFAULT)
+            );
+            $conta = $this->contas->buscarPorId($id);
+            if ($conta === null) {
+                throw new \RuntimeException('Falha ao criar conta.');
+            }
+            $ua = isset($_SERVER['HTTP_USER_AGENT']) ? (string) $_SERVER['HTTP_USER_AGENT'] : null;
+            $this->lgpdModel->registrarConsentimento($id, 'termos_uso', $this->config->versaoTermos(), true, $ip, $ua);
+            $this->lgpdModel->registrarConsentimento($id, 'politica_privacidade', $this->config->versaoPrivacidade(), true, $ip, $ua);
+            $this->contas->marcarEmailVerificado($id);
+            $conta = $this->contas->buscarPorId($id) ?? $conta;
+            $contaNova = true;
+            $this->auditoria->registrar('conta_criada_via_convite', [
+                'conta_id' => $id, 'escola_id' => (int) $config['escola_id'],
+            ]);
+        } else {
+            if ($conta['status'] === 'excluida' || $conta['status'] === 'suspensa') {
+                throw new AppEducaExcecao('account_inactive', 'Conta indisponível. Use outro e-mail ou fale com o suporte.', 403);
+            }
+            // Conta já existe: não emite sessão só com o token (evita takeover se o link vazar).
+            throw new AppEducaExcecao(
+                'use_app_login',
+                'Este e-mail já tem conta App Educa. Entre com e-mail e senha e depois aceite o convite.',
+                409,
+                ['email' => $email]
+            );
+        }
+
+        $vinculo = $vinculos->vincularPorConvite($conta, $token);
+        $tokens = $this->sessoes->emitir($conta, $dispositivo);
+        $this->auditoria->registrar('entrada_convite_ok', [
+            'conta_id' => (int) $conta['id'], 'escola_id' => (int) $config['escola_id'],
+        ]);
+
+        return $tokens + [
+            'user' => $this->serializar($conta),
+            'vinculo' => $vinculo,
+            'account_created' => $contaNova,
+        ];
+    }
+
     private function emitirCodigo(array $conta, string $finalidade): void
     {
         $contaId = (int) $conta['id'];
