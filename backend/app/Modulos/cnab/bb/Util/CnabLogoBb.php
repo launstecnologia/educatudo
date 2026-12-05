@@ -3,7 +3,8 @@
 namespace App\Modulos\Cnab\Bb\Util;
 
 /**
- * Logo oficial do Banco do Brasil (monograma) para o PDF do boleto.
+ * Logo oficial do Banco do Brasil para o PDF do boleto.
+ * Prefere a marca horizontal (monograma + BANCO DO BRASIL em fundo amarelo).
  */
 final class CnabLogoBb
 {
@@ -15,45 +16,35 @@ final class CnabLogoBb
             return self::$cache;
         }
 
-        $candidatos = [
-            dirname(__DIR__, 5) . '/public/static/images/banco-do-brasil.png',
-            dirname(__DIR__, 4) . '/public/static/images/banco-do-brasil.png',
+        $arquivos = [
+            'banco-do-brasil-boleto.png',
+            'banco-do-brasil-horizontal.png',
+            'banco-do-brasil.png',
         ];
-        if (defined('BASE_PATH')) {
-            array_unshift($candidatos, rtrim((string) BASE_PATH, '/') . '/public/static/images/banco-do-brasil.png');
-        }
 
-        foreach ($candidatos as $file) {
-            if (is_file($file) && is_readable($file)) {
-                $bin = file_get_contents($file);
-                if ($bin !== false && $bin !== '') {
-                    self::$cache = 'data:image/png;base64,' . base64_encode($bin);
-                    return self::$cache;
+        $bases = [];
+        if (defined('BASE_PATH')) {
+            $bases[] = rtrim((string) BASE_PATH, '/') . '/public/static/images';
+        }
+        $bases[] = dirname(__DIR__, 5) . '/public/static/images';
+        $bases[] = dirname(__DIR__, 4) . '/public/static/images';
+
+        foreach ($bases as $base) {
+            foreach ($arquivos as $nome) {
+                $file = $base . '/' . $nome;
+                if (!is_file($file) || !is_readable($file)) {
+                    continue;
                 }
+                $bin = file_get_contents($file);
+                if ($bin === false || $bin === '') {
+                    continue;
+                }
+                self::$cache = 'data:image/png;base64,' . base64_encode($bin);
+                return self::$cache;
             }
         }
 
-        // Fallback mínimo se o asset não existir.
-        self::$cache = self::fallbackGerado();
+        self::$cache = '';
         return self::$cache;
-    }
-
-    private static function fallbackGerado(): string
-    {
-        if (!function_exists('imagecreatetruecolor')) {
-            return '';
-        }
-        $tamanho = 64;
-        $img = imagecreatetruecolor($tamanho, $tamanho);
-        imagesavealpha($img, true);
-        $t = imagecolorallocatealpha($img, 0, 0, 0, 127);
-        imagefill($img, 0, 0, $t);
-        $azul = imagecolorallocate($img, 0, 90, 170);
-        imagefilledellipse($img, 32, 32, 48, 48, $azul);
-        ob_start();
-        imagepng($img);
-        $png = ob_get_clean() ?: '';
-        unset($img);
-        return 'data:image/png;base64,' . base64_encode($png);
     }
 }

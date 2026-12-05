@@ -31,23 +31,24 @@ $hCarne = $formato === 'carne';
 
   <!-- Recibo do pagador -->
   <div class="recibo">
+    <?php if ($logoData !== ''): ?>
+    <div style="margin-bottom:4px">
+      <img src="<?= $esc($logoData) ?>" alt="Logo escola" style="max-height:28px;max-width:120px">
+    </div>
+    <?php endif; ?>
     <table class="topo">
       <tr>
-        <td class="logo-escola" style="width:26%">
-          <?php if ($logoData !== ''): ?>
-          <img src="<?= $esc($logoData) ?>" alt="Logo" style="max-height:36px;max-width:140px">
-          <?php else: ?>
-          <strong><?= $esc($carteira['nome_beneficiario'] ?? '') ?></strong>
-          <?php endif; ?>
-        </td>
-        <td class="banco" style="width:22%;border-right:2px solid #000;border-left:2px solid #000;text-align:center;font-size:11px;font-weight:bold;vertical-align:middle">
+        <td class="banco" style="width:38%;vertical-align:middle;padding:4px 6px 4px 0;border:none;border-bottom:2px solid #000">
           <?php if ($logoBb !== ''): ?>
-          <img src="<?= $esc($logoBb) ?>" alt="BB" style="height:28px;width:28px;vertical-align:middle;margin-right:4px">
+          <img src="<?= $esc($logoBb) ?>" alt="Banco do Brasil" style="height:28px;width:auto;max-width:190px;vertical-align:middle">
+          <?php else: ?>
+          <strong style="font-size:12px">Banco do Brasil S.A.</strong>
           <?php endif; ?>
-          <span style="vertical-align:middle">Banco do Brasil S.A.</span><br>
-          <span style="font-size:16px">001-9</span>
         </td>
-        <td class="linha-dig" style="width:52%;font-size:11px;font-weight:bold;letter-spacing:0.3px;padding-left:6px">
+        <td style="width:12%;border:none;border-bottom:2px solid #000;border-left:2px solid #000;border-right:2px solid #000;text-align:center;font-size:16px;font-weight:bold;vertical-align:middle;padding:2px 4px">
+          001-9
+        </td>
+        <td class="linha-dig" style="width:50%;border:none;border-bottom:2px solid #000;font-size:11px;font-weight:bold;letter-spacing:0.3px;padding-left:8px;vertical-align:middle">
           <?= $esc($linha) ?>
         </td>
       </tr>
@@ -82,13 +83,19 @@ $hCarne = $formato === 'carne';
   <div class="compensacao">
     <table class="topo">
       <tr>
-        <td class="banco-cod" style="width:18%;font-size:14px;font-weight:bold;border-right:2px solid #000;text-align:center;vertical-align:middle">
+        <td class="banco" style="width:38%;vertical-align:middle;padding:4px 6px 4px 0;border:none;border-bottom:2px solid #000">
           <?php if ($logoBb !== ''): ?>
-          <img src="<?= $esc($logoBb) ?>" alt="BB" style="height:26px;width:26px;vertical-align:middle;margin-right:3px">
+          <img src="<?= $esc($logoBb) ?>" alt="Banco do Brasil" style="height:28px;width:auto;max-width:190px;vertical-align:middle">
+          <?php else: ?>
+          <strong style="font-size:12px">Banco do Brasil S.A.</strong>
           <?php endif; ?>
-          <span style="vertical-align:middle">001-9</span>
         </td>
-        <td class="linha-dig" style="font-size:12px;font-weight:bold;letter-spacing:0.4px;padding-left:8px"><?= $esc($linha) ?></td>
+        <td style="width:12%;border:none;border-bottom:2px solid #000;border-left:2px solid #000;border-right:2px solid #000;text-align:center;font-size:16px;font-weight:bold;vertical-align:middle;padding:2px 4px">
+          001-9
+        </td>
+        <td class="linha-dig" style="width:50%;border:none;border-bottom:2px solid #000;font-size:12px;font-weight:bold;letter-spacing:0.4px;padding-left:8px;vertical-align:middle">
+          <?= $esc($linha) ?>
+        </td>
       </tr>
     </table>
 
