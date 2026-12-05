@@ -128,23 +128,17 @@ $statusBadge = match($contract['status']) {
                         <?php endif; ?>
                         <?php
                         $boletoCnab = (string) ($inst['boleto_cnab'] ?? 'simulado');
-                        $rotuloBoleto = 'Boleto';
-                        $classeBoleto = 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-sky-300 bg-sky-50 text-sky-950 text-xs font-semibold hover:bg-sky-100 transition-colors';
-                        $tituloBoleto = 'Abrir boleto Banco do Brasil';
-                        if ($boletoCnab === 'aguardando') {
-                            $rotuloBoleto = 'Boleto (teste)';
-                            $classeBoleto = 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-amber-300 bg-amber-50 text-amber-900 text-xs font-semibold hover:bg-amber-100 transition-colors';
-                            $tituloBoleto = 'Pré-visualização NÃO PAGÁVEL — registro bancário ainda não confirmado';
-                        }
-                        $bbSize = 18;
+                        $tituloBoleto = $boletoCnab === 'aguardando'
+                            ? 'Boleto Banco do Brasil (teste — NÃO PAGÁVEL)'
+                            : 'Boleto Banco do Brasil';
+                        $bbSize = 22;
                         ?>
                         <a href="<?= URL ?>/admin/finance/installments/<?= (int)$inst['id'] ?>/boleto"
-                           class="<?= $esc($classeBoleto) ?>"
+                           class="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-sky-200 bg-white hover:bg-sky-50 transition-colors"
                            target="_blank" rel="noopener"
-                           title="<?= $esc($tituloBoleto) ?>">
+                           title="<?= $esc($tituloBoleto) ?>"
+                           aria-label="<?= $esc($tituloBoleto) ?>">
                             <?php include __DIR__ . '/../_icone_bb.php'; ?>
-                            <?= $esc($rotuloBoleto) ?>
-                            <i class="fa-solid fa-download text-[11px] opacity-80" aria-hidden="true"></i>
                         </a>
                     </div>
                 </td>
