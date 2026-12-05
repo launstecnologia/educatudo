@@ -14,7 +14,8 @@ $corSalva = trim((string) ($config['cor_primaria'] ?? ''));
 $logoSalva = trim((string) ($config['logo_url'] ?? ''));
 $nomeSalvo = trim((string) ($config['nome_exibicao'] ?? ''));
 
-// Aparência já cadastrada da escola (Z Configurações → Aparência).
+// Aparência já cadastrada da escola (mesma lógica do menu/login — não prioriza logo_1x1,
+// que em algumas escolas é só o ícone EducaTudo).
 $aparenciaCor = '';
 $aparenciaLogo = '';
 try {
@@ -27,8 +28,15 @@ try {
     } else {
         $aparenciaCor = strtoupper($aparenciaCor);
     }
-    foreach (['logo_1x1_url', 'logo_login_url', 'logo_url', 'logo_navbar_url'] as $chaveLogo) {
-        $candidato = trim((string) \App\Core\LayoutHelper::get($chaveLogo, ''));
+    foreach ([
+        \App\Core\LayoutHelper::getNavbarLogoUrl(),
+        \App\Core\LayoutHelper::getLoginLogoUrl(),
+        \App\Core\LayoutHelper::getDocumentLogoUrl(),
+        \App\Core\LayoutHelper::getLogoHorizontalUrl(),
+        \App\Core\LayoutHelper::getLogoUrl(),
+        \App\Core\LayoutHelper::getLogo1x1Url(),
+    ] as $candidato) {
+        $candidato = trim((string) $candidato);
         if ($candidato !== '') {
             $aparenciaLogo = $candidato;
             break;
@@ -39,11 +47,21 @@ try {
     $aparenciaLogo = '';
 }
 
+// Se a logo salva for só a 1x1 (ícone EducaTudo em algumas escolas) e existir brasão/navbar, preferir o brasão.
+$logo1x1 = '';
+try {
+    $logo1x1 = trim((string) \App\Core\LayoutHelper::getLogo1x1Url());
+} catch (\Throwable $ignore) {
+    $logo1x1 = '';
+}
+$logoSalvaEhSoIcone = $logoSalva !== '' && $logo1x1 !== '' && $logoSalva === $logo1x1
+    && $aparenciaLogo !== '' && $aparenciaLogo !== $logo1x1;
+
 // Campos já vêm preenchidos com a aparência da escola quando o App Educa ainda não sobrescreveu.
 $cor = $corSalva !== '' ? $corSalva : $aparenciaCor;
-$logo = $logoSalva !== '' ? $logoSalva : $aparenciaLogo;
+$logo = ($logoSalva !== '' && !$logoSalvaEhSoIcone) ? $logoSalva : $aparenciaLogo;
 $nome = $nomeSalvo !== '' ? $nomeSalvo : (string) ($config['escola_nome'] ?? '');
-$usandoAparencia = ($corSalva === '' && $logoSalva === '');
+$usandoAparencia = ($corSalva === '' && ($logoSalva === '' || $logoSalvaEhSoIcone));
 
 $baseUrlPublica = rtrim((string) (defined('URL') ? URL : ''), '/');
 $urlLogoExibir = static function (string $path) use ($baseUrlPublica): string {

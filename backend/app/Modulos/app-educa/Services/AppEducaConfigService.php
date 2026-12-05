@@ -216,8 +216,11 @@ class AppEducaConfigService
     private function enriquecerComAparenciaDaEscola(array $config): array
     {
         $precisaCor = trim((string) ($config['cor_primaria'] ?? '')) === '';
-        $precisaLogo = trim((string) ($config['logo_url'] ?? '')) === '';
-        if (!$precisaCor && !$precisaLogo) {
+        $logoAtual = trim((string) ($config['logo_url'] ?? ''));
+        $precisaLogo = $logoAtual === '';
+        // Mesmo com logo salva: se parecer a 1x1 (ícone EducaTudo), tenta o brasão.
+        $podeAtualizarIcone1x1 = $logoAtual !== '' && str_contains($logoAtual, 'logo_1x1');
+        if (!$precisaCor && !$precisaLogo && !$podeAtualizarIcone1x1) {
             return $config;
         }
         $escolaId = (int) ($config['escola_id'] ?? 0);
@@ -230,7 +233,9 @@ class AppEducaConfigService
                 "SELECT config_key, config_value FROM config_layout
                  WHERE config_key IN (
                     'primary_color', 'button_primary_color',
-                    'logo_1x1_url', 'logo_login_url', 'logo_url', 'logo_navbar_url'
+                    'logo_navbar_url', 'logo_use_navbar', 'logo_login_url', 'logo_use_login',
+                    'logo_horizontal_url', 'logo_url', 'logo_1x1_url',
+                    'logo_horizontal_white_url', 'logo_white_url'
                  )"
             );
             $mapa = [];
@@ -250,12 +255,49 @@ class AppEducaConfigService
                     }
                 }
             }
-            if ($precisaLogo) {
-                foreach (['logo_1x1_url', 'logo_login_url', 'logo_url', 'logo_navbar_url'] as $chave) {
-                    if (!empty($mapa[$chave])) {
-                        $config['logo_url'] = $mapa[$chave];
-                        break;
+            $logo1x1 = trim((string) ($mapa['logo_1x1_url'] ?? ''));
+            $logoEhSoIcone = $logoAtual !== '' && $logo1x1 !== '' && $logoAtual === $logo1x1;
+            if ($precisaLogo || $logoEhSoIcone) {
+                // Mesma prioridade visual do menu/login da escola (logo_1x1 por último:
+                // em algumas escolas é só o ícone EducaTudo, não a marca da escola).
+                $mapaChave = [
+                    'logo' => $mapa['logo_url'] ?? '',
+                    'logo_horizontal' => $mapa['logo_horizontal_url'] ?? '',
+                    'logo_1x1' => $mapa['logo_1x1_url'] ?? '',
+                    'logo_white' => $mapa['logo_white_url'] ?? '',
+                    'logo_horizontal_white' => $mapa['logo_horizontal_white_url'] ?? '',
+                    'logo_navbar' => $mapa['logo_navbar_url'] ?? '',
+                    'logo_login' => $mapa['logo_login_url'] ?? '',
+                ];
+                $candidatos = [];
+                foreach (['logo_navbar_url', 'logo_use_navbar', 'logo_login_url', 'logo_use_login'] as $chaveDireta) {
+                    if ($chaveDireta === 'logo_use_navbar' || $chaveDireta === 'logo_use_login') {
+                        $uso = $mapa[$chaveDireta] ?? '';
+                        if ($uso !== '' && !empty($mapaChave[$uso])) {
+                            $candidatos[] = $mapaChave[$uso];
+                        }
+                        continue;
                     }
+                    if (!empty($mapa[$chaveDireta])) {
+                        $candidatos[] = $mapa[$chaveDireta];
+                    }
+                }
+                foreach (['logo_horizontal_url', 'logo_url', 'logo_1x1_url'] as $chave) {
+                    if (!empty($mapa[$chave])) {
+                        $candidatos[] = $mapa[$chave];
+                    }
+                }
+                foreach ($candidatos as $candidato) {
+                    $candidato = trim((string) $candidato);
+                    if ($candidato === '') {
+                        continue;
+                    }
+                    // Ao trocar ícone 1x1, só aceita se for outra URL (brasão/horizontal).
+                    if ($logoEhSoIcone && $candidato === $logo1x1) {
+                        continue;
+                    }
+                    $config['logo_url'] = $candidato;
+                    break;
                 }
             }
         } catch (\Throwable $e) {
