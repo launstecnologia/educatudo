@@ -71,14 +71,17 @@ class _SchoolLinkPageState extends ConsumerState<SchoolLinkPage> {
   }
 
   SchoolLinkMethod _effectiveMethod(SchoolBrand school) {
+    final metodos = school.linkMethods;
+    if (metodos.isEmpty) {
+      return SchoolLinkMethod.invite;
+    }
     final wanted =
         _method ??
-        (widget.inviteToken != null
+        (widget.inviteToken != null ||
+                !metodos.contains(SchoolLinkMethod.credentials)
             ? SchoolLinkMethod.invite
             : SchoolLinkMethod.credentials);
-    return school.linkMethods.contains(wanted)
-        ? wanted
-        : school.linkMethods.first;
+    return metodos.contains(wanted) ? wanted : metodos.first;
   }
 
   Future<void> _submit(SchoolBrand school) async {
@@ -100,10 +103,14 @@ class _SchoolLinkPageState extends ConsumerState<SchoolLinkPage> {
     final loggedIn = ref.read(globalAuthControllerProvider).value != null;
     try {
       if (!loggedIn && method == SchoolLinkMethod.invite) {
+        final podeCpf = school.linkMethods.contains(
+          SchoolLinkMethod.credentials,
+        );
         setState(() {
           _loading = false;
-          _error =
-              'Para aceitar convite, entre na conta App Educa ou use CPF e senha da escola.';
+          _error = podeCpf
+              ? 'Para aceitar convite, entre na conta App Educa ou use CPF e senha da escola.'
+              : 'Esta escola só aceita convite. Entre ou crie sua conta no App Educa e abra o link/QR do convite.';
         });
         return;
       }

@@ -43,11 +43,17 @@ class AppEducaDescobertaEscolaService
 
         $codigo = self::normalizarCodigo($codigo);
         $config = strlen($codigo) === 8 ? $this->config->buscarPorCodigo($codigo) : null;
-        if ($config === null || !$this->configService->disponivel($config) || (int) $config['permite_codigo'] !== 1) {
-            // Mesma resposta para código inexistente, escola sem App Educa ou código desligado.
+        // Resolve por código mostra a identidade mesmo se a escola só aceitar convite
+        // (permite_codigo = 0). O bloqueio de CPF+senha fica no vínculo, não na descoberta.
+        if ($config === null || !$this->configService->disponivel($config)) {
             throw new AppEducaExcecao('school_not_found', 'Escola não encontrada ou indisponível.', 404);
         }
-        return $this->configService->identidadePublica($config);
+        $identidade = $this->configService->identidadePublica($config);
+        if (($identidade['link_methods'] ?? []) === []) {
+            // Nenhum método liberado: mesma resposta genérica (não vaza existência).
+            throw new AppEducaExcecao('school_not_found', 'Escola não encontrada ou indisponível.', 404);
+        }
+        return $identidade;
     }
 
     /**
