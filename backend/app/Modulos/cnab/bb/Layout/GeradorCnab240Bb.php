@@ -107,7 +107,7 @@ final class GeradorCnab240Bb
 
     /**
      * Campo "Código do Convênio no Banco" — 20 posições (manual BB CNAB 240).
-     * convênio(9) + cobr. cedente(4) + carteira(2) + variação(3) + brancos(2).
+     * convênio(9) + cobr. cedente(4=0014) + carteira(2) + variação(3) + brancos(2).
      *
      * @param array<string,mixed> $carteira
      */
@@ -116,7 +116,16 @@ final class GeradorCnab240Bb
         $convenio = CnabCampo::num((string) $carteira['convenio'], 9);
         $carteiraCob = CnabCampo::num((string) $carteira['carteira_cobranca'], 2);
         $variacao = CnabCampo::num((string) ($carteira['variacao'] ?? '0'), 3);
-        return $convenio . '0000' . $carteiraCob . $variacao . '  ';
+        return $convenio . '0014' . $carteiraCob . $variacao . '  ';
+    }
+
+    /** Data de emissão do título: nunca posterior ao vencimento (regra BB). */
+    private function dataEmissaoTitulo(string $dataVencimento): string
+    {
+        $hoje = date('Y-m-d');
+        $venc = date('Y-m-d', strtotime($dataVencimento));
+        $emissao = ($venc < $hoje) ? $venc : $hoje;
+        return date('dmY', strtotime($emissao));
     }
 
     /** @param array<string,mixed> $carteira @param array<string,mixed> $t */
@@ -155,7 +164,7 @@ final class GeradorCnab240Bb
             ->money($t['valor_nominal'], 15)
             ->zero(5)->add('0') // agência cobradora + DV
             ->add('02')->add('N') // espécie + aceite
-            ->add(date('dmY')) // emissão
+            ->add($this->dataEmissaoTitulo((string) $t['data_vencimento']))
             ->add($temJuros ? '1' : '3')
             ->zero(8) // data juros
             ->money($t['valor_juros_dia'] ?? 0, 15)
