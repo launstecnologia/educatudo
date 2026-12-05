@@ -133,13 +133,14 @@ $statusBadge = match($contract['status']) {
                         $tituloBoleto = $boletoCnab === 'aguardando'
                             ? 'Baixar boleto BB (teste — NÃO PAGÁVEL)'
                             : 'Baixar boleto Banco do Brasil';
+                        $bbSize = 22;
                         ?>
                         <a href="<?= URL ?>/admin/finance/installments/<?= (int)$inst['id'] ?>/boleto"
-                           class="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-sky-200 bg-sky-50 text-sky-800 hover:bg-sky-100 transition-colors"
+                           class="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-sky-200 bg-white hover:bg-sky-50 transition-colors"
                            target="_blank" rel="noopener"
                            title="<?= $esc($tituloBoleto) ?>"
                            aria-label="<?= $esc($tituloBoleto) ?>">
-                            <i class="fa-solid fa-file-arrow-down text-sm" aria-hidden="true"></i>
+                            <?php include __DIR__ . '/../_icone_bb.php'; ?>
                         </a>
                     </div>
                 </td>
