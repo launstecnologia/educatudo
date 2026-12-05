@@ -56,6 +56,7 @@
             "App\\Modulos\\Patrimonio\\": "app/Modulos/patrimonio/",
             "App\\Modulos\\Biblioteca\\": "app/Modulos/biblioteca/",
             "App\\Modulos\\Matricula\\": "app/Modulos/matricula/",
+            "App\\Modulos\\AppEduca\\": "app/Modulos/app-educa/",
             "App\\Modulos\\Boletins\\": "app/Modulos/boletins/",
             "App\\Modulos\\Carteirinha\\": "app/Modulos/carteirinha/",
             "App\\Modulos\\Mural\\": "app/Modulos/mural/",
