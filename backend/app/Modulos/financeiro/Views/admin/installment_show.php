@@ -31,8 +31,9 @@ $statusBadge = match($installment['status']) {
             <a href="<?= URL ?>/admin/finance/installments/<?= (int)$installment['id'] ?>/boleto"
                target="_blank" rel="noopener"
                title="Abrir boleto Banco do Brasil"
-               class="inline-flex items-center px-4 py-2 border border-indigo-200 rounded-lg text-sm font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 transition-colors">
-                <i class="fa-solid fa-barcode mr-2"></i> Boleto BB
+               class="inline-flex items-center gap-2 px-4 py-2 border border-yellow-300 rounded-lg text-sm font-semibold text-yellow-950 bg-yellow-50 hover:bg-yellow-100 transition-colors">
+                <?php $bbSize = 18; include __DIR__ . '/_icone_bb.php'; ?>
+                Boleto BB
             </a>
         </div>
     </div>

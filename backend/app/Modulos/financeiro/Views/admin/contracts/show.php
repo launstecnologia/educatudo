@@ -128,23 +128,23 @@ $statusBadge = match($contract['status']) {
                         <?php endif; ?>
                         <?php
                         $boletoCnab = (string) ($inst['boleto_cnab'] ?? 'simulado');
-                        $rotuloBoleto = 'Boleto BB';
-                        $classeBoleto = 'text-xs text-emerald-700 hover:underline font-medium';
+                        $rotuloBoleto = 'Boleto';
+                        $classeBoleto = 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-yellow-300 bg-yellow-50 text-yellow-950 text-xs font-semibold hover:bg-yellow-100 transition-colors';
                         $tituloBoleto = 'Abrir boleto Banco do Brasil';
                         if ($boletoCnab === 'aguardando') {
-                            $rotuloBoleto = 'Boleto BB (teste)';
-                            $classeBoleto = 'text-xs text-amber-700 hover:underline font-medium';
+                            $rotuloBoleto = 'Boleto (teste)';
+                            $classeBoleto = 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-amber-300 bg-amber-50 text-amber-900 text-xs font-semibold hover:bg-amber-100 transition-colors';
                             $tituloBoleto = 'Pré-visualização NÃO PAGÁVEL — registro bancário ainda não confirmado';
-                        } elseif ($boletoCnab === 'simulado') {
-                            $rotuloBoleto = 'Boleto BB';
-                            $classeBoleto = 'text-xs text-indigo-700 hover:underline font-medium';
-                            $tituloBoleto = 'Gera título CNAB e abre o PDF do Banco do Brasil';
                         }
+                        $bbSize = 16;
                         ?>
                         <a href="<?= URL ?>/admin/finance/installments/<?= (int)$inst['id'] ?>/boleto"
                            class="<?= $esc($classeBoleto) ?>"
                            target="_blank" rel="noopener"
-                           title="<?= $esc($tituloBoleto) ?>"><?= $esc($rotuloBoleto) ?></a>
+                           title="<?= $esc($tituloBoleto) ?>">
+                            <?php include __DIR__ . '/_icone_bb.php'; ?>
+                            <?= $esc($rotuloBoleto) ?>
+                        </a>
                     </div>
                 </td>
             </tr>
