@@ -34,6 +34,7 @@ $statusBadge = match($installment['status']) {
                class="inline-flex items-center gap-2 px-4 py-2 border border-yellow-300 rounded-lg text-sm font-semibold text-yellow-950 bg-yellow-50 hover:bg-yellow-100 transition-colors">
                 <?php $bbSize = 18; include __DIR__ . '/_icone_bb.php'; ?>
                 Boleto BB
+                <i class="fa-solid fa-download text-xs opacity-80" aria-hidden="true"></i>
             </a>
         </div>
     </div>

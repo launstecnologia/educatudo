@@ -144,6 +144,7 @@ $statusBadge = match($contract['status']) {
                            title="<?= $esc($tituloBoleto) ?>">
                             <?php include __DIR__ . '/_icone_bb.php'; ?>
                             <?= $esc($rotuloBoleto) ?>
+                            <i class="fa-solid fa-download text-[11px] opacity-80" aria-hidden="true"></i>
                         </a>
                     </div>
                 </td>
