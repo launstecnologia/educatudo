@@ -31,12 +31,26 @@ class SchoolLinkIntent {
   int get hashCode => Object.hash(code, inviteToken);
 
   static final _plainCode = RegExp(r'^[A-Za-z0-9][A-Za-z0-9_-]{1,63}$');
+  /// Token em claro do convite (48 hex), como emitido pelo admin.
+  static final _inviteToken = RegExp(r'^[a-f0-9]{48}$');
+
+  /// Extrai só o token do convite de um código puro, link web ou deep link.
+  static String? extractInviteToken(String? raw) {
+    final text = raw?.trim() ?? '';
+    if (text.isEmpty) return null;
+    if (_inviteToken.hasMatch(text)) return text;
+    return parse(text)?.inviteToken;
+  }
 
   static SchoolLinkIntent? parse(String? raw) {
     final text = raw?.trim() ?? '';
     if (text.isEmpty) return null;
 
     if (!text.contains('://') && !text.contains('/') && !text.contains('?')) {
+      // Token de convite (48 hex) não é código de escola.
+      if (_inviteToken.hasMatch(text)) {
+        return SchoolLinkIntent(inviteToken: text);
+      }
       return _plainCode.hasMatch(text) ? SchoolLinkIntent(code: text) : null;
     }
 
@@ -49,6 +63,7 @@ class SchoolLinkIntent {
     }
 
     // `educa://vincular/escola/X` traz "vincular" como host.
+    // `https://app.educatudo.com/convite/TOKEN` também (sem "vincular").
     final segments = [
       if (!isWeb && uri.host.isNotEmpty) uri.host,
       ...uri.pathSegments.where((segment) => segment.isNotEmpty),

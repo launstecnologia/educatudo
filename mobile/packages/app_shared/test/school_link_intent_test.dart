@@ -38,6 +38,29 @@ void main() {
         ),
         const SchoolLinkIntent(code: 'ESC1', inviteToken: 'tok_9'),
       );
+      const token =
+          'c49e47041d75aaa0c31c18e5d7b736650f1ea9b3bd50023f';
+      expect(
+        SchoolLinkIntent.parse(token),
+        const SchoolLinkIntent(inviteToken: token),
+      );
+      expect(
+        SchoolLinkIntent.parse('https://app.educatudo.com/convite/$token'),
+        const SchoolLinkIntent(inviteToken: token),
+      );
+      expect(
+        SchoolLinkIntent.parse(
+          'educa://vincular/convite/$token?code=7FA57JDR',
+        ),
+        const SchoolLinkIntent(code: '7FA57JDR', inviteToken: token),
+      );
+      expect(SchoolLinkIntent.extractInviteToken(token), token);
+      expect(
+        SchoolLinkIntent.extractInviteToken(
+          'https://app.educatudo.com/convite/$token',
+        ),
+        token,
+      );
     });
 
     test('rejeita host estranho, esquema estranho e lixo', () {

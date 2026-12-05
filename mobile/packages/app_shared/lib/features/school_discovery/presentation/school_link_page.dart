@@ -12,6 +12,7 @@ import '../data/school_discovery_repository.dart';
 import '../domain/school_brand.dart';
 import '../domain/school_link_intent.dart';
 import 'pending_link_intent.dart';
+import 'school_qr_scanner.dart';
 
 final _resolvedSchoolProvider = FutureProvider.autoDispose
     .family<SchoolBrand, SchoolLinkIntent>(
@@ -90,10 +91,15 @@ class _SchoolLinkPageState extends ConsumerState<SchoolLinkPage> {
         !_formKey.currentState!.validate()) {
       return;
     }
+    final inviteToken =
+        widget.inviteToken ??
+        SchoolLinkIntent.extractInviteToken(_inviteCode.text);
     if (method == SchoolLinkMethod.invite &&
-        widget.inviteToken == null &&
-        _inviteCode.text.trim().isEmpty) {
-      setState(() => _error = 'Informe o código do convite.');
+        (inviteToken == null || inviteToken.isEmpty)) {
+      setState(
+        () => _error =
+            'Informe o código do convite, cole o link ou leia o QR Code.',
+      );
       return;
     }
     setState(() {
@@ -141,7 +147,7 @@ class _SchoolLinkPageState extends ConsumerState<SchoolLinkPage> {
         if (method == SchoolLinkMethod.invite) {
           await repo.linkWithInvite(
             code: widget.code ?? school.code,
-            inviteToken: widget.inviteToken ?? _inviteCode.text.trim(),
+            inviteToken: inviteToken!,
           );
         } else {
           await repo.linkWithCredentials(
@@ -367,15 +373,42 @@ class _SchoolLinkPageState extends ConsumerState<SchoolLinkPage> {
     ),
   );
 
+  Future<void> _scanInvite(SchoolBrand school) async {
+    final builder = ref.read(schoolQrScannerBuilderProvider);
+    if (builder == null) return;
+    final raw = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => SchoolQrScanPage(builder: builder)),
+    );
+    if (!mounted || raw == null) return;
+    final intent = SchoolLinkIntent.parse(raw);
+    final token = intent?.inviteToken ?? SchoolLinkIntent.extractInviteToken(raw);
+    if (token == null || token.isEmpty) {
+      setState(
+        () => _error =
+            'Este QR Code não é de um convite do App Educa. Peça o QR do convite à escola.',
+      );
+      return;
+    }
+    setState(() {
+      _error = null;
+      _inviteCode.text = token;
+    });
+    // Só conclui na hora se já estiver logado; senão o campo fica preenchido.
+    if (ref.read(globalAuthControllerProvider).value != null) {
+      await _submit(school);
+    }
+  }
+
   Widget _inviteForm(SchoolBrand school) {
     final hasToken = widget.inviteToken != null;
+    final canScan = ref.watch(schoolQrScannerBuilderProvider) != null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
           hasToken
               ? 'Você recebeu um convite de ${school.name}. Confirme para vincular sua conta.'
-              : 'Cole o código do convite enviado pela escola.',
+              : 'Cole o código do convite, o link enviado pela escola ou leia o QR Code.',
           style: const TextStyle(fontSize: 14.5, height: 1.4),
         ),
         if (!hasToken) ...[
@@ -384,9 +417,27 @@ class _SchoolLinkPageState extends ConsumerState<SchoolLinkPage> {
             key: const Key('linkInviteField'),
             controller: _inviteCode,
             autocorrect: false,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => _submit(school),
             decoration: const InputDecoration(
               labelText: 'Código do convite',
+              hintText: 'Cole o código ou o link',
               prefixIcon: Icon(Icons.vpn_key_outlined),
+            ),
+          ),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            key: const Key('linkInviteScanButton'),
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size.fromHeight(48),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+            ),
+            onPressed: (_loading || !canScan) ? null : () => _scanInvite(school),
+            icon: const Icon(Icons.qr_code_scanner),
+            label: Text(
+              canScan ? 'Ler QR Code do convite' : 'Leitor de QR indisponível',
             ),
           ),
         ],

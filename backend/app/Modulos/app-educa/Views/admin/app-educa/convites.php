@@ -16,12 +16,22 @@ $coresStatus = ['ativo' => 'bg-green-100 text-green-800', 'usado' => 'bg-blue-10
 <?php if ($novo !== null): ?>
 <div class="bg-white rounded-xl shadow-lg p-6 w-full mb-6 border-l-4 border-green-500">
     <h3 class="text-lg font-semibold text-gray-900 mb-1">Convite criado para <?= $e($novo['responsavel_nome']) ?></h3>
-    <p class="text-sm text-gray-600 mb-4">Copie agora: por segurança, o link e o QR não aparecem de novo. Válido até <?= $e(date('d/m/Y H:i', strtotime((string) $novo['expira_em']))) ?>.</p>
+    <p class="text-sm text-gray-600 mb-4">Copie agora: por segurança, o código, o link e o QR não aparecem de novo. Válido até <?= $e(date('d/m/Y H:i', strtotime((string) $novo['expira_em']))) ?>.</p>
     <div class="flex flex-col md:flex-row gap-6 items-start">
         <?php if (!empty($novo['qr'])): ?>
-            <img src="<?= $e($novo['qr']) ?>" alt="QR Code do convite" class="w-44 h-44 border border-gray-200 rounded-lg p-2 bg-white">
+            <div class="shrink-0">
+                <img src="<?= $e($novo['qr']) ?>" alt="QR Code do convite" class="w-44 h-44 border border-gray-200 rounded-lg p-2 bg-white">
+                <p class="mt-2 text-xs text-gray-500 text-center max-w-[11rem]">O responsável lê este QR no App Educa.</p>
+            </div>
         <?php endif; ?>
         <div class="flex-1 w-full space-y-3 text-sm">
+            <?php if (!empty($novo['token'])): ?>
+                <div>
+                    <div class="text-xs uppercase text-gray-500 mb-1">Código do convite</div>
+                    <input readonly value="<?= $e($novo['token']) ?>" class="<?= $input ?> font-mono text-sm font-semibold tracking-wide" onclick="this.select()" id="convite_codigo_token">
+                    <p class="mt-1 text-xs text-gray-500">Cole este código no app em “Código do convite”.</p>
+                </div>
+            <?php endif; ?>
             <?php if (!empty($novo['link'])): ?>
                 <div><div class="text-xs uppercase text-gray-500 mb-1">Link web</div>
                     <input readonly value="<?= $e($novo['link']) ?>" class="<?= $input ?> font-mono text-xs" onclick="this.select()"></div>
