@@ -31,6 +31,10 @@ ob_start(); ?>
    class="inline-flex items-center px-4 py-2 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 transition-colors">
     <i class="fa-solid fa-building-columns mr-2 text-gray-500"></i> Integração bancária
 </a>
+<a href="<?= URL ?>/admin/finance/cnab"
+   class="inline-flex items-center px-4 py-2 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 transition-colors">
+    <i class="fa-solid fa-file-import mr-2 text-gray-500"></i> Remessa e Retorno
+</a>
 <a href="<?= URL ?>/admin/finance/contracts/create"
    class="inline-flex items-center px-4 py-2.5 bg-primary text-primary rounded-lg text-sm font-semibold hover:opacity-90 transition-colors shadow-sm">
     <i class="fa-solid fa-plus mr-2"></i> Novo Contrato

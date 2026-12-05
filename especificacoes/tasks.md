@@ -1,5 +1,9 @@
 # Tasks — backlog atual
 
+## Em andamento
+
+- [x] **CNAB BB (Remessa e Retorno)** — módulo `app/Modulos/cnab/bb` (CNAB 240 BB). F0–F8 no código: carteiras, títulos↔parcelas, gerador/parser, remessas imutáveis, retornos+conciliação idempotente, inconsistências, boleto PDF pós-registro, homologação com checklist/evidências. Migrations `2026_12_05_cnab_bb_carteiras.sql` + `2026_12_05_cnab_bb_operacao.sql`. **Pendente operacional (F9):** rodar migrations, validar no Validador BB, registrar hash dos manuais oficiais, piloto autorizado. Fora do MVP: CNAB 400, outros bancos, PIX híbrido, transmissão automática. — 2026-12-05
+
 ## Backlog
 
 - [x] Módulo Biblioteca: acervo, exemplares, leitores, empréstimos, devoluções, renovações, reservas, pendências, inventário, relatórios e configurações. Migration `2026_11_23_biblioteca.sql` (não executada daqui). — 2026-11-23

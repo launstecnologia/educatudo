@@ -346,12 +346,13 @@ class Router
      */
     private function classeComNamespaceDoModulo(string $controller, string $controllerName): ?string
     {
-        if (!preg_match('#^Modulos/([^/]+)/#', $controller, $m)) {
+        if (!preg_match('#^Modulos/(.+)/([^/]+)$#', $controller, $m)) {
             return null;
         }
         if (!class_exists('ModuloRegistry', false)) {
         }
-        $manifest = ModuloRegistry::get($m[1]);
+        $pasta = str_replace('\\', '/', $m[1]);
+        $manifest = ModuloRegistry::getByPasta($pasta);
         $ns = is_array($manifest) ? (string) ($manifest['namespace'] ?? '') : '';
         if ($ns === '') {
             return null;

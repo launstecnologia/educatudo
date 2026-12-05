@@ -129,6 +129,14 @@ class AdminPermissionMatrix
             'bancario_devolucoes' => ['label' => 'Bancário — Devoluções', 'prefixes' => []],
             'bancario_webhooks' => ['label' => 'Bancário — Webhooks', 'prefixes' => []],
             'bancario' => ['label' => 'Integração bancária', 'prefixes' => ['/admin/finance/bancario']],
+            'cnab_configurar' => ['label' => 'CNAB — Configurar carteira', 'prefixes' => [
+                '/admin/finance/cnab/carteiras',
+            ]],
+            'cnab_remessa' => ['label' => 'CNAB — Remessas', 'prefixes' => ['/admin/finance/cnab/remessas']],
+            'cnab_retorno' => ['label' => 'CNAB — Retornos', 'prefixes' => ['/admin/finance/cnab/retornos']],
+            'cnab_inconsistencias' => ['label' => 'CNAB — Inconsistências', 'prefixes' => ['/admin/finance/cnab/inconsistencias']],
+            'cnab_homologar' => ['label' => 'CNAB — Homologação', 'prefixes' => ['/admin/finance/cnab/homologacao']],
+            'cnab' => ['label' => 'Remessa e Retorno (CNAB)', 'prefixes' => ['/admin/finance/cnab']],
             'financeiro_relatorio_pagantes' => ['label' => 'Relatório Pagantes', 'prefixes' => ['/admin/financeiro/relatorio-pagantes']],
             'educashop' => ['label' => 'EducaShop', 'prefixes' => ['/admin/educashop']],
 
@@ -251,6 +259,7 @@ class AdminPermissionMatrix
                 'bancario', 'bancario_credenciais', 'bancario_teste', 'bancario_ativacao',
                 'bancario_rotas', 'bancario_perfis', 'bancario_logs',
                 'bancario_cobrancas', 'bancario_conciliacao', 'bancario_devolucoes', 'bancario_webhooks',
+                'cnab', 'cnab_configurar', 'cnab_remessa', 'cnab_retorno', 'cnab_inconsistencias', 'cnab_homologar',
             ]],
             'educashop_grupo' => ['label' => 'EducaShop', 'items' => ['educashop']],
             'secretaria' => ['label' => 'Secretaria', 'items' => [
@@ -334,6 +343,7 @@ class AdminPermissionMatrix
                     'bancario', 'bancario_credenciais', 'bancario_teste', 'bancario_ativacao',
                     'bancario_rotas', 'bancario_perfis', 'bancario_logs',
                     'bancario_cobrancas', 'bancario_conciliacao', 'bancario_devolucoes', 'bancario_webhooks',
+                    'cnab', 'cnab_configurar', 'cnab_remessa', 'cnab_retorno', 'cnab_inconsistencias', 'cnab_homologar',
                 ]);
             case 'secretaria':
                 return self::onlyModules($all, [
@@ -608,6 +618,19 @@ class AdminPermissionMatrix
             'bancario_conciliacao',
             'bancario_devolucoes',
             'bancario_webhooks',
+        ];
+    }
+
+    /** @return list<string> */
+    public static function chavesCnab(): array
+    {
+        return [
+            'cnab',
+            'cnab_configurar',
+            'cnab_remessa',
+            'cnab_retorno',
+            'cnab_inconsistencias',
+            'cnab_homologar',
         ];
     }
 

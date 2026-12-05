@@ -76,6 +76,8 @@ abstract class BaseController
         'mural-recados' => 'mural',
         'finance' => 'financeiro',
         'financeiro' => 'financeiro',
+        'cnab' => 'cnab/bb',
+        'bancario' => 'bancario',
         'notifications' => 'notificacoes',
         'push-notifications' => 'notificacoes',
         'conformidade' => 'conformidade',

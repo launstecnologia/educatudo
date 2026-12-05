@@ -196,7 +196,7 @@
             'finance', 'finance_contracts', 'finance_plans', 'finance_charges', 'finance_charge_batch',
             'finance_bills', 'finance_cashflow', 'finance_dre', 'finance_dfc', 'finance_balanco',
             'finance_dmpl', 'finance_dlpa', 'finance_price', 'finance_discounts',
-            'finance_inadimplencia', 'finance_settings', 'financeiro',
+            'finance_inadimplencia', 'finance_settings', 'financeiro', 'finance_cnab',
         ];
         $finItems = [
             // Ordem por fluxo: visão → cadastro → operação → acompanhamento → config.
@@ -213,6 +213,7 @@
                 'also_active' => ['finance_charge_batch'],
             ],
             ['url' => '/admin/finance/bills', 'label' => 'Contas a Pagar', 'page' => 'finance_bills', 'icon' => 'fa-file-invoice-dollar'],
+            ['url' => '/admin/finance/cnab', 'label' => 'Remessa e Retorno', 'page' => 'finance_cnab', 'icon' => 'fa-file-import'],
             ['url' => '/admin/finance/report/inadimplencia', 'label' => 'Inadimplência', 'page' => 'finance_inadimplencia', 'icon' => 'fa-chart-line'],
             ['url' => '/admin/finance/settings', 'label' => 'Configurações', 'page' => 'finance_settings', 'icon' => 'fa-sliders'],
         ];
@@ -855,7 +856,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // Auto-open menu group if current page is inside it
     const currentPage = '<?= addslashes($current_page ?? '') ?>';
-    const financePages = ['finance','finance_contracts','finance_plans','finance_charges','finance_charge_batch','finance_bills','finance_cashflow','finance_dre','finance_dfc','finance_balanco','finance_dmpl','finance_dlpa','finance_price','finance_discounts','finance_inadimplencia','finance_settings','financeiro'];
+    const financePages = ['finance','finance_contracts','finance_plans','finance_charges','finance_charge_batch','finance_bills','finance_cashflow','finance_dre','finance_dfc','finance_balanco','finance_dmpl','finance_dlpa','finance_price','finance_discounts','finance_inadimplencia','finance_settings','financeiro','finance_cnab'];
     const autoOpenMap = {
         'academico': 'academico',
         'students': 'academico',

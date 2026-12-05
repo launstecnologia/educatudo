@@ -30,24 +30,74 @@ class ModuloRegistry
             if ($dir === '.' || $dir === '..') {
                 continue;
             }
-            $manifestPath = $base . '/' . $dir . '/manifest.php';
-            if (!is_file($manifestPath)) {
+            $nivel1 = $base . '/' . $dir;
+            if (!is_dir($nivel1)) {
                 continue;
             }
-            $manifest = require $manifestPath;
-            if (!is_array($manifest) || empty($manifest['chave'])) {
+
+            $manifestNivel1 = $nivel1 . '/manifest.php';
+            if (is_file($manifestNivel1)) {
+                self::registrarManifest($manifestNivel1, $dir);
                 continue;
             }
-            self::$manifests[(string) $manifest['chave']] = $manifest;
+
+            // Nested: Modulos/<grupo>/<banco>/manifest.php (ex.: cnab/bb)
+            foreach (scandir($nivel1) ?: [] as $sub) {
+                if ($sub === '.' || $sub === '..') {
+                    continue;
+                }
+                $manifestPath = $nivel1 . '/' . $sub . '/manifest.php';
+                if (!is_file($manifestPath)) {
+                    continue;
+                }
+                self::registrarManifest($manifestPath, $dir . '/' . $sub);
+            }
         }
 
         return self::$manifests;
+    }
+
+    /**
+     * @param array<string, mixed> $manifest
+     */
+    private static function registrarManifest(string $manifestPath, string $pastaRelativa): void
+    {
+        $manifest = require $manifestPath;
+        if (!is_array($manifest) || empty($manifest['chave'])) {
+            return;
+        }
+        $manifest['pasta'] = $pastaRelativa;
+        if (empty($manifest['controllers_dir'])) {
+            $manifest['controllers_dir'] = dirname($manifestPath) . '/Controllers';
+        }
+        if (empty($manifest['views_dir'])) {
+            $manifest['views_dir'] = dirname($manifestPath) . '/Views';
+        }
+        self::$manifests[(string) $manifest['chave']] = $manifest;
     }
 
     public static function get(string $chave): ?array
     {
         $all = self::all();
         return $all[$chave] ?? null;
+    }
+
+    /**
+     * Localiza manifest pela pasta relativa em Modulos/ (ex.: bancario ou cnab/bb).
+     */
+    public static function getByPasta(string $pasta): ?array
+    {
+        $pasta = trim(str_replace('\\', '/', $pasta), '/');
+        if ($pasta === '' || str_contains($pasta, '..')) {
+            return null;
+        }
+        foreach (self::all() as $manifest) {
+            $mPasta = (string) ($manifest['pasta'] ?? $manifest['chave'] ?? '');
+            if ($mPasta === $pasta) {
+                return $manifest;
+            }
+        }
+        return self::get($pasta);
     }
 
     /**
@@ -71,17 +121,26 @@ class ModuloRegistry
 
     /**
      * Resolve caminho absoluto do controller em um módulo.
-     * Ex.: \Modulos/arquivos/ArquivosAlunoController → .../Modulos/arquivos/Controllers/ArquivosAlunoController.php
+     * Ex.: Modulos/arquivos/ArquivosAlunoController
+     * Ex.: Modulos/cnab/bb/CnabBbAdminController (nested)
      */
     public static function resolveControllerPath(string $handlerController): ?string
     {
-        // Modulos/<chave>/<ClassName>
-        if (!preg_match('#^Modulos/([^/]+)/([^/]+)$#', $handlerController, $m)) {
+        // Modulos/<pasta...>/<ClassName>
+        if (!preg_match('#^Modulos/(.+)/([^/]+)$#', $handlerController, $m)) {
             return null;
         }
-        $chave = $m[1];
+        $pasta = str_replace('\\', '/', $m[1]);
+        if ($pasta === '' || str_contains($pasta, '..')) {
+            return null;
+        }
         $classFile = $m[2];
-        $path = dirname(__DIR__) . '/Modulos/' . $chave . '/Controllers/' . $classFile . '.php';
+        $manifest = self::getByPasta($pasta);
+        if (is_array($manifest) && !empty($manifest['controllers_dir'])) {
+            $path = rtrim((string) $manifest['controllers_dir'], '/') . '/' . $classFile . '.php';
+            return is_file($path) ? $path : null;
+        }
+        $path = dirname(__DIR__) . '/Modulos/' . $pasta . '/Controllers/' . $classFile . '.php';
         return is_file($path) ? $path : null;
     }
 
