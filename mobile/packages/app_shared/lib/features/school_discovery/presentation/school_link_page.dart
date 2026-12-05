@@ -405,52 +405,11 @@ class _SchoolBrandCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = school.palette;
-    final base = ProductTheme.appEduca;
-    final theme = palette == null ? base : palette.applyTo(base);
-    return Container(
+    return Center(
       key: const Key('schoolBrandCard'),
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [theme.navy, theme.primary],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(22),
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(6),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: SchoolLogoAvatar(school: school, size: 56),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  school.name,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Código ${school.code}',
-                  style: TextStyle(color: Colors.white.withValues(alpha: 0.85)),
-                ),
-              ],
-            ),
-          ),
-        ],
+      child: Semantics(
+        label: school.name,
+        child: SchoolLogoAvatar(school: school, size: 96),
       ),
     );
   }

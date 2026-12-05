@@ -38,15 +38,25 @@ $coresStatus = ['ativo' => 'bg-green-100 text-green-800', 'usado' => 'bg-blue-10
     <?php if (!$disponivel): ?>
         <p class="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-4 py-3">Habilite o App Educa na visão geral para criar convites.</p>
     <?php else: ?>
-    <form method="POST" action="<?= $e($base_url) ?>/convites" autocomplete="off">
+    <form method="POST" action="<?= $e($base_url) ?>/convites" autocomplete="off" id="form_convite">
         <input type="hidden" name="_token" value="<?= $e($csrf_token ?? '') ?>">
         <input type="hidden" name="responsavel_id" id="responsavel_id" value="">
         <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
             <div class="relative">
-                <label class="block text-sm font-medium text-gray-700 mb-2" for="busca_responsavel">Responsável</label>
-                <input id="busca_responsavel" type="search" placeholder="Digite nome, e-mail ou CPF (mín. 2 caracteres)" class="<?= $input ?>">
-                <div id="resultado_responsavel" class="hidden absolute z-10 mt-1 w-full bg-white border border-gray-200 rounded-lg shadow-lg max-h-64 overflow-y-auto"></div>
-                <p id="responsavel_escolhido" class="mt-2 text-sm text-gray-700 hidden"></p>
+                <label class="block text-sm font-medium text-gray-700 mb-2" for="busca_responsavel">Responsável do aluno</label>
+                <input id="busca_responsavel" type="search" autocomplete="off" placeholder="Busque pelo nome do responsável, do aluno, e-mail ou CPF" class="<?= $input ?>">
+                <p class="mt-1 text-xs text-gray-500">Digite ao menos 2 caracteres e clique no responsável na lista.</p>
+                <div id="resultado_responsavel" class="hidden absolute z-20 mt-1 w-full bg-white border border-gray-200 rounded-lg shadow-lg max-h-72 overflow-y-auto" role="listbox"></div>
+                <div id="responsavel_escolhido" class="mt-3 hidden rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-sm text-teal-900">
+                    <div class="flex items-start justify-between gap-3">
+                        <div>
+                            <p class="font-semibold" id="escolhido_nome"></p>
+                            <p class="text-xs mt-0.5" id="escolhido_meta"></p>
+                            <p class="text-xs mt-1" id="escolhido_alunos"></p>
+                        </div>
+                        <button type="button" id="limpar_responsavel" class="text-xs font-medium text-teal-800 hover:underline shrink-0">Trocar</button>
+                    </div>
+                </div>
             </div>
             <div>
                 <label class="block text-sm font-medium text-gray-700 mb-2" for="dias_validade">Validade (dias)</label>
@@ -105,57 +115,131 @@ $coresStatus = ['ativo' => 'bg-green-100 text-green-800', 'usado' => 'bg-blue-10
     var busca = document.getElementById('busca_responsavel');
     var lista = document.getElementById('resultado_responsavel');
     var campoId = document.getElementById('responsavel_id');
-    var escolhido = document.getElementById('responsavel_escolhido');
+    var boxEscolhido = document.getElementById('responsavel_escolhido');
+    var escolhidoNome = document.getElementById('escolhido_nome');
+    var escolhidoMeta = document.getElementById('escolhido_meta');
+    var escolhidoAlunos = document.getElementById('escolhido_alunos');
+    var limparBtn = document.getElementById('limpar_responsavel');
     var botao = document.getElementById('criar_convite');
+    var form = document.getElementById('form_convite');
     var urlBusca = <?= json_encode($base_url . '/convites/responsaveis', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS) ?>;
     var timer = null;
-    if (!busca) { return; }
+    if (!busca || !lista || !campoId || !botao) { return; }
+
+    function setBotao(ok) {
+        botao.disabled = !ok;
+        botao.classList.toggle('opacity-50', !ok);
+        botao.classList.toggle('cursor-not-allowed', !ok);
+    }
 
     function limparEscolha() {
         campoId.value = '';
-        escolhido.classList.add('hidden');
-        botao.disabled = true;
-        botao.classList.add('opacity-50', 'cursor-not-allowed');
+        boxEscolhido.classList.add('hidden');
+        setBotao(false);
     }
+
     function escolher(r) {
         campoId.value = String(r.id);
-        escolhido.textContent = 'Selecionado: ' + r.nome + (r.cpf_mascarado ? ' — ' + r.cpf_mascarado : '');
-        escolhido.classList.remove('hidden');
+        escolhidoNome.textContent = r.nome;
+        var meta = [];
+        if (r.cpf_mascarado) meta.push(r.cpf_mascarado);
+        if (r.email) meta.push(r.email);
+        escolhidoMeta.textContent = meta.join(' · ');
+        var alunos = Array.isArray(r.alunos) ? r.alunos : [];
+        escolhidoAlunos.textContent = alunos.length
+            ? 'Aluno(s): ' + alunos.join(', ')
+            : 'Sem aluno vinculado ativo';
+        boxEscolhido.classList.remove('hidden');
         lista.classList.add('hidden');
+        lista.innerHTML = '';
         busca.value = r.nome;
-        botao.disabled = false;
-        botao.classList.remove('opacity-50', 'cursor-not-allowed');
+        setBotao(true);
     }
+
+    function renderLista(itens) {
+        lista.innerHTML = '';
+        if (!itens.length) {
+            var vazio = document.createElement('div');
+            vazio.className = 'px-4 py-3 text-sm text-gray-500';
+            vazio.textContent = 'Nenhum responsável encontrado. Tente o nome do aluno ou o CPF.';
+            lista.appendChild(vazio);
+            lista.classList.remove('hidden');
+            return;
+        }
+        itens.forEach(function (r) {
+            var b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'block w-full text-left px-4 py-3 text-sm hover:bg-gray-50 border-b border-gray-100 last:border-0';
+            var alunos = Array.isArray(r.alunos) ? r.alunos : [];
+            var linha1 = r.nome;
+            if (r.cpf_mascarado) linha1 += ' — ' + r.cpf_mascarado;
+            var linha2 = alunos.length ? 'Aluno(s): ' + alunos.join(', ') : 'Sem aluno vinculado';
+            if (r.email) linha2 += (alunos.length ? ' · ' : ' · ') + r.email;
+            b.innerHTML = '<div class="font-medium text-gray-900"></div><div class="text-xs text-gray-500 mt-0.5"></div>';
+            b.children[0].textContent = linha1;
+            b.children[1].textContent = linha2;
+            b.addEventListener('click', function () { escolher(r); });
+            lista.appendChild(b);
+        });
+        lista.classList.remove('hidden');
+    }
+
     busca.addEventListener('input', function () {
         limparEscolha();
         clearTimeout(timer);
         var termo = busca.value.trim();
-        if (termo.length < 2) { lista.classList.add('hidden'); return; }
+        if (termo.length < 2) {
+            lista.classList.add('hidden');
+            lista.innerHTML = '';
+            return;
+        }
         timer = setTimeout(function () {
-            fetch(urlBusca + '?q=' + encodeURIComponent(termo), { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
-                .then(function (r) { return r.json(); })
-                .then(function (j) {
-                    lista.textContent = '';
-                    var itens = (j && j.data) || [];
-                    if (!itens.length) {
-                        var vazio = document.createElement('div');
-                        vazio.className = 'px-4 py-3 text-sm text-gray-500';
-                        vazio.textContent = 'Nenhum responsável encontrado.';
-                        lista.appendChild(vazio);
-                    }
-                    itens.forEach(function (r) {
-                        var b = document.createElement('button');
-                        b.type = 'button';
-                        b.className = 'block w-full text-left px-4 py-2 text-sm hover:bg-gray-50';
-                        b.textContent = r.nome + (r.cpf_mascarado ? ' — ' + r.cpf_mascarado : '') + (r.email ? ' (' + r.email + ')' : '');
-                        b.addEventListener('click', function () { escolher(r); });
-                        lista.appendChild(b);
-                    });
-                    lista.classList.remove('hidden');
+            fetch(urlBusca + '?q=' + encodeURIComponent(termo), {
+                credentials: 'same-origin',
+                headers: { 'Accept': 'application/json' }
+            })
+                .then(function (r) {
+                    if (!r.ok) throw new Error('http ' + r.status);
+                    return r.json();
                 })
-                .catch(function () { lista.classList.add('hidden'); });
-        }, 300);
+                .then(function (j) {
+                    renderLista((j && j.data) || []);
+                })
+                .catch(function () {
+                    lista.innerHTML = '<div class="px-4 py-3 text-sm text-red-600">Não foi possível buscar. Tente de novo.</div>';
+                    lista.classList.remove('hidden');
+                });
+        }, 250);
     });
+
+    busca.addEventListener('focus', function () {
+        if (lista.children.length && campoId.value === '') {
+            lista.classList.remove('hidden');
+        }
+    });
+
+    document.addEventListener('click', function (ev) {
+        if (!lista.contains(ev.target) && ev.target !== busca) {
+            lista.classList.add('hidden');
+        }
+    });
+
+    if (limparBtn) {
+        limparBtn.addEventListener('click', function () {
+            limparEscolha();
+            busca.value = '';
+            busca.focus();
+        });
+    }
+
+    if (form) {
+        form.addEventListener('submit', function (ev) {
+            if (!campoId.value) {
+                ev.preventDefault();
+                busca.focus();
+            }
+        });
+    }
 })();
 </script>
 <?php endif; ?>

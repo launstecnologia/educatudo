@@ -106,37 +106,108 @@ class AppEducaConviteService
         return $ok;
     }
 
-    /** Busca responsáveis ativos da escola (nome/e-mail/CPF parcial) para o admin escolher. @return list<array<string, mixed>> */
-    public function buscarResponsaveis(int $escolaId, string $termo, int $limite = 15): array
+    /**
+     * Busca responsáveis ativos da escola para o admin escolher no convite.
+     * Aceita nome/e-mail/CPF do responsável ou nome do aluno vinculado.
+     *
+     * @return list<array{id:int,nome:string,email:?string,cpf_mascarado:?string,alunos:list<string>}>
+     */
+    public function buscarResponsaveis(int $escolaId, string $termo, int $limite = 20): array
     {
         $termo = trim($termo);
         if (mb_strlen($termo) < 2) {
             return [];
         }
-        $limite = max(1, min(30, $limite));
+        $limite = max(1, min(40, $limite));
         $db = $this->tenant->conexao($escolaId);
+        $like = '%' . addcslashes($termo, '%_\\') . '%';
         $digitos = preg_replace('/\D+/', '', $termo) ?? '';
-        $params = ['nome' => '%' . addcslashes($termo, '%_\\') . '%', 'email' => '%' . addcslashes($termo, '%_\\') . '%'];
+        $params = [
+            'nome' => $like,
+            'email' => $like,
+            'aluno' => $like,
+        ];
         $filtroCpf = '';
         if (strlen($digitos) >= 3) {
-            $filtroCpf = " OR REPLACE(REPLACE(cpf, '.', ''), '-', '') LIKE :cpf";
+            $filtroCpf = ' OR REPLACE(REPLACE(REPLACE(COALESCE(r.cpf, \'\'), \'.\', \'\'), \'-\', \'\'), \' \', \'\') LIKE :cpf';
             $params['cpf'] = '%' . $digitos . '%';
         }
+
         $linhas = $db->fetchAll(
-            "SELECT id, nome, email, cpf FROM responsaveis
-             WHERE ativo = 1 AND (nome LIKE :nome OR email LIKE :email{$filtroCpf})
-             ORDER BY nome ASC LIMIT {$limite}",
+            "SELECT DISTINCT r.id, r.nome, r.email, r.cpf
+             FROM responsaveis r
+             LEFT JOIN alunos_responsaveis ar ON ar.responsavel_id = r.id AND ar.ativo = 1
+             LEFT JOIN alunos a ON a.id = ar.aluno_id AND a.ativo = 1
+             WHERE r.ativo = 1
+               AND (
+                    r.nome LIKE :nome
+                 OR COALESCE(r.email, '') LIKE :email
+                 OR COALESCE(a.nome, '') LIKE :aluno
+                 {$filtroCpf}
+               )
+             ORDER BY r.nome ASC
+             LIMIT {$limite}",
             $params
         );
-        return array_map(static function (array $l): array {
+        if ($linhas === []) {
+            return [];
+        }
+
+        $ids = array_map(static fn (array $l): int => (int) $l['id'], $linhas);
+        $alunosPorResponsavel = $this->alunosDosResponsaveis($db, $ids);
+
+        return array_map(static function (array $l) use ($alunosPorResponsavel): array {
+            $id = (int) $l['id'];
             $cpf = preg_replace('/\D+/', '', (string) ($l['cpf'] ?? '')) ?? '';
             return [
-                'id' => (int) $l['id'],
+                'id' => $id,
                 'nome' => (string) $l['nome'],
-                'email' => $l['email'] !== null ? (string) $l['email'] : null,
-                'cpf_mascarado' => strlen($cpf) === 11 ? '***.' . substr($cpf, 3, 3) . '.***-' . substr($cpf, 9, 2) : null,
+                'email' => $l['email'] !== null && $l['email'] !== '' ? (string) $l['email'] : null,
+                'cpf_mascarado' => strlen($cpf) === 11
+                    ? '***.' . substr($cpf, 3, 3) . '.***-' . substr($cpf, 9, 2)
+                    : null,
+                'alunos' => $alunosPorResponsavel[$id] ?? [],
             ];
         }, $linhas);
+    }
+
+    /**
+     * @param list<int> $responsavelIds
+     * @return array<int, list<string>>
+     */
+    private function alunosDosResponsaveis(\App\Core\Database $db, array $responsavelIds): array
+    {
+        $responsavelIds = array_values(array_unique(array_filter($responsavelIds, static fn (int $v): bool => $v > 0)));
+        if ($responsavelIds === []) {
+            return [];
+        }
+        $params = [];
+        $marcadores = [];
+        foreach ($responsavelIds as $i => $id) {
+            $marcadores[] = ':r' . $i;
+            $params['r' . $i] = $id;
+        }
+        $linhas = $db->fetchAll(
+            'SELECT ar.responsavel_id, a.nome
+             FROM alunos_responsaveis ar
+             INNER JOIN alunos a ON a.id = ar.aluno_id AND a.ativo = 1
+             WHERE ar.ativo = 1 AND ar.responsavel_id IN (' . implode(',', $marcadores) . ')
+             ORDER BY a.nome ASC',
+            $params
+        );
+        $mapa = [];
+        foreach ($linhas as $linha) {
+            $rid = (int) $linha['responsavel_id'];
+            $nome = trim((string) ($linha['nome'] ?? ''));
+            if ($nome === '') {
+                continue;
+            }
+            $mapa[$rid] ??= [];
+            if (!in_array($nome, $mapa[$rid], true)) {
+                $mapa[$rid][] = $nome;
+            }
+        }
+        return $mapa;
     }
 
     public static function montarLink(string $token): ?string
