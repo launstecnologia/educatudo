@@ -34,7 +34,7 @@ class CnabHomologacaoService
     public function garantirChecklist(int $carteiraId): void
     {
         foreach (self::CHECKLIST as $item) {
-            $this->db->execute(
+            $this->db->query(
                 'INSERT IGNORE INTO cnab_homologacao_itens (carteira_id, chave, label, obrigatorio)
                  VALUES (:c, :chave, :label, :ob)',
                 [
@@ -69,7 +69,7 @@ class CnabHomologacaoService
 
     public function marcarItem(int $carteiraId, string $chave, bool $concluido, ?int $atorId, ?string $obs): void
     {
-        $this->db->execute(
+        $this->db->query(
             'UPDATE cnab_homologacao_itens
              SET concluido = :ok, concluido_por = :ator, concluido_em = IF(:ok2 = 1, NOW(), NULL), observacao = :obs
              WHERE carteira_id = :c AND chave = :chave',
@@ -121,7 +121,7 @@ class CnabHomologacaoService
         if ($ev < 1) {
             throw new \InvalidArgumentException('Anexe ao menos uma evidência antes de homologar.');
         }
-        $this->db->execute(
+        $this->db->query(
             "UPDATE cnab_carteiras SET status = 'homologada', atualizado_por = :ator WHERE id = :id",
             ['ator' => $atorId, 'id' => $carteiraId]
         );

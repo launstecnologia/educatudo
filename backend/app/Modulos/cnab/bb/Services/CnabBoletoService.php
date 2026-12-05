@@ -39,7 +39,7 @@ class CnabBoletoService
             throw new \InvalidArgumentException('Carteira ausente.');
         }
         $boleto = $this->gerador->montarBoleto($carteira, $titulo);
-        $this->db->execute(
+        $this->db->query(
             'UPDATE cnab_titulos SET codigo_barras = :cb, linha_digitavel = :ld WHERE id = :id',
             ['cb' => $boleto['codigo_barras'], 'ld' => $boleto['linha_digitavel'], 'id' => $tituloId]
         );

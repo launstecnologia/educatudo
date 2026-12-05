@@ -66,7 +66,7 @@ final class GeradorCnab240Bb
             ->num((string) $carteira['numero_conta'], 12)
             ->alpha((string) ($carteira['digito_conta'] ?? ' '), 1)
             ->add(' ')
-            ->alpha((string) $carteira['nome_beneficiario'], 30)
+            ->alphaFit((string) $carteira['nome_beneficiario'], 30)
             ->alpha('BANCO DO BRASIL S.A.', 30)
             ->blank(10)
             ->add('1')
@@ -75,7 +75,7 @@ final class GeradorCnab240Bb
             ->add('084')
             ->zero(5)
             ->blank(20)
-            ->alpha((string) ($carteira['nome'] ?? 'EDUCATUDO'), 20)
+            ->alphaFit((string) ($carteira['nome'] ?? 'EDUCATUDO'), 20)
             ->blank(29);
         return $r->build();
     }
@@ -94,7 +94,7 @@ final class GeradorCnab240Bb
             ->num((string) $carteira['numero_conta'], 12)
             ->alpha((string) ($carteira['digito_conta'] ?? ' '), 1)
             ->add(' ')
-            ->alpha((string) $carteira['nome_beneficiario'], 30)
+            ->alphaFit((string) $carteira['nome_beneficiario'], 30)
             ->blank(40)->blank(40)
             ->num(0, 8)
             ->add(date('dmY'))
@@ -164,11 +164,11 @@ final class GeradorCnab240Bb
         $r = new RegistroCnab();
         $r->add('001')->num($lote, 4)->add('3')->num($seq, 5)->add('Q')->add(' ')->add('01')
             ->add($tipo)->num($doc, 15)
-            ->alpha((string) $t['pagador_nome'], 40)
-            ->alpha((string) ($t['pagador_logradouro'] ?? 'NAO INFORMADO'), 40)
-            ->alpha((string) ($t['pagador_bairro'] ?? 'CENTRO'), 15)
+            ->alphaFit((string) $t['pagador_nome'], 40)
+            ->alphaFit((string) ($t['pagador_logradouro'] ?? 'NAO INFORMADO'), 40)
+            ->alphaFit((string) ($t['pagador_bairro'] ?? 'CENTRO'), 15)
             ->num((string) ($t['pagador_cep'] ?? '00000000'), 8)
-            ->alpha((string) ($t['pagador_cidade'] ?? 'CIDADE'), 15)
+            ->alphaFit((string) ($t['pagador_cidade'] ?? 'CIDADE'), 15)
             ->alpha((string) ($t['pagador_uf'] ?? 'SP'), 2)
             ->add('0')->zero(15)->blank(40)->add('000')->blank(28);
         return $r->build();

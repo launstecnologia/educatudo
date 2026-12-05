@@ -169,7 +169,7 @@ class CnabRetornoService
             throw new \InvalidArgumentException('Retorno não está pronto para processar.');
         }
 
-        $this->db->execute(
+        $this->db->query(
             "UPDATE cnab_retornos SET status = 'processando', progresso_pct = 0 WHERE id = :id",
             ['id' => $retornoId]
         );
@@ -191,7 +191,7 @@ class CnabRetornoService
             }
             $i++;
             $pct = (int) floor(($i / $total) * 100);
-            $this->db->execute(
+            $this->db->query(
                 'UPDATE cnab_retornos SET progresso_pct = :p WHERE id = :id',
                 ['p' => $pct, 'id' => $retornoId]
             );
@@ -202,7 +202,7 @@ class CnabRetornoService
             ['r' => $retornoId]
         )['c'] ?? 0);
         $statusFinal = $pendentes > 0 ? 'processado_parcial' : 'processado';
-        $this->db->execute(
+        $this->db->query(
             'UPDATE cnab_retornos SET status = :s, progresso_pct = 100, processado_por = :ator, processado_em = NOW() WHERE id = :id',
             ['s' => $statusFinal, 'ator' => $atorId, 'id' => $retornoId]
         );

@@ -25,6 +25,11 @@ final class RegistroCnab
         return $this->add(CnabCampo::alpha($v, $tam));
     }
 
+    public function alphaFit(string $v, int $tam): self
+    {
+        return $this->add(CnabCampo::alphaFit($v, $tam));
+    }
+
     public function money(string|float $v, int $tam): self
     {
         return $this->add(CnabCampo::dinheiro($v, $tam));

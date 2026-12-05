@@ -19,7 +19,7 @@ class CnabSequencia
 
     public function garantir(int $carteiraId): void
     {
-        $this->db->execute(
+        $this->db->query(
             'INSERT IGNORE INTO cnab_sequencias (carteira_id, proxima_remessa, proximo_nosso_numero)
              VALUES (:carteira_id, 1, 1)',
             ['carteira_id' => $carteiraId]
@@ -38,7 +38,7 @@ class CnabSequencia
     public function definirIniciais(int $carteiraId, int $proximaRemessa, int $proximoNossoNumero): void
     {
         $this->garantir($carteiraId);
-        $this->db->execute(
+        $this->db->query(
             'UPDATE cnab_sequencias
              SET proxima_remessa = :proxima_remessa,
                  proximo_nosso_numero = :proximo_nosso_numero
@@ -61,7 +61,7 @@ class CnabSequencia
                 ['id' => $carteiraId]
             );
             $seq = (int) ($row['proxima_remessa'] ?? 1);
-            $this->db->execute(
+            $this->db->query(
                 'UPDATE cnab_sequencias SET proxima_remessa = :n WHERE carteira_id = :id',
                 ['n' => $seq + 1, 'id' => $carteiraId]
             );
@@ -83,7 +83,7 @@ class CnabSequencia
                 ['id' => $carteiraId]
             );
             $nn = (int) ($row['proximo_nosso_numero'] ?? 1);
-            $this->db->execute(
+            $this->db->query(
                 'UPDATE cnab_sequencias SET proximo_nosso_numero = :n WHERE carteira_id = :id',
                 ['n' => $nn + 1, 'id' => $carteiraId]
             );

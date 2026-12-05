@@ -76,7 +76,7 @@ class CnabCarteira
         $bind['id'] = $id;
         $bind['atualizado_por'] = $dados['atualizado_por'] ?? null;
         unset($bind['criado_por']);
-        $this->db->execute(
+        $this->db->query(
             'UPDATE cnab_carteiras SET
                 nome = :nome,
                 codigo_banco = :codigo_banco,
@@ -108,13 +108,13 @@ class CnabCarteira
     public function limparPadraoExceto(?int $excetoId): void
     {
         if ($excetoId !== null && $excetoId > 0) {
-            $this->db->execute(
+            $this->db->query(
                 'UPDATE cnab_carteiras SET padrao = 0 WHERE id <> :id',
                 ['id' => $excetoId]
             );
             return;
         }
-        $this->db->execute('UPDATE cnab_carteiras SET padrao = 0');
+        $this->db->query('UPDATE cnab_carteiras SET padrao = 0');
     }
 
     /** @param array<string,mixed> $dados @return array<string,mixed> */

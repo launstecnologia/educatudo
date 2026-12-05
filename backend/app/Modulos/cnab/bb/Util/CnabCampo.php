@@ -15,13 +15,28 @@ final class CnabCampo
 
     public static function alpha(string $valor, int $tam): string
     {
-        $limpo = self::semAcento($valor);
-        $limpo = preg_replace('/[^A-Za-z0-9 \\/\\-\\.,]/', '', $limpo) ?? '';
-        $limpo = strtoupper($limpo);
+        $limpo = self::limparAlpha($valor);
         if (strlen($limpo) > $tam) {
             throw new \InvalidArgumentException("Campo alfanumérico excede {$tam} posições (truncamento silencioso proibido).");
         }
         return str_pad($limpo, $tam, ' ', STR_PAD_RIGHT);
+    }
+
+    /** Nomes FEBRABAN (empresa/pagador/uso empresa): corta à direita de propósito. */
+    public static function alphaFit(string $valor, int $tam): string
+    {
+        $limpo = self::limparAlpha($valor);
+        if (strlen($limpo) > $tam) {
+            $limpo = substr($limpo, 0, $tam);
+        }
+        return str_pad($limpo, $tam, ' ', STR_PAD_RIGHT);
+    }
+
+    private static function limparAlpha(string $valor): string
+    {
+        $limpo = self::semAcento($valor);
+        $limpo = preg_replace('/[^A-Za-z0-9 \\/\\-\\.,]/', '', $limpo) ?? '';
+        return strtoupper($limpo);
     }
 
     public static function dinheiro(string|float $valor, int $tam = 15): string

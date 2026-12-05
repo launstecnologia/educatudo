@@ -33,7 +33,7 @@ class CnabConciliacaoService
             ['i' => $identidade]
         );
         if ($ja) {
-            $this->db->execute(
+            $this->db->query(
                 "UPDATE cnab_retorno_itens SET status_item = 'duplicado' WHERE id = :id",
                 ['id' => (int) $item['id']]
             );
@@ -44,7 +44,7 @@ class CnabConciliacaoService
         $tipo = (string) ($item['tipo_evento'] ?? 'desconhecido');
         if ($tituloId <= 0) {
             $this->abrirInconsistencia((int) $item['id'], null, 'titulo_nao_encontrado', 'erro', 'Não foi possível localizar o título pelo Nosso Número.');
-            $this->db->execute(
+            $this->db->query(
                 "UPDATE cnab_retorno_itens SET status_item = 'revisao' WHERE id = :id",
                 ['id' => (int) $item['id']]
             );
@@ -62,13 +62,13 @@ class CnabConciliacaoService
             $aplicado = true;
             switch ($tipo) {
                 case 'registro_aceito':
-                    $this->db->execute(
+                    $this->db->query(
                         "UPDATE cnab_titulos SET status_bancario = 'registrado', registrado_em = NOW(), pdf_liberado = 1 WHERE id = :id",
                         ['id' => $tituloId]
                     );
                     break;
                 case 'registro_rejeitado':
-                    $this->db->execute(
+                    $this->db->query(
                         "UPDATE cnab_titulos SET status_bancario = 'rejeitado', pdf_liberado = 0 WHERE id = :id",
                         ['id' => $tituloId]
                     );
@@ -78,14 +78,14 @@ class CnabConciliacaoService
                     break;
                 case 'baixa':
                     if (($titulo['status_financeiro'] ?? '') !== 'pago') {
-                        $this->db->execute(
+                        $this->db->query(
                             "UPDATE cnab_titulos SET status_bancario = 'baixado' WHERE id = :id",
                             ['id' => $tituloId]
                         );
                     }
                     break;
                 case 'estorno':
-                    $this->db->execute(
+                    $this->db->query(
                         "UPDATE cnab_titulos SET status_financeiro = 'estornado' WHERE id = :id",
                         ['id' => $tituloId]
                     );
@@ -97,7 +97,7 @@ class CnabConciliacaoService
                 default:
                     $aplicado = false;
                     $this->abrirInconsistencia((int) $item['id'], $tituloId, 'ocorrencia_desconhecida', 'aviso', 'Ocorrência desconhecida aguardando revisão.');
-                    $this->db->execute(
+                    $this->db->query(
                         "UPDATE cnab_retorno_itens SET status_item = 'desconhecido' WHERE id = :id",
                         ['id' => (int) $item['id']]
                     );
@@ -118,7 +118,7 @@ class CnabConciliacaoService
             );
 
             if ($aplicado && $tipo !== 'desconhecido') {
-                $this->db->execute(
+                $this->db->query(
                     "UPDATE cnab_retorno_itens SET status_item = 'aplicado' WHERE id = :id",
                     ['id' => (int) $item['id']]
                 );
@@ -128,7 +128,7 @@ class CnabConciliacaoService
         } catch (\Throwable $e) {
             $this->db->rollback();
             $this->abrirInconsistencia((int) $item['id'], $tituloId, 'erro_aplicacao', 'erro', $e->getMessage());
-            $this->db->execute(
+            $this->db->query(
                 "UPDATE cnab_retorno_itens SET status_item = 'erro' WHERE id = :id",
                 ['id' => (int) $item['id']]
             );
@@ -145,7 +145,7 @@ class CnabConciliacaoService
             return;
         }
 
-        $this->db->execute(
+        $this->db->query(
             "UPDATE cnab_titulos
              SET status_bancario = 'liquidado', status_financeiro = 'pago', liquidado_em = NOW()
              WHERE id = :id",

@@ -18,7 +18,7 @@ class CnabBbAdminController extends \App\Controllers\Admin\AdminBaseController
         if (!$this->operacional()) {
             return;
         }
-        $resumo = $this->carteiras()->resumo();
+        $resumo = $this->servicoCarteiras()->resumo();
         $inc = (new CnabInconsistenciaService())->contarAbertas();
         $this->tela('admin/cnab/index', 'Remessa e Retorno', [
             'ativo' => 'visao',
@@ -37,7 +37,7 @@ class CnabBbAdminController extends \App\Controllers\Admin\AdminBaseController
         }
         $this->tela('admin/cnab/carteiras', 'Carteiras CNAB', [
             'ativo' => 'carteiras',
-            'carteiras' => $this->carteiras()->listar(),
+            'carteiras' => $this->servicoCarteiras()->listar(),
         ]);
     }
 
@@ -56,7 +56,7 @@ class CnabBbAdminController extends \App\Controllers\Admin\AdminBaseController
         if (!$this->operacional()) {
             return;
         }
-        $carteira = $this->carteiras()->buscar((int) $id);
+        $carteira = $this->servicoCarteiras()->buscar((int) $id);
         if ($carteira === null) {
             $this->setFlashMessage('Carteira não encontrada.', 'error');
             $this->redirect('/admin/finance/cnab/carteiras');
@@ -72,12 +72,12 @@ class CnabBbAdminController extends \App\Controllers\Admin\AdminBaseController
         if (!$this->postOk('/admin/finance/cnab/carteiras')) {
             return;
         }
-        $r = $this->carteiras()->salvar($_POST, $this->atorId());
+        $r = $this->servicoCarteiras()->salvar($_POST, $this->atorId());
         if ($r['erros'] !== []) {
             $id = (int) ($_POST['id'] ?? 0);
             $this->tela('admin/cnab/carteira_form', $id > 0 ? 'Editar carteira BB' : 'Nova carteira BB', [
                 'ativo' => 'carteiras',
-                'carteira' => $id > 0 ? $this->carteiras()->buscar($id) : null,
+                'carteira' => $id > 0 ? $this->servicoCarteiras()->buscar($id) : null,
                 'rascunho' => $this->rascunho($_POST),
                 'erros' => $r['erros'],
             ]);
@@ -93,7 +93,7 @@ class CnabBbAdminController extends \App\Controllers\Admin\AdminBaseController
             return;
         }
         $carteiraId = (int) ($_GET['carteira_id'] ?? 0);
-        $carteiras = $this->carteiras()->listar();
+        $carteiras = $this->servicoCarteiras()->listar();
         if ($carteiraId <= 0 && $carteiras !== []) {
             $carteiraId = (int) ($carteiras[0]['id'] ?? 0);
         }
@@ -139,7 +139,7 @@ class CnabBbAdminController extends \App\Controllers\Admin\AdminBaseController
         $this->tela('admin/cnab/remessas', 'Remessas', [
             'ativo' => 'remessas',
             'remessas' => (new CnabRemessaService())->listar(),
-            'carteiras' => $this->carteiras()->listar(),
+            'carteiras' => $this->servicoCarteiras()->listar(),
         ]);
     }
 
@@ -149,7 +149,7 @@ class CnabBbAdminController extends \App\Controllers\Admin\AdminBaseController
             return;
         }
         $carteiraId = (int) ($_GET['carteira_id'] ?? 0);
-        $carteiras = $this->carteiras()->listar();
+        $carteiras = $this->servicoCarteiras()->listar();
         if ($carteiraId <= 0 && $carteiras !== []) {
             $carteiraId = (int) $carteiras[0]['id'];
         }
@@ -351,7 +351,7 @@ class CnabBbAdminController extends \App\Controllers\Admin\AdminBaseController
         if (!$this->operacional()) {
             return;
         }
-        $carteiras = $this->carteiras()->listar();
+        $carteiras = $this->servicoCarteiras()->listar();
         $carteiraId = (int) ($_GET['carteira_id'] ?? ($carteiras[0]['id'] ?? 0));
         $painel = $carteiraId > 0 ? (new CnabHomologacaoService())->painel($carteiraId) : ['itens' => [], 'evidencias' => [], 'pode_homologar' => false];
         $this->tela('admin/cnab/homologacao', 'Homologação', [
@@ -435,7 +435,7 @@ class CnabBbAdminController extends \App\Controllers\Admin\AdminBaseController
 
     private function operacional(): bool
     {
-        if (!$this->carteiras()->pronto() || !(new CnabTituloService())->tabelasOk()) {
+        if (!$this->servicoCarteiras()->pronto() || !(new CnabTituloService())->tabelasOk()) {
             $this->viewWithLayout('admin', 'admin/cnab/pendente', [
                 'title' => 'Remessa e Retorno — EducaTudo',
                 'page_title' => 'Remessa e Retorno',
@@ -490,7 +490,7 @@ class CnabBbAdminController extends \App\Controllers\Admin\AdminBaseController
         return $id > 0 ? $id : null;
     }
 
-    private function carteiras(): CnabCarteiraService
+    private function servicoCarteiras(): CnabCarteiraService
     {
         return new CnabCarteiraService();
     }

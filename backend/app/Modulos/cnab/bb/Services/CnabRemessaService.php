@@ -118,7 +118,7 @@ class CnabRemessaService
                      VALUES (:r, :t, \'01\', :s)',
                     ['r' => $remessaId, 't' => (int) $t['id'], 's' => $seqItem]
                 );
-                $this->db->execute(
+                $this->db->query(
                     "UPDATE cnab_titulos SET status_bancario = 'incluido_remessa' WHERE id = :id",
                     ['id' => (int) $t['id']]
                 );
@@ -135,7 +135,7 @@ class CnabRemessaService
 
     public function marcarExportada(int $id): void
     {
-        $this->db->execute(
+        $this->db->query(
             "UPDATE cnab_remessas SET status = 'exportada', exportado_em = NOW()
              WHERE id = :id AND status IN ('gerada','exportada')",
             ['id' => $id]
@@ -144,7 +144,7 @@ class CnabRemessaService
 
     public function informarEnvio(int $id, ?string $protocolo): void
     {
-        $this->db->execute(
+        $this->db->query(
             "UPDATE cnab_remessas
              SET status = 'envio_informado', protocolo_envio = :p, envio_informado_em = NOW()
              WHERE id = :id AND status IN ('gerada','exportada','envio_informado')",
@@ -152,7 +152,7 @@ class CnabRemessaService
         );
         $itens = $this->itens($id);
         foreach ($itens as $item) {
-            $this->db->execute(
+            $this->db->query(
                 "UPDATE cnab_titulos SET status_bancario = 'enviado'
                  WHERE id = :id AND status_bancario = 'incluido_remessa'",
                 ['id' => (int) $item['titulo_id']]

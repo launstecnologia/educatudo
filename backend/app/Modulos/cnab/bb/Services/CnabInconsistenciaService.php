@@ -28,7 +28,7 @@ class CnabInconsistenciaService
         if (!in_array($status, ['resolvida', 'ignorada'], true)) {
             throw new \InvalidArgumentException('Status inválido.');
         }
-        $this->db->execute(
+        $this->db->query(
             'UPDATE cnab_inconsistencias
              SET status = :s, resolvido_por = :ator, resolvido_em = NOW()
              WHERE id = :id AND status = \'aberta\'',
