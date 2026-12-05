@@ -77,9 +77,50 @@ $urlLogoExibir = static function (string $path) use ($baseUrlPublica): string {
     }
     return $path;
 };
+// Logos já cadastradas na aparência (para o seletor visual).
+$logosDisponiveis = [];
+$vistos = [];
+$definirLogoOpcao = static function (string $chave, string $rotulo, string $url, bool $fundoEscuro = false) use (&$logosDisponiveis, &$vistos): void {
+    $url = trim($url);
+    if ($url === '' || isset($vistos[$url])) {
+        return;
+    }
+    $vistos[$url] = true;
+    $logosDisponiveis[] = [
+        'chave' => $chave,
+        'rotulo' => $rotulo,
+        'url' => $url,
+        'fundo_escuro' => $fundoEscuro,
+    ];
+};
+try {
+    // Preferir variantes coloridas no app (fundo claro); brancas por último.
+    $definirLogoOpcao('padrao', 'Padrão (documentos)', (string) \App\Core\LayoutHelper::get('logo_url', ''), false);
+    $definirLogoOpcao('login', 'Tela de login', (string) \App\Core\LayoutHelper::get('logo_login_url', ''), false);
+    $definirLogoOpcao('horizontal', 'Horizontal', (string) \App\Core\LayoutHelper::getLogoHorizontalUrl(), false);
+    $definirLogoOpcao('1x1', 'Quadrada (1x1)', (string) \App\Core\LayoutHelper::getLogo1x1Url(), false);
+    $definirLogoOpcao('navbar', 'Menu / navbar', (string) \App\Core\LayoutHelper::get('logo_navbar_url', ''), true);
+    $definirLogoOpcao('branca', 'Branca', (string) \App\Core\LayoutHelper::getLogoWhiteUrl(), true);
+    $definirLogoOpcao('horizontal_branca', 'Horizontal branca', (string) \App\Core\LayoutHelper::getLogoHorizontalWhiteUrl(), true);
+    // Fallback resolvido do menu, se ainda não estiver na lista.
+    $definirLogoOpcao('menu_resolvido', 'Usada no menu', (string) \App\Core\LayoutHelper::getNavbarLogoUrl(), true);
+} catch (\Throwable $ignore) {
+    $logosDisponiveis = [];
+}
+
 $logoSrc = $urlLogoExibir($logo);
 $corPreview = $cor !== '' ? $cor : '#082B55';
 $temLogo = $logoSrc !== '';
+$logoEhClara = false;
+foreach ($logosDisponiveis as $opcaoLogo) {
+    if ($opcaoLogo['url'] === $logo && !empty($opcaoLogo['fundo_escuro'])) {
+        $logoEhClara = true;
+        break;
+    }
+}
+if (!$logoEhClara && (str_contains($logo, 'logo-navbar') || str_contains($logo, 'logo_navbar') || str_contains($logo, 'logo_white') || str_contains($logo, 'logo-white'))) {
+    $logoEhClara = true;
+}
 ?>
 <?php if (!empty($tabelas_prontas)): ?>
 <div class="space-y-6 w-full">
@@ -103,7 +144,7 @@ $temLogo = $logoSrc !== '';
         </div>
         <div class="p-5">
             <div class="flex flex-col sm:flex-row items-center gap-6">
-                <div class="bg-white border border-gray-200 rounded-2xl p-4 shadow-sm">
+                <div id="preview-logo-box" class="<?= $logoEhClara ? 'bg-slate-800' : 'bg-white' ?> border border-gray-200 rounded-2xl p-4 shadow-sm">
                     <?php if ($temLogo): ?>
                         <img id="preview-logo" src="<?= $e($logoSrc) ?>" alt="Logo da escola" class="h-28 w-28 object-contain" onerror="this.classList.add('hidden');document.getElementById('preview-fallback').classList.remove('hidden');">
                         <div id="preview-fallback" class="hidden h-28 w-28 rounded-xl flex items-center justify-center font-bold text-3xl" style="color:<?= $e($corPreview) ?>;background:<?= $e($corPreview) ?>18"><?= $e(mb_strtoupper(mb_substr($nome !== '' ? $nome : 'E', 0, 1))) ?></div>
@@ -160,9 +201,33 @@ $temLogo = $logoSrc !== '';
                     </div>
                 </div>
                 <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-2" for="logo_url">Logo (URL ou caminho)</label>
+                    <p class="block text-sm font-medium text-gray-700 mb-2">Logo da escola</p>
+                    <?php if ($logosDisponiveis !== []): ?>
+                    <div id="seletor-logos" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 mb-4" role="listbox" aria-label="Logos cadastradas">
+                        <?php foreach ($logosDisponiveis as $opcao):
+                            $selecionada = $logo !== '' && $logo === $opcao['url'];
+                            $srcOpcao = $urlLogoExibir($opcao['url']);
+                            $fundo = !empty($opcao['fundo_escuro']) ? 'bg-slate-800' : 'bg-white';
+                            ?>
+                        <button type="button"
+                                role="option"
+                                aria-selected="<?= $selecionada ? 'true' : 'false' ?>"
+                                data-logo-url="<?= $e($opcao['url']) ?>"
+                                data-fundo-escuro="<?= !empty($opcao['fundo_escuro']) ? '1' : '0' ?>"
+                                class="logo-opcao text-left rounded-xl border-2 p-3 transition-colors <?= $selecionada ? 'border-teal-600 ring-2 ring-teal-100' : 'border-gray-200 hover:border-teal-300' ?>">
+                            <div class="<?= $fundo ?> rounded-lg border border-gray-200 h-20 flex items-center justify-center overflow-hidden mb-2">
+                                <img src="<?= $e($srcOpcao) ?>" alt="<?= $e($opcao['rotulo']) ?>" class="max-h-16 max-w-full object-contain">
+                            </div>
+                            <span class="block text-xs font-medium text-gray-800"><?= $e($opcao['rotulo']) ?></span>
+                        </button>
+                        <?php endforeach; ?>
+                    </div>
+                    <p class="text-xs text-gray-500 mb-3">Escolha uma das logos já cadastradas em Z Configurações → Aparência.</p>
+                    <?php else: ?>
+                    <p class="text-xs text-amber-700 mb-3">Nenhuma logo cadastrada na aparência. Cadastre em Z Configurações → Aparência ou informe uma URL abaixo.</p>
+                    <?php endif; ?>
+                    <label class="block text-sm font-medium text-gray-700 mb-2" for="logo_url">Ou informe outra URL / caminho</label>
                     <input id="logo_url" name="logo_url" maxlength="500" value="<?= $e($logo) ?>" class="<?= $input ?>">
-                    <p class="mt-1 text-xs text-gray-500">Já preenchida com a logo da aparência da escola. Altere só para usar outra no App Educa.</p>
                 </div>
                 <div>
                     <label class="block text-sm font-medium text-gray-700 mb-2" for="mensagem_boas_vindas">Mensagem de boas-vindas</label>
@@ -193,6 +258,7 @@ $temLogo = $logoSrc !== '';
     var logoCampo = document.getElementById('logo_url');
     var previewLogo = document.getElementById('preview-logo');
     var previewFallback = document.getElementById('preview-fallback');
+    var previewBox = document.getElementById('preview-logo-box');
     var baseUrl = <?= json_encode($baseUrlPublica, JSON_UNESCAPED_UNICODE) ?>;
     var aparenciaCor = <?= json_encode($aparenciaCor, JSON_UNESCAPED_UNICODE) ?>;
     var aparenciaLogo = <?= json_encode($aparenciaLogo, JSON_UNESCAPED_UNICODE) ?>;
@@ -205,6 +271,26 @@ $temLogo = $logoSrc !== '';
         return path;
     }
 
+    function marcarOpcaoSelecionada(url) {
+        document.querySelectorAll('.logo-opcao').forEach(function (btn) {
+            var ativa = btn.getAttribute('data-logo-url') === url;
+            btn.setAttribute('aria-selected', ativa ? 'true' : 'false');
+            btn.classList.toggle('border-teal-600', ativa);
+            btn.classList.toggle('ring-2', ativa);
+            btn.classList.toggle('ring-teal-100', ativa);
+            btn.classList.toggle('border-gray-200', !ativa);
+        });
+    }
+
+    function fundoEscuroPara(url) {
+        var encontrada = null;
+        document.querySelectorAll('.logo-opcao').forEach(function (btn) {
+            if (btn.getAttribute('data-logo-url') === url) encontrada = btn;
+        });
+        if (encontrada) return encontrada.getAttribute('data-fundo-escuro') === '1';
+        return /logo[_-]?(navbar|white)/i.test(url || '');
+    }
+
     function atualizarPreview() {
         var cor = (campo && campo.value.trim()) || aparenciaCor || '#082B55';
         if (previewFallback) {
@@ -212,7 +298,14 @@ $temLogo = $logoSrc !== '';
             previewFallback.style.background = cor + '18';
         }
         if (!previewLogo) return;
-        var url = absolutizar((logoCampo && logoCampo.value) || '');
+        var path = (logoCampo && logoCampo.value) || '';
+        var url = absolutizar(path);
+        if (previewBox) {
+            var escuro = fundoEscuroPara(path);
+            previewBox.classList.toggle('bg-slate-800', escuro);
+            previewBox.classList.toggle('bg-white', !escuro);
+        }
+        marcarOpcaoSelecionada(path);
         if (!url) {
             previewLogo.classList.add('hidden');
             if (previewFallback) previewFallback.classList.remove('hidden');
@@ -237,6 +330,14 @@ $temLogo = $logoSrc !== '';
         campo.addEventListener('input', atualizarPreview);
     }
     if (logoCampo) logoCampo.addEventListener('input', atualizarPreview);
+
+    document.querySelectorAll('.logo-opcao').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            if (!logoCampo) return;
+            logoCampo.value = btn.getAttribute('data-logo-url') || '';
+            atualizarPreview();
+        });
+    });
 
     var btn = document.getElementById('btn-importar-aparencia');
     if (btn) {

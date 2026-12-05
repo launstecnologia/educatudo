@@ -104,9 +104,24 @@ class AppApiInterceptor extends Interceptor {
     RequestOptions options,
     RequestInterceptorHandler handler,
   ) async {
-    final token = await tokens.readAccess();
-    if (token != null && token.isNotEmpty) {
-      options.headers['Authorization'] = 'Bearer $token';
+    // Resolve público não precisa de token — evita spinner infinito se o
+    // Keychain do iOS travar no read (comum em debug/wireless).
+    final path = options.path;
+    final publicoSemAuth =
+        path == '/schools/resolve' || path.startsWith('/schools/resolve?');
+    if (!publicoSemAuth) {
+      try {
+        final token = await tokens.readAccess().timeout(
+          const Duration(seconds: 2),
+        );
+        if (token != null && token.isNotEmpty) {
+          options.headers['Authorization'] = 'Bearer $token';
+        }
+      } on TimeoutException {
+        // Segue sem Bearer; a rota autenticada falhará com 401 se precisar.
+      } catch (_) {
+        // Keychain indisponível: mesma postura — não bloqueia a request.
+      }
     }
     final vinculo = activeVinculo?.call();
     if (vinculo != null && vinculo.isNotEmpty) {

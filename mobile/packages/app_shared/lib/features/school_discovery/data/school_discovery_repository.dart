@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_client.dart';
+import '../../../core/network/api_exception.dart';
 import '../../../core/network/app_api_client.dart';
 import '../../vinculos/domain/vinculo.dart';
 import '../domain/school_brand.dart';
@@ -21,13 +24,15 @@ class SchoolDiscoveryRepository {
 
   Future<SchoolBrand> resolve(SchoolLinkIntent intent) async {
     try {
-      final response = await _dio.get<Map<String, dynamic>>(
-        '/schools/resolve',
-        queryParameters: {
-          if (intent.code != null) 'code': intent.code,
-          if (intent.inviteToken != null) 'invite': intent.inviteToken,
-        },
-      );
+      final response = await _dio
+          .get<Map<String, dynamic>>(
+            '/schools/resolve',
+            queryParameters: {
+              if (intent.code != null) 'code': intent.code,
+              if (intent.inviteToken != null) 'invite': intent.inviteToken,
+            },
+          )
+          .timeout(const Duration(seconds: 12));
       final data = response.data!['data'] as Map<String, dynamic>;
       final brand = SchoolBrand.fromJson(data);
       // Código vindo só do convite: o servidor devolve o código da escola.
@@ -42,6 +47,11 @@ class SchoolDiscoveryRepository {
           : brand;
     } on DioException catch (error) {
       throw mapDioException(error);
+    } on TimeoutException {
+      throw const ApiException(
+        'A busca da escola demorou demais. Verifique a conexão e tente de novo.',
+        code: 'timeout',
+      );
     }
   }
 

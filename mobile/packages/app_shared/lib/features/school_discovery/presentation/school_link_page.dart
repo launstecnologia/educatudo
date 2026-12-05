@@ -181,7 +181,16 @@ class _SchoolLinkPageState extends ConsumerState<SchoolLinkPage> {
                 : context.go('/escolas/descobrir'),
           ),
         ),
-        body: const Center(child: CircularProgressIndicator()),
+        body: const Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              CircularProgressIndicator(),
+              SizedBox(height: 16),
+              Text('Buscando a escola…'),
+            ],
+          ),
+        ),
       ),
       error: (error, _) => Scaffold(
         appBar: AppBar(
