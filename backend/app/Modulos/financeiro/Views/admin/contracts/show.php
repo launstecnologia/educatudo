@@ -126,8 +126,25 @@ $statusBadge = match($contract['status']) {
                             Pagar
                         </a>
                         <?php endif; ?>
+                        <?php
+                        $boletoCnab = (string) ($inst['boleto_cnab'] ?? 'simulado');
+                        $rotuloBoleto = 'Boleto BB';
+                        $classeBoleto = 'text-xs text-emerald-700 hover:underline font-medium';
+                        $tituloBoleto = 'Abrir boleto Banco do Brasil';
+                        if ($boletoCnab === 'aguardando') {
+                            $rotuloBoleto = 'Boleto BB (teste)';
+                            $classeBoleto = 'text-xs text-amber-700 hover:underline font-medium';
+                            $tituloBoleto = 'Pré-visualização NÃO PAGÁVEL — registro bancário ainda não confirmado';
+                        } elseif ($boletoCnab === 'simulado') {
+                            $rotuloBoleto = 'Boleto BB';
+                            $classeBoleto = 'text-xs text-indigo-700 hover:underline font-medium';
+                            $tituloBoleto = 'Gera título CNAB e abre o PDF do Banco do Brasil';
+                        }
+                        ?>
                         <a href="<?= URL ?>/admin/finance/installments/<?= (int)$inst['id'] ?>/boleto"
-                           class="text-xs text-gray-500 hover:underline">Boleto</a>
+                           class="<?= $esc($classeBoleto) ?>"
+                           target="_blank" rel="noopener"
+                           title="<?= $esc($tituloBoleto) ?>"><?= $esc($rotuloBoleto) ?></a>
                     </div>
                 </td>
             </tr>

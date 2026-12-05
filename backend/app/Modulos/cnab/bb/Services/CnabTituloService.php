@@ -87,6 +87,43 @@ class CnabTituloService
         return ['criados' => $criados, 'invalidos' => $invalidos];
     }
 
+    /**
+     * Garante título CNAB para a parcela (cria se necessário) e devolve o registro.
+     *
+     * @return array<string,mixed>
+     */
+    public function obterOuCriarParaParcela(int $parcelaId, ?int $carteiraId = null): array
+    {
+        $existente = $this->db->fetch(
+            "SELECT * FROM cnab_titulos
+             WHERE origem_tipo = 'parcela' AND origem_id = :oid
+               AND status_bancario NOT IN ('cancelado','rejeitado')
+             ORDER BY id DESC LIMIT 1",
+            ['oid' => $parcelaId]
+        );
+        if ($existente) {
+            return $existente;
+        }
+
+        if ($carteiraId !== null && $carteiraId > 0) {
+            $carteira = $this->carteiras->buscarPorId($carteiraId);
+        } else {
+            $carteira = $this->carteiras->buscarOperacional();
+        }
+        if ($carteira === null) {
+            throw new \InvalidArgumentException(
+                'Nenhuma carteira BB ativa. Cadastre em Financeiro → Remessa e Retorno → Carteiras.'
+            );
+        }
+
+        $id = $this->criarDeParcela($carteira, $parcelaId);
+        $titulo = $this->buscar($id);
+        if ($titulo === null) {
+            throw new \RuntimeException('Título CNAB criado, mas não foi possível recarregar.');
+        }
+        return $titulo;
+    }
+
     /** @param array<string,mixed> $carteira */
     public function criarDeParcela(array $carteira, int $parcelaId): int
     {
@@ -179,6 +216,62 @@ class CnabTituloService
     public function buscar(int $id): ?array
     {
         return $this->db->fetch('SELECT * FROM cnab_titulos WHERE id = :id LIMIT 1', ['id' => $id]) ?: null;
+    }
+
+    /**
+     * Mapa parcela_id → título CNAB ativo (um por parcela).
+     *
+     * @param list<int> $parcelaIds
+     * @return array<int, array<string,mixed>>
+     */
+    public function mapearPorParcelas(array $parcelaIds): array
+    {
+        if (!$this->tabelasOk()) {
+            return [];
+        }
+        $ids = [];
+        foreach ($parcelaIds as $id) {
+            $id = (int) $id;
+            if ($id > 0) {
+                $ids[$id] = $id;
+            }
+        }
+        if ($ids === []) {
+            return [];
+        }
+        $params = [];
+        $ph = [];
+        $i = 0;
+        foreach ($ids as $id) {
+            $k = 'p' . $i++;
+            $ph[] = ':' . $k;
+            $params[$k] = $id;
+        }
+        $rows = $this->db->fetchAll(
+            'SELECT id, origem_id, status_bancario, pdf_liberado, nosso_numero
+             FROM cnab_titulos
+             WHERE origem_tipo = \'parcela\'
+               AND origem_id IN (' . implode(',', $ph) . ')
+               AND status_bancario NOT IN (\'cancelado\',\'rejeitado\')
+             ORDER BY id DESC',
+            $params
+        ) ?: [];
+        $mapa = [];
+        foreach ($rows as $row) {
+            $oid = (int) ($row['origem_id'] ?? 0);
+            if ($oid > 0 && !isset($mapa[$oid])) {
+                $mapa[$oid] = $row;
+            }
+        }
+        return $mapa;
+    }
+
+    /** @param array<string,mixed> $titulo */
+    public static function pdfDisponivel(array $titulo): bool
+    {
+        $status = (string) ($titulo['status_bancario'] ?? '');
+        $liberado = !empty($titulo['pdf_liberado']);
+        return $liberado && in_array($status, ['registrado', 'liquidado'], true);
     }
 
     public function buscarPorNossoNumero(int $carteiraId, string $nossoNumero): ?array

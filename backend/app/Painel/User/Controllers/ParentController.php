@@ -1565,22 +1565,39 @@ class ParentController extends BaseController
         $alunoId = (int)$id;
         $user    = $this->auth->getUser();
 
-        // Validar que esse pai tem acesso a esse aluno
-        $filho = $this->db->fetch(
-            "SELECT a.*, r.nome AS responsavel_nome FROM alunos a
-             INNER JOIN responsaveis r ON r.aluno_id = a.id
-             WHERE a.id = ? AND r.usuario_id = ?",
-            [$alunoId, $user['id']]
-        );
-        if (!$filho) { $this->redirect('/pais/filhos'); return; }
+        $filho = $this->getFilhoById($alunoId);
+        if (!$filho || !$this->canAccessFinanceiroFilho($alunoId)) {
+            $this->redirect('/pais/filhos');
+            return;
+        }
+        $filho['responsavel_nome'] = (string) ($user['nome'] ?? '');
 
         // Parcelas do contrato (mensalidades, matrícula, etc.)
         $parcelas = [];
         if ($this->hasTable('finance_installments') && $this->hasTable('finance_contracts')) {
+            $temCnab = $this->hasTable('cnab_titulos');
+            $colsCnab = $temCnab
+                ? ", (SELECT ct.id FROM cnab_titulos ct
+                      WHERE ct.origem_tipo = 'parcela' AND ct.origem_id = fi.id
+                        AND ct.pdf_liberado = 1
+                        AND ct.status_bancario IN ('registrado','liquidado')
+                      ORDER BY ct.id DESC LIMIT 1) AS cnab_titulo_id,
+                   (SELECT ct.linha_digitavel FROM cnab_titulos ct
+                      WHERE ct.origem_tipo = 'parcela' AND ct.origem_id = fi.id
+                        AND ct.pdf_liberado = 1
+                        AND ct.status_bancario IN ('registrado','liquidado')
+                      ORDER BY ct.id DESC LIMIT 1) AS cnab_linha_digitavel,
+                   (SELECT ct.pdf_liberado FROM cnab_titulos ct
+                      WHERE ct.origem_tipo = 'parcela' AND ct.origem_id = fi.id
+                        AND ct.pdf_liberado = 1
+                        AND ct.status_bancario IN ('registrado','liquidado')
+                      ORDER BY ct.id DESC LIMIT 1) AS cnab_pdf_liberado"
+                : ', NULL AS cnab_titulo_id, NULL AS cnab_linha_digitavel, 0 AS cnab_pdf_liberado';
             $parcelas = $this->db->fetchAll(
                 "SELECT fi.id, fi.num_parcela, fi.descricao, fi.valor_cobrado AS valor_total, fi.data_vencimento,
                         fi.data_pagamento, fi.status, fi.forma_pagamento,
                         'parcela' AS tipo
+                        {$colsCnab}
                  FROM finance_installments fi
                  INNER JOIN finance_contracts fc ON fc.id = fi.contract_id
                  WHERE fc.aluno_id = ? AND fi.status <> 'cancelado'

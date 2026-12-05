@@ -422,7 +422,8 @@ class CnabBbAdminController extends \App\Controllers\Admin\AdminBaseController
             return;
         }
         try {
-            $pdf = (new CnabBoletoService())->pdf((int) $id);
+            $teste = (($_GET['teste'] ?? '') === '1');
+            $pdf = (new CnabBoletoService())->pdf((int) $id, $teste);
             header('Content-Type: application/pdf');
             header('Content-Disposition: inline; filename="boleto-cnab-' . (int) $id . '.pdf"');
             echo $pdf;
@@ -430,6 +431,77 @@ class CnabBbAdminController extends \App\Controllers\Admin\AdminBaseController
         } catch (\Throwable $e) {
             $this->setFlashMessage($e->getMessage(), 'error');
             $this->redirect('/admin/finance/cnab/titulos');
+        }
+    }
+
+    /** Pré-visualização com marca d'água NÃO PAGÁVEL (antes do registro). */
+    public function boletoTeste($id): void
+    {
+        if (!$this->operacional()) {
+            return;
+        }
+        try {
+            $pdf = (new CnabBoletoService())->pdf((int) $id, true);
+            header('Content-Type: application/pdf');
+            header('Content-Disposition: inline; filename="boleto-teste-' . (int) $id . '.pdf"');
+            echo $pdf;
+            exit;
+        } catch (\Throwable $e) {
+            $this->setFlashMessage($e->getMessage(), 'error');
+            $this->redirect('/admin/finance/cnab/titulos');
+        }
+    }
+
+    public function boletoLinha($id): void
+    {
+        if (!$this->operacional()) {
+            return;
+        }
+        header('Content-Type: application/json; charset=utf-8');
+        try {
+            $teste = (($_GET['teste'] ?? '') === '1');
+            $dados = (new CnabBoletoService())->preparar((int) $id, $teste);
+            echo json_encode([
+                'ok' => true,
+                'modo' => $dados['modo'],
+                'nao_pagavel' => $dados['modo'] === 'teste',
+                'aviso' => $dados['modo'] === 'teste'
+                    ? 'Linha de TESTE (NÃO PAGÁVEL). Use apenas para conferência antes do registro.'
+                    : null,
+                'linha_digitavel' => $dados['boleto']['linha_digitavel'],
+                'linha_digitavel_numeros' => $dados['boleto']['linha_digitavel_numeros'],
+                'codigo_barras' => $dados['boleto']['codigo_barras'],
+                'nosso_numero' => $dados['boleto']['nosso_numero_impresso'],
+                'sequencial' => $dados['boleto']['sequencial'],
+            ], JSON_UNESCAPED_UNICODE);
+        } catch (\Throwable $e) {
+            http_response_code(422);
+            echo json_encode(['ok' => false, 'erro' => $e->getMessage()], JSON_UNESCAPED_UNICODE);
+        }
+        exit;
+    }
+
+    public function boletoLote(): void
+    {
+        if (!$this->operacional()) {
+            return;
+        }
+        if (!$this->postOk('/admin/finance/cnab/titulos')) {
+            return;
+        }
+        try {
+            $ids = array_map('intval', (array) ($_POST['titulo_ids'] ?? []));
+            $formato = (($_POST['formato'] ?? '') === 'carne') ? 'carne' : 'a4';
+            $teste = (($_POST['teste'] ?? '') === '1');
+            $pdf = (new CnabBoletoService())->pdfLote($ids, $teste, $formato);
+            $nome = $formato === 'carne' ? 'carne-bb.pdf' : 'lote-boletos-bb.pdf';
+            header('Content-Type: application/pdf');
+            header('Content-Disposition: inline; filename="' . $nome . '"');
+            echo $pdf;
+            exit;
+        } catch (\Throwable $e) {
+            $this->setFlashMessage($e->getMessage(), 'error');
+            $this->redirect('/admin/finance/cnab/titulos?carteira_id=' . (int) ($_POST['carteira_id'] ?? 0));
         }
     }
 

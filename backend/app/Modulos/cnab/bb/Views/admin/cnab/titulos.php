@@ -48,29 +48,49 @@ $titulos = $titulos ?? [];
         </form>
     </div>
 
-    <div class="bg-white rounded-xl shadow-sm border overflow-hidden">
-        <div class="px-5 py-3 border-b bg-gray-50 font-semibold text-sm">Títulos da carteira</div>
+    <form method="post" action="<?= URL ?>/admin/finance/cnab/titulos/boletos-lote" class="bg-white rounded-xl shadow-sm border overflow-hidden">
+        <input type="hidden" name="_token" value="<?= $esc($csrf_token ?? '') ?>">
+        <input type="hidden" name="carteira_id" value="<?= $carteira_id ?>">
+        <div class="px-5 py-3 border-b bg-gray-50 flex flex-wrap items-center justify-between gap-3">
+            <span class="font-semibold text-sm">Títulos da carteira</span>
+            <div class="flex flex-wrap items-center gap-2 text-sm">
+                <select name="formato" class="border rounded-lg px-2 py-1.5 bg-white">
+                    <option value="a4">Lote A4</option>
+                    <option value="carne">Carnê</option>
+                </select>
+                <label class="inline-flex items-center gap-1 text-xs text-gray-600">
+                    <input type="checkbox" name="teste" value="1"> Incluir testes (NÃO PAGÁVEL)
+                </label>
+                <button class="btn-primary-custom px-3 py-1.5 rounded-lg text-xs">Gerar PDFs selecionados</button>
+            </div>
+        </div>
         <table class="min-w-full text-sm">
             <thead class="bg-gray-50"><tr>
-                <th class="px-3 py-2 text-left">Nosso Nº</th><th class="px-3 py-2 text-left">Pagador</th><th class="px-3 py-2 text-left">Venc.</th><th class="px-3 py-2 text-right">Valor</th><th class="px-3 py-2 text-left">Status</th><th class="px-3 py-2 text-right">PDF</th>
+                <th class="px-3 py-2"></th>
+                <th class="px-3 py-2 text-left">Nosso Nº</th><th class="px-3 py-2 text-left">Pagador</th><th class="px-3 py-2 text-left">Venc.</th><th class="px-3 py-2 text-right">Valor</th><th class="px-3 py-2 text-left">Status</th><th class="px-3 py-2 text-right">Boleto</th>
             </tr></thead>
             <tbody class="divide-y">
-            <?php if ($titulos === []): ?><tr><td colspan="6" class="px-3 py-6 text-gray-500">Nenhum título</td></tr><?php endif; ?>
+            <?php if ($titulos === []): ?><tr><td colspan="7" class="px-3 py-6 text-gray-500">Nenhum título</td></tr><?php endif; ?>
             <?php foreach ($titulos as $t): ?>
                 <tr>
-                    <td class="px-3 py-2"><?= $esc($t['nosso_numero']) ?></td>
+                    <td class="px-3 py-2"><input type="checkbox" name="titulo_ids[]" value="<?= (int)$t['id'] ?>"></td>
+                    <td class="px-3 py-2 font-mono"><?= $esc($t['nosso_numero']) ?></td>
                     <td class="px-3 py-2"><?= $esc($t['pagador_nome']) ?></td>
                     <td class="px-3 py-2"><?= $esc(date('d/m/Y', strtotime($t['data_vencimento']))) ?></td>
                     <td class="px-3 py-2 text-right"><?= number_format((float)$t['valor_nominal'], 2, ',', '.') ?></td>
                     <td class="px-3 py-2"><?= $esc($t['status_bancario']) ?> / <?= $esc($t['status_financeiro']) ?></td>
-                    <td class="px-3 py-2 text-right">
+                    <td class="px-3 py-2 text-right space-x-2 whitespace-nowrap">
                         <?php if (!empty($t['pdf_liberado'])): ?>
-                        <a class="text-primary hover:underline" href="<?= URL ?>/admin/finance/cnab/titulos/<?= (int)$t['id'] ?>/boleto.pdf">PDF</a>
-                        <?php else: ?>—<?php endif; ?>
+                        <a class="text-primary hover:underline" href="<?= URL ?>/admin/finance/cnab/titulos/<?= (int)$t['id'] ?>/boleto.pdf" target="_blank">PDF</a>
+                        <button type="button" class="text-gray-600 hover:underline"
+                            onclick="fetch('<?= URL ?>/admin/finance/cnab/titulos/<?= (int)$t['id'] ?>/linha-digitavel').then(r=>r.json()).then(d=>{if(d.ok){navigator.clipboard.writeText(d.linha_digitavel);alert('Linha copiada');}else{alert(d.erro||'Erro');}})">Copiar linha</button>
+                        <?php else: ?>
+                        <a class="text-amber-700 hover:underline" href="<?= URL ?>/admin/finance/cnab/titulos/<?= (int)$t['id'] ?>/boleto-teste.pdf" target="_blank" title="Marca d'água NÃO PAGÁVEL">Teste</a>
+                        <?php endif; ?>
                     </td>
                 </tr>
             <?php endforeach; ?>
             </tbody>
         </table>
-    </div>
+    </form>
 </div>

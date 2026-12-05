@@ -29,9 +29,10 @@ $statusBadge = match($installment['status']) {
                 Contrato
             </a>
             <a href="<?= URL ?>/admin/finance/installments/<?= (int)$installment['id'] ?>/boleto"
-               target="_blank"
-               class="inline-flex items-center px-4 py-2 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 transition-colors">
-                <i class="fa-solid fa-barcode mr-2 text-gray-500"></i> Boleto
+               target="_blank" rel="noopener"
+               title="Abrir boleto Banco do Brasil"
+               class="inline-flex items-center px-4 py-2 border border-indigo-200 rounded-lg text-sm font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 transition-colors">
+                <i class="fa-solid fa-barcode mr-2"></i> Boleto BB
             </a>
         </div>
     </div>

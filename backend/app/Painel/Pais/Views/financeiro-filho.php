@@ -92,8 +92,25 @@ $totalGeral  = array_sum(array_column($faturas, 'valor_total'));
                     <p class="text-sm font-semibold text-gray-900 truncate"><?= $esc($f['descricao'] ?? ($catLabel[$f['categoria'] ?? ''] ?? 'Fatura')) ?></p>
                     <p class="text-xs text-gray-500 mt-0.5">Vence em <?= $dt($f['data_vencimento']) ?></p>
                 </div>
-                <div class="text-right flex-shrink-0">
+                <div class="text-right flex-shrink-0 space-y-2">
                     <p class="text-base font-bold text-gray-900"><?= $brl($f['valor_total']) ?></p>
+                    <?php if (!empty($f['cnab_titulo_id']) && !empty($f['cnab_pdf_liberado'])): ?>
+                    <div class="flex flex-col items-end gap-1">
+                        <a href="<?= URL ?>/pais/filhos/<?= (int)$filho['id'] ?>/boletos/<?= (int)$f['cnab_titulo_id'] ?>.pdf"
+                           class="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:underline"
+                           target="_blank" rel="noopener">
+                            <i class="fa-solid fa-barcode"></i> Ver boleto
+                        </a>
+                        <?php if (!empty($f['cnab_linha_digitavel'])): ?>
+                        <button type="button"
+                                class="text-xs text-gray-500 hover:text-gray-800"
+                                data-linha="<?= $esc($f['cnab_linha_digitavel']) ?>"
+                                onclick="navigator.clipboard.writeText(this.dataset.linha); this.textContent='Copiado!'; setTimeout(()=>this.textContent='Copiar linha',1500)">
+                            Copiar linha
+                        </button>
+                        <?php endif; ?>
+                    </div>
+                    <?php endif; ?>
                 </div>
             </div>
             <?php endforeach; ?>

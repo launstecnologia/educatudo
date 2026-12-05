@@ -40,6 +40,20 @@ class CnabCarteira
         return $row ?: null;
     }
 
+    /** Carteira padrão ativa, ou a primeira ativa (para emissão a partir da parcela). */
+    public function buscarOperacional(): ?array
+    {
+        $row = $this->db->fetch(
+            "SELECT * FROM cnab_carteiras
+             WHERE ativo = 1
+             ORDER BY padrao DESC,
+                      FIELD(status, 'homologada', 'em_homologacao', 'rascunho', 'suspensa'),
+                      id ASC
+             LIMIT 1"
+        );
+        return $row ?: null;
+    }
+
     public function contarHomologadas(): int
     {
         $row = $this->db->fetch(

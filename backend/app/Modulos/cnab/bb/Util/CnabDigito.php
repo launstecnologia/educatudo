@@ -37,8 +37,13 @@ final class CnabDigito
         return $dv;
     }
 
-    /** DV nosso número / campo livre BB (módulo 11). */
-    public static function modulo11Bb(string $numero): int
+    /**
+     * DV do Nosso Número / agência / beneficiário (Anexo XI — Doc5175).
+     * Pesos 9→2 da direita; DV = resto; resto 10 → "X"; resto 0 → 0.
+     *
+     * @return int|string 0–9 ou 'X'
+     */
+    public static function modulo11Bb(string $numero): int|string
     {
         $soma = 0;
         $peso = 9;
@@ -47,10 +52,9 @@ final class CnabDigito
             $peso = $peso === 2 ? 9 : $peso - 1;
         }
         $resto = $soma % 11;
-        $dv = 11 - $resto;
-        if ($dv === 10 || $dv === 11) {
-            return 0;
+        if ($resto === 10) {
+            return 'X';
         }
-        return $dv;
+        return $resto;
     }
 }

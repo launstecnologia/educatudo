@@ -3,8 +3,6 @@
 namespace App\Modulos\Cnab\Bb\Layout;
 
 use App\Modulos\Cnab\Bb\Util\CnabCampo;
-use App\Modulos\Cnab\Bb\Util\CnabDigito;
-use App\Modulos\Cnab\Bb\Util\CnabFatorVencimento;
 
 /**
  * Gerador CNAB 240 cobrança BB (FEBRABAN + uso BB).
@@ -225,47 +223,17 @@ final class GeradorCnab240Bb
     /**
      * @param array<string,mixed> $carteira
      * @param array<string,mixed> $titulo
-     * @return array{codigo_barras:string,linha_digitavel:string,campo_livre:string}
+     * @return array{codigo_barras:string,linha_digitavel:string,campo_livre:string,nosso_numero_impresso:string,sequencial:string}
      */
     public function montarBoleto(array $carteira, array $titulo): array
     {
-        $convenio = preg_replace('/\D+/', '', (string) $carteira['convenio']) ?? '';
-        $nn = CnabCampo::num((string) $titulo['nosso_numero'], 10);
-        if (strlen($convenio) === 7) {
-            $livreSemDv = $convenio . $nn;
-            $dvLivre = (string) CnabDigito::modulo11Bb($livreSemDv);
-            $campoLivre = $livreSemDv . $dvLivre . '0000000'; // 7+10+1+7 = 25
-        } else {
-            $campoLivre = CnabCampo::num($convenio . $nn, 25);
-        }
-        if (strlen($campoLivre) !== 25) {
-            throw new \InvalidArgumentException('Campo livre deve ter 25 dígitos.');
-        }
-
-        $fator = CnabFatorVencimento::de((string) $titulo['data_vencimento']);
-        $valor = CnabCampo::dinheiro($titulo['valor_nominal'], 10);
-        $semDv = '0019' . $fator . $valor . $campoLivre;
-        $dv = (string) CnabDigito::modulo11CodigoBarras($semDv);
-        $barras = substr($semDv, 0, 4) . $dv . substr($semDv, 4);
-
-        $campo1 = substr($barras, 0, 4) . substr($barras, 19, 5);
-        $campo1 .= (string) CnabDigito::modulo10($campo1);
-        $campo2 = substr($barras, 24, 10) . (string) CnabDigito::modulo10(substr($barras, 24, 10));
-        $campo3 = substr($barras, 34, 10) . (string) CnabDigito::modulo10(substr($barras, 34, 10));
-        $campo4 = $dv;
-        $campo5 = substr($barras, 5, 14);
-
-        $linha =
-            substr($campo1, 0, 5) . '.' . substr($campo1, 5) . ' ' .
-            substr($campo2, 0, 5) . '.' . substr($campo2, 5) . ' ' .
-            substr($campo3, 0, 5) . '.' . substr($campo3, 5) . ' ' .
-            $campo4 . ' ' .
-            $campo5;
-
+        $b = \App\Modulos\Cnab\Bb\Util\CnabBoletoCodigo::montar($carteira, $titulo);
         return [
-            'codigo_barras' => $barras,
-            'linha_digitavel' => $linha,
-            'campo_livre' => $campoLivre,
+            'codigo_barras' => $b['codigo_barras'],
+            'linha_digitavel' => $b['linha_digitavel'],
+            'campo_livre' => $b['campo_livre'],
+            'nosso_numero_impresso' => $b['nosso_numero_impresso'],
+            'sequencial' => $b['sequencial'],
         ];
     }
 }

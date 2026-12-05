@@ -416,10 +416,27 @@ class FinanceController extends \App\Controllers\Admin\AdminBaseController
         $discRules   = $this->db->fetchAll("SELECT * FROM finance_discount_rules WHERE ativo = 1") ?: [];
         $audit       = $this->db->fetchAll("SELECT * FROM finance_audit WHERE entidade = 'contract' AND entidade_id = ? ORDER BY created_at DESC LIMIT 20", [$id]) ?: [];
 
-        // Encargos por parcela
+        $titulosCnab = [];
+        if (class_exists(\App\Modulos\Cnab\Bb\Services\CnabTituloService::class)) {
+            $titulosCnab = (new \App\Modulos\Cnab\Bb\Services\CnabTituloService())
+                ->mapearPorParcelas(array_map(static fn($i) => (int) ($i['id'] ?? 0), $installments));
+        }
+
+        // Encargos por parcela + vínculo CNAB (boleto BB).
         foreach ($installments as &$inst) {
             $inst['encargos'] = $this->svc->calcularEncargos($inst);
+            $tid = (int) ($inst['id'] ?? 0);
+            $titulo = $titulosCnab[$tid] ?? null;
+            $inst['cnab_titulo'] = $titulo;
+            if ($titulo === null) {
+                $inst['boleto_cnab'] = 'simulado';
+            } elseif (\App\Modulos\Cnab\Bb\Services\CnabTituloService::pdfDisponivel($titulo)) {
+                $inst['boleto_cnab'] = 'pdf';
+            } else {
+                $inst['boleto_cnab'] = 'aguardando';
+            }
         }
+        unset($inst);
 
         $this->viewWithLayout('admin', 'admin/finance/contracts/show', [
             'title'          => 'Contrato #' . $id,
@@ -617,29 +634,49 @@ class FinanceController extends \App\Controllers\Admin\AdminBaseController
         $this->redirect("/admin/finance/contracts/{$inst['contract_id']}");
     }
 
-    // ── Gerar boleto simulado ────────────────────────────────────────────────
+    // ── Boleto Banco do Brasil (PDF nativo CNAB) ─────────────────────────────
 
     public function installmentBoleto(int $id): void
     {
         $inst = $this->installments->findById($id);
-        if (!$inst) { $this->setFlashMessage('Parcela não encontrada.', 'error'); $this->redirect('/admin/finance'); return; }
+        if (!$inst) {
+            $this->setFlashMessage('Parcela não encontrada.', 'error');
+            $this->redirect('/admin/finance');
+            return;
+        }
 
-        $encargos = $this->svc->calcularEncargos($inst);
-        $total    = $encargos['total'];
+        $voltar = '/admin/finance/contracts/' . (int) $inst['contract_id'];
 
-        $codigo   = $inst['boleto_codigo'] ?: $this->boleto->gerarEPersistir($id, $total, $inst['data_vencimento']);
-        $linha    = $this->boleto->formatarLinhaDigitavel($codigo);
+        if (!class_exists(\App\Modulos\Cnab\Bb\Services\CnabTituloService::class)
+            || !class_exists(\App\Modulos\Cnab\Bb\Services\CnabBoletoService::class)) {
+            $this->setFlashMessage('Módulo de boleto BB indisponível.', 'error');
+            $this->redirect($voltar);
+            return;
+        }
 
-        $this->viewWithLayout('admin', 'admin/finance/boleto', [
-            'title'        => 'Boleto — ' . $inst['descricao'],
-            'page_title'   => 'Boleto Simulado',
-            'user'         => $this->auth->getUser(),
-            'current_page' => 'finance',
-            'installment'  => $inst,
-            'encargos'     => $encargos,
-            'boleto_codigo'=> $codigo,
-            'boleto_linha' => $linha,
-        ]);
+        try {
+            $titulosSvc = new \App\Modulos\Cnab\Bb\Services\CnabTituloService();
+            if (!$titulosSvc->tabelasOk()) {
+                throw new \InvalidArgumentException(
+                    'Migrações CNAB BB pendentes. Rode as migrations e cadastre a carteira em Remessa e Retorno.'
+                );
+            }
+
+            $titulo = $titulosSvc->obterOuCriarParaParcela((int) $id);
+            $oficial = \App\Modulos\Cnab\Bb\Services\CnabTituloService::pdfDisponivel($titulo);
+            $pdf = (new \App\Modulos\Cnab\Bb\Services\CnabBoletoService())->pdf((int) $titulo['id'], !$oficial);
+
+            $nome = $oficial
+                ? 'boleto-bb-' . (int) $titulo['id'] . '.pdf'
+                : 'boleto-bb-teste-' . (int) $titulo['id'] . '.pdf';
+            header('Content-Type: application/pdf');
+            header('Content-Disposition: inline; filename="' . $nome . '"');
+            echo $pdf;
+            exit;
+        } catch (\Throwable $e) {
+            $this->setFlashMessage($e->getMessage(), 'error');
+            $this->redirect($voltar);
+        }
     }
 
     // ── Tabela de preços ─────────────────────────────────────────────────────
