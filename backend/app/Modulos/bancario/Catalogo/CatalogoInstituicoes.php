@@ -27,6 +27,8 @@ final class CatalogoInstituicoes
             ['codigo' => 'sicoob', 'nome' => 'Sicoob', 'na_tela' => true, 'codigo_compe' => '756', 'suportada' => false, 'logo' => '/static/images/bancos/sicoob.png'],
             ['codigo' => 'bradesco', 'nome' => 'Bradesco', 'na_tela' => true, 'codigo_compe' => '237', 'suportada' => false, 'logo' => '/static/images/bancos/bradesco.png'],
             ['codigo' => 'santander', 'nome' => 'Santander', 'na_tela' => true, 'codigo_compe' => '033', 'suportada' => false, 'logo' => '/static/images/bancos/santander.png'],
+            ['codigo' => 'ksi_pay', 'nome' => 'KSI Pay', 'na_tela' => true, 'codigo_compe' => '', 'suportada' => false, 'logo' => '/static/images/bancos/ksi-pay.png'],
+            ['codigo' => 'lineacash', 'nome' => 'LineaCash', 'na_tela' => true, 'codigo_compe' => '', 'suportada' => false, 'logo' => '/static/images/bancos/lineacash.png'],
         ];
     }
 

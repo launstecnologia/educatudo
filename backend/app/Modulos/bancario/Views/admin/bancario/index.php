@@ -91,7 +91,9 @@ include __DIR__ . '/_topo.php';
             </div>
             <div class="mt-3">
                 <p class="text-base font-semibold text-gray-900"><?= $esc($card['nome']) ?></p>
+                <?php if ($card['codigo_compe'] !== ''): ?>
                 <p class="text-sm text-gray-500">Código <?= $esc($card['codigo_compe']) ?></p>
+                <?php endif; ?>
             </div>
             <div class="mt-4 pt-4 border-t border-gray-100 flex flex-wrap justify-center gap-2 text-xs">
                 <span class="inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-semibold <?= $esc($apiCor) ?>">
@@ -104,7 +106,7 @@ include __DIR__ . '/_topo.php';
             <?php if ((int) $card['contas'] > 0): ?>
             <p class="mt-3 text-center text-xs text-gray-500"><?= (int) $card['unidades'] ?> <?= (int) $card['unidades'] === 1 ? 'unidade' : 'unidades' ?></p>
             <?php endif; ?>
-            <div class="mt-4">
+            <div class="mt-auto pt-4">
                 <?php if (!$suportada): ?>
                 <button type="button" disabled class="block w-full text-center px-4 py-2 rounded-lg text-sm font-semibold bg-gray-100 text-gray-400 cursor-not-allowed">Em breve</button>
                 <?php elseif (!$card['habilitado']): ?>

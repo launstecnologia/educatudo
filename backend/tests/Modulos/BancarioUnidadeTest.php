@@ -47,11 +47,11 @@ final class BancarioUnidadeTest extends TestCase
         $porCodigo = array_column($servico->central([], null, []), null, 'codigo');
 
         $this->assertSame(
-            ['banco_do_brasil', 'asaas', 'itau', 'sicredi', 'sicoob', 'bradesco', 'santander'],
+            ['banco_do_brasil', 'asaas', 'itau', 'sicredi', 'sicoob', 'bradesco', 'santander', 'ksi_pay', 'lineacash'],
             array_keys($porCodigo)
         );
         $this->assertSame('nao_configurada', $porCodigo['banco_do_brasil']['api']);
-        foreach (['itau', 'sicredi', 'sicoob', 'bradesco', 'santander'] as $codigo) {
+        foreach (['itau', 'sicredi', 'sicoob', 'bradesco', 'santander', 'ksi_pay', 'lineacash'] as $codigo) {
             $this->assertFalse($porCodigo[$codigo]['suportada']);
             $this->assertSame('indisponivel', $porCodigo[$codigo]['api']);
             $this->assertSame('indisponivel', $porCodigo[$codigo]['cnab']);
