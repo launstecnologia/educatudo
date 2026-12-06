@@ -51,6 +51,43 @@
                 </div>
             </div>
 
+            <div class="px-4 py-4 border-b border-gray-100 space-y-3">
+                <p class="text-[11px] font-semibold uppercase tracking-wide text-gray-400">Etiquetas e prioridade</p>
+                <form method="post" action="<?= URL ?>/admin/educaconnect/prioridade" class="flex gap-2">
+                    <input type="hidden" name="_token" value="<?= htmlspecialchars($csrf_token) ?>">
+                    <input type="hidden" name="conversa" value="<?= $selecionada ?>">
+                    <select name="prioridade" class="flex-1 px-2 py-1.5 border border-gray-300 rounded-lg text-sm bg-white">
+                        <?php foreach (['baixa' => 'Baixa', 'normal' => 'Normal', 'alta' => 'Alta'] as $valor => $rotulo): ?>
+                            <option value="<?= $valor ?>" <?= (($atendimento['prioridade'] ?? 'normal') === $valor) ? 'selected' : '' ?>><?= $rotulo ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                    <button class="px-3 py-1.5 border border-gray-300 rounded-lg text-xs">Salvar</button>
+                </form>
+                <div class="flex flex-wrap gap-1">
+                    <?php
+                    $marcadas = array_map('intval', array_column($ec_etiquetas_conversa ?? [], 'id'));
+                    foreach ($ec_etiquetas ?? [] as $et):
+                        $ativa = in_array((int) $et['id'], $marcadas, true);
+                        ?>
+                        <form method="post" action="<?= URL ?>/admin/educaconnect/etiqueta">
+                            <input type="hidden" name="_token" value="<?= htmlspecialchars($csrf_token) ?>">
+                            <input type="hidden" name="conversa" value="<?= $selecionada ?>">
+                            <input type="hidden" name="etiqueta" value="<?= (int) $et['id'] ?>">
+                            <button class="px-2 py-1 rounded-full text-[11px] border <?= $ativa ? 'bg-gray-900 text-white border-gray-900' : 'bg-white text-gray-700 border-gray-300' ?>"><?= htmlspecialchars((string) $et['nome']) ?></button>
+                        </form>
+                    <?php endforeach; ?>
+                </div>
+                <?php if ($souAtendente): ?>
+                    <form method="post" action="<?= URL ?>/admin/educaconnect/agendar" class="space-y-2">
+                        <input type="hidden" name="_token" value="<?= htmlspecialchars($csrf_token) ?>">
+                        <input type="hidden" name="conversa" value="<?= $selecionada ?>">
+                        <p class="text-[11px] font-semibold uppercase tracking-wide text-gray-400">Agendar mensagem</p>
+                        <input type="datetime-local" name="enviar_em" required class="w-full px-2 py-1.5 border border-gray-300 rounded-lg text-sm">
+                        <textarea name="texto" required maxlength="4096" rows="2" placeholder="Texto" class="w-full px-2 py-1.5 border border-gray-300 rounded-lg text-sm"></textarea>
+                        <button class="px-3 py-1.5 border border-gray-300 rounded-lg text-xs">Agendar</button>
+                    </form>
+                <?php endif; ?>
+            </div>
             <form method="post" action="<?= URL ?>/admin/educaconnect/configuracao/contato" class="px-4 py-4 space-y-3">
                 <input type="hidden" name="_token" value="<?= htmlspecialchars($csrf_token) ?>">
                 <input type="hidden" name="conversa" value="<?= $selecionada ?>">

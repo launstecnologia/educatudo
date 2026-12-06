@@ -2,13 +2,26 @@
     const cfg = window.EC_CFG || {};
     if (!cfg.urlBase) return;
 
-    const historico = document.getElementById('ec-historico');
-    const caixa = document.getElementById('ec-caixa-mensagens');
-    const formTexto = document.getElementById('ec-form-texto');
-    const textarea = document.getElementById('ec-resposta');
-    const btnEnviar = document.getElementById('ec-btn-enviar');
     const shell = document.getElementById('ec-shell');
-    const listaUl = document.getElementById('ec-lista-ul');
+    let historico = null;
+    let caixa = null;
+    let formTexto = null;
+    let textarea = null;
+    let btnEnviar = null;
+    let listaUl = null;
+    let controleUi = null;
+    function ligarRefs() {
+        historico = document.getElementById('ec-historico');
+        caixa = document.getElementById('ec-caixa-mensagens');
+        formTexto = document.getElementById('ec-form-texto');
+        textarea = document.getElementById('ec-resposta');
+        btnEnviar = document.getElementById('ec-btn-enviar');
+        listaUl = document.getElementById('ec-lista-ul');
+    }
+    function chaveRascunho() {
+        return 'ec-rascunho-' + String(cfg.conversaId || 0);
+    }
+    ligarRefs();
 
     let modo = 'mensagem';
     let enviandoTexto = false;
@@ -196,6 +209,8 @@
         document.getElementById('ec-btn-mic')?.classList.toggle('hidden', modo === 'nota');
     }
 
+    function ligarUi() {
+    ligarRefs();
     document.getElementById('ec-modo-mensagem')?.addEventListener('click', () => setModo('mensagem'));
     document.getElementById('ec-modo-nota')?.addEventListener('click', () => setModo('nota'));
 
@@ -223,6 +238,7 @@
                 const json = await resposta.json().catch(() => ({}));
                 if (!resposta.ok || json.erro) throw new Error(json.erro || 'Falha ao salvar nota.');
                 if (textarea) { textarea.value = ''; textarea.style.height = 'auto'; }
+                if (cfg.conversaId) localStorage.removeItem(chaveRascunho());
                 if (json.mensagem) inserirMensagem(json.mensagem, true);
             } else {
                 const dados = new FormData(formTexto);
@@ -237,6 +253,7 @@
                 const json = await resposta.json().catch(() => ({}));
                 if (!resposta.ok || json.erro) throw new Error(json.erro || 'Não foi possível enviar.');
                 if (textarea) { textarea.value = ''; textarea.style.height = 'auto'; }
+                if (cfg.conversaId) localStorage.removeItem(chaveRascunho());
                 if (json.mensagem) inserirMensagem(json.mensagem, true);
                 else await atualizar(true);
             }
@@ -250,13 +267,39 @@
 
     textarea?.addEventListener('keydown', (evento) => {
         if (evento.key === 'Enter' && !evento.shiftKey) {
+            if (/^\/[a-z0-9_]{2,32}$/i.test(textarea.value || '')) return;
             evento.preventDefault();
             formTexto?.requestSubmit();
         }
     });
+    if (textarea && cfg.conversaId) {
+        const salvo = localStorage.getItem(chaveRascunho());
+        if (salvo && textarea.value === '') textarea.value = salvo;
+    }
     textarea?.addEventListener('input', () => {
         textarea.style.height = 'auto';
         textarea.style.height = Math.min(textarea.scrollHeight, 128) + 'px';
+        if (cfg.conversaId) localStorage.setItem(chaveRascunho(), textarea.value);
+    });
+    let respostasCache = null;
+    async function carregarRespostas() {
+        if (respostasCache || !cfg.urlRespostas) return respostasCache || [];
+        const resposta = await fetch(cfg.urlRespostas, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+        const json = await resposta.json().catch(() => ({}));
+        respostasCache = json.respostas || [];
+        return respostasCache;
+    }
+    textarea?.addEventListener('keydown', async (evento) => {
+        if (evento.key !== 'Tab' && evento.key !== 'Enter') return;
+        const valor = textarea.value || '';
+        const match = valor.match(/^\/([a-z0-9_]{2,32})$/i);
+        if (!match || modo === 'nota') return;
+        const lista = await carregarRespostas();
+        const item = lista.find((r) => String(r.atalho).toLowerCase() === match[1].toLowerCase());
+        if (!item) return;
+        evento.preventDefault();
+        textarea.value = item.texto || '';
+        if (cfg.conversaId) localStorage.setItem(chaveRascunho(), textarea.value);
     });
 
     async function enviarAnexo(arquivo, opcoes = {}) {
@@ -461,15 +504,6 @@
     document.getElementById('ec-btn-nova-cancelar')?.addEventListener('click', () => {
         document.getElementById('ec-nova-conversa')?.classList.add('hidden');
     });
-    document.querySelector('#ec-nova-conversa form')?.addEventListener('submit', (evento) => {
-        const form = evento.currentTarget;
-        if (form.dataset.enviando === '1') {
-            evento.preventDefault();
-            return;
-        }
-        form.dataset.enviando = '1';
-        encerrado = true;
-    });
 
     document.getElementById('ec-btn-toggle-contato')?.addEventListener('click', () => {
         shell?.classList.toggle('ec-shell-contato');
@@ -479,7 +513,9 @@
         shell?.classList.remove('ec-shell-contato');
     });
     document.getElementById('ec-btn-voltar-lista')?.addEventListener('click', () => {
-        location.href = cfg.urlBase + '?aba=' + encodeURIComponent(cfg.aba || 'todos');
+        const params = new URLSearchParams();
+        params.set('aba', cfg.aba || 'todos');
+        carregarParcial(params);
     });
 
     document.querySelectorAll('[data-ec-painel="transferir"]').forEach((botao) => {
@@ -492,7 +528,122 @@
             document.getElementById('ec-painel-transferir')?.classList.add('hidden');
         });
     });
+    }
 
+    function restaurarRascunho() {
+        ligarRefs();
+        if (!textarea || !cfg.conversaId) return;
+        const salvo = localStorage.getItem(chaveRascunho());
+        if (salvo && textarea.value === '') textarea.value = salvo;
+    }
+
+    function aplicarPacote(json, manterScroll) {
+        const scroll = manterScroll ? (document.getElementById('ec-caixa-mensagens')?.scrollTop ?? null) : null;
+        const lista = document.getElementById('ec-lista');
+        const chat = document.getElementById('ec-chat');
+        const contato = document.getElementById('ec-contato');
+        if (lista && json.htmlLista) lista.outerHTML = json.htmlLista;
+        if (chat && json.htmlChat) chat.outerHTML = json.htmlChat;
+        if (contato && json.htmlContato) contato.outerHTML = json.htmlContato;
+        cfg.conversaId = Number(json.conversaId || 0);
+        cfg.aba = json.aba || cfg.aba || 'todos';
+        cfg.podeEnviar = !!json.podeEnviar;
+        shell?.setAttribute('data-conversa', String(cfg.conversaId));
+        shell?.setAttribute('data-aba', cfg.aba);
+        ligarUi();
+        restaurarRascunho();
+        if (scroll !== null && caixa) caixa.scrollTop = scroll;
+        else rolarFundo(true);
+    }
+
+    async function carregarParcial(params, substituirHistorico = false) {
+        const consulta = new URLSearchParams(params);
+        consulta.set('parcial', '1');
+        const resposta = await fetch(cfg.urlBase + '?' + consulta.toString(), {
+            cache: 'no-store',
+            credentials: 'same-origin',
+            headers: { Accept: 'application/json' },
+        });
+        if (!resposta.ok) return;
+        const json = await resposta.json();
+        const mesma = Number(json.conversaId || 0) > 0 && Number(json.conversaId) === Number(cfg.conversaId || 0);
+        aplicarPacote(json, mesma);
+        consulta.delete('parcial');
+        const destino = cfg.urlBase + (consulta.toString() ? '?' + consulta.toString() : '');
+        if (substituirHistorico) history.replaceState({ ec: 1 }, '', destino);
+        else history.pushState({ ec: 1 }, '', destino);
+        if (cfg.conversaId > 0 && cfg.urlLer) {
+            const dadosLer = new FormData();
+            dadosLer.append('_token', cfg.csrf);
+            dadosLer.append('conversa', String(cfg.conversaId));
+            fetch(cfg.urlLer, {
+                method: 'POST',
+                body: dadosLer,
+                credentials: 'same-origin',
+                headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+            }).catch(() => { /* ignore */ });
+        }
+    }
+
+    async function enviarFormulario(form) {
+        if (!(form instanceof HTMLFormElement) || form.dataset.enviando === '1') return;
+        form.dataset.enviando = '1';
+        const botoes = form.querySelectorAll('button');
+        botoes.forEach((botao) => { botao.disabled = true; });
+        try {
+            const resposta = await fetch(form.action, {
+                method: 'POST',
+                body: new FormData(form),
+                credentials: 'same-origin',
+                headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+            });
+            const json = await resposta.json().catch(() => ({}));
+            if (!resposta.ok || json.erro) throw new Error(json.erro || 'Não foi possível concluir.');
+            const params = new URLSearchParams();
+            params.set('aba', cfg.aba || 'todos');
+            const conversa = Number(json.conversa || cfg.conversaId || 0);
+            if (conversa > 0) params.set('conversa', String(conversa));
+            await carregarParcial(params, true);
+            if (json.mensagem) statusMidia(String(json.mensagem));
+        } catch (e) {
+            statusMidia(e.message || 'Não foi possível concluir.', true);
+            form.dataset.enviando = '0';
+            botoes.forEach((botao) => { botao.disabled = false; });
+        }
+    }
+
+    shell?.addEventListener('click', (evento) => {
+        const link = evento.target.closest('a[data-ec-nav]');
+        if (!link || evento.metaKey || evento.ctrlKey || evento.shiftKey || evento.altKey || evento.button !== 0) return;
+        evento.preventDefault();
+        const url = new URL(link.getAttribute('href'), location.origin);
+        if (link.hasAttribute('data-ec-aba') && !url.searchParams.get('conversa') && cfg.conversaId) {
+            url.searchParams.set('conversa', String(cfg.conversaId));
+        }
+        carregarParcial(url.searchParams);
+    });
+
+    shell?.addEventListener('submit', (evento) => {
+        const form = evento.target;
+        if (!(form instanceof HTMLFormElement) || !shell.contains(form)) return;
+        if (form.id === 'ec-form-texto') return;
+        if ((form.getAttribute('method') || 'get').toLowerCase() === 'get') {
+            evento.preventDefault();
+            const params = new URLSearchParams(new FormData(form));
+            if (cfg.conversaId && !params.get('conversa')) params.set('conversa', String(cfg.conversaId));
+            carregarParcial(params);
+            return;
+        }
+        evento.preventDefault();
+        enviarFormulario(form);
+    });
+
+    window.addEventListener('popstate', () => {
+        if (!location.pathname.endsWith('/admin/educaconnect')) return;
+        carregarParcial(new URLSearchParams(location.search), true);
+    });
+
+    ligarUi();
     rolarFundo(true);
 
     if (cfg.conversaId > 0 && cfg.urlLer) {

@@ -68,10 +68,18 @@
                     </button>
                 <?php endif; ?>
                 <?php if ($souAtendente && !empty($ec_pode_assumir)): ?>
-                    <form method="post" action="<?= URL ?>/admin/educaconnect/assumir/concluir" class="inline">
+                    <form method="post" action="<?= URL ?>/admin/educaconnect/assumir/concluir" class="inline-flex items-center gap-1">
                         <input type="hidden" name="_token" value="<?= htmlspecialchars($csrf_token) ?>">
                         <input type="hidden" name="conversa" value="<?= $selecionada ?>">
                         <input type="hidden" name="versao" value="<?= (int) $atendimento['versao'] ?>">
+                        <?php if (!empty($ec_motivos)): ?>
+                            <select name="motivo" class="hidden sm:block max-w-[8rem] px-2 py-1.5 border border-gray-300 rounded-lg text-xs bg-white">
+                                <option value="0">Motivo</option>
+                                <?php foreach ($ec_motivos as $motivo): ?>
+                                    <option value="<?= (int) $motivo['id'] ?>"><?= htmlspecialchars((string) $motivo['nome']) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        <?php endif; ?>
                         <button type="submit" class="inline-flex items-center px-3 py-1.5 border border-gray-300 rounded-lg text-xs font-medium text-gray-700 bg-white hover:bg-gray-50">
                             Finalizar
                         </button>
@@ -89,6 +97,7 @@
             <?php if ($maisAntigas): ?>
                 <div class="mb-4 text-center">
                     <a class="inline-flex items-center rounded-full bg-white px-3 py-1.5 text-xs font-medium text-gray-700 border border-gray-200 hover:bg-gray-50"
+                       data-ec-nav
                        href="<?= URL ?>/admin/educaconnect?aba=<?= urlencode($ecAba) ?>&amp;conversa=<?= $selecionada ?>&amp;antes=<?= (int) ($mensagens[0]['id'] ?? 0) ?>">
                         <i class="fa-solid fa-arrow-up mr-2 text-gray-500" aria-hidden="true"></i>
                         Ver mensagens anteriores

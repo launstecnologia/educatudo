@@ -72,7 +72,7 @@ final class MensagemService
 
     public function atualizarPreview(int $conversaId, string $resumo, bool $entrada = false): void
     {
-        if ($conversaId < 1) {
+        if ($conversaId < 1 || !$this->colunaExiste('ultima_mensagem_em')) {
             return;
         }
         if ($entrada) {
@@ -98,6 +98,9 @@ final class MensagemService
         if ($conversaId < 1 || $usuarioId < 1) {
             return false;
         }
+        if (!$this->colunaExiste('nao_lidas')) {
+            return true;
+        }
         $comando = $this->tenant->prepare(
             'UPDATE ec_conversas c
              JOIN ec_equipe e ON e.departamento_id=c.departamento_id
@@ -110,7 +113,7 @@ final class MensagemService
 
     public function garantirProtocolo(int $conversaId): void
     {
-        if ($conversaId < 1) {
+        if ($conversaId < 1 || !$this->colunaExiste('protocolo')) {
             return;
         }
         $this->tenant->prepare(
@@ -118,6 +121,23 @@ final class MensagemService
              SET protocolo=CONCAT('EC', LPAD(id, 10, '0'))
              WHERE id=? AND (protocolo IS NULL OR protocolo='')"
         )->execute([$conversaId]);
+    }
+
+    private function colunaExiste(string $coluna): bool
+    {
+        static $cache = [];
+        if (array_key_exists($coluna, $cache)) {
+            return $cache[$coluna];
+        }
+        if (!preg_match('/^[a-z_]+$/', $coluna)) {
+            return $cache[$coluna] = false;
+        }
+        $consulta = $this->tenant->prepare(
+            'SELECT COUNT(*) FROM information_schema.COLUMNS
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = \'ec_conversas\' AND COLUMN_NAME = ?'
+        );
+        $consulta->execute([$coluna]);
+        return $cache[$coluna] = ((int) $consulta->fetchColumn()) > 0;
     }
 
     /**

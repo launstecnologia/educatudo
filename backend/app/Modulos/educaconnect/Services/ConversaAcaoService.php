@@ -23,21 +23,33 @@ final class ConversaAcaoService
                 $usuarioId
             );
             (new MensagemService($this->tenant))->garantirProtocolo($conversaId);
+            $this->auditar($usuarioId, $conversaId, 'assumir', '');
         }
         return $ok;
     }
 
-    public function concluir(int $conversaId, int $usuarioId, int $versao): bool
+    public function concluir(int $conversaId, int $usuarioId, int $versao, int $motivoId = 0): bool
     {
         $ok = (new RespostaService($this->tenant))->concluir($conversaId, $usuarioId, $versao);
         if ($ok) {
+            $nomeMotivo = '';
+            if ($motivoId > 0) {
+                try {
+                    $this->tenant->prepare('UPDATE ec_conversas SET motivo_id=? WHERE id=?')->execute([$motivoId, $conversaId]);
+                    $busca = $this->tenant->prepare('SELECT nome FROM ec_motivos_encerramento WHERE id=?');
+                    $busca->execute([$motivoId]);
+                    $nomeMotivo = trim((string) $busca->fetchColumn());
+                } catch (\Throwable) {
+                    $nomeMotivo = '';
+                }
+            }
             $nome = (new RespostaService($this->tenant))->nomeAtendente($usuarioId);
-            (new MensagemService($this->tenant))->registrarSistema(
-                $conversaId,
-                'finalizado',
-                ($nome !== '' ? $nome : 'Atendente') . ' finalizou o atendimento.',
-                $usuarioId
-            );
+            $texto = ($nome !== '' ? $nome : 'Atendente') . ' finalizou o atendimento.';
+            if ($nomeMotivo !== '') {
+                $texto .= ' Motivo: ' . $nomeMotivo . '.';
+            }
+            (new MensagemService($this->tenant))->registrarSistema($conversaId, 'finalizado', $texto, $usuarioId);
+            $this->auditar($usuarioId, $conversaId, 'concluir', $nomeMotivo);
         }
         return $ok;
     }
@@ -59,7 +71,16 @@ final class ConversaAcaoService
                 $usuarioId,
                 ['motivo' => $motivo, 'destino_id' => $destino]
             );
+            $this->auditar($usuarioId, $conversaId, 'transferir', $motivo);
         }
         return $ok;
+    }
+
+    private function auditar(int $usuarioId, int $conversaId, string $acao, string $detalhe): void
+    {
+        try {
+            (new OperacaoService($this->tenant))->registrarAuditoria($usuarioId, $conversaId, $acao, $detalhe);
+        } catch (\Throwable) {
+        }
     }
 }

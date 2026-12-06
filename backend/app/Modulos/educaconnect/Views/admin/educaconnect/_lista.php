@@ -39,9 +39,40 @@ $abas = [
                        class="w-full pl-8 pr-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:ring-2 focus:ring-primary/30 focus:border-primary">
             </div>
         </div>
+        <?php $ecFiltros = is_array($ec_filtros ?? null) ? $ec_filtros : []; ?>
+        <details class="mt-2">
+            <summary class="cursor-pointer text-xs font-medium text-gray-600">Filtros</summary>
+            <form method="get" class="mt-2 grid grid-cols-2 gap-2">
+            <input type="hidden" name="aba" value="<?= htmlspecialchars($ecAba) ?>">
+            <input name="q" value="<?= htmlspecialchars((string) ($ecFiltros['q'] ?? '')) ?>" placeholder="Nome, telefone ou protocolo" class="col-span-2 px-2 py-1.5 border border-gray-200 rounded-lg text-xs">
+            <select name="ordem" class="px-2 py-1.5 border border-gray-200 rounded-lg text-xs bg-white">
+                <?php foreach (['recente' => 'Mais recente', 'antiga' => 'Mais antiga', 'espera' => 'Maior espera', 'prioridade' => 'Prioridade'] as $valor => $rotulo): ?>
+                    <option value="<?= $valor ?>" <?= ($ecFiltros['ordem'] ?? '') === $valor ? 'selected' : '' ?>><?= $rotulo ?></option>
+                <?php endforeach; ?>
+            </select>
+            <select name="prioridade" class="px-2 py-1.5 border border-gray-200 rounded-lg text-xs bg-white">
+                <option value="">Prioridade</option>
+                <?php foreach (['alta' => 'Alta', 'normal' => 'Normal', 'baixa' => 'Baixa'] as $valor => $rotulo): ?>
+                    <option value="<?= $valor ?>" <?= ($ecFiltros['prioridade'] ?? '') === $valor ? 'selected' : '' ?>><?= $rotulo ?></option>
+                <?php endforeach; ?>
+            </select>
+            <select name="etiqueta" class="col-span-2 px-2 py-1.5 border border-gray-200 rounded-lg text-xs bg-white">
+                <option value="0">Todas as etiquetas</option>
+                <?php foreach ($ec_etiquetas ?? [] as $et): ?>
+                    <option value="<?= (int) $et['id'] ?>" <?= (int) ($ecFiltros['etiqueta'] ?? 0) === (int) $et['id'] ? 'selected' : '' ?>><?= htmlspecialchars((string) $et['nome']) ?></option>
+                <?php endforeach; ?>
+            </select>
+            <label class="text-[11px] text-gray-600"><input type="checkbox" name="nao_lidas" value="1" <?= !empty($ecFiltros['nao_lidas']) ? 'checked' : '' ?>> Não lidas</label>
+            <label class="text-[11px] text-gray-600"><input type="checkbox" name="sem_responsavel" value="1" <?= !empty($ecFiltros['sem_responsavel']) ? 'checked' : '' ?>> Sem responsável</label>
+            <label class="text-[11px] text-gray-600"><input type="checkbox" name="sla" value="1" <?= !empty($ecFiltros['sla']) ? 'checked' : '' ?>> SLA vencido</label>
+            <button class="px-2 py-1.5 border border-gray-300 rounded-lg text-xs bg-white">Filtrar</button>
+            </form>
+        </details>
         <div class="mt-3 flex gap-1" role="tablist" aria-label="Filas de atendimento">
             <?php foreach ($abas as $chave => $meta): ?>
                 <a href="<?= URL ?>/admin/educaconnect?aba=<?= urlencode($chave) ?>"
+                   data-ec-nav
+                   data-ec-aba="<?= htmlspecialchars($chave) ?>"
                    role="tab"
                    aria-selected="<?= $ecAba === $chave ? 'true' : 'false' ?>"
                    data-ec-aba="<?= htmlspecialchars($chave) ?>"
@@ -110,6 +141,7 @@ $abas = [
                     ?>
                     <li>
                         <a href="<?= URL ?>/admin/educaconnect?aba=<?= urlencode($ecAba) ?>&amp;conversa=<?= $idConversa ?>"
+                           data-ec-nav
                            class="ec-card-conversa flex items-start gap-3 px-4 py-3 hover:bg-gray-50 transition-colors <?= $ativa ? 'ec-card-ativa bg-gray-100' : '' ?>"
                            data-conversa-id="<?= $idConversa ?>"
                            data-busca="<?= htmlspecialchars(mb_strtolower($tituloLista . ' ' . $telLista), ENT_QUOTES) ?>">
@@ -122,6 +154,7 @@ $abas = [
                                 <p class="ec-card-resumo text-xs text-gray-500 mt-0.5 truncate"><?= htmlspecialchars($resumo !== '' ? $resumo : 'Sem mensagens') ?></p>
                                 <div class="mt-1.5 flex items-center gap-2 flex-wrap">
                                     <span class="inline-flex px-1.5 py-0.5 text-[10px] font-semibold rounded-full <?= $classeEstado ?> ec-card-estado"><?= htmlspecialchars($textoEstado) ?></span>
+                                    <?php if (!empty($conversa['sla_vencido'])): ?><span class="text-[10px] font-semibold text-red-600">SLA</span><?php endif; ?>
                                     <span class="text-[10px] text-gray-500 truncate"><?= htmlspecialchars((string) $conversa['departamento']) ?> · <?= htmlspecialchars($canalLabel) ?></span>
                                     <?php if ($naoLidas > 0): ?>
                                         <span class="ec-card-badge ml-auto inline-flex min-w-[1.25rem] h-5 items-center justify-center rounded-full bg-emerald-600 text-white text-[10px] font-bold px-1.5"><?= $naoLidas > 99 ? '99+' : $naoLidas ?></span>
@@ -138,7 +171,8 @@ $abas = [
         <?php if ($maisConversas && $conversas): ?>
             <div class="border-t border-gray-200 px-4 py-3 bg-gray-50">
                 <a class="inline-flex items-center text-sm font-medium text-gray-700 hover:text-gray-900"
-                   href="<?= URL ?>/admin/educaconnect?aba=<?= urlencode($ecAba) ?>&amp;antes_conversa=<?= (int) $conversas[count($conversas) - 1]['id'] ?>">
+                   data-ec-nav
+                   href="<?= URL ?>/admin/educaconnect?aba=<?= urlencode($ecAba) ?>&amp;antes_conversa=<?= (int) $conversas[count($conversas) - 1]['id'] ?><?= $selecionada ? '&amp;conversa=' . $selecionada : '' ?>">
                     <i class="fa-solid fa-clock-rotate-left mr-2 text-gray-500" aria-hidden="true"></i>
                     Ver conversas anteriores
                 </a>

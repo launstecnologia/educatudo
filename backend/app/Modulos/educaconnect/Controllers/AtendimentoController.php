@@ -33,9 +33,10 @@ final class AtendimentoController extends AdminBaseController
         $usuarioId = (int) $this->auth->getUser()['id'];
         $this->garantirEquipePadrao($usuarioId);
         $aba = ConversaListaService::abaValida((string) ($_GET['aba'] ?? ConversaListaService::ABA_TODOS));
+        $filtros = ConversaListaService::filtrosDe($_GET);
         $antesConversa = max(0, (int) ($_GET['antes_conversa'] ?? 0));
         $listaSvc = new ConversaListaService($this->db->getPdo());
-        $conversas = $listaSvc->listar($usuarioId, $aba, $antesConversa, 40);
+        $conversas = $listaSvc->listar($usuarioId, $aba, $antesConversa, 40, $filtros);
         $contadores = $listaSvc->contadores($usuarioId);
         $selecionada = (int) ($_GET['conversa'] ?? 0);
         $antes = max(0, (int) ($_GET['antes'] ?? 0));
@@ -49,8 +50,8 @@ final class AtendimentoController extends AdminBaseController
             ['primeira' => (int) ($antes === 0), 'antes' => $antes, 'conversa' => $selecionada, 'usuario' => $usuarioId]
         );
         $atendimento = $selecionada ? $this->db->fetch(
-            'SELECT c.id,c.departamento_id,c.versao,c.estado,c.atendente_id,c.numero_meta,c.contato,c.protocolo,
-                    c.nao_lidas,d.nome AS departamento,ct.nome,ct.mercado,ct.usuario_vinculado,u.nome AS atendente_nome
+            'SELECT c.id,c.departamento_id,c.versao,c.estado,c.atendente_id,c.numero_meta,c.contato,
+                    d.nome AS departamento,ct.nome,ct.mercado,ct.usuario_vinculado,u.nome AS atendente_nome
              FROM ec_conversas c
              JOIN ec_departamentos d ON d.id=c.departamento_id
              LEFT JOIN ec_contatos ct ON ct.telefone=c.contato
@@ -59,6 +60,12 @@ final class AtendimentoController extends AdminBaseController
              WHERE c.id=? AND e.usuario_id=?',
             [$selecionada, $usuarioId]
         ) : null;
+        if ($atendimento) {
+            $extras = $this->db->fetch('SELECT * FROM ec_conversas WHERE id=?', [$selecionada]) ?: [];
+            $atendimento['protocolo'] = (string) ($extras['protocolo'] ?? '');
+            $atendimento['nao_lidas'] = (int) ($extras['nao_lidas'] ?? 0);
+            $atendimento['prioridade'] = (string) ($extras['prioridade'] ?? 'normal');
+        }
         if ($atendimento) {
             (new MensagemService($this->db->getPdo()))->garantirProtocolo((int) $atendimento['id']);
             if (empty($atendimento['protocolo'])) {
@@ -86,7 +93,7 @@ final class AtendimentoController extends AdminBaseController
         }
         $totalConversas = (int) ($this->db->fetch('SELECT COUNT(*) AS total FROM ec_conversas')['total'] ?? 0);
         $perms = AdminPermissionMatrix::effectivePermissionsForUser($this->db, $this->auth->getUser() ?? []);
-        $this->tela('index', [
+        $dadosTela = [
             'atendimento' => $atendimento,
             'destinos' => $destinos,
             'maisConversas' => count($conversas) > 40,
@@ -102,7 +109,37 @@ final class AtendimentoController extends AdminBaseController
             'ec_pode_assumir' => AdminPermissionMatrix::can($perms, 'educaconnect_assumir', 'alterar'),
             'ec_pode_enviar' => AdminPermissionMatrix::can($perms, 'educaconnect_enviar', 'alterar'),
             'ec_pode_transferir' => AdminPermissionMatrix::can($perms, 'educaconnect_transferir', 'alterar'),
-        ]);
+            'ec_filtros' => $filtros,
+            'ec_etiquetas' => $this->opcional(fn () => $this->db->fetchAll('SELECT id,nome,cor FROM ec_etiquetas ORDER BY nome')),
+            'ec_motivos' => $this->opcional(fn () => $this->db->fetchAll('SELECT id,nome FROM ec_motivos_encerramento WHERE ativo=1 ORDER BY nome')),
+            'ec_etiquetas_conversa' => $atendimento
+                ? $this->opcional(fn () => (new \App\Modulos\EducaConnect\Services\OperacaoService($this->db->getPdo()))->etiquetasDaConversa($selecionada))
+                : [],
+            'ec_nav' => 'atendimentos',
+        ];
+        if (($_GET['parcial'] ?? '') === '1') {
+            $this->responderParcial($dadosTela);
+            return;
+        }
+        $this->tela('index', $dadosTela);
+    }
+
+    /** @param array<string,mixed> $dados */
+    private function responderParcial(array $dados): void
+    {
+        $dados['user'] = $this->auth->getUser();
+        $dados['csrf_token'] = $this->generateCsrfToken();
+        $pacote = (static function (array $dados) {
+            extract($dados, EXTR_SKIP);
+            return include __DIR__ . '/../Views/admin/educaconnect/_pacote.php';
+        })($dados);
+        $this->json(is_array($pacote) ? $pacote : []);
+    }
+
+    private function querJson(): bool
+    {
+        return str_contains((string) ($_SERVER['HTTP_ACCEPT'] ?? ''), 'application/json')
+            || strcasecmp((string) ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? ''), 'XMLHttpRequest') === 0;
     }
 
     public function tempoReal(): void
@@ -124,7 +161,7 @@ final class AtendimentoController extends AdminBaseController
         $depoisId = max(0, (int) ($_GET['depois'] ?? 0));
         $aba = ConversaListaService::abaValida((string) ($_GET['aba'] ?? ConversaListaService::ABA_TODOS));
         $listaSvc = new ConversaListaService($this->db->getPdo());
-        $rows = $listaSvc->listarSync($usuarioId, $aba, 40);
+        $rows = $listaSvc->listarSync($usuarioId, $aba, 40, ConversaListaService::filtrosDe($_GET));
         $mapa = $this->mapaContatosWhatsapp(array_column($rows, 'contato'), null);
         $conversas = [];
         foreach ($rows as $c) {
@@ -455,6 +492,10 @@ final class AtendimentoController extends AdminBaseController
             $this->json(['erro' => 'Atendimento indisponível para atribuição.'], 409);
             return;
         }
+        if ($this->querJson()) {
+            $this->json(['ok' => true, 'conversa' => $id]);
+            return;
+        }
         $this->redirect('/admin/educaconnect?conversa=' . $id . '&aba=meus');
     }
 
@@ -465,8 +506,12 @@ final class AtendimentoController extends AdminBaseController
         }
         $servico = new ConversaAcaoService($this->db->getPdo());
         $id = (int) ($_POST['conversa'] ?? 0);
-        if (!$servico->concluir($id, (int) $this->auth->getUser()['id'], (int) ($_POST['versao'] ?? -1))) {
+        if (!$servico->concluir($id, (int) $this->auth->getUser()['id'], (int) ($_POST['versao'] ?? -1), (int) ($_POST['motivo'] ?? 0))) {
             $this->json(['erro' => 'O atendimento mudou. Atualize a conversa.'], 409);
+            return;
+        }
+        if ($this->querJson()) {
+            $this->json(['ok' => true, 'conversa' => $id]);
             return;
         }
         $this->redirect('/admin/educaconnect?aba=todos');
@@ -481,6 +526,11 @@ final class AtendimentoController extends AdminBaseController
         if (!$servico->transferir((int) ($_POST['conversa'] ?? 0), (int) $this->auth->getUser()['id'],
             (int) ($_POST['destino'] ?? 0), (int) ($_POST['versao'] ?? -1), trim((string) ($_POST['motivo'] ?? '')))) {
             $this->json(['erro' => 'Transferência indisponível. Atualize o atendimento e confira o departamento.'], 409);
+            return;
+        }
+        $idTransferida = (int) ($_POST['conversa'] ?? 0);
+        if ($this->querJson()) {
+            $this->json(['ok' => true, 'conversa' => $idTransferida]);
             return;
         }
         $this->redirect('/admin/educaconnect?aba=fila');
@@ -541,17 +591,29 @@ final class AtendimentoController extends AdminBaseController
                 (string) ($_POST['chave'] ?? '')
             );
         } catch (\Throwable $erro) {
+            if ($this->querJson()) {
+                $this->json(['erro' => 'Não foi possível abrir a conversa. Confira o número e tente de novo.'], 422);
+                return;
+            }
             $this->setFlashMessage('Não foi possível abrir a conversa. Confira o número e tente de novo.', 'error');
             $this->redirect('/admin/educaconnect');
             return;
         }
         if (!$id) {
+            if ($this->querJson()) {
+                $this->json(['erro' => 'Informe um telefone válido (com DDI, ex.: 5511999999999) e a mensagem.'], 422);
+                return;
+            }
             $this->setFlashMessage('Informe um telefone válido (com DDI, ex.: 5511999999999) e a mensagem.', 'error');
             $this->redirect('/admin/educaconnect');
             return;
         }
-        $this->setFlashMessage('Conversa aberta. A mensagem será enviada em instantes.', 'success');
         $this->agendarDespachoQrAposResposta();
+        if ($this->querJson()) {
+            $this->json(['ok' => true, 'conversa' => $id]);
+            return;
+        }
+        $this->setFlashMessage('Conversa aberta. A mensagem será enviada em instantes.', 'success');
         $this->redirect('/admin/educaconnect?conversa=' . $id);
     }
 
@@ -637,6 +699,10 @@ final class AtendimentoController extends AdminBaseController
             return;
         }
         $this->db->getPdo()->prepare('INSERT INTO ec_contatos (telefone,nome,mercado,usuario_vinculado) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE nome=VALUES(nome),mercado=VALUES(mercado),usuario_vinculado=VALUES(usuario_vinculado)')->execute([$c['contato'],$nome,$mercado,$vinculo ?: null]);
+        if ($this->querJson()) {
+            $this->json(['ok' => true, 'conversa' => $id]);
+            return;
+        }
         $this->redirect('/admin/educaconnect?conversa='.$id);
     }
 
@@ -812,6 +878,17 @@ final class AtendimentoController extends AdminBaseController
             }
         }
         $pdo->exec('UPDATE ec_conversas SET departamento_id=(SELECT MIN(id) FROM ec_departamentos) WHERE departamento_id IS NULL');
+    }
+
+    /** @template T @param callable():T $consulta @return T|list<mixed> */
+    private function opcional(callable $consulta): array
+    {
+        try {
+            $resultado = $consulta();
+            return is_array($resultado) ? $resultado : [];
+        } catch (\Throwable) {
+            return [];
+        }
     }
 
     private function tela(string $nome, array $dados): void

@@ -90,14 +90,18 @@ final class RecepcaoService
                 $reabrir = $pdo->prepare("UPDATE ec_conversas SET estado='aguardando',versao=versao+1 WHERE id=? AND estado='resolvida' AND ultima_entrada=?");
                 $reabrir->execute([$id, $data]);
                 $resumo = MensagemService::resumoDeMensagem($tipoMsg, $payloadTipo, 'entrada');
-                $pdo->prepare(
-                    'UPDATE ec_conversas
-                     SET ultima_mensagem_em=?, ultima_mensagem_resumo=?, nao_lidas=nao_lidas+1,
-                         protocolo=IFNULL(NULLIF(protocolo,\'\'), CONCAT(\'EC\', LPAD(id, 10, \'0\')))
-                     WHERE id=?'
-                )->execute([$data, mb_substr($resumo, 0, 160), $id]);
+                $msgs = new MensagemService($pdo);
+                $msgs->atualizarPreview((int) $id, $resumo, true);
+                $msgs->garantirProtocolo((int) $id);
             }
             $pdo->commit();
+            try {
+                $operacao = new OperacaoService($pdo);
+                $operacao->marcarSla((int) $id);
+                $operacao->distribuir((int) $id);
+            } catch (\Throwable $erroOperacao) {
+                // Migration de operação ainda não aplicada: a mensagem já foi gravada.
+            }
         } catch (\Throwable $erro) {
             $pdo->rollBack();
             throw $erro;

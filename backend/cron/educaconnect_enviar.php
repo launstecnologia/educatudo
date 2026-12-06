@@ -4,6 +4,7 @@ use App\Core\Database;
 use App\Core\DatabaseManager;
 use App\Modulos\EducaConnect\Services\CanalQrTesteService;
 use App\Modulos\EducaConnect\Services\IntegracaoMetaService as Meta;
+use App\Modulos\EducaConnect\Services\OperacaoService;
 use App\Modulos\EducaConnect\Services\RespostaService;
 
 if (PHP_SAPI !== 'cli') {
@@ -52,6 +53,12 @@ foreach (CanalQrTesteService::todosAtivos() as $canal) {
             if ((string) $tenant->query("SELECT config_value FROM config_layout WHERE config_key='module_educaconnect'")->fetchColumn() !== '1') {
                 break;
             }
+            if (!$respostas->despachar($canal->identificador(), '', $canal)) {
+                break;
+            }
+        }
+        (new OperacaoService($tenant))->processarAgendamentos($respostas);
+        for ($i = 0; $i < 20; ++$i) {
             if (!$respostas->despachar($canal->identificador(), '', $canal)) {
                 break;
             }

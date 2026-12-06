@@ -51,6 +51,8 @@ include \App\Core\ViewPaths::adminPartial('page_header_list.php');
 $flash_message = (string) ($flash['message'] ?? '');
 $flash_status = $flash_message === '' ? '' : ((($flash['type'] ?? '') === 'error') ? 'error' : 'success');
 include \App\Core\ViewPaths::adminPartial('flash_message.php');
+$ec_nav = 'atendimentos';
+include __DIR__ . '/_nav.php';
 ?>
 
 <style <?= \App\Core\CspPolitica::attrNonce() ?>>
@@ -156,6 +158,7 @@ window.EC_CFG = {
     urlLer: <?= json_encode(URL . '/admin/educaconnect/ler') ?>,
     urlTempoReal: <?= json_encode(URL . '/admin/educaconnect/tempo-real') ?>,
     urlSincronizar: <?= json_encode(URL . '/admin/educaconnect/sincronizar') ?>,
+    urlRespostas: <?= json_encode(URL . '/admin/educaconnect/respostas-rapidas') ?>,
     conversaId: <?= (int) $selecionada ?>,
     aba: <?= json_encode($ecAba) ?>,
     csrf: <?= json_encode($csrf_token) ?>,
@@ -163,4 +166,4 @@ window.EC_CFG = {
     usuarioId: <?= (int) $usuarioId ?>
 };
 </script>
-<script src="<?= URL ?>/static/js/educaconnect/app.js?v=1" <?= \App\Core\CspPolitica::attrNonce() ?> defer></script>
+<script src="<?= URL ?>/static/js/educaconnect/app.js?v=2" <?= \App\Core\CspPolitica::attrNonce() ?> defer></script>
