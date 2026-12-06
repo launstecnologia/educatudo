@@ -72,6 +72,48 @@ $badge = static function (?string $status): string {
     <p class="mt-2 text-xs text-slate-500">Expressão com 5 campos (minuto hora dia mês dia-da-semana), fuso America/Sao_Paulo. Ex.: <code class="bg-slate-100 px-1 rounded">0 9 * * *</code> = todo dia às 09:00. Sem expressão, o script só roda por "Executar agora".</p>
 </div>
 
+<?php $scriptsDisponiveis = $scripts_disponiveis ?? []; ?>
+<div class="mb-6 bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+    <h2 class="text-base font-semibold text-slate-900">Adicionar cron</h2>
+    <p class="text-xs text-slate-500 mt-1 mb-4">Lista os scripts de <code class="bg-slate-100 px-1 rounded">backend/cron</code> que ainda não têm agendamento. O cadastro novo fica desligado, a menos que você marque "Ligar ao cadastrar".</p>
+
+    <?php if (empty($scriptsDisponiveis)): ?>
+        <p class="text-sm text-slate-600">Todos os scripts de cron já estão cadastrados.</p>
+    <?php else: ?>
+    <form method="post" action="<?= URL ?>/master/crons/adicionar" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <input type="hidden" name="_token" value="<?= htmlspecialchars($csrf_token) ?>">
+        <label class="text-xs font-medium text-slate-700">Script
+            <select name="script" required class="mt-1 w-full font-mono text-xs border border-slate-300 rounded-lg px-2 py-2">
+                <?php foreach ($scriptsDisponiveis as $arquivo): ?>
+                <option value="<?= htmlspecialchars($arquivo) ?>"><?= htmlspecialchars($arquivo) ?></option>
+                <?php endforeach; ?>
+            </select>
+        </label>
+        <label class="text-xs font-medium text-slate-700">Nome
+            <input type="text" name="nome" required maxlength="120" class="mt-1 w-full text-sm border border-slate-300 rounded-lg px-2 py-2">
+        </label>
+        <label class="text-xs font-medium text-slate-700 md:col-span-2">Descrição
+            <input type="text" name="descricao" maxlength="255" class="mt-1 w-full text-sm border border-slate-300 rounded-lg px-2 py-2">
+        </label>
+        <label class="text-xs font-medium text-slate-700">Expressão
+            <input type="text" name="expressao" maxlength="60" placeholder="ex.: 0 9 * * * (vazio = só manual)"
+                   class="mt-1 w-full font-mono text-xs border border-slate-300 rounded-lg px-2 py-2">
+        </label>
+        <label class="text-xs font-medium text-slate-700">Timeout (min)
+            <input type="number" name="timeout_min" min="1" max="1440" value="30"
+                   class="mt-1 w-full text-sm border border-slate-300 rounded-lg px-2 py-2">
+        </label>
+        <div class="md:col-span-2 flex flex-wrap items-center justify-between gap-3">
+            <label class="text-xs text-slate-700 flex items-center gap-2">
+                <input type="checkbox" name="ligar" value="1" class="rounded border-slate-300">
+                Ligar ao cadastrar
+            </label>
+            <button type="submit" class="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700">Adicionar cron</button>
+        </div>
+    </form>
+    <?php endif; ?>
+</div>
+
 <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
     <table class="min-w-full divide-y divide-slate-200 text-sm">
         <thead class="bg-slate-50">
@@ -172,6 +214,11 @@ $badge = static function (?string $status): string {
                                 class="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 text-xs font-medium <?= $ativo ? 'hover:bg-slate-50' : 'opacity-50 cursor-not-allowed' ?>">
                             Executar agora
                         </button>
+                    </form>
+                    <form method="post" action="<?= URL ?>/master/crons/<?= $id ?>/excluir" class="mt-2"
+                          onsubmit="return confirm(<?= htmlspecialchars(json_encode("Excluir o agendamento de " . $job['nome'] . "?\n\nO arquivo " . $job['script'] . " continua no servidor e pode ser cadastrado de novo.", JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>);">
+                        <input type="hidden" name="_token" value="<?= htmlspecialchars($csrf_token) ?>">
+                        <button type="submit" class="px-3 py-1.5 rounded-lg border border-red-300 text-red-700 text-xs font-medium hover:bg-red-50">Excluir</button>
                     </form>
                 </td>
             </tr>

@@ -301,6 +301,8 @@ Um único cron no servidor dispara tudo, a cada minuto:
 - Cada job roda em processo próprio, com trava (não sobrepõe a execução anterior do mesmo script), timeout (`timeout_min`) e status gravado na tela (`ok`, `erro`, `timeout`).
 - Job desligado não roda, nem pelo horário nem por "Executar agora".
 - Job sem expressão só roda por "Executar agora".
+- **Adicionar:** escolhe um script de `cron/` que ainda não tem agendamento. Entra desligado, a não ser que "Ligar ao cadastrar" esteja marcado. `index.php`, `executar_agendados.php` e `restore.php` não aparecem na lista.
+- **Excluir:** remove só o agendamento da tabela. O arquivo do script continua no servidor e pode ser cadastrado de novo. Não exclui enquanto o script estiver rodando.
 - Requer a função `exec()` habilitada no PHP do servidor.
 
 **Migração do crontab (fazer uma vez):**

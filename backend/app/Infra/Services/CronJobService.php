@@ -148,17 +148,10 @@ final class CronJobService
             return 'Cron não encontrado.';
         }
 
-        $expressao = trim(preg_replace('/\s+/', ' ', $expressao) ?? '');
-        $expressaoSalvar = null;
-        if ($expressao !== '') {
-            if (mb_strlen($expressao) > self::EXPRESSAO_MAX) {
-                return 'A expressão pode ter no máximo ' . self::EXPRESSAO_MAX . ' caracteres.';
-            }
-            $erro = CronExpressao::validar($expressao);
-            if ($erro !== null) {
-                return $erro;
-            }
-            $expressaoSalvar = $expressao;
+        $erro = null;
+        $expressaoSalvar = self::expressaoParaSalvar($expressao, $erro);
+        if ($erro !== null) {
+            return $erro;
         }
 
         $timeoutMin = max(1, min(1440, $timeoutMin));
@@ -171,6 +164,143 @@ final class CronJobService
             'timeout' => $timeoutMin,
             'id' => $id,
         ]);
+        return null;
+    }
+
+    /**
+     * Normaliza e valida a expressão. Vazia vira null (o script só roda por "Executar agora").
+     * Em caso de erro, devolve null e preenche $erro.
+     */
+    private static function expressaoParaSalvar(string $expressao, ?string &$erro): ?string
+    {
+        $expressao = trim(preg_replace('/\s+/', ' ', $expressao) ?? '');
+        if ($expressao === '') {
+            return null;
+        }
+        if (mb_strlen($expressao) > self::EXPRESSAO_MAX) {
+            $erro = 'A expressão pode ter no máximo ' . self::EXPRESSAO_MAX . ' caracteres.';
+            return null;
+        }
+        $erro = CronExpressao::validar($expressao);
+        return $erro === null ? $expressao : null;
+    }
+
+    /** Scripts de infraestrutura que nunca aparecem como opção de agendamento. */
+    private const SCRIPTS_OCULTOS = ['index.php', 'executar_agendados.php', 'restore.php'];
+
+    private static function pastaCron(): string
+    {
+        return dirname(__DIR__, 3) . '/cron';
+    }
+
+    /**
+     * Scripts de backend/cron que ainda não têm agendamento cadastrado.
+     *
+     * @return array<int, string>
+     */
+    public static function scriptsDisponiveis(): array
+    {
+        $pdo = self::pdo();
+        if (!$pdo) {
+            return [];
+        }
+        $cadastrados = $pdo->query('SELECT script FROM cron_jobs')->fetchAll(\PDO::FETCH_COLUMN) ?: [];
+
+        $disponiveis = [];
+        foreach (glob(self::pastaCron() . '/*.php') ?: [] as $caminho) {
+            $nome = basename($caminho);
+            if (in_array($nome, self::SCRIPTS_OCULTOS, true) || in_array($nome, $cadastrados, true)) {
+                continue;
+            }
+            $disponiveis[] = $nome;
+        }
+        sort($disponiveis);
+        return $disponiveis;
+    }
+
+    /**
+     * Cadastra um script de cron. Entra desligado, a menos que $ligar seja true.
+     * Retorna mensagem de erro ou null se cadastrou.
+     */
+    public static function adicionar(
+        string $script,
+        string $nome,
+        string $descricao,
+        string $expressao,
+        int $timeoutMin,
+        bool $ligar
+    ): ?string {
+        $pdo = self::pdo();
+        if (!$pdo) {
+            return 'Banco master indisponível.';
+        }
+
+        $script = trim($script);
+        if (!preg_match('/^[a-z0-9_]+\.php$/', $script) || in_array($script, self::SCRIPTS_OCULTOS, true)) {
+            return 'Script inválido.';
+        }
+        if (!is_file(self::pastaCron() . '/' . $script)) {
+            return 'O arquivo ' . $script . ' não existe em backend/cron.';
+        }
+
+        $nome = trim($nome);
+        if ($nome === '' || mb_strlen($nome) > 120) {
+            return 'Informe um nome com até 120 caracteres.';
+        }
+        $descricao = trim($descricao);
+        if (mb_strlen($descricao) > 255) {
+            return 'A descrição pode ter no máximo 255 caracteres.';
+        }
+
+        $erro = null;
+        $expressaoSalvar = self::expressaoParaSalvar($expressao, $erro);
+        if ($erro !== null) {
+            return $erro;
+        }
+
+        $st = $pdo->prepare('SELECT 1 FROM cron_jobs WHERE script = :script LIMIT 1');
+        $st->execute(['script' => $script]);
+        if ($st->fetchColumn() !== false) {
+            return 'Esse script já tem agendamento cadastrado.';
+        }
+
+        $st = $pdo->prepare(
+            'INSERT INTO cron_jobs (script, nome, descricao, expressao, ativo, timeout_min)
+             VALUES (:script, :nome, :descricao, :expressao, :ativo, :timeout)'
+        );
+        $st->execute([
+            'script' => $script,
+            'nome' => $nome,
+            'descricao' => $descricao !== '' ? $descricao : null,
+            'expressao' => $expressaoSalvar,
+            'ativo' => $ligar ? 1 : 0,
+            'timeout' => max(1, min(1440, $timeoutMin)),
+        ]);
+        return null;
+    }
+
+    /**
+     * Remove o agendamento. O arquivo do script continua no servidor.
+     * Não remove enquanto o script estiver rodando: usa a mesma trava do dispatcher.
+     * Retorna mensagem de erro ou null se removeu.
+     */
+    public static function excluir(int $id): ?string
+    {
+        $pdo = self::pdo();
+        if (!$pdo) {
+            return 'Banco master indisponível.';
+        }
+        if (self::buscar($id) === null) {
+            return 'Cron não encontrado.';
+        }
+        if (!self::tentarTrava($id)) {
+            return 'Este cron está rodando agora. Exclua depois que terminar.';
+        }
+        try {
+            $pdo->prepare('DELETE FROM cron_jobs WHERE id = :id')->execute(['id' => $id]);
+        } finally {
+            self::liberarTrava($id);
+        }
         return null;
     }
 

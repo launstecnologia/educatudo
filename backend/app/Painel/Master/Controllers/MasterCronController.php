@@ -37,8 +37,52 @@ class MasterCronController extends BaseController
             'master_nome' => $_SESSION['master_user_nome'] ?? 'Admin',
             'tabela_ok' => CronJobService::disponivel(),
             'jobs' => CronJobService::listar(),
+            'scripts_disponiveis' => CronJobService::scriptsDisponiveis(),
             'csrf_token' => $this->generateCsrfToken(),
         ]);
+    }
+
+    public function adicionar()
+    {
+        $this->requireMaster();
+
+        if (!$this->verifyCsrfToken($_POST['_token'] ?? '')) {
+            $_SESSION['flash_error'] = 'Sessão expirada, tente novamente.';
+            $this->voltar();
+        }
+
+        $erro = CronJobService::adicionar(
+            (string) ($_POST['script'] ?? ''),
+            (string) ($_POST['nome'] ?? ''),
+            (string) ($_POST['descricao'] ?? ''),
+            (string) ($_POST['expressao'] ?? ''),
+            (int) ($_POST['timeout_min'] ?? 30),
+            !empty($_POST['ligar'])
+        );
+        if ($erro !== null) {
+            $_SESSION['flash_error'] = $erro;
+        } else {
+            $_SESSION['flash_success'] = 'Cron cadastrado.' . (!empty($_POST['ligar']) ? '' : ' Ele está desligado: ligue quando quiser que rode.');
+        }
+        $this->voltar();
+    }
+
+    public function excluir($id)
+    {
+        $this->requireMaster();
+
+        if (!$this->verifyCsrfToken($_POST['_token'] ?? '')) {
+            $_SESSION['flash_error'] = 'Sessão expirada, tente novamente.';
+            $this->voltar();
+        }
+
+        $erro = CronJobService::excluir((int) $id);
+        if ($erro !== null) {
+            $_SESSION['flash_error'] = $erro;
+        } else {
+            $_SESSION['flash_success'] = 'Agendamento excluído. O arquivo do script continua no servidor.';
+        }
+        $this->voltar();
     }
 
     public function salvar($id)
