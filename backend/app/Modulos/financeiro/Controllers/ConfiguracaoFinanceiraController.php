@@ -15,7 +15,7 @@ use App\Modulos\Financeiro\Services\ReguaCobrancaService;
  */
 class ConfiguracaoFinanceiraController extends \App\Controllers\Admin\AdminBaseController
 {
-    private FinanceConfig $config;
+    private FinanceConfig $configFinanceira;
     private ModeloMensagemCobranca $modelos;
     private EtapaReguaCobranca $etapas;
     private bool $jaRenderizado = false;
@@ -23,7 +23,7 @@ class ConfiguracaoFinanceiraController extends \App\Controllers\Admin\AdminBaseC
     public function __construct()
     {
         parent::__construct();
-        $this->config = new FinanceConfig($this->db);
+        $this->configFinanceira = new FinanceConfig($this->db);
         $this->modelos = new ModeloMensagemCobranca($this->db);
         $this->etapas = new EtapaReguaCobranca($this->db);
     }
@@ -78,7 +78,7 @@ class ConfiguracaoFinanceiraController extends \App\Controllers\Admin\AdminBaseC
             $this->setFlashMessage(implode(' ', $resultado['erros']), 'error');
             return;
         }
-        $this->config->salvarParcial($resultado['campos']);
+        $this->configFinanceira->salvarParcial($resultado['campos']);
         $this->setFlashMessage('Configurações salvas.', 'success');
     }
 
@@ -94,7 +94,7 @@ class ConfiguracaoFinanceiraController extends \App\Controllers\Admin\AdminBaseC
             return;
         }
         $this->etapas->substituir($resultado['etapas']);
-        $this->config->salvarParcial(['regua_ativa' => !empty($_POST['regua_ativa']) ? 1 : 0]);
+        $this->configFinanceira->salvarParcial(['regua_ativa' => !empty($_POST['regua_ativa']) ? 1 : 0]);
         $this->setFlashMessage('Régua de cobrança salva.', 'success');
     }
 
@@ -138,7 +138,7 @@ class ConfiguracaoFinanceiraController extends \App\Controllers\Admin\AdminBaseC
             $modeloAtual['ativo'] = $rascunho['ativo'];
         }
 
-        $configuracao = $this->config->get();
+        $configuracao = $this->configFinanceira->get();
         $nomeEscola = trim((string) ($configuracao['nome_escola_boleto'] ?? ''));
         $exemplos = MensagemCobrancaService::exemplos(array_filter([
             'link_portal' => rtrim((string) URL, '/') . '/pais',
