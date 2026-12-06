@@ -86,6 +86,7 @@
             "App\\Modulos\\EducaLabs\\": "app/Modulos/educalabs/",
             "App\\Modulos\\EducaClub\\": "app/Modulos/educaclub/",
             "App\\Modulos\\EducaShop\\": "app/Modulos/educashop/",
+            "App\\Modulos\\EducaConnect\\": "app/Modulos/educaconnect/",
             "App\\Modulos\\Bancario\\": "app/Modulos/bancario/",
             "App\\Modulos\\Cnab\\Bb\\": "app/Modulos/cnab/bb/",
             "App\\Modulos\\EventosAvaliativos\\": "app/Modulos/eventos-avaliativos/",
