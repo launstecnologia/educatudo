@@ -120,7 +120,8 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
     $zapiWebhookUrl = (string) ($zapi_webhook_url ?? '');
     $zapiWebhookHttps = !empty($zapi_webhook_https);
     $zapiWebhookPronto = !empty($zapi_webhook_pronto);
-    $zapiInstancia = (string) ($zapi_instancia ?? '');
+    $zapiCanalId = (string) ($zapi_canal_id ?? '');
+    $zapiPublicKey = (string) ($zapi_public_key ?? '');
     $campo = 'w-full px-4 py-2 border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-purple-500 focus:border-transparent';
     ?>
     <section class="rounded-xl border border-gray-200 bg-white shadow-sm w-full overflow-hidden">
@@ -128,8 +129,8 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
             <div class="flex items-center gap-3 min-w-0">
                 <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal-600 text-sm font-semibold text-white">3</span>
                 <div>
-                    <p class="text-sm font-semibold text-gray-900">WhatsApp Web (Z-API)</p>
-                    <p class="text-sm text-gray-500 mt-0.5">Instância desta escola — cada escola tem a sua</p>
+                    <p class="text-sm font-semibold text-gray-900">WhatsApp Web (Omni Z-API)</p>
+                    <p class="text-sm text-gray-500 mt-0.5">Credenciais da API desta escola — Public Key + Chave de API</p>
                 </div>
             </div>
         </div>
@@ -138,40 +139,39 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                 <input type="hidden" name="_token" value="<?= htmlspecialchars($csrf_token) ?>">
                 <div class="md:col-span-2">
                     <p class="text-sm text-gray-600">
-                        Cadastre o <strong>ID</strong>, o <strong>token da instância</strong> e o <strong>Client-Token</strong> (painel Z-API).
-                        O webhook usa o <strong>domínio da escola</strong>.
+                        No painel Omni → <strong>Segurança → Credenciais da API</strong>, copie a
+                        <strong>Public Key</strong> e a <strong>Chave de API</strong> (Secret Key).
+                        O canal WhatsApp Web é resolvido automaticamente; o webhook usa o domínio da escola.
                     </p>
                 </div>
-                <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-2" for="zapi-instancia">ID da instância <span class="text-red-500">*</span></label>
-                    <input id="zapi-instancia" name="instancia" required maxlength="64"
-                           value="<?= htmlspecialchars($zapiInstancia) ?>"
-                           class="<?= $campo ?>" placeholder="Ex.: A20DA9C0183A2D35A260F53F5D2B9244">
-                </div>
-                <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-2" for="zapi-token">Token da instância <span class="text-red-500">*</span></label>
-                    <input id="zapi-token" name="token" type="password" required autocomplete="new-password"
-                           class="<?= $campo ?>" placeholder="<?= $qrDisponivel ? '•••••••• (informe de novo para atualizar)' : 'Token da instância' ?>">
+                <div class="md:col-span-2">
+                    <label class="block text-sm font-medium text-gray-700 mb-2" for="zapi-public">Public Key <span class="text-red-500">*</span></label>
+                    <input id="zapi-public" name="public_key" required maxlength="220" autocomplete="off"
+                           value="<?= htmlspecialchars($zapiPublicKey) ?>"
+                           class="<?= $campo ?>" placeholder="pk_live_…">
                 </div>
                 <div class="md:col-span-2">
-                    <label class="block text-sm font-medium text-gray-700 mb-2" for="zapi-client">
-                        Client-Token da conta <span class="text-red-500">*</span>
-                    </label>
-                    <input id="zapi-client" name="client_token" type="password" required autocomplete="new-password"
-                           class="<?= $campo ?>" placeholder="sk_live_… ou token de segurança da conta">
+                    <label class="block text-sm font-medium text-gray-700 mb-2" for="zapi-api">Chave de API (Secret Key) <span class="text-red-500">*</span></label>
+                    <input id="zapi-api" name="api_key" type="password" required autocomplete="new-password"
+                           class="<?= $campo ?>" placeholder="<?= $qrDisponivel ? '•••••••• (informe de novo para atualizar)' : 'sk_live_…' ?>">
                 </div>
+                <?php if ($zapiCanalId !== ''): ?>
+                    <div class="md:col-span-2">
+                        <p class="text-xs text-gray-500">Canal Omni vinculado: <code class="text-gray-700"><?= htmlspecialchars($zapiCanalId) ?></code></p>
+                    </div>
+                <?php endif; ?>
                 <div class="md:col-span-2 flex flex-wrap gap-3 justify-end">
                     <?php if ($qrDisponivel): ?>
                         <button type="submit" formaction="<?= URL ?>/admin/educaconnect/configuracao/zapi/desativar" formnovalidate
                                 class="inline-flex items-center px-4 py-2.5 border border-red-200 rounded-lg text-sm font-medium text-red-700 bg-white hover:bg-red-50 transition-colors"
-                                onclick="return confirm('Desvincular a instância Z-API desta escola?');">
+                                onclick="return confirm('Desvincular as credenciais Omni desta escola?');">
                             Desvincular
                         </button>
                     <?php endif; ?>
                     <button type="submit"
                             class="inline-flex items-center px-4 py-2.5 bg-primary text-primary rounded-lg text-sm font-semibold hover:opacity-90 transition-colors shadow-sm">
                         <i class="fa-solid fa-floppy-disk mr-2" aria-hidden="true"></i>
-                        Salvar instância desta escola
+                        Salvar credenciais Omni
                     </button>
                 </div>
             </form>
@@ -182,8 +182,8 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                         <p class="text-sm font-semibold text-gray-900">Webhook de recebimento</p>
                         <p class="text-xs text-gray-500 mt-0.5">
                             <?= $zapiWebhookPronto
-                                ? 'URL completa desta escola — copie ou envie direto para a Z-API.'
-                                : 'Prévia pelo domínio da escola. O token secreto é gerado ao salvar a instância.' ?>
+                                ? 'URL completa desta escola — copie ou registre no Omni.'
+                                : 'Prévia pelo domínio da escola. O token secreto é gerado ao salvar as credenciais.' ?>
                         </p>
                     </div>
                     <?php if ($zapiWebhookPronto && $zapiWebhookUrl !== '' && str_starts_with($zapiWebhookUrl, 'http')): ?>
@@ -198,7 +198,7 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                 <code id="ec-webhook-url" class="block text-xs break-all bg-white border border-gray-200 rounded-lg px-3 py-2"><?= htmlspecialchars($zapiWebhookUrl !== '' ? $zapiWebhookUrl : 'Domínio da escola ainda não definido.') ?></code>
                 <?php if (!$zapiWebhookHttps): ?>
                     <div class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
-                        Domínio atual não é HTTPS — a Z-API recusa o webhook até haver HTTPS.
+                        Domínio atual não é HTTPS — o Omni precisa de URL pública HTTPS para o webhook.
                     </div>
                 <?php endif; ?>
                 <?php if (!empty($pareamento['webhook']['mensagem'])): ?>
@@ -212,11 +212,11 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                         <button type="submit"
                                 class="inline-flex items-center px-4 py-2.5 bg-primary text-primary rounded-lg text-sm font-semibold hover:opacity-90 transition-colors shadow-sm">
                             <i class="fa-solid fa-satellite-dish mr-2" aria-hidden="true"></i>
-                            Enviar webhook para a Z-API
+                            Registrar webhook no Omni
                         </button>
                     </form>
                 <?php else: ?>
-                    <p class="text-xs text-gray-500">Salve a instância para gerar o token e liberar o envio automático à Z-API.</p>
+                    <p class="text-xs text-gray-500">Salve as credenciais para gerar o token e liberar o registro do webhook.</p>
                 <?php endif; ?>
             </div>
 

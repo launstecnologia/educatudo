@@ -87,7 +87,8 @@ final class AtendimentoController extends AdminBaseController
             'numeros' => $consulta->fetchAll(\PDO::FETCH_ASSOC),
             'qrDisponivel' => $canalQr !== null,
             'pareamento' => $pareamento,
-            'zapi_instancia' => $canalQr?->instanciaId() ?? '',
+            'zapi_canal_id' => $canalQr?->instanciaId() ?? '',
+            'zapi_public_key' => $canalQr?->chavePublica() ?? '',
             'zapi_webhook_url' => $webhookUrl,
             'zapi_webhook_https' => $webhookHttps,
             'zapi_webhook_pronto' => $webhookPronto,
@@ -102,11 +103,10 @@ final class AtendimentoController extends AdminBaseController
         try {
             CanalQrTesteService::salvar(
                 (int) TENANT_ID,
-                (string) ($_POST['instancia'] ?? ''),
-                (string) ($_POST['token'] ?? ''),
-                (string) ($_POST['client_token'] ?? '')
+                (string) ($_POST['public_key'] ?? ''),
+                (string) ($_POST['api_key'] ?? '')
             );
-            $this->setFlashMessage('Instância Z-API vinculada a esta escola.', 'success');
+            $this->setFlashMessage('Credenciais Omni Z-API vinculadas a esta escola.', 'success');
         } catch (\RuntimeException $erro) {
             $this->setFlashMessage($erro->getMessage(), 'error');
         }
@@ -119,7 +119,7 @@ final class AtendimentoController extends AdminBaseController
             return;
         }
         CanalQrTesteService::desativar((int) TENANT_ID);
-        $this->setFlashMessage('Instância Z-API desvinculada desta escola.', 'success');
+        $this->setFlashMessage('Canal Omni Z-API desvinculado desta escola.', 'success');
         $this->redirect('/admin/educaconnect/configuracao');
     }
 
@@ -130,7 +130,7 @@ final class AtendimentoController extends AdminBaseController
         }
         $canal = CanalQrTesteService::daEscola((int) TENANT_ID);
         if (!$canal) {
-            $this->setFlashMessage('Cadastre a instância Z-API desta escola antes de enviar o webhook.', 'error');
+            $this->setFlashMessage('Cadastre as credenciais Omni Z-API desta escola antes de enviar o webhook.', 'error');
             $this->redirect('/admin/educaconnect/configuracao');
             return;
         }

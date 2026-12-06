@@ -17,11 +17,16 @@ final class RetornoQrTesteController
             return;
         }
 
-        $instancia = (string) ($evento['instanceId'] ?? '');
+        $instancia = (string) ($evento['instanceId'] ?? $evento['channelId'] ?? '');
         $canal = CanalQrTesteService::daInstancia($instancia);
         $token = isset($_GET['token']) ? (string) $_GET['token'] : null;
         $header = $_SERVER['HTTP_X_EDUCACONNECT_TESTE'] ?? null;
-        if (!$canal || !$canal->autorizarWebhook($token, is_string($header) ? $header : null)) {
+        $authorization = $_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? null;
+        if (!$canal || !$canal->autorizarWebhook(
+            $token,
+            is_string($header) ? $header : null,
+            is_string($authorization) ? $authorization : null
+        )) {
             http_response_code(403);
             return;
         }

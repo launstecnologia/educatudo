@@ -19,7 +19,7 @@ final class EducaConnectQrTest extends TestCase
         $ctor = $ref->getConstructor();
         self::assertNotNull($ctor);
         $canal = $ref->newInstanceWithoutConstructor();
-        $ctor->invoke($canal, 12, 'instancia01', 'token', 'client', str_repeat('a', 32));
+        $ctor->invoke($canal, 12, 'instancia01', 'token', 'pk_live_abc', 'sk_live_abc', str_repeat('a', 32));
 
         $evento = [
             'type' => 'ReceivedCallback',

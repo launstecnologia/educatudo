@@ -7,19 +7,25 @@ use PDO;
 use RuntimeException;
 
 /**
- * Canal WhatsApp Web via Z-API — uma instância por escola (cadastro no master).
- * @see https://developer.z-api.io/api-reference/introduction
+ * Canal WhatsApp Web via Omni Z-API (tipo Z_API_WHATSAPP).
+ *
+ * Credenciais do workspace: Public Key (SDK) + Secret Key / Chave de API (Bearer).
+ * @see https://developer.omni.z-api.io/authentication
+ * @see https://developer.omni.z-api.io/connect/whatsapp-web
+ * @see https://developer.omni.z-api.io/en/z-api/introduction
  */
 final class CanalQrTesteService implements EnvioMetaInterface
 {
-    private const BASE = 'https://api.z-api.io';
+    private const OMNI = 'https://api.omni.z-api.io';
+    private const COMPAT = 'https://zapi.omni.z-api.io';
     private const TIPO = 'zapi';
 
     private function __construct(
         private int $escolaId,
-        private string $instancia,
-        private string $token,
-        private string $clientToken,
+        private string $canalId,
+        private string $tokenCanal,
+        private string $chavePublica,
+        private string $chaveSecreta,
         private string $webhookSegredo
     ) {
     }
@@ -65,16 +71,17 @@ final class CanalQrTesteService implements EnvioMetaInterface
             return null;
         }
         $token = (string) ($json['token'] ?? '');
-        $client = (string) ($json['client_token'] ?? '');
+        $publica = (string) ($json['public_key'] ?? '');
+        $secreta = (string) ($json['secret_key'] ?? $json['api_key'] ?? $json['client_token'] ?? '');
         $webhook = (string) ($json['webhook_secret'] ?? '');
-        $instancia = (string) $row['identificador'];
-        if (!preg_match('/^[a-zA-Z0-9_-]{8,64}$/D', $instancia)
+        $canalId = (string) $row['identificador'];
+        if (!preg_match('/^[a-zA-Z0-9_-]{8,64}$/D', $canalId)
             || $token === '' || strpbrk($token, "\r\n") !== false
-            || $client === '' || strpbrk($client, "\r\n") !== false
+            || $secreta === '' || strpbrk($secreta, "\r\n") !== false
             || strlen($webhook) < 32) {
             return null;
         }
-        return new self((int) $row['escola_id'], $instancia, $token, $client, $webhook);
+        return new self((int) $row['escola_id'], $canalId, $token, $publica, $secreta, $webhook);
     }
 
     /**
@@ -98,21 +105,32 @@ final class CanalQrTesteService implements EnvioMetaInterface
         return $lista;
     }
 
-    public static function salvar(int $escola, string $instancia, string $token, string $clientToken = ''): self
+    /**
+     * Cadastro Omni: Public Key + Chave de API (Secret Key).
+     * Resolve ou cria canal Z_API_WHATSAPP no workspace.
+     */
+    public static function salvar(int $escola, string $chavePublica, string $chaveApi): self
     {
         if ($escola < 1) {
             throw new RuntimeException('Escola inválida.');
         }
-        $instancia = trim($instancia);
-        $token = trim($token);
-        $clientToken = trim($clientToken);
-        if (!preg_match('/^[a-zA-Z0-9_-]{8,64}$/D', $instancia)
-            || $token === '' || strpbrk($token, "\r\n") !== false
-            || ($clientToken !== '' && strpbrk($clientToken, "\r\n") !== false)) {
-            throw new RuntimeException('Informe ID da instância e token válidos da Z-API.');
+        $chavePublica = trim($chavePublica);
+        $chaveApi = trim($chaveApi);
+        if (!self::chavePublicaValida($chavePublica)) {
+            throw new RuntimeException('Informe a Public Key do Omni (começa com pk_live_ ou pk_).');
         }
-        if ($clientToken === '') {
-            throw new RuntimeException('Informe o Client-Token da conta Z-API desta escola.');
+        if (!self::chaveSecretaValida($chaveApi)) {
+            throw new RuntimeException('Informe a Chave de API / Secret Key do Omni (começa com sk_live_ ou sk_).');
+        }
+
+        $canalOmni = self::resolverCanalWhatsappWeb($chaveApi, $escola);
+        $canalId = (string) ($canalOmni['id'] ?? '');
+        $tokenCanal = (string) ($canalOmni['token'] ?? '');
+        if ($canalId === '' || $tokenCanal === '') {
+            throw new RuntimeException(
+                'Não foi possível obter o canal WhatsApp Web. Crie um canal Z_API_WHATSAPP no painel Omni '
+                . 'ou use uma Chave de API com permissões channels:read, channels:write e channel_tokens:read.'
+            );
         }
 
         $pdo = Database::createMasterPdo();
@@ -121,10 +139,10 @@ final class CanalQrTesteService implements EnvioMetaInterface
             $ocupada = $pdo->prepare(
                 "SELECT escola_id FROM ec_ativos WHERE tipo=:tipo AND identificador=:id AND ativo=1 FOR UPDATE"
             );
-            $ocupada->execute(['tipo' => self::TIPO, 'id' => $instancia]);
+            $ocupada->execute(['tipo' => self::TIPO, 'id' => $canalId]);
             $dono = $ocupada->fetch(PDO::FETCH_ASSOC);
             if ($dono && (int) $dono['escola_id'] !== $escola) {
-                throw new RuntimeException('Esta instância Z-API já está vinculada a outra escola.');
+                throw new RuntimeException('Este canal Omni já está vinculado a outra escola.');
             }
 
             $atual = $pdo->prepare(
@@ -142,15 +160,16 @@ final class CanalQrTesteService implements EnvioMetaInterface
                 } catch (\Throwable $e) {
                     // gera novo segredo
                 }
-                if ((string) $existente['identificador'] !== $instancia) {
+                if ((string) $existente['identificador'] !== $canalId) {
                     $pdo->prepare("UPDATE ec_ativos SET ativo=0, credencial_cifrada=NULL WHERE tipo=:tipo AND identificador=:id AND escola_id=:escola")
                         ->execute(['tipo' => self::TIPO, 'id' => $existente['identificador'], 'escola' => $escola]);
                 }
             }
 
             $cifra = IntegracaoMetaService::cifrar(json_encode([
-                'token' => $token,
-                'client_token' => $clientToken,
+                'token' => $tokenCanal,
+                'public_key' => $chavePublica,
+                'secret_key' => $chaveApi,
                 'webhook_secret' => $webhook,
             ], JSON_THROW_ON_ERROR));
 
@@ -161,9 +180,9 @@ final class CanalQrTesteService implements EnvioMetaInterface
                    credencial_cifrada=VALUES(credencial_cifrada), ativo=1"
             )->execute([
                 'tipo' => self::TIPO,
-                'id' => $instancia,
+                'id' => $canalId,
                 'escola' => $escola,
-                'conta' => $instancia,
+                'conta' => $canalId,
                 'cred' => $cifra,
             ]);
             $pdo->commit();
@@ -171,12 +190,12 @@ final class CanalQrTesteService implements EnvioMetaInterface
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
             }
-            throw $e;
+            throw $e instanceof RuntimeException ? $e : new RuntimeException($e->getMessage(), 0, $e);
         }
 
         $canal = self::daEscola($escola);
         if (!$canal) {
-            throw new RuntimeException('Não foi possível carregar a instância após salvar.');
+            throw new RuntimeException('Não foi possível carregar o canal após salvar.');
         }
         return $canal;
     }
@@ -195,12 +214,17 @@ final class CanalQrTesteService implements EnvioMetaInterface
 
     public function instanciaId(): string
     {
-        return $this->instancia;
+        return $this->canalId;
+    }
+
+    public function chavePublica(): string
+    {
+        return $this->chavePublica;
     }
 
     public function identificador(): string
     {
-        return 'qr:' . $this->instancia;
+        return 'qr:' . $this->canalId;
     }
 
     public function webhookUrl(): string
@@ -208,7 +232,6 @@ final class CanalQrTesteService implements EnvioMetaInterface
         return self::basePublicaDaEscola($this->escolaId) . '/api/webhooks/educaconnect-zapi?token=' . rawurlencode($this->webhookSegredo);
     }
 
-    /** URL-base do webhook (sem token) — útil na tela de configuração antes de salvar. */
     public static function webhookBaseDaEscola(int $escolaId): string
     {
         return self::basePublicaDaEscola($escolaId) . '/api/webhooks/educaconnect-zapi';
@@ -249,23 +272,37 @@ final class CanalQrTesteService implements EnvioMetaInterface
             return [
                 'ok' => false,
                 'url' => $url,
-                'mensagem' => 'A Z-API só aceita webhook HTTPS. Use o domínio HTTPS da escola (não .localhost).',
+                'mensagem' => 'O Omni só entrega webhook em URL pública. Use o domínio HTTPS da escola.',
             ];
         }
-        $this->requisitar('PUT', 'update-webhook-received', ['value' => $url]);
+        // Formato Z_API mantém o payload que já parseamos; Bearer usa nosso segredo.
+        $this->omni('POST', '/v1/channels/' . rawurlencode($this->canalId) . '/webhooks', [
+            'url' => $url,
+            'description' => 'EducaConnect escola ' . $this->escolaId,
+            'events' => ['MESSAGE_RECEIVED'],
+            'payloadFormat' => 'Z_API',
+            'auth' => [
+                'type' => 'BEARER',
+                'token' => $this->webhookSegredo,
+            ],
+        ], [201, 200]);
         return [
             'ok' => true,
             'url' => $url,
-            'mensagem' => 'Webhook de recebimento enviado para a Z-API.',
+            'mensagem' => 'Webhook de recebimento registrado no Omni Z-API.',
         ];
     }
 
-    public function autorizarWebhook(?string $tokenQuery, ?string $headerTeste): bool
+    public function autorizarWebhook(?string $tokenQuery, ?string $headerTeste, ?string $authorization = null): bool
     {
         if (is_string($tokenQuery) && $tokenQuery !== '' && hash_equals($this->webhookSegredo, $tokenQuery)) {
             return true;
         }
         if (is_string($headerTeste) && $headerTeste !== '' && hash_equals($this->webhookSegredo, $headerTeste)) {
+            return true;
+        }
+        if (is_string($authorization) && preg_match('/^Bearer\s+(\S+)/i', $authorization, $m)
+            && hash_equals($this->webhookSegredo, $m[1])) {
             return true;
         }
         return false;
@@ -278,20 +315,21 @@ final class CanalQrTesteService implements EnvioMetaInterface
         } catch (RuntimeException $erro) {
             $webhook = ['ok' => false, 'url' => $this->webhookUrl(), 'mensagem' => $erro->getMessage()];
         }
-        $situacao = $this->requisitar('GET', 'status');
-        if (!empty($situacao['connected'])) {
+
+        // QR Code Omni — Secret Key só no backend.
+        $qr = $this->omni('GET', '/v1/channels/' . rawurlencode($this->canalId) . '/zapi/qr-code/image');
+        if (!empty($qr['connected'])) {
             return ['conectado' => true, 'webhook' => $webhook];
         }
-        $qr = $this->requisitar('GET', 'qr-code/image');
         if (!empty($qr['challenge'])) {
-            throw new RuntimeException('A Z-API pediu Passkey neste aparelho. Conclua a autenticação no painel da Z-API e tente de novo.');
+            throw new RuntimeException('A Z-API pediu Passkey neste aparelho. Conclua no painel Omni e tente de novo.');
         }
         return ['conectado' => false, 'imagem' => self::imagemQr($qr), 'webhook' => $webhook];
     }
 
     public static function imagemQr(array $resultado): string
     {
-        $imagem = (string) ($resultado['value'] ?? $resultado['base64'] ?? '');
+        $imagem = (string) ($resultado['qrcode'] ?? $resultado['value'] ?? $resultado['base64'] ?? '');
         if (!str_starts_with($imagem, 'data:image/png;base64,')) {
             if (preg_match('/^[A-Za-z0-9+\/=]+$/', $imagem) && strlen($imagem) > 32) {
                 $imagem = 'data:image/png;base64,' . $imagem;
@@ -300,7 +338,7 @@ final class CanalQrTesteService implements EnvioMetaInterface
         $bytes = base64_decode(substr($imagem, strlen('data:image/png;base64,')), true);
         if (!str_starts_with($imagem, 'data:image/png;base64,') || !is_string($bytes)
             || strlen($bytes) > 250000 || !str_starts_with($bytes, "\x89PNG\r\n\x1a\n")) {
-            throw new RuntimeException('QR indisponível. Atualize o pareamento em instantes.');
+            throw new RuntimeException('QR indisponível. Ative a assinatura do canal no Omni e atualize o pareamento.');
         }
         return $imagem;
     }
@@ -310,7 +348,8 @@ final class CanalQrTesteService implements EnvioMetaInterface
         if (($evento['type'] ?? '') !== 'ReceivedCallback' || !empty($evento['fromMe']) || !empty($evento['isGroup'])) {
             return null;
         }
-        if ((string) ($evento['instanceId'] ?? '') !== '' && (string) $evento['instanceId'] !== $this->instancia) {
+        $origem = (string) ($evento['instanceId'] ?? $evento['channelId'] ?? '');
+        if ($origem !== '' && $origem !== $this->canalId) {
             return null;
         }
         $telefone = preg_replace('/\D+/', '', (string) ($evento['phone'] ?? '')) ?? '';
@@ -347,7 +386,7 @@ final class CanalQrTesteService implements EnvioMetaInterface
             return ['estado' => 'failed', 'id' => null];
         }
         try {
-            $resposta = $this->requisitar('POST', 'send-text', [
+            $resposta = $this->compat('POST', 'send-text', [
                 'phone' => $destino,
                 'message' => $texto,
             ]);
@@ -358,14 +397,129 @@ final class CanalQrTesteService implements EnvioMetaInterface
         return ['estado' => is_string($id) && $id !== '' ? 'accepted' : 'unknown', 'id' => $id];
     }
 
-    private function requisitar(string $metodo, string $acao, ?array $dados = null): array
+    private static function chavePublicaValida(string $valor): bool
     {
-        $url = self::BASE . '/instances/' . rawurlencode($this->instancia)
-            . '/token/' . rawurlencode($this->token) . '/' . ltrim($acao, '/');
+        return (bool) preg_match('/^pk_[a-z0-9_]{8,200}$/D', $valor);
+    }
+
+    private static function chaveSecretaValida(string $valor): bool
+    {
+        return (bool) preg_match('/^sk_[a-z0-9_]{8,200}$/D', $valor);
+    }
+
+    /**
+     * Lista canal WhatsApp Web do workspace ou cria um novo.
+     * @return array{id:string,token:string}
+     */
+    private static function resolverCanalWhatsappWeb(string $chaveApi, int $escola): array
+    {
+        $nome = 'EducaTudo escola ' . $escola;
+        $lista = self::omniComChave($chaveApi, 'GET', '/v1/channels?type=Z_API_WHATSAPP&pageSize=100');
+        $conteudo = is_array($lista['content'] ?? null) ? $lista['content'] : [];
+        foreach ($conteudo as $item) {
+            if (!is_array($item)) {
+                continue;
+            }
+            $id = (string) ($item['id'] ?? '');
+            $token = (string) ($item['token'] ?? '');
+            if ($id === '') {
+                continue;
+            }
+            if ($token === '') {
+                $detalhe = self::omniComChave($chaveApi, 'GET', '/v1/channels/' . rawurlencode($id));
+                $token = (string) ($detalhe['token'] ?? '');
+            }
+            if ($token !== '') {
+                return ['id' => $id, 'token' => $token];
+            }
+        }
+
+        try {
+            $criado = self::omniComChave($chaveApi, 'POST', '/v1/channels', [
+                'name' => $nome,
+                'type' => 'Z_API_WHATSAPP',
+            ], [201, 200]);
+        } catch (RuntimeException $e) {
+            if (str_contains($e->getMessage(), 'channel_name_in_use')) {
+                $criado = self::omniComChave($chaveApi, 'POST', '/v1/channels', [
+                    'name' => $nome . ' ' . substr(bin2hex(random_bytes(3)), 0, 6),
+                    'type' => 'Z_API_WHATSAPP',
+                ], [201, 200]);
+            } else {
+                throw $e;
+            }
+        }
+
+        return [
+            'id' => (string) ($criado['id'] ?? ''),
+            'token' => (string) ($criado['token'] ?? ''),
+        ];
+    }
+
+    /** @param list<int>|null $ok */
+    private function omni(string $metodo, string $caminho, ?array $corpo = null, ?array $ok = null): array
+    {
+        return self::omniComChave($this->chaveSecreta, $metodo, $caminho, $corpo, $ok);
+    }
+
+    /** @param list<int>|null $ok */
+    private static function omniComChave(string $chaveApi, string $metodo, string $caminho, ?array $corpo = null, ?array $ok = null): array
+    {
+        $ok ??= [200];
+        $url = self::OMNI . $caminho;
         $http = curl_init($url);
         $opcoes = [
             CURLOPT_HTTPHEADER => [
-                'Client-Token: ' . $this->clientToken,
+                'Authorization: Bearer ' . $chaveApi,
+                'Content-Type: application/json',
+                'Accept: application/json',
+            ],
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => 25,
+            CURLOPT_CONNECTTIMEOUT => 5,
+            CURLOPT_CUSTOMREQUEST => $metodo,
+        ];
+        if ($corpo !== null) {
+            $opcoes[CURLOPT_POSTFIELDS] = json_encode($corpo, JSON_THROW_ON_ERROR);
+        }
+        curl_setopt_array($http, $opcoes);
+        $resposta = curl_exec($http);
+        $status = (int) curl_getinfo($http, CURLINFO_RESPONSE_CODE);
+        curl_close($http);
+        $json = is_string($resposta) ? json_decode($resposta, true) : null;
+        if (!in_array($status, $ok, true) || !is_array($json)) {
+            $erro = is_array($json) ? (string) ($json['error'] ?? $json['message'] ?? '') : '';
+            if (is_array($json['error'] ?? null)) {
+                $erro = (string) ($json['error']['errors'][0]['name'] ?? $json['error']['errors'][0]['description'] ?? $erro);
+            }
+            if ($status === 403 && (str_contains($erro, 'plan_required') || str_contains((string) $resposta, 'plan_required'))) {
+                throw new RuntimeException(
+                    'Esta Chave de API não tem role ENTERPRISE para listar/criar canais pela API. '
+                    . 'Crie o canal WhatsApp Web no painel Omni (app.omni.z-api.io) e peça ao suporte a role, ou use uma chave com permissão adequada.'
+                );
+            }
+            if ($erro === 'NEED_SIGN_ZAPI' || str_contains((string) $resposta, 'NEED_SIGN_ZAPI')) {
+                throw new RuntimeException(
+                    'O canal WhatsApp Web precisa de assinatura ativa no Omni antes do QR Code. Ative em app.omni.z-api.io.'
+                );
+            }
+            throw new RuntimeException(
+                $erro !== ''
+                    ? ('Omni Z-API: ' . $erro)
+                    : 'A Omni Z-API não respondeu. Confira a Chave de API (Secret Key) e as permissões.'
+            );
+        }
+        return $json;
+    }
+
+    private function compat(string $metodo, string $acao, ?array $dados = null): array
+    {
+        $url = self::COMPAT . '/channels/' . rawurlencode($this->canalId)
+            . '/token/' . rawurlencode($this->tokenCanal) . '/' . ltrim($acao, '/');
+        $http = curl_init($url);
+        $opcoes = [
+            CURLOPT_HTTPHEADER => [
+                'Authorization: Bearer ' . $this->chaveSecreta,
                 'Content-Type: application/json',
             ],
             CURLOPT_RETURNTRANSFER => true,
@@ -382,7 +536,7 @@ final class CanalQrTesteService implements EnvioMetaInterface
         curl_close($http);
         $json = is_string($corpo) ? json_decode($corpo, true) : null;
         if ($status < 200 || $status >= 300 || !is_array($json)) {
-            throw new RuntimeException('A Z-API não respondeu. Confira instância, token e Client-Token.');
+            throw new RuntimeException('A Omni Z-API não respondeu no envio. Confira canal, token e Chave de API.');
         }
         return $json;
     }
