@@ -20,9 +20,38 @@
 
 ---
 
-## 10. Abas / pills (hub multi-fluxo)
+## 10. Abas de seção (tela com várias seções)
 
-Ex.: Movimentação de alunos (`_movimentacao_form.php`):
+**Regra:** tela com mais de uma seção (ex.: TudiCoins da escola no Master) mostra **uma seção por vez**, em abas. Nunca uma página longa com âncoras no topo.
+
+Use o partial `backend/app/Views/admin/_partials/ui/abas.php` (estilo controle segmentado, igual à aba de Aparência e Menu):
+
+```php
+<?php
+$ui_abas = [
+    ['id' => 'resumo', 'label' => 'Resumo', 'icone' => 'fa-chart-pie'],
+    ['id' => 'plano', 'label' => 'Plano', 'icone' => 'fa-layer-group'],
+];
+$ui_abas_grupo = 'minha-tela';   // nome do grupo (letras, números, - e _)
+$ui_abas_ativa = 'resumo';       // aba aberta sem hash (opcional; default: primeira)
+include \App\Core\ViewPaths::adminPartial('ui/abas.php');
+?>
+
+<!-- cada seção é um painel: id = id da aba + data-aba-grupo-painel = grupo -->
+<section id="resumo" data-aba-grupo-painel="minha-tela" class="bg-white rounded-xl border border-slate-200 shadow-sm">...</section>
+<section id="plano" data-aba-grupo-painel="minha-tela" class="hidden bg-white rounded-xl ...">...</section>
+```
+
+Comportamento (já incluído no partial):
+
+- Mostra só o painel da aba ativa. Troca de aba atualiza o hash da URL (`#plano`).
+- Abrir a URL com `#id` abre essa aba. Redirect após POST com âncora (`/...#cortesias`) cai na aba certa.
+- Link interno `href="#id"` dentro da página abre a aba em vez de rolar para um painel escondido.
+- O partial só renderiza o controle: os painéis ficam por conta da tela. Não crie uma aba com `<details>`/acordeão nem links de âncora no topo.
+
+Referência: `backend/app/Painel/Master/Views/escolas/detail/creditos.php`.
+
+Outro uso: Movimentação de alunos (`_movimentacao_form.php`) usa pills de navegação entre fluxos:
 
 ```html
 <div class="flex flex-wrap gap-2 text-sm">

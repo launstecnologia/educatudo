@@ -105,7 +105,7 @@ $linhaFlag = static function (string $name, bool $on, string $titulo, string $aj
 /** Abre um card de seção com faixa de título (fechar com </div></div>). */
 $abreCard = static function (string $id, string $titulo, string $sub = '', string $acoesHtml = ''): void {
     ?>
-    <section id="<?= htmlspecialchars($id) ?>" class="scroll-mt-24 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+    <section id="<?= htmlspecialchars($id) ?>" data-aba-grupo-painel="tudicoins" class="scroll-mt-24 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
         <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex flex-wrap items-start justify-between gap-3">
             <div class="min-w-0">
                 <h3 class="text-base font-semibold text-slate-900"><?= htmlspecialchars($titulo) ?></h3>
@@ -150,12 +150,22 @@ $urlBase = URL . '/master/escolas/' . $escola_id;
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
             </button>
         </div>
-        <nav class="flex flex-wrap gap-1.5 text-sm" aria-label="Seções">
-            <?php foreach (['resumo' => 'Resumo', 'configuracao' => 'Configuração', 'cota' => 'Cota mensal', 'plano' => 'Plano', 'cortesias' => 'Cortesias', 'catalogo-vinculos' => 'Preços e pacotes', 'atividade' => 'Atividade'] as $ancora => $rotulo): ?>
-            <a href="#<?= $ancora ?>" class="px-3 py-1.5 rounded-lg font-medium text-slate-600 hover:bg-slate-100 transition-colors"><?= htmlspecialchars($rotulo) ?></a>
-            <?php endforeach; ?>
-        </nav>
     </div>
+
+    <?php
+    $ui_abas = [
+        ['id' => 'resumo', 'label' => 'Resumo', 'icone' => 'fa-chart-pie'],
+        ['id' => 'configuracao', 'label' => 'Configuração', 'icone' => 'fa-sliders'],
+        ['id' => 'cota', 'label' => 'Cota mensal', 'icone' => 'fa-coins'],
+        ['id' => 'plano', 'label' => 'Plano', 'icone' => 'fa-layer-group'],
+        ['id' => 'cortesias', 'label' => 'Cortesias', 'icone' => 'fa-gift'],
+        ['id' => 'catalogo-vinculos', 'label' => 'Preços e pacotes', 'icone' => 'fa-tags'],
+        ['id' => 'atividade', 'label' => 'Atividade', 'icone' => 'fa-clock-rotate-left'],
+    ];
+    $ui_abas_grupo = 'tudicoins';
+    $ui_abas_ativa = 'resumo';
+    include \App\Core\ViewPaths::adminPartial('ui/abas.php');
+    ?>
 
     <?php if (!$tenantConectado): ?>
     <div class="px-4 py-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-sm">
