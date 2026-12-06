@@ -23,6 +23,18 @@ $id = (int) ($tabela['id'] ?? 0);
 </div>
 <?php endif; ?>
 
+<style>
+.lx-flag { display: inline-flex; align-items: center; gap: 0.55rem; color: #4b5563; font-size: 0.8125rem; font-weight: 500; cursor: pointer; user-select: none; }
+.lx-flag input { position: absolute; opacity: 0; pointer-events: none; width: 0; height: 0; }
+.lx-flag .lx-switch { position: relative; width: 2.25rem; height: 1.25rem; border-radius: 9999px; background: #d1d5db; flex-shrink: 0; transition: background 0.15s ease; }
+.lx-flag .lx-switch::after { content: ''; position: absolute; top: 0.125rem; left: 0.125rem; width: 1rem; height: 1rem; border-radius: 9999px; background: #fff; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.2); transition: transform 0.15s ease; }
+.lx-flag.is-on { color: var(--primary-color, #2563eb); }
+.lx-flag.is-on .lx-switch { background: var(--primary-color, #2563eb); }
+.lx-flag.is-on .lx-switch::after { transform: translateX(1rem); }
+.lx-flag.is-parcial .lx-switch { background: #93c5fd; }
+.lx-flag.is-parcial .lx-switch::after { transform: translateX(0.5rem); }
+</style>
+
 <form method="post" action="<?= URL ?>/master/creditos-catalogo/tabelas/<?= $id ?>/salvar-itens" class="bg-white rounded-xl shadow border border-slate-200 overflow-hidden">
     <input type="hidden" name="_token" value="<?= htmlspecialchars($csrf_token) ?>">
     <div class="px-6 py-4 border-b border-slate-200 flex justify-between items-center">
@@ -36,9 +48,10 @@ $id = (int) ($tabela['id'] ?? 0);
                     <th class="px-4 py-2 text-left text-xs font-medium text-slate-500 uppercase">Módulo</th>
                     <th class="px-4 py-2 text-left text-xs font-medium text-slate-500 uppercase">Nome exibição</th>
                     <th class="px-4 py-2 text-left text-xs font-medium text-slate-500 uppercase">
-                        <label class="inline-flex cursor-pointer items-center gap-2">
-                            <input type="checkbox" id="selecionarTodasCobra" class="rounded border-slate-300">
-                            <span>Cobra</span>
+                        <label class="lx-flag text-xs uppercase" title="Ligar ou desligar todos">
+                            <input type="checkbox" id="selecionarTodasCobra">
+                            <span class="lx-switch" aria-hidden="true"></span>
+                            Cobra
                         </label>
                     </th>
                     <th class="px-4 py-2 text-left text-xs font-medium text-slate-500 uppercase">TudiCoins</th>
@@ -65,7 +78,11 @@ $id = (int) ($tabela['id'] ?? 0);
                         <input type="text" name="nome_exibicao[<?= htmlspecialchars($moduloKey) ?>]" value="<?= htmlspecialchars($nomeEx) ?>" class="w-full max-w-xs px-2 py-1 border border-slate-300 rounded text-sm">
                     </td>
                     <td class="px-4 py-2">
-                        <input type="checkbox" name="cobra[<?= htmlspecialchars($moduloKey) ?>]" value="1" <?= $cobra ? 'checked' : '' ?> class="cobra-checkbox rounded border-slate-300">
+                        <label class="lx-flag <?= $cobra ? 'is-on' : '' ?>">
+                            <input type="checkbox" name="cobra[<?= htmlspecialchars($moduloKey) ?>]" value="1" <?= $cobra ? 'checked' : '' ?> class="cobra-checkbox">
+                            <span class="lx-switch" aria-hidden="true"></span>
+                            <span class="sr-only">Cobra TudiCoins em <?= htmlspecialchars($nomeEx) ?></span>
+                        </label>
                     </td>
                     <td class="px-4 py-2">
                         <input type="number" name="creditos[<?= htmlspecialchars($moduloKey) ?>]" value="<?= htmlspecialchars(\App\Core\CreditosDecimalHelper::formatInput($creditos)) ?>" min="0" step="0.0001" class="w-28 px-2 py-1 border border-slate-300 rounded text-sm">
@@ -82,23 +99,34 @@ document.addEventListener('DOMContentLoaded', function() {
     const selecionarTodas = document.getElementById('selecionarTodasCobra');
     const checkboxes = Array.from(document.querySelectorAll('.cobra-checkbox'));
 
+    function sincronizarFlag(input) {
+        const label = input.closest('.lx-flag');
+        if (label) label.classList.toggle('is-on', input.checked);
+    }
+
     function atualizarSelecionarTodas() {
         if (!selecionarTodas || checkboxes.length === 0) return;
 
         const totalMarcados = checkboxes.filter(checkbox => checkbox.checked).length;
         selecionarTodas.checked = totalMarcados === checkboxes.length;
-        selecionarTodas.indeterminate = totalMarcados > 0 && totalMarcados < checkboxes.length;
+        sincronizarFlag(selecionarTodas);
+        const parcial = totalMarcados > 0 && totalMarcados < checkboxes.length;
+        selecionarTodas.closest('.lx-flag')?.classList.toggle('is-parcial', parcial);
     }
 
     selecionarTodas?.addEventListener('change', function() {
         checkboxes.forEach(checkbox => {
             checkbox.checked = selecionarTodas.checked;
+            sincronizarFlag(checkbox);
         });
         atualizarSelecionarTodas();
     });
 
     checkboxes.forEach(checkbox => {
-        checkbox.addEventListener('change', atualizarSelecionarTodas);
+        checkbox.addEventListener('change', function() {
+            sincronizarFlag(checkbox);
+            atualizarSelecionarTodas();
+        });
     });
 
     atualizarSelecionarTodas();
