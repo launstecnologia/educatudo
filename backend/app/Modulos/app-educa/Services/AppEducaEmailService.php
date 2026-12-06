@@ -2,6 +2,8 @@
 
 namespace App\Modulos\AppEduca\Services;
 
+use App\Modulos\EducaMail\Services\Contexto;
+use App\Modulos\EducaMail\Services\EnvioInstitucionalService;
 use PHPMailer\PHPMailer\PHPMailer;
 
 /**
@@ -30,6 +32,10 @@ class AppEducaEmailService
             . '<p>Se você não pediu isso, ignore este e-mail.</p></div>';
         $alt = "Seu código do App Educa é {$codigo}. Vale por {$validadeMinutos} minutos. Se você não pediu, ignore.";
 
+        $institucional = $this->enviarInstitucional($finalidade, $email, $assunto, $corpo, $alt);
+        if ($institucional !== null) {
+            return $institucional;
+        }
         if (!$this->configurado()) {
             $this->registrarSemEnvio($email, $codigo);
             return false;
@@ -72,6 +78,22 @@ class AppEducaEmailService
         } catch (\Throwable $e) {
             error_log('[AppEduca] falha ao enviar e-mail de código: ' . $e->getMessage());
             return false;
+        }
+    }
+
+    /** Remetente institucional do EducaMail quando o Master habilitou; null = segue no MAIL_*. */
+    private function enviarInstitucional(string $finalidade, string $email, string $assunto, string $html, string $texto): ?bool
+    {
+        try {
+            $servico = new EnvioInstitucionalService(Contexto::masterPdo());
+        } catch (\Throwable $e) {
+            return null;
+        }
+        try {
+            return $servico->enviar('app_educa_' . preg_replace('/[^a-z_]/', '', $finalidade), $email, $assunto, $html, $texto);
+        } catch (\Throwable $e) {
+            error_log('[AppEduca] EducaMail institucional falhou: ' . get_class($e));
+            return null;
         }
     }
 

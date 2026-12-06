@@ -363,6 +363,27 @@ if ($nomeMenuEscola === '') {
             <i class="fa-solid fa-comments w-4 h-4 mr-3"></i><span class="sidebar-text text-sm">EducaConnect</span>
         </a>
         <?php endif; ?>
+        <?php if (\App\Core\LayoutHelper::isModuleEnabled('educamail') && $canViewSidebar(['educamail_campanhas'])): ?>
+        <a href="<?= URL ?>/admin/educamail/campanhas" class="<?= $linkCls($cp === 'educamail_campanhas') ?>">
+            <i class="fa-solid fa-envelope-open-text w-4 h-4 mr-3"></i><span class="sidebar-text text-sm">Campanhas de e-mail</span>
+        </a>
+        <?php endif; ?>
+        <?php
+        $educamailEntrada = null;
+        if (\App\Core\LayoutHelper::isModuleEnabled('educamail') && !$canViewSidebar(['educamail_configurar'])) {
+            foreach (['educamail_consultar' => '/admin/educamail/historico', 'educamail_modelos' => '/admin/educamail/modelos', 'educamail_supressoes' => '/admin/educamail/supressoes'] as $educamailChave => $educamailCaminho) {
+                if ($canViewSidebar([$educamailChave])) {
+                    $educamailEntrada = $educamailCaminho;
+                    break;
+                }
+            }
+        }
+        ?>
+        <?php if ($educamailEntrada !== null): ?>
+        <a href="<?= URL . $educamailEntrada ?>" class="<?= $linkCls(str_starts_with((string) $cp, 'educamail') && $cp !== 'educamail_campanhas') ?>">
+            <i class="fa-solid fa-envelope w-4 h-4 mr-3"></i><span class="sidebar-text text-sm">E-mail da escola</span>
+        </a>
+        <?php endif; ?>
         <?php if (!class_exists('LayoutHelper') || \App\Core\LayoutHelper::isModuleEnabled('educaclub')): ?>
         <a href="<?= URL ?>/admin/educaclub" class="<?= $linkCls($cp === 'educaclub') ?>">
             <i class="fa-solid fa-images w-4 h-4 mr-3"></i>
@@ -758,7 +779,7 @@ if (\App\Core\FeatureGate::isModuleEnabled('biblioteca') && $canViewSidebar($cha
 </div>
 <?php endif; ?>
 
-<?php if ($canViewSidebar(['dev_settings', 'unidades', 'modo_manutencao', 'slider_dashboard'])): ?>
+<?php if ($canViewSidebar(['dev_settings', 'unidades', 'modo_manutencao', 'slider_dashboard', 'educamail_configurar'])): ?>
 <!-- Z-Configuração: só direção e dev -->
 <div class="menu-group">
     <div class="flex items-center rounded-xl <?= $cp === 'z_configuracao' ? 'bg-white/20' : '' ?>">
@@ -773,6 +794,12 @@ if (\App\Core\FeatureGate::isModuleEnabled('biblioteca') && $canViewSidebar($cha
         </button>
     </div>
     <div id="z-configuracao-submenu" class="<?= $zConfigOpen ? '' : 'hidden' ?> ml-4 mt-1 space-y-1 border-l-2 border-white/20 pl-2">
+        <?php if ($modOn('educamail') && $canViewSidebar(['educamail_configurar'])): ?>
+        <a href="<?= URL ?>/admin/educamail" class="<?= $linkCls(str_starts_with((string) $cp, 'educamail') && $cp !== 'educamail_campanhas') ?>">
+            <i class="fa-solid fa-envelope w-4 h-4 mr-3"></i>
+            <span class="sidebar-text text-sm">Integrações › E-mail</span>
+        </a>
+        <?php endif; ?>
         <?php if ($modOn('educa_site') && $canViewSidebar(['educa_site'])): ?>
         <a href="<?= URL ?>/admin/educa-site" class="<?= $linkCls($cp === 'educa_site') ?>">
             <i class="fa-solid fa-globe w-4 h-4 mr-3"></i>

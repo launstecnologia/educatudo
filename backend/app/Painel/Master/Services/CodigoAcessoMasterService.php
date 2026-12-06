@@ -3,6 +3,7 @@
 namespace App\Painel\Master\Services;
 
 use App\Core\Database;
+use App\Modulos\EducaMail\Services\EnvioInstitucionalService;
 use PHPMailer\PHPMailer\PHPMailer;
 
 /**
@@ -214,6 +215,21 @@ class CodigoAcessoMasterService
 
     private function enviarCodigo(string $email, string $nome, string $codigo): void
     {
+        $destino = trim($nome) !== '' ? trim($nome) : 'Admin';
+        $institucional = (new EnvioInstitucionalService($this->db->getPdo()))->enviar(
+            'codigo_acesso_master',
+            $email,
+            'Código de acesso do painel master',
+            $this->corpoHtml($destino, $codigo),
+            $destino . ", seu código de acesso ao painel master é {$codigo}. Ele vale por " . self::VALIDADE_MINUTOS . ' minutos. Se você não tentou entrar, ignore este e-mail e troque a senha.'
+        );
+        if ($institucional === true) {
+            return;
+        }
+        if ($institucional === false) {
+            throw new \RuntimeException('O e-mail de acesso está na lista de supressão do provedor.');
+        }
+
         if (!class_exists(PHPMailer::class)) {
             $autoload = __DIR__ . '/../../../../vendor/autoload.php';
             if (is_file($autoload)) {

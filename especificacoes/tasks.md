@@ -209,3 +209,8 @@
 ## Biblioteca — leitura pelo celular e retirada
 - Conferir tombo ou código do exemplar reservado antes de emprestar ao leitor da reserva.
 - QR administrativo para câmera, cadastro por foto com IA e consulta bibliográfica, leitura de ISBN, etiquetas e empréstimos. Revisar antes de gravar.
+
+## EducaMail (OCI Email Delivery) — 06/12/2026
+- [x] Módulo `educamail`: Master (provedor, credenciais cifradas, domínios, escolas, monitoramento), painel da escola (três modalidades, remetentes, modelos, histórico, supressões, campanhas), fila com quotas e justiça entre escolas, coleta do OCI Logging, descadastro One-Click, retenção. Migrations `2026_12_06_educamail*`.
+- [x] `EmailService` legado, recuperação de senha, régua de cobrança, matrícula, 2FA do Master e App Educa integrados (legado intacto quando a escola não está ativa).
+- [ ] Homologação com credencial OCI, domínio e DNS reais — roteiro em `docs/educamail/HOMOLOGACAO.md`.

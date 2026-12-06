@@ -377,7 +377,7 @@ final class ReguaCobrancaService
         if (!$servico->isConfigured()) {
             return ['status' => 'falha', 'erro' => 'Servidor de e-mail não configurado.'];
         }
-        $servico->send($destino, (string) $assunto, $corpo, true);
+        $servico->comContexto('financeiro', 'regua_cobranca', 'transacional', 'financeiro')->send($destino, (string) $assunto, $corpo, true);
         return ['status' => 'enviado', 'erro' => null];
     }
 }

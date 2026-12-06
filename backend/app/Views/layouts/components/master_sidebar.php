@@ -216,7 +216,8 @@ $iconClass = static function (bool $active): string {
 
             <?php
             $activeAsaas = ($current_page ?? '') === 'asaas';
-            $configOpen = $activeAsaas;
+            $activeEducaMail = ($current_page ?? '') === 'educamail';
+            $configOpen = $activeAsaas || $activeEducaMail;
             ?>
             <div class="space-y-1">
                 <button type="button"
@@ -238,6 +239,9 @@ $iconClass = static function (bool $active): string {
                 <div id="config-submenu" class="<?= $configOpen ? '' : 'hidden' ?> ml-4 space-y-1 border-l border-slate-200 pl-2">
                     <a href="<?= URL ?>/master/asaas" class="<?= $subItemClass($activeAsaas) ?>">
                         <span>Asaas (pagamentos)</span>
+                    </a>
+                    <a href="<?= URL ?>/master/integracoes/educamail" class="<?= $subItemClass($activeEducaMail) ?>">
+                        <span>Integrações › EducaMail</span>
                     </a>
                 </div>
             </div>

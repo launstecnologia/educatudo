@@ -138,7 +138,7 @@ class App
             }
             
             // Adicionar POST data (limitado para não expor senhas)
-            if (!empty($_POST) && !preg_match('~/admin/educaconnect(?:/|$)~', (string) parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH))) {
+            if (!empty($_POST) && !preg_match('~/(?:admin/educaconnect|admin/educamail|master/integracoes/educamail)(?:/|$)~', (string) parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH))) {
                 $postData = $_POST;
                 // Remover dados sensíveis
                 unset(

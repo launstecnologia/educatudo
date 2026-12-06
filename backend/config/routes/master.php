@@ -178,3 +178,21 @@ $router->post('/master/escolas/{id}/aplicativos', 'Master/MasterAppEducaControll
 
 $router->get('/master/educaconnect', 'Master/MasterEducaConnectController@index');
 $router->post('/master/educaconnect/quota', 'Master/MasterEducaConnectController@quota');
+
+$router->get('/master/integracoes/educamail', 'Master/MasterEducaMailController@index');
+$router->post('/master/integracoes/educamail/provedor', 'Master/MasterEducaMailController@salvarProvedor');
+$router->post('/master/integracoes/educamail/credencial', 'Master/MasterEducaMailController@salvarCredencial');
+$router->post('/master/integracoes/educamail/credencial/revogar', 'Master/MasterEducaMailController@revogarCredencial');
+$router->post('/master/integracoes/educamail/testar-api', 'Master/MasterEducaMailController@testarApi');
+$router->post('/master/integracoes/educamail/testar-smtp', 'Master/MasterEducaMailController@testarSmtp');
+$router->post('/master/integracoes/educamail/testar-envio', 'Master/MasterEducaMailController@testarEnvio');
+$router->post('/master/integracoes/educamail/dominios', 'Master/MasterEducaMailController@registrarDominio');
+$router->get('/master/integracoes/educamail/dominios/{id}', 'Master/MasterEducaMailController@dominio');
+$router->post('/master/integracoes/educamail/dominios/{id}/provisionar', 'Master/MasterEducaMailController@provisionarDominio');
+$router->post('/master/integracoes/educamail/dominios/{id}/verificar', 'Master/MasterEducaMailController@verificarDominio');
+$router->post('/master/integracoes/educamail/dominios/{id}/ativar', 'Master/MasterEducaMailController@ativarDominio');
+$router->post('/master/integracoes/educamail/dominios/{id}/remetente', 'Master/MasterEducaMailController@remetente');
+$router->post('/master/integracoes/educamail/escolas/{id}', 'Master/MasterEducaMailController@salvarEscola');
+$router->post('/master/integracoes/educamail/escolas/{id}/suspender', 'Master/MasterEducaMailController@suspenderEscola');
+$router->post('/master/integracoes/educamail/escolas/{id}/reativar', 'Master/MasterEducaMailController@reativarEscola');
+$router->post('/master/integracoes/educamail/supressoes/{id}/excluir', 'Master/MasterEducaMailController@removerSupressao');

@@ -64,7 +64,7 @@ class AuditMiddleware
                 
                 // Obter payload da requisição (apenas para POST, PUT, DELETE)
                 $requestPayload = [];
-                if (in_array($method, ['POST', 'PUT', 'DELETE'])) {
+                if (!preg_match('~/(?:admin/educaconnect|admin/educamail|master/integracoes/educamail|educamail/descadastro)(?:/|$)~', (string) $uriPath) && in_array($method, ['POST', 'PUT', 'DELETE'])) {
                     $requestPayload = $_POST;
                     
                     // Se for PUT ou DELETE, pode ter dados em php://input

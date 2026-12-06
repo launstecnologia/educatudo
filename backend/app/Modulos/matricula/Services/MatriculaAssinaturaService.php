@@ -369,7 +369,12 @@ class MatriculaAssinaturaService
                 'Use o código ' . $codigo . ' para assinar o ' . $documento . '.',
                 'Ele vale por ' . (int) (self::OTP_VALIDADE_SEGUNDOS / 60) . ' minutos. Não compartilhe este código.',
                 'Se você não pediu este código, ignore esta mensagem.',
-            ]
+            ],
+            null,
+            null,
+            'otp_assinatura',
+            'critica',
+            self::OTP_VALIDADE_SEGUNDOS
         );
         $link = $this->linkAssinatura($token);
         $sms = $this->sms->enviar((string) ($dados['processo']['resp_telefone'] ?? ''), [
@@ -919,13 +924,13 @@ class MatriculaAssinaturaService
         return mb_substr($partes[0], 0, 1) . str_repeat('*', max(2, min(6, mb_strlen($partes[0]) - 1))) . '@' . $partes[1];
     }
 
-    private function enviarEmailSemFalhar(string $para, string $assunto, string $titulo, array $paragrafos, ?string $linkUrl = null, ?string $linkTexto = null): bool
+    private function enviarEmailSemFalhar(string $para, string $assunto, string $titulo, array $paragrafos, ?string $linkUrl = null, ?string $linkTexto = null, string $evento = 'assinatura', string $categoria = 'transacional', ?int $validadeSegundos = null): bool
     {
         if (!$this->email->estaConfigurado()) {
             return false;
         }
         try {
-            $this->email->enviar($para, $assunto, $titulo, $paragrafos, $linkUrl, $linkTexto);
+            $this->email->enviar($para, $assunto, $titulo, $paragrafos, $linkUrl, $linkTexto, $evento, $categoria, $validadeSegundos);
             return true;
         } catch (\Throwable $e) {
             error_log('[MatriculaAssinatura] e-mail: ' . $e->getMessage());

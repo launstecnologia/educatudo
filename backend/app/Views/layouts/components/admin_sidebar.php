@@ -146,7 +146,7 @@
         ], true);
         $comunicacaoOpen = in_array($cp, [
             'comunicacao', 'school-communication', 'school-calendar', 'mural-recados', 'educaclub', 'notifications',
-            'notificacoes-push', 'reunioes_geral', 'reunioes',
+            'notificacoes-push', 'reunioes_geral', 'reunioes', 'educamail_campanhas',
         ], true) || $forumAtivo || $forumDenunciasAtivo;
         $conteudoOpen = in_array($cp, ['conteudo', 'arquivos', 'apostilas-ia'], true);
         $escolaOpen = in_array($cp, ['expo-colag'], true);
@@ -163,7 +163,7 @@
             'z_configuracao', 'dev', 'layout_sistema', 'unidades', 'maintenance_panel', 'settings', 'ui_modelos', 'layouts_documentos',
             'documentos_institucionais', 'assinatura_digital', 'modelos_documentos',
             'tudicoins_escola', 'creditos_pacotes', 'zerar_popular_educa', 'reiniciar_homologacoes_educa',
-            'educa_site',
+            'educa_site', 'educamail',
         ], true);
         $boletimNestedOpen = in_array($cp, ['boletim_config', 'boletim_guia'], true);
         $estruturaNestedOpen = in_array($cp, [

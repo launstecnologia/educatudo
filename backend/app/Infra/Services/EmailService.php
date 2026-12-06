@@ -12,11 +12,18 @@ use PHPMailer\PHPMailer\Exception;
 
 use App\Core\Database;
 use App\Core\Logger;
+use App\Modulos\EducaMail\Services\Contexto;
+use App\Modulos\EducaMail\Services\ControleEscolaService;
+use App\Modulos\EducaMail\Services\EducaMailService;
+use App\Modulos\EducaMail\Services\RoteadorLegado;
+use App\Modulos\EducaMail\Suporte\Sanitizador;
 
 class EmailService
 {
     private $db;
     private $config;
+    /** @var array<string,mixed>|null metadados do próximo envio pelo EducaMail */
+    private $educaMail = null;
     
     public function __construct()
     {
@@ -93,15 +100,43 @@ class EmailService
      */
     public function isConfigured()
     {
+        if (RoteadorLegado::ativo()) {
+            return true;
+        }
         // Precisa do host (credenciais são opcionais para alguns servidores SMTP)
         return !empty($this->config['smtp_host']);
     }
-    
+
     /**
-     * Envia e-mail
+     * Metadados do próximo send() quando a escola usa o EducaMail (ignorados no SMTP legado).
+     * categoria: critica|transacional|marketing · departamento: geral|secretaria|financeiro|...
+     */
+    public function comContexto(string $modulo, string $evento, string $categoria = 'transacional', string $departamento = 'geral', ?string $chaveIdempotencia = null, ?string $expiraEm = null)
+    {
+        $this->educaMail = [
+            'modulo' => $modulo, 'evento' => $evento, 'categoria' => $categoria, 'departamento' => $departamento,
+            'chave_idempotencia' => $chaveIdempotencia, 'expira_em' => $expiraEm,
+        ];
+        return $this;
+    }
+
+    /**
+     * Envia e-mail. Com o EducaMail ativo na escola, só grava na fila (um único caminho por mensagem)
+     * e devolve true; o worker entrega.
      */
     public function send($to, $subject, $body, $isHTML = true, $attachments = [])
     {
+        if (RoteadorLegado::ativo()) {
+            $contexto = $this->educaMail ?? [];
+            $this->educaMail = null;
+            return $this->enfileirarEducaMail($contexto + [
+                'para' => $to,
+                'assunto' => $subject,
+                $isHTML ? 'html' : 'texto' => (string) $body,
+                'anexos' => $attachments,
+            ]);
+        }
+        $this->educaMail = null;
         // Carregar autoloader do Composer se não estiver carregado
         if (!class_exists('PHPMailer\PHPMailer\PHPMailer')) {
             if (file_exists(__DIR__ . '/../../../vendor/autoload.php')) {
@@ -244,6 +279,26 @@ class EmailService
      */
     public function sendPasswordReset($to, $name, $resetToken, $resetUrl)
     {
+        if (RoteadorLegado::ativo()) {
+            $ctx = Contexto::atual();
+            return $this->enfileirarEducaMail([
+                'modulo' => 'auth',
+                'evento' => 'recuperacao_senha',
+                'categoria' => 'critica',
+                'departamento' => 'geral',
+                'para' => [['email' => (string) $to, 'nome' => (string) $name]],
+                'modelo' => 'auth.recuperacao_senha',
+                'variaveis' => [
+                    'nome' => (string) $name,
+                    'nome_escola' => (new ControleEscolaService($ctx->master()))->nomeEscola($ctx->escolaId),
+                    'link_url' => (string) $resetUrl,
+                    'validade' => '1 hora',
+                ],
+                'chave_idempotencia' => hash('sha256', (string) $resetToken),
+                'expira_em' => date('Y-m-d H:i:s', time() + 3600),
+            ]);
+        }
+
         $subject = 'Recuperação de Senha - EducaTudo';
         
         $body = "
@@ -287,6 +342,24 @@ class EmailService
         ";
         
         return $this->send($to, $subject, $body, true);
+    }
+
+    /** Grava na outbox do EducaMail; falha vira Exception como no SMTP, sem cair para o legado. */
+    private function enfileirarEducaMail(array $pedido)
+    {
+        $pedido += ['modulo' => 'legado', 'evento' => 'email', 'categoria' => 'transacional', 'departamento' => 'geral'];
+        $pedido = array_filter($pedido, static fn($v) => $v !== null);
+        try {
+            (new EducaMailService(Contexto::atual()))->enfileirar($pedido);
+            return true;
+        } catch (\Throwable $e) {
+            Logger::error('Erro ao enfileirar e-mail no EducaMail', [
+                'modulo' => $pedido['modulo'],
+                'evento' => $pedido['evento'],
+                'erro' => Sanitizador::erro($e->getMessage(), 300),
+            ], 'email');
+            throw new Exception('Erro ao enviar e-mail: ' . ($e instanceof \InvalidArgumentException ? $e->getMessage() : 'falha ao registrar na fila.'));
+        }
     }
 }
 

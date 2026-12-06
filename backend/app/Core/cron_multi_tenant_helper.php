@@ -130,6 +130,7 @@ class CronMultiTenantHelper
                 }
                 $tenantDb = $manager->getConnectionForTenant($escolaId);
                 Database::setCurrentInstance($tenantDb);
+                \App\Modulos\EducaMail\Services\RoteadorLegado::definirEscolaCli((int) $escolaId);
                 $detalhe = self::executarCallbackCapturando($callback, (int) $escolaId, $escolaNome);
                 self::acumularDetalhe($report, $detalhe);
             } catch (\Throwable $e) {
@@ -146,6 +147,7 @@ class CronMultiTenantHelper
                 self::acumularDetalhe($report, $detalhe);
             } finally {
                 Database::setCurrentInstance(null);
+                \App\Modulos\EducaMail\Services\RoteadorLegado::definirEscolaCli(null);
             }
         }
 

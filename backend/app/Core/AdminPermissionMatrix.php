@@ -119,6 +119,14 @@ class AdminPermissionMatrix
                 '/admin/finance',
                 '/admin/financeiro',
             ]],
+            'educamail_configurar' => ['label' => 'EducaMail — configurar envio', 'prefixes' => ['/admin/educamail']],
+            'educamail_consultar' => ['label' => 'EducaMail — histórico e auditoria', 'prefixes' => ['/admin/educamail/historico', '/admin/educamail/auditoria']],
+            'educamail_supressoes' => ['label' => 'EducaMail — supressões e consentimentos', 'prefixes' => ['/admin/educamail/supressoes']],
+            'educamail_modelos' => ['label' => 'EducaMail — modelos', 'prefixes' => ['/admin/educamail/modelos']],
+            'educamail_campanhas' => ['label' => 'EducaMail — campanhas', 'prefixes' => ['/admin/educamail/campanhas']],
+            'educamail_aprovar' => ['label' => 'EducaMail — aprovar campanhas', 'prefixes' => ['/admin/educamail/aprovacoes']],
+            'educamail_reprocessar' => ['label' => 'EducaMail — reprocessar/cancelar envio', 'prefixes' => ['/admin/educamail/fila']],
+            'educamail_exportar' => ['label' => 'EducaMail — exportar histórico', 'prefixes' => ['/admin/educamail/exportar']],
             'bancario_logs' => ['label' => 'Bancário — Logs', 'prefixes' => ['/admin/finance/bancario/logs']],
             'bancario_perfis' => ['label' => 'Bancário — Perfis de cobrança', 'prefixes' => ['/admin/finance/bancario/perfis']],
             'bancario_rotas' => ['label' => 'Bancário — Rotas de recebimento', 'prefixes' => ['/admin/finance/bancario/rotas']],
@@ -262,6 +270,10 @@ class AdminPermissionMatrix
             'educaconnect' => ['label' => 'EducaConnect', 'items' => [
                 'educaconnect_visualizar', 'educaconnect_configurar', 'educaconnect_assumir', 'educaconnect_enviar',
                 'educaconnect_transferir', 'educaconnect_exportar', 'educaconnect_aprovar', 'educaconnect_custos',
+            ]],
+            'educamail' => ['label' => 'EducaMail (e-mail)', 'items' => [
+                'educamail_configurar', 'educamail_consultar', 'educamail_supressoes', 'educamail_modelos',
+                'educamail_campanhas', 'educamail_aprovar', 'educamail_reprocessar', 'educamail_exportar',
             ]],
             'comunicacao' => ['label' => 'Comunicação', 'items' => [
                 'comunicacao_escolar', 'calendario_escolar', 'forum', 'denuncias_forum', 'mural_recados', 'educaclub', 'reunioes',
@@ -655,7 +667,7 @@ class AdminPermissionMatrix
      */
     public static function chavesZConfiguracao(): array
     {
-        return ['dev_settings', 'unidades', 'modo_manutencao', 'slider_dashboard'];
+        return ['dev_settings', 'unidades', 'modo_manutencao', 'slider_dashboard', 'educamail_configurar'];
     }
 
     public static function perfilPodeAcessarZConfiguracao(string $perfil): bool

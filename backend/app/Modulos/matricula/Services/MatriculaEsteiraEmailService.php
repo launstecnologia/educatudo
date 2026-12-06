@@ -23,9 +23,11 @@ class MatriculaEsteiraEmailService
     }
 
     /**
+     * $categoria/$validadeSegundos só valem quando a escola usa o EducaMail (código OTP = 'critica' com expiração).
+     *
      * @throws \RuntimeException quando o SMTP da escola não está configurado ou o envio falha
      */
-    public function enviar(string $para, string $assunto, string $titulo, array $paragrafos, ?string $linkUrl = null, ?string $linkTexto = null): void
+    public function enviar(string $para, string $assunto, string $titulo, array $paragrafos, ?string $linkUrl = null, ?string $linkTexto = null, string $evento = 'esteira', string $categoria = 'transacional', ?int $validadeSegundos = null): void
     {
         $para = trim($para);
         if ($para === '' || !filter_var($para, FILTER_VALIDATE_EMAIL)) {
@@ -47,7 +49,9 @@ class MatriculaEsteiraEmailService
         ]);
 
         try {
-            $this->email()->send($para, $assunto, $html, true);
+            $this->email()
+                ->comContexto('matricula', $evento, $categoria, 'matriculas', null, $validadeSegundos ? date('Y-m-d H:i:s', time() + $validadeSegundos) : null)
+                ->send($para, $assunto, $html, true);
         } catch (\Throwable $e) {
             error_log('[MatriculaEsteiraEmail] ' . $e->getMessage());
             throw new \RuntimeException('Não foi possível enviar o e-mail agora. Tente novamente em instantes.');

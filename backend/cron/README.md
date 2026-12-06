@@ -154,6 +154,22 @@ App Educa (aplicativo multi-escola dos responsáveis). Só tocam em escolas com 
 
 **Pré-requisito:** migrations master `2026_12_05_app_educa_*_master.sql`. Docs: `docs/app-educa/CONFIGURACAO_MASTER.md`.
 
+### 2g. EducaMail (`educamail_worker.php`, `educamail_reconciliar.php`, `educamail_retencao.php`)
+
+Envio de e-mail das escolas pela OCI Email Delivery. Só tocam em escolas com o módulo `educamail` habilitado; sem a migration master aplicada, encerram sem fazer nada.
+
+- `educamail_worker.php [slot] [segundos]`: campanhas (slot 1) e envio da fila com justiça entre escolas. Pode rodar mais de um slot em paralelo.
+- `educamail_reconciliar.php`: verificação DNS/OCI, approved senders, coleta do OCI Logging e conciliação de entrega, importação da lista de supressão.
+- `educamail_retencao.php`: retenção e minimização de dados.
+
+```
+* * * * * /usr/bin/php /caminho/projeto/backend/cron/educamail_worker.php 1 50 >> /caminho/projeto/backend/storage/logs/cron_educamail_saida.log 2>&1
+*/5 * * * * /usr/bin/php /caminho/projeto/backend/cron/educamail_reconciliar.php >> /caminho/projeto/backend/storage/logs/cron_educamail_saida.log 2>&1
+30 3 * * * /usr/bin/php /caminho/projeto/backend/cron/educamail_retencao.php >> /caminho/projeto/backend/storage/logs/cron_educamail_saida.log 2>&1
+```
+
+**Pré-requisito:** migrations `2026_12_06_educamail_master.sql` e `2026_12_06_educamail.sql`. Log próprio: `storage/logs/cron_educamail.log`. Docs: `docs/educamail/INSTALACAO.md`.
+
 ## ⚙️ Como Configurar o Cron Job
 
 ### Opção 1: Via cPanel
