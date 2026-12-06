@@ -250,40 +250,44 @@ final class AtendimentoController extends AdminBaseController
         $payload['entradas'] = [];
         $payload['cursor_entrada'] = $desde;
         try {
-            if ($iniciar) {
-                $max = $this->db->fetch(
-                    "SELECT COALESCE(MAX(m.id),0) AS id
-                     FROM ec_mensagens m
-                     JOIN ec_conversas c ON c.id=m.conversa_id
-                     JOIN ec_equipe e ON e.departamento_id=c.departamento_id
-                     WHERE e.usuario_id=? AND m.direcao='entrada'",
-                    [$usuarioId]
-                );
-                $payload['cursor_entrada'] = (int) ($max['id'] ?? 0);
-                return;
-            }
-            $linhas = $this->db->fetchAll(
-                "SELECT m.id,m.conversa_id,m.tipo,m.conteudo,m.criada_em,c.contato,
-                        (SELECT ct.nome FROM ec_contatos ct WHERE ct.telefone=c.contato ORDER BY ct.id DESC LIMIT 1) AS nome
+            $max = $this->db->fetch(
+                "SELECT COALESCE(MAX(m.id),0) AS id
                  FROM ec_mensagens m
                  JOIN ec_conversas c ON c.id=m.conversa_id
                  JOIN ec_equipe e ON e.departamento_id=c.departamento_id
-                 WHERE e.usuario_id=? AND m.direcao='entrada' AND m.id>?
-                 ORDER BY m.id ASC LIMIT 15",
-                [$usuarioId, $desde]
+                 WHERE e.usuario_id=? AND m.direcao='entrada'",
+                [$usuarioId]
             );
-            $cursor = $desde;
+            $teto = (int) ($max['id'] ?? 0);
+            $filtroRecente = '';
+            $params = [$usuarioId];
+            if ($iniciar) {
+                $filtroRecente = ' AND m.criada_em>=UTC_TIMESTAMP()-INTERVAL 30 MINUTE';
+                $payload['cursor_entrada'] = $teto;
+            } else {
+                $filtroRecente = ' AND m.id>?';
+                $params[] = $desde;
+            }
+            $linhas = $this->db->fetchAll(
+                "SELECT m.id,m.conversa_id,m.tipo,m.conteudo,m.criada_em,c.contato
+                 FROM ec_mensagens m
+                 JOIN ec_conversas c ON c.id=m.conversa_id
+                 JOIN ec_equipe e ON e.departamento_id=c.departamento_id
+                 WHERE e.usuario_id=? AND m.direcao='entrada'" . $filtroRecente . '
+                 ORDER BY m.id ASC LIMIT 15',
+                $params
+            );
+            $cursor = $iniciar ? $teto : $desde;
             foreach ($linhas as $linha) {
                 $cursor = max($cursor, (int) $linha['id']);
                 $dados = json_decode((string) ($linha['conteudo'] ?? ''), true);
                 if (!is_array($dados)) {
                     $dados = [];
                 }
-                $nome = trim((string) ($linha['nome'] ?? ''));
                 $payload['entradas'][] = [
                     'id' => (int) $linha['id'],
                     'conversa' => (int) $linha['conversa_id'],
-                    'nome' => $nome !== '' ? $nome : (string) $linha['contato'],
+                    'nome' => (string) $linha['contato'],
                     'texto' => MensagemService::resumoDeMensagem((string) ($linha['tipo'] ?? 'text'), $dados, 'entrada'),
                     'hora' => $this->formatarHoraLista($linha['criada_em'] ?? null),
                 ];

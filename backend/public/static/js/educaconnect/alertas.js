@@ -2,7 +2,7 @@
     const cfg = window.EC_ALERTA || {};
     if (!cfg.url) return;
 
-    const CHAVE = 'ec-entrada-cursor';
+    const CHAVE = 'ec-entrada-cursor-v2';
     const AVISOS = 'ec-avisos';
     let audio = null;
     let consultando = false;
@@ -51,17 +51,28 @@
         }
     }
 
+    function nomeNaLista(conversaId, fallback) {
+        const card = document.querySelector(`[data-conversa-id="${Number(conversaId)}"] .ec-card-nome`);
+        const nome = card?.textContent?.trim() || '';
+        return nome !== '' ? nome : fallback;
+    }
+
     function gravarAvisos(lista) {
+        const ja = new Set(lerAvisos().map((item) => Number(item.id)));
         const vistos = new Set();
         const unicos = [];
+        let entrou = false;
         lista.forEach((item) => {
             const id = Number(item.id);
             if (!id || vistos.has(id)) return;
             vistos.add(id);
+            if (!ja.has(id)) entrou = true;
+            item.nome = nomeNaLista(item.conversa, item.nome);
             unicos.push(item);
         });
         sessionStorage.setItem(AVISOS, JSON.stringify(unicos.slice(0, 8)));
         pintar();
+        return entrou;
     }
 
     function guardarCursor(cursor) {
@@ -109,9 +120,17 @@
         gravarAvisos(lerAvisos().filter((item) => Number(item.conversa) !== id));
     };
 
+    function conversaAbertaAgora() {
+        const shell = document.getElementById('ec-shell');
+        if (!shell) return 0;
+        return Number(shell.getAttribute('data-conversa') || 0);
+    }
+
     window.ecAvisarEntradas = function (entradas, conversaAberta, cursor) {
         guardarCursor(cursor);
-        const aberta = Number(conversaAberta || window.EC_CFG?.conversaId || 0);
+        const aberta = conversaAberta === undefined || conversaAberta === null
+            ? conversaAbertaAgora()
+            : Number(conversaAberta);
         const novas = (Array.isArray(entradas) ? entradas : []).filter((item) => Number(item.conversa) !== aberta);
         if (novas.length === 0) {
             pintar();
@@ -119,8 +138,7 @@
         }
         const atuais = lerAvisos();
         novas.forEach((item) => atuais.unshift(item));
-        gravarAvisos(atuais);
-        tocarSino();
+        if (gravarAvisos(atuais)) tocarSino();
     };
 
     document.getElementById('notification-live-list')?.addEventListener('click', (evento) => {
@@ -135,7 +153,7 @@
     }, true);
 
     async function consultar() {
-        if (document.getElementById('ec-shell') || document.hidden || consultando) return;
+        if (document.hidden || consultando) return;
         consultando = true;
         try {
             const params = new URLSearchParams();
@@ -150,7 +168,7 @@
             });
             if (!resposta.ok) return;
             const dados = await resposta.json();
-            window.ecAvisarEntradas(dados.entradas || [], 0, dados.cursor_entrada);
+            window.ecAvisarEntradas(dados.entradas || [], conversaAbertaAgora(), dados.cursor_entrada);
         } catch { /* próxima rodada */ }
         finally { consultando = false; }
     }

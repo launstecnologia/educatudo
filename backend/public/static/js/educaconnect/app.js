@@ -454,10 +454,6 @@
         });
     }
 
-    function temStatusAberto() {
-        return !!document.querySelector('#ec-historico .ec-linha-saida:not([data-estado="read"]):not([data-estado="failed"])');
-    }
-
     function acompanharEnvio() {
         [400, 1200, 2500, 5000].forEach((ms) => {
             setTimeout(() => { if (!encerrado) atualizar(false); }, ms);
@@ -478,7 +474,7 @@
                 const ids = idsParaEstado();
                 if (ids) params.set('ids', ids);
             }
-            const cursorEntrada = sessionStorage.getItem('ec-entrada-cursor');
+            const cursorEntrada = sessionStorage.getItem('ec-entrada-cursor-v2');
             if (cursorEntrada === null) params.set('iniciar_entrada', '1');
             else params.set('desde_entrada', cursorEntrada);
             const resposta = await fetch(cfg.urlSincronizar + '?' + params.toString(), {
@@ -724,7 +720,6 @@
     conectar();
     const consulta = setInterval(() => {
         if (document.hidden) return;
-        if (comWebsocket && !temStatusAberto()) return;
         atualizar();
     }, 2000);
     document.addEventListener('visibilitychange', () => {
