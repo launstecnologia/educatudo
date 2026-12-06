@@ -484,40 +484,44 @@ $urlBase = URL . '/master/escolas/' . $escola_id;
                 </div>
 
                 <div data-so-tipo="modulo_gratis" class="hidden" data-cm-root>
-                    <div class="flex flex-wrap items-end justify-between gap-2 mb-2">
+                    <style>
+                    .cm-tabs [role="tab"]:not([aria-selected="true"]):hover { color: #0f172a; background-color: rgba(255, 255, 255, 0.6); }
+                    </style>
+                    <div class="flex flex-wrap items-end justify-between gap-2 mb-3">
                         <div>
                             <p class="text-sm font-medium text-slate-700">Quais itens ficam grátis</p>
                             <p class="text-xs text-slate-500">Ligue o item para ele não cobrar TudiCoins durante o período. Nenhum ligado = todos os itens que cobram.</p>
                         </div>
                         <p class="text-xs text-slate-500" data-cm-total>Nenhum selecionado: vale para todos os itens que cobram</p>
                     </div>
-                    <div class="rounded-lg border border-slate-200 bg-white overflow-hidden">
-                        <div role="tablist" aria-label="Grupos de itens" class="flex overflow-x-auto bg-slate-50 border-b border-slate-200">
+                    <div class="rounded-xl border border-slate-200 bg-white overflow-hidden">
+                        <div role="tablist" aria-label="Grupos de itens" class="cm-tabs flex flex-wrap gap-1 p-2 bg-slate-50 border-b border-slate-200">
                             <?php $gIdx = 0; foreach ($modulosPorGrupo as $grupo => $itens): ?>
                             <button type="button" role="tab" id="cm-tab-<?= $gIdx ?>" aria-controls="cm-panel-<?= $gIdx ?>" aria-selected="false" data-cm-tab="<?= $gIdx ?>"
-                                    class="flex items-center gap-2 px-4 py-2.5 text-sm font-medium whitespace-nowrap border-b-2 border-transparent text-slate-600 hover:text-slate-900 transition-colors">
+                                    class="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-colors text-slate-600">
                                 <?= htmlspecialchars((string) $grupo) ?>
                                 <span class="text-xs text-slate-400 font-normal">(<?= count($itens) ?>)</span>
-                                <span data-cm-badge="<?= $gIdx ?>" class="hidden min-w-[1.25rem] px-1.5 text-xs font-semibold rounded-full bg-blue-600 text-white text-center">0</span>
+                                <span data-cm-badge="<?= $gIdx ?>" class="hidden px-2 text-xs font-semibold rounded-full bg-blue-600 text-white">0</span>
                             </button>
                             <?php $gIdx++; endforeach; ?>
                         </div>
                         <?php $gIdx = 0; foreach ($modulosPorGrupo as $grupo => $itens): ?>
-                        <div role="tabpanel" id="cm-panel-<?= $gIdx ?>" aria-labelledby="cm-tab-<?= $gIdx ?>" data-cm-panel="<?= $gIdx ?>" class="hidden p-4">
-                            <div class="flex justify-end mb-3">
-                                <button type="button" data-cm-marcar="<?= $gIdx ?>" class="text-xs font-medium text-blue-600 hover:text-blue-700 hover:underline">Marcar todos desta aba</button>
+                        <div role="tabpanel" id="cm-panel-<?= $gIdx ?>" aria-labelledby="cm-tab-<?= $gIdx ?>" data-cm-panel="<?= $gIdx ?>" class="hidden">
+                            <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-slate-100">
+                                <p class="text-xs text-slate-500" data-cm-resumo="<?= $gIdx ?>">Nenhum ligado</p>
+                                <button type="button" data-cm-marcar="<?= $gIdx ?>" class="text-xs font-medium text-blue-600">Marcar todos</button>
                             </div>
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3">
+                            <ul class="divide-y divide-slate-100">
                                 <?php foreach ($itens as $chave => $rotulo): ?>
-                                <div class="flex items-center justify-between gap-3">
-                                    <span class="text-sm text-slate-700"><?= htmlspecialchars((string) $rotulo) ?></span>
+                                <li class="flex items-center justify-between gap-4 px-4 py-3">
+                                    <span class="text-sm text-slate-800"><?= htmlspecialchars((string) $rotulo) ?></span>
                                     <label class="lx-flag shrink-0" data-lx-flag>
                                         <input type="checkbox" name="modulos[]" value="<?= htmlspecialchars((string) $chave) ?>">
                                         <span class="lx-switch" aria-hidden="true"></span>
                                     </label>
-                                </div>
+                                </li>
                                 <?php endforeach; ?>
-                            </div>
+                            </ul>
                         </div>
                         <?php $gIdx++; endforeach; ?>
                     </div>
@@ -951,14 +955,17 @@ $urlBase = URL . '/master/escolas/' . $escola_id;
         var cmTabs = cmRoot.querySelectorAll('[data-cm-tab]');
         var cmPanels = cmRoot.querySelectorAll('[data-cm-panel]');
         var cmTotal = cmRoot.querySelector('[data-cm-total]');
+        var CM_ATIVO = ['bg-white', 'text-slate-900', 'shadow-sm', 'ring-1', 'ring-gray-200'];
+        var CM_INATIVO = ['text-slate-600'];
+        function cmAlternarClasses(el, on) {
+            CM_ATIVO.forEach(function(c) { el.classList.toggle(c, on); });
+            CM_INATIVO.forEach(function(c) { el.classList.toggle(c, !on); });
+        }
         function cmAtivarAba(idx) {
             cmTabs.forEach(function(t) {
                 var on = t.getAttribute('data-cm-tab') === String(idx);
                 t.setAttribute('aria-selected', on ? 'true' : 'false');
-                t.classList.toggle('border-blue-600', on);
-                t.classList.toggle('text-blue-700', on);
-                t.classList.toggle('border-transparent', !on);
-                t.classList.toggle('text-slate-600', !on);
+                cmAlternarClasses(t, on);
             });
             cmPanels.forEach(function(p) {
                 p.classList.toggle('hidden', p.getAttribute('data-cm-panel') !== String(idx));
@@ -977,10 +984,14 @@ $urlBase = URL . '/master/escolas/' . $escola_id;
                     badge.textContent = String(marcados);
                     badge.classList.toggle('hidden', marcados === 0);
                 }
+                var resumo = cmRoot.querySelector('[data-cm-resumo="' + idx + '"]');
+                if (resumo) {
+                    resumo.textContent = marcados === 0 ? 'Nenhum ligado' : marcados + ' de ' + inputs.length + ' ligados';
+                }
                 var btn = cmRoot.querySelector('[data-cm-marcar="' + idx + '"]');
                 if (btn) {
                     var todos = inputs.length > 0 && marcados === inputs.length;
-                    btn.textContent = todos ? 'Desmarcar todos desta aba' : 'Marcar todos desta aba';
+                    btn.textContent = todos ? 'Desmarcar todos' : 'Marcar todos';
                 }
             });
             if (cmTotal) {

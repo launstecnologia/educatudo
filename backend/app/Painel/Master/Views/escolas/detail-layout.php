@@ -32,7 +32,18 @@ $sections = [
 <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-6 mb-6">
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div class="flex items-center gap-3 flex-wrap min-w-0">
-            <h2 class="text-2xl font-bold text-slate-900"><?= htmlspecialchars($escola['nome'] ?? '') ?></h2>
+            <?php
+            // Logo da escola no lugar do nome. Principal primeiro (é o horizontal); quadrado como reserva.
+            $logoEscolaCabecalho = trim((string) (($layout_config['logo_url'] ?? '') ?: ($layout_config['logo_1x1_url'] ?? '')));
+            $nomeEscolaCabecalho = htmlspecialchars((string) ($escola['nome'] ?? ''), ENT_QUOTES, 'UTF-8');
+            ?>
+            <?php if ($logoEscolaCabecalho !== ''): ?>
+            <img src="<?= htmlspecialchars($logoEscolaCabecalho, ENT_QUOTES, 'UTF-8') ?>" alt="<?= $nomeEscolaCabecalho ?>"
+                 class="h-12 max-w-xs w-auto object-contain" loading="lazy">
+            <h2 class="sr-only"><?= $nomeEscolaCabecalho ?></h2>
+            <?php else: ?>
+            <h2 class="text-2xl font-bold text-slate-900"><?= $nomeEscolaCabecalho ?></h2>
+            <?php endif; ?>
             <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-700"><?= htmlspecialchars($escola['slug'] ?? '') ?></span>
             <?php if (!empty($escola['dominio'])): ?>
             <span class="text-sm text-slate-500"><?= htmlspecialchars($escola['dominio']) ?></span>
