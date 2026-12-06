@@ -53,6 +53,58 @@ final class CronExpressao
         $this->fuso = new \DateTimeZone(self::FUSO);
     }
 
+    private const DIAS_SEMANA = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+
+    /**
+     * Descrição curta em português para os padrões comuns (ex.: "Todo dia às 03:30").
+     * Retorna null para expressões válidas mas complexas, ou vazias/inválidas.
+     */
+    public static function descrever(string $expressao): ?string
+    {
+        $expressao = trim(preg_replace('/\s+/', ' ', $expressao) ?? '');
+        if ($expressao === '' || self::validar($expressao) !== null) {
+            return null;
+        }
+        [$min, $hora, $dia, $mes, $semana] = explode(' ', $expressao);
+
+        if ($expressao === '* * * * *') {
+            return 'A cada minuto';
+        }
+        if (preg_match('/^\*\/(\d+) \* \* \* \*$/', $expressao, $m)) {
+            return 'A cada ' . (int) $m[1] . ' min';
+        }
+
+        $ehNumero = static fn (string $v): bool => ctype_digit($v);
+        $horario = $ehNumero($min) && $ehNumero($hora)
+            ? sprintf('%02d:%02d', (int) $hora, (int) $min)
+            : null;
+
+        if ($ehNumero($min) && $hora === '*' && $dia === '*' && $mes === '*' && $semana === '*') {
+            return 'De hora em hora, no minuto ' . (int) $min;
+        }
+        if ($horario === null || $mes !== '*') {
+            return null;
+        }
+        if ($dia === '*' && $semana === '*') {
+            return 'Todo dia às ' . $horario;
+        }
+        if ($dia === '*' && $semana === '1-5') {
+            return 'Dias úteis às ' . $horario;
+        }
+        if ($dia === '*' && $ehNumero($semana) && (int) $semana <= 7) {
+            $nome = self::DIAS_SEMANA[(int) $semana % 7];
+            // Sábado e domingo são masculinos; os demais são "segunda-feira", "terça-feira"...
+            if (in_array($nome, ['Sábado', 'Domingo'], true)) {
+                return 'Todo ' . strtolower($nome) . ' às ' . $horario;
+            }
+            return 'Toda ' . strtolower($nome) . '-feira às ' . $horario;
+        }
+        if ($ehNumero($dia) && $semana === '*') {
+            return 'Todo dia ' . (int) $dia . ' do mês às ' . $horario;
+        }
+        return null;
+    }
+
     /**
      * Retorna mensagem de erro em português, ou null se a expressão é válida.
      */

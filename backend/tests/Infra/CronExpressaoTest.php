@@ -82,4 +82,32 @@ final class CronExpressaoTest extends TestCase
     {
         $this->assertNull((new CronExpressao('30 3 31 2 *'))->proxima($this->sp('2026-12-06 00:00:00')));
     }
+
+    public function testDescreveOsPadroesComuns(): void
+    {
+        $casos = [
+            '* * * * *' => 'A cada minuto',
+            '*/15 * * * *' => 'A cada 15 min',
+            '0 * * * *' => 'De hora em hora, no minuto 0',
+            '30 3 * * *' => 'Todo dia às 03:30',
+            '0 9 * * *' => 'Todo dia às 09:00',
+            '0 8 * * 1-5' => 'Dias úteis às 08:00',
+            '0 9 * * 1' => 'Toda segunda-feira às 09:00',
+            '0 9 * * 6' => 'Todo sábado às 09:00',
+            '0 9 * * 0' => 'Todo domingo às 09:00',
+            '0 9 * * 7' => 'Todo domingo às 09:00',
+            '0 6 1 * *' => 'Todo dia 1 do mês às 06:00',
+            '  0   9  * * *  ' => 'Todo dia às 09:00',
+        ];
+        foreach ($casos as $expr => $esperado) {
+            $this->assertSame($esperado, CronExpressao::descrever($expr), $expr);
+        }
+    }
+
+    public function testDescreveRetornaNuloParaComplexasOuInvalidas(): void
+    {
+        foreach (['0,15,30,45 * * * *', '0 0,12 * * *', '*/15 6-20 * * 1-6', '0 9 * * 1,3', '', '99 * * * *'] as $expr) {
+            $this->assertNull(CronExpressao::descrever($expr), $expr);
+        }
+    }
 }
