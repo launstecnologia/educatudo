@@ -1,0 +1,99 @@
+<?php
+
+namespace App\Painel\Master\Controllers;
+
+use App\Core\BaseController;
+use App\Infra\Services\CronJobService;
+
+/**
+ * Painel Master — agendamento dos crons (expressão, ligar/desligar, executar agora).
+ */
+class MasterCronController extends BaseController
+{
+    private const SESSION_MASTER_USER_ID = 'master_user_id';
+
+    private function requireMaster(): void
+    {
+        if (empty($_SESSION[self::SESSION_MASTER_USER_ID])) {
+            header('Location: ' . URL . '/master');
+            exit;
+        }
+    }
+
+    private function voltar(): void
+    {
+        header('Location: ' . URL . '/master/crons');
+        exit;
+    }
+
+    public function index()
+    {
+        $this->requireMaster();
+
+        $this->viewWithLayout('master', 'master/cron/index', [
+            'title' => 'Crons - Painel Master',
+            'page_title' => 'Crons',
+            'current_page' => 'crons',
+            'master_nome' => $_SESSION['master_user_nome'] ?? 'Admin',
+            'tabela_ok' => CronJobService::disponivel(),
+            'jobs' => CronJobService::listar(),
+            'csrf_token' => $this->generateCsrfToken(),
+        ]);
+    }
+
+    public function salvar($id)
+    {
+        $this->requireMaster();
+
+        if (!$this->verifyCsrfToken($_POST['_token'] ?? '')) {
+            $_SESSION['flash_error'] = 'Sessão expirada, tente novamente.';
+            $this->voltar();
+        }
+
+        $erro = CronJobService::salvar(
+            (int) $id,
+            (string) ($_POST['expressao'] ?? ''),
+            (int) ($_POST['timeout_min'] ?? 30)
+        );
+        if ($erro !== null) {
+            $_SESSION['flash_error'] = $erro;
+        } else {
+            $_SESSION['flash_success'] = 'Agendamento salvo. Vale a partir do próximo minuto.';
+        }
+        $this->voltar();
+    }
+
+    public function alternar($id)
+    {
+        $this->requireMaster();
+
+        if (!$this->verifyCsrfToken($_POST['_token'] ?? '')) {
+            $_SESSION['flash_error'] = 'Sessão expirada, tente novamente.';
+            $this->voltar();
+        }
+
+        if (CronJobService::alternarAtivo((int) $id)) {
+            $_SESSION['flash_success'] = 'Estado do cron alterado.';
+        } else {
+            $_SESSION['flash_error'] = 'Não foi possível alterar o cron.';
+        }
+        $this->voltar();
+    }
+
+    public function executar($id)
+    {
+        $this->requireMaster();
+
+        if (!$this->verifyCsrfToken($_POST['_token'] ?? '')) {
+            $_SESSION['flash_error'] = 'Sessão expirada, tente novamente.';
+            $this->voltar();
+        }
+
+        if (CronJobService::solicitarExecucao((int) $id)) {
+            $_SESSION['flash_success'] = 'Execução pedida. Roda no próximo minuto, se o cron estiver ligado.';
+        } else {
+            $_SESSION['flash_error'] = 'Cron desligado ou não encontrado. Ligue o cron antes de executar.';
+        }
+        $this->voltar();
+    }
+}

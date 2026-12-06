@@ -1,0 +1,344 @@
+<?php
+
+namespace App\Infra\Services;
+
+/**
+ * Agendamento dos crons gerenciados pelo Master (tabela cron_jobs no banco master).
+ *
+ * Quem executa é o cron/executar_agendados.php. Este serviço só lê/grava o estado.
+ * A trava por job é um flock em arquivo: não depende da conexão com o banco.
+ */
+final class CronJobService
+{
+    private const EXPRESSAO_MAX = 60;
+
+    /** @var \PDO|null */
+    private static $pdo = null;
+
+    /** @var array<int, resource> */
+    private static array $travas = [];
+
+    public static function pdo(): ?\PDO
+    {
+        if (self::$pdo instanceof \PDO) {
+            return self::$pdo;
+        }
+        try {
+            self::$pdo = \App\Core\Database::createMasterPdo();
+        } catch (\Throwable $e) {
+            error_log('[CronJobService] falha ao conectar master: ' . $e->getMessage());
+            self::$pdo = null;
+        }
+        return self::$pdo;
+    }
+
+    /**
+     * Abre uma conexão nova com o master (usado quando o MySQL derrubou a anterior).
+     */
+    public static function reconectar(): ?\PDO
+    {
+        self::$pdo = null;
+        return self::pdo();
+    }
+
+    /**
+     * Confirma que a conexão continua viva. Reconecta se o MySQL tiver fechado a sessão.
+     */
+    public static function manterConexao(): bool
+    {
+        $pdo = self::pdo();
+        if (!$pdo) {
+            return false;
+        }
+        try {
+            $pdo->query('SELECT 1');
+            return true;
+        } catch (\Throwable $e) {
+            return self::reconectar() !== null;
+        }
+    }
+
+    /**
+     * Horário atual no fuso do sistema, em formato DATETIME. Não usa NOW() do MySQL,
+     * porque o fuso do servidor de banco pode diferir do PHP.
+     */
+    private static function agora(): string
+    {
+        return (new \DateTimeImmutable('now', new \DateTimeZone(CronExpressao::FUSO)))->format('Y-m-d H:i:s');
+    }
+
+    public static function disponivel(): bool
+    {
+        $pdo = self::pdo();
+        if (!$pdo) {
+            return false;
+        }
+        try {
+            $pdo->query('SELECT 1 FROM cron_jobs LIMIT 1');
+            return true;
+        } catch (\Throwable $e) {
+            return false;
+        }
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    public static function listar(?\DateTimeImmutable $agora = null): array
+    {
+        $pdo = self::pdo();
+        if (!$pdo) {
+            return [];
+        }
+        $fuso = new \DateTimeZone(CronExpressao::FUSO);
+        $agora = $agora ?? new \DateTimeImmutable('now', $fuso);
+        $linhas = $pdo->query('SELECT * FROM cron_jobs ORDER BY nome ASC')->fetchAll(\PDO::FETCH_ASSOC) ?: [];
+
+        foreach ($linhas as &$linha) {
+            $linha['id'] = (int) $linha['id'];
+            $linha['ativo'] = (int) $linha['ativo'] === 1;
+            $linha['timeout_min'] = (int) $linha['timeout_min'];
+            $linha['proxima'] = null;
+            $linha['expressao_erro'] = null;
+
+            if (trim((string) ($linha['expressao'] ?? '')) !== '') {
+                try {
+                    $proxima = (new CronExpressao((string) $linha['expressao']))->proxima($agora);
+                    $linha['proxima'] = $proxima?->format('Y-m-d H:i:s');
+                } catch (\InvalidArgumentException $e) {
+                    $linha['expressao_erro'] = $e->getMessage();
+                }
+            }
+
+            $linha['rodando_ha_muito'] = ($linha['ultimo_status'] ?? null) === 'rodando'
+                && !empty($linha['ultimo_inicio'])
+                && (new \DateTimeImmutable((string) $linha['ultimo_inicio'], $fuso))->getTimestamp()
+                    < $agora->getTimestamp() - ($linha['timeout_min'] + 5) * 60;
+        }
+        unset($linha);
+
+        return $linhas;
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    public static function buscar(int $id): ?array
+    {
+        $pdo = self::pdo();
+        if (!$pdo || $id < 1) {
+            return null;
+        }
+        $st = $pdo->prepare('SELECT * FROM cron_jobs WHERE id = :id LIMIT 1');
+        $st->execute(['id' => $id]);
+        $linha = $st->fetch(\PDO::FETCH_ASSOC);
+        return $linha ?: null;
+    }
+
+    /**
+     * Grava expressão e timeout. Retorna mensagem de erro ou null se salvou.
+     */
+    public static function salvar(int $id, string $expressao, int $timeoutMin): ?string
+    {
+        $pdo = self::pdo();
+        if (!$pdo) {
+            return 'Banco master indisponível.';
+        }
+        if (self::buscar($id) === null) {
+            return 'Cron não encontrado.';
+        }
+
+        $expressao = trim(preg_replace('/\s+/', ' ', $expressao) ?? '');
+        $expressaoSalvar = null;
+        if ($expressao !== '') {
+            if (mb_strlen($expressao) > self::EXPRESSAO_MAX) {
+                return 'A expressão pode ter no máximo ' . self::EXPRESSAO_MAX . ' caracteres.';
+            }
+            $erro = CronExpressao::validar($expressao);
+            if ($erro !== null) {
+                return $erro;
+            }
+            $expressaoSalvar = $expressao;
+        }
+
+        $timeoutMin = max(1, min(1440, $timeoutMin));
+
+        $st = $pdo->prepare(
+            'UPDATE cron_jobs SET expressao = :expressao, timeout_min = :timeout WHERE id = :id'
+        );
+        $st->execute([
+            'expressao' => $expressaoSalvar,
+            'timeout' => $timeoutMin,
+            'id' => $id,
+        ]);
+        return null;
+    }
+
+    public static function alternarAtivo(int $id): bool
+    {
+        $pdo = self::pdo();
+        if (!$pdo || self::buscar($id) === null) {
+            return false;
+        }
+        // Desligar também descarta pedido pendente, para não disparar sozinho ao religar.
+        // A atribuição de solicitado_em vem ANTES de ativo: o MySQL avalia SET da esquerda para a direita.
+        $st = $pdo->prepare(
+            'UPDATE cron_jobs
+             SET solicitado_em = CASE WHEN ativo = 1 THEN NULL ELSE solicitado_em END,
+                 ativo = 1 - ativo
+             WHERE id = :id'
+        );
+        $st->execute(['id' => $id]);
+        return $st->rowCount() > 0;
+    }
+
+    /**
+     * Pede execução manual. O dispatcher pega no próximo minuto, se o cron estiver ligado.
+     */
+    public static function solicitarExecucao(int $id): bool
+    {
+        $pdo = self::pdo();
+        if (!$pdo) {
+            return false;
+        }
+        $st = $pdo->prepare(
+            'UPDATE cron_jobs SET solicitado_em = :agora WHERE id = :id AND ativo = 1'
+        );
+        $st->execute(['agora' => self::agora(), 'id' => $id]);
+        return $st->rowCount() > 0;
+    }
+
+    /**
+     * Jobs que devem ser disparados neste minuto: ligados e (pedidos manualmente
+     * ou com expressão que casa com o minuto atual).
+     *
+     * @return array<int, array{id:int, script:string, motivo:string}>
+     */
+    public static function paraDisparar(\DateTimeImmutable $agora): array
+    {
+        $pdo = self::pdo();
+        if (!$pdo) {
+            return [];
+        }
+        $linhas = $pdo->query(
+            'SELECT id, script, expressao, solicitado_em FROM cron_jobs WHERE ativo = 1'
+        )->fetchAll(\PDO::FETCH_ASSOC) ?: [];
+
+        $fila = [];
+        foreach ($linhas as $linha) {
+            if (!empty($linha['solicitado_em'])) {
+                $fila[] = ['id' => (int) $linha['id'], 'script' => (string) $linha['script'], 'motivo' => 'manual'];
+                continue;
+            }
+            $expressao = trim((string) ($linha['expressao'] ?? ''));
+            if ($expressao === '' || CronExpressao::validar($expressao) !== null) {
+                continue;
+            }
+            if ((new CronExpressao($expressao))->casa($agora)) {
+                $fila[] = ['id' => (int) $linha['id'], 'script' => (string) $linha['script'], 'motivo' => 'agendado'];
+            }
+        }
+        return $fila;
+    }
+
+    /**
+     * Consome o pedido manual no momento do disparo: um pedido nunca vira dois disparos.
+     */
+    public static function consumirSolicitacao(int $id): void
+    {
+        $pdo = self::pdo();
+        if (!$pdo) {
+            return;
+        }
+        $pdo->prepare('UPDATE cron_jobs SET solicitado_em = NULL WHERE id = :id')->execute(['id' => $id]);
+    }
+
+    /**
+     * Remove pedidos de jobs desligados (eles não devem disparar quando forem religados).
+     */
+    public static function descartarSolicitacoesDesligadas(): void
+    {
+        $pdo = self::pdo();
+        if (!$pdo) {
+            return;
+        }
+        $pdo->exec('UPDATE cron_jobs SET solicitado_em = NULL WHERE ativo = 0 AND solicitado_em IS NOT NULL');
+    }
+
+    /**
+     * Trava por job: impede duas execuções simultâneas do mesmo script.
+     * É um flock em arquivo, que o sistema operacional libera quando o processo termina,
+     * mesmo se ele morrer. Não depende da conexão com o banco.
+     */
+    public static function tentarTrava(int $id): bool
+    {
+        if (isset(self::$travas[$id])) {
+            return true;
+        }
+        $dir = dirname(__DIR__, 3) . '/storage/cron_locks';
+        if (!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir)) {
+            return false;
+        }
+        $arquivo = fopen($dir . '/job_' . $id . '.lock', 'c');
+        if ($arquivo === false) {
+            return false;
+        }
+        if (!flock($arquivo, LOCK_EX | LOCK_NB)) {
+            fclose($arquivo);
+            return false;
+        }
+        self::$travas[$id] = $arquivo;
+        return true;
+    }
+
+    public static function liberarTrava(int $id): void
+    {
+        if (!isset(self::$travas[$id])) {
+            return;
+        }
+        flock(self::$travas[$id], LOCK_UN);
+        fclose(self::$travas[$id]);
+        unset(self::$travas[$id]);
+    }
+
+    public static function marcarInicio(int $id): void
+    {
+        self::executarComReconexao(
+            'UPDATE cron_jobs SET ultimo_inicio = :agora, ultimo_fim = NULL, ultimo_status = \'rodando\', ultimo_codigo_saida = NULL, solicitado_em = NULL WHERE id = :id',
+            ['agora' => self::agora(), 'id' => $id]
+        );
+    }
+
+    public static function marcarFim(int $id, string $status, ?int $codigoSaida): void
+    {
+        if (!in_array($status, ['ok', 'erro', 'timeout'], true)) {
+            $status = 'erro';
+        }
+        self::executarComReconexao(
+            'UPDATE cron_jobs SET ultimo_fim = :agora, ultimo_status = :status, ultimo_codigo_saida = :codigo WHERE id = :id',
+            ['agora' => self::agora(), 'status' => $status, 'codigo' => $codigoSaida, 'id' => $id]
+        );
+    }
+
+    /**
+     * Executa uma escrita de estado; se a conexão caiu durante um job longo, reconecta e tenta de novo.
+     *
+     * @param array<string, mixed> $parametros
+     */
+    private static function executarComReconexao(string $sql, array $parametros): void
+    {
+        for ($tentativa = 1; $tentativa <= 2; $tentativa++) {
+            $pdo = self::pdo();
+            if (!$pdo) {
+                return;
+            }
+            try {
+                $pdo->prepare($sql)->execute($parametros);
+                return;
+            } catch (\PDOException $e) {
+                error_log('[CronJobService] escrita de estado falhou (tentativa ' . $tentativa . '): ' . $e->getMessage());
+                self::reconectar();
+            }
+        }
+    }
+}

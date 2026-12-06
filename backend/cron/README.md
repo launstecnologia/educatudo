@@ -282,10 +282,30 @@ Para evitar consultas pesadas a cada acesso do dashboard admin, o resumo de jorn
 
 ## finance_regua.php — régua de cobrança do financeiro
 
-Envia lembrete, boleto e cobrança (WhatsApp pelo EducaConnect, SMS pela KingSMS e e-mail) conforme Financeiro > Configurações > Régua de cobrança. Só age nas escolas com a régua ligada. Rodar 1x por dia em horário comercial: o responsável recebe a mensagem na hora do cron.
-
-```
-0 9 * * * /usr/bin/php /caminho/projeto/backend/cron/finance_regua.php >> /caminho/projeto/backend/storage/logs/finance_regua.log 2>&1
-```
+Envia lembrete, boleto e cobrança (WhatsApp pelo EducaConnect, SMS pela KingSMS e e-mail) conforme Financeiro > Configurações > Régua de cobrança. Só age nas escolas com a régua ligada. Rodar 1x por dia em horário comercial (`0 9 * * *`): o responsável recebe a mensagem na hora do cron. Pelo Master > Crons, a expressão é `0 9 * * *`.
 
 O `finance_daily.php` (00:05) continua cuidando de parcelas vencidas e débito automático, sem enviar mensagens.
+
+---
+
+## Crons gerenciados pelo Master (Master > Crons)
+
+O agendamento e o liga/desliga dos scripts ficam no banco master (tabela `cron_jobs`, migration `2026_12_06_cron_jobs_master.sql`) e são editados na tela **Master > Crons**.
+
+Um único cron no servidor dispara tudo, a cada minuto:
+
+```
+* * * * * /usr/bin/php /caminho/projeto/backend/cron/executar_agendados.php >> /caminho/projeto/backend/storage/logs/executar_agendados.log 2>&1
+```
+
+- Cada job roda em processo próprio, com trava (não sobrepõe a execução anterior do mesmo script), timeout (`timeout_min`) e status gravado na tela (`ok`, `erro`, `timeout`).
+- Job desligado não roda, nem pelo horário nem por "Executar agora".
+- Job sem expressão só roda por "Executar agora".
+- Requer a função `exec()` habilitada no PHP do servidor.
+
+**Migração do crontab (fazer uma vez):**
+1. Aplicar a migration `2026_12_06_cron_jobs_master.sql` em Master > Migrations.
+2. Conferir na tela Crons a expressão de cada script contra o crontab atual do servidor. Os scripts `bancario_fila`, `educaconnect_enviar`, `educaconnect_receber`, `backup` e `send_metrics` não têm horário documentado: preencha antes de tirar as linhas antigas.
+3. Adicionar a linha do `executar_agendados.php` e **remover** as linhas antigas dos demais scripts. Manter as duas ao mesmo tempo faz o script rodar em dobro.
+
+Se a tabela `cron_jobs` for removida (rollback), os scripts voltam a depender só do crontab do servidor.
