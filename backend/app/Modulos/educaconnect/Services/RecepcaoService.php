@@ -72,6 +72,10 @@ final class RecepcaoService
         try {
             $data = gmdate('Y-m-d H:i:s', (int) $mensagem['timestamp']);
             $departamento = $pdo->query('SELECT MIN(id) FROM ec_departamentos')->fetchColumn() ?: null;
+            if (!$departamento) {
+                $pdo->prepare("INSERT INTO ec_departamentos (nome) VALUES ('Atendimento')")->execute();
+                $departamento = $pdo->lastInsertId() ?: null;
+            }
             $conversa = $pdo->prepare('INSERT INTO ec_conversas (numero_meta,contato,ultima_entrada,departamento_id) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id),ultima_entrada=GREATEST(COALESCE(ultima_entrada,?),?)');
             $conversa->execute([$numero, $mensagem['from'], $data, $departamento, $data, $data]);
             $id = $pdo->lastInsertId();

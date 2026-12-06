@@ -12,7 +12,6 @@ $router->post('/admin/educaconnect/configuracao/assinar', 'Modulos/educaconnect/
 $router->post('/admin/educaconnect/configuracao/qr', 'Modulos/educaconnect/AtendimentoController@parearTeste');
 $router->post('/admin/educaconnect/configuracao/zapi', 'Modulos/educaconnect/AtendimentoController@salvarZapi');
 $router->post('/admin/educaconnect/configuracao/zapi/desativar', 'Modulos/educaconnect/AtendimentoController@desativarZapi');
-$router->post('/admin/educaconnect/configuracao/webhook', 'Modulos/educaconnect/AtendimentoController@registrarWebhookZapi');
 $router->post('/admin/educaconnect/transferir', 'Modulos/educaconnect/AtendimentoController@transferir');
 $router->post('/admin/educaconnect/assumir/concluir', 'Modulos/educaconnect/AtendimentoController@concluir');
 $router->post('/admin/educaconnect/configuracao/cadastro', 'Modulos/educaconnect/AtendimentoController@concluirCadastro');

@@ -146,18 +146,41 @@ $nomeContato = $chatAberto
         </div>
 
         <div class="flex-1 overflow-y-auto">
-            <?php if (!$conversas): ?>
+            <?php if (!$conversas):
+                $canalOk = !empty($ec_canal_ok);
+                $totalConversas = (int) ($ec_total_conversas ?? 0);
+                ?>
                 <div class="px-6 py-14 text-center">
                     <i class="fa-solid fa-inbox text-4xl text-gray-300 mb-4" aria-hidden="true"></i>
-                    <p class="text-gray-700 font-medium">Nenhuma conversa nos seus departamentos</p>
-                    <p class="text-sm text-gray-500 mt-2">
-                        Configure o WhatsApp e vincule administradores à equipe para começar a atender.
-                    </p>
-                    <a href="<?= URL ?>/admin/educaconnect/configuracao"
-                       class="inline-flex items-center mt-5 px-4 py-2.5 bg-primary text-primary rounded-lg text-sm font-semibold hover:opacity-90 transition-colors shadow-sm">
-                        <i class="fa-solid fa-gear mr-2" aria-hidden="true"></i>
-                        Ir para configuração
-                    </a>
+                    <p class="text-gray-700 font-medium">Nenhuma conversa ainda</p>
+                    <?php if (!$canalOk): ?>
+                        <p class="text-sm text-gray-500 mt-2">
+                            Configure o WhatsApp Web (uazapi), cole a URL do webhook no painel e pareie o QR.
+                        </p>
+                        <a href="<?= URL ?>/admin/educaconnect/configuracao"
+                           class="inline-flex items-center mt-5 px-4 py-2.5 bg-primary text-primary rounded-lg text-sm font-semibold hover:opacity-90 transition-colors shadow-sm">
+                            <i class="fa-solid fa-gear mr-2" aria-hidden="true"></i>
+                            Ir para configuração
+                        </a>
+                    <?php elseif ($totalConversas > 0): ?>
+                        <p class="text-sm text-gray-500 mt-2">
+                            Há conversas na escola, mas nenhuma nos seus departamentos. Inclua seu usuário na equipe em Configuração.
+                        </p>
+                        <a href="<?= URL ?>/admin/educaconnect/configuracao"
+                           class="inline-flex items-center mt-5 px-4 py-2.5 bg-primary text-primary rounded-lg text-sm font-semibold hover:opacity-90 transition-colors shadow-sm">
+                            <i class="fa-solid fa-user-plus mr-2" aria-hidden="true"></i>
+                            Ajustar equipe
+                        </a>
+                    <?php else: ?>
+                        <p class="text-sm text-gray-500 mt-2">
+                            WhatsApp configurado. Envie uma mensagem de teste para o número conectado — a conversa aparece aqui ao chegar o webhook.
+                        </p>
+                        <a href="<?= URL ?>/admin/educaconnect/configuracao"
+                           class="inline-flex items-center mt-5 px-4 py-2.5 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 transition-colors">
+                            <i class="fa-solid fa-qrcode mr-2 text-gray-500" aria-hidden="true"></i>
+                            Conferir conexão / webhook
+                        </a>
+                    <?php endif; ?>
                 </div>
             <?php else: ?>
                 <ul class="divide-y divide-gray-100">

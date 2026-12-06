@@ -26,14 +26,28 @@ final class AtendimentoController extends AdminBaseController
         if (!$this->autorizado('visualizar')) {
             return;
         }
+        $usuarioId = (int) $this->auth->getUser()['id'];
+        $this->garantirEquipePadrao($usuarioId);
         $antesConversa = max(0, (int) ($_GET['antes_conversa'] ?? 0));
-        $conversas = $this->db->fetchAll('SELECT c.id,c.numero_meta,c.contato,c.estado,d.nome AS departamento FROM ec_conversas c JOIN ec_departamentos d ON d.id=c.departamento_id JOIN ec_equipe e ON e.departamento_id=d.id WHERE e.usuario_id=:usuario AND (:primeira=1 OR c.id<:antes) ORDER BY c.id DESC LIMIT 101', ['primeira' => (int) ($antesConversa === 0), 'antes' => $antesConversa, 'usuario' => $this->auth->getUser()['id']]);
+        $conversas = $this->db->fetchAll('SELECT c.id,c.numero_meta,c.contato,c.estado,d.nome AS departamento FROM ec_conversas c JOIN ec_departamentos d ON d.id=c.departamento_id JOIN ec_equipe e ON e.departamento_id=d.id WHERE e.usuario_id=:usuario AND (:primeira=1 OR c.id<:antes) ORDER BY c.id DESC LIMIT 101', ['primeira' => (int) ($antesConversa === 0), 'antes' => $antesConversa, 'usuario' => $usuarioId]);
         $selecionada = (int) ($_GET['conversa'] ?? 0);
         $antes = max(0, (int) ($_GET['antes'] ?? 0));
-        $mensagens = $this->db->fetchAll('SELECT m.id,m.tipo,m.direcao,m.conteudo,m.estado,m.criada_em FROM ec_mensagens m JOIN ec_conversas c ON c.id=m.conversa_id JOIN ec_equipe e ON e.departamento_id=c.departamento_id WHERE c.id=:conversa AND e.usuario_id=:usuario AND (:primeira=1 OR m.id<:antes) ORDER BY m.id DESC LIMIT 101', ['primeira' => (int) ($antes === 0), 'antes' => $antes, 'conversa' => $selecionada, 'usuario' => $this->auth->getUser()['id']]);
-        $atendimento = $selecionada ? $this->db->fetch('SELECT c.departamento_id,c.versao,c.estado,c.atendente_id,c.numero_meta,c.contato,d.nome AS departamento,ct.nome,ct.mercado,ct.usuario_vinculado FROM ec_conversas c JOIN ec_departamentos d ON d.id=c.departamento_id LEFT JOIN ec_contatos ct ON ct.telefone=c.contato JOIN ec_equipe e ON e.departamento_id=c.departamento_id WHERE c.id=? AND e.usuario_id=?', [$selecionada,$this->auth->getUser()['id']]) : null;
+        $mensagens = $this->db->fetchAll('SELECT m.id,m.tipo,m.direcao,m.conteudo,m.estado,m.criada_em FROM ec_mensagens m JOIN ec_conversas c ON c.id=m.conversa_id JOIN ec_equipe e ON e.departamento_id=c.departamento_id WHERE c.id=:conversa AND e.usuario_id=:usuario AND (:primeira=1 OR m.id<:antes) ORDER BY m.id DESC LIMIT 101', ['primeira' => (int) ($antes === 0), 'antes' => $antes, 'conversa' => $selecionada, 'usuario' => $usuarioId]);
+        $atendimento = $selecionada ? $this->db->fetch('SELECT c.departamento_id,c.versao,c.estado,c.atendente_id,c.numero_meta,c.contato,d.nome AS departamento,ct.nome,ct.mercado,ct.usuario_vinculado FROM ec_conversas c JOIN ec_departamentos d ON d.id=c.departamento_id LEFT JOIN ec_contatos ct ON ct.telefone=c.contato JOIN ec_equipe e ON e.departamento_id=c.departamento_id WHERE c.id=? AND e.usuario_id=?', [$selecionada, $usuarioId]) : null;
         $destinos = $atendimento ? $this->db->fetchAll('SELECT id,nome FROM ec_departamentos WHERE id<>? ORDER BY nome', [$atendimento['departamento_id']]) : [];
-        $this->tela('index', ['atendimento' => $atendimento, 'destinos' => $destinos, 'maisConversas' => count($conversas) > 100, 'conversas' => array_slice($conversas, 0, 100), 'selecionada' => $selecionada, 'maisAntigas' => count($mensagens) > 100, 'mensagens' => array_reverse(array_slice($mensagens, 0, 100))]);
+        $canalOk = CanalQrTesteService::daEscola((int) TENANT_ID) !== null;
+        $totalConversas = (int) ($this->db->fetch('SELECT COUNT(*) AS total FROM ec_conversas')['total'] ?? 0);
+        $this->tela('index', [
+            'atendimento' => $atendimento,
+            'destinos' => $destinos,
+            'maisConversas' => count($conversas) > 100,
+            'conversas' => array_slice($conversas, 0, 100),
+            'selecionada' => $selecionada,
+            'maisAntigas' => count($mensagens) > 100,
+            'mensagens' => array_reverse(array_slice($mensagens, 0, 100)),
+            'ec_canal_ok' => $canalOk,
+            'ec_total_conversas' => $totalConversas,
+        ]);
     }
 
     public function tempoReal(): void
@@ -108,6 +122,7 @@ final class AtendimentoController extends AdminBaseController
                 (string) ($_POST['token_instancia'] ?? ''),
                 (string) ($_POST['token_admin'] ?? '')
             );
+            $this->garantirEquipePadrao((int) $this->auth->getUser()['id']);
             $this->setFlashMessage('Instância uazapi vinculada a esta escola.', 'success');
         } catch (\RuntimeException $erro) {
             $this->setFlashMessage($erro->getMessage(), 'error');
@@ -122,26 +137,6 @@ final class AtendimentoController extends AdminBaseController
         }
         CanalQrTesteService::desativar((int) TENANT_ID);
         $this->setFlashMessage('Canal uazapi desvinculado desta escola.', 'success');
-        $this->redirect('/admin/educaconnect/configuracao');
-    }
-
-    public function registrarWebhookZapi(): void
-    {
-        if (!$this->mutacao('configurar')) {
-            return;
-        }
-        $canal = CanalQrTesteService::daEscola((int) TENANT_ID);
-        if (!$canal) {
-            $this->setFlashMessage('Cadastre a instância uazapi desta escola antes de enviar o webhook.', 'error');
-            $this->redirect('/admin/educaconnect/configuracao');
-            return;
-        }
-        try {
-            $resultado = $canal->configurarWebhook();
-            $this->setFlashMessage($resultado['mensagem'], $resultado['ok'] ? 'success' : 'error');
-        } catch (\RuntimeException $erro) {
-            $this->setFlashMessage($erro->getMessage(), 'error');
-        }
         $this->redirect('/admin/educaconnect/configuracao');
     }
 
@@ -411,6 +406,41 @@ final class AtendimentoController extends AdminBaseController
             throw $e;
         }
         $this->redirect('/admin/educaconnect/configuracao');
+    }
+
+    /**
+     * Garante departamento padrão e vínculo do admin logado na equipe,
+     * senão a inbox fica vazia mesmo com WhatsApp já configurado.
+     */
+    private function garantirEquipePadrao(int $usuarioId): void
+    {
+        if ($usuarioId < 1) {
+            return;
+        }
+        $pdo = $this->db->getPdo();
+        $naEquipe = $pdo->prepare('SELECT 1 FROM ec_equipe WHERE usuario_id=:usuario LIMIT 1');
+        $naEquipe->execute(['usuario' => $usuarioId]);
+        if (!$naEquipe->fetchColumn()) {
+            $pdo->beginTransaction();
+            try {
+                $pdo->prepare("INSERT INTO ec_departamentos (nome) VALUES ('Atendimento') ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id)")
+                    ->execute();
+                $departamentoId = (int) $pdo->lastInsertId();
+                if ($departamentoId < 1) {
+                    $departamentoId = (int) $pdo->query("SELECT id FROM ec_departamentos WHERE nome='Atendimento' LIMIT 1")->fetchColumn();
+                }
+                if ($departamentoId > 0) {
+                    $pdo->prepare('INSERT INTO ec_equipe (departamento_id,usuario_id) VALUES (:dep,:usuario) ON DUPLICATE KEY UPDATE usuario_id=usuario_id')
+                        ->execute(['dep' => $departamentoId, 'usuario' => $usuarioId]);
+                }
+                $pdo->commit();
+            } catch (\Throwable $e) {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+            }
+        }
+        $pdo->exec('UPDATE ec_conversas SET departamento_id=(SELECT MIN(id) FROM ec_departamentos) WHERE departamento_id IS NULL');
     }
 
     private function tela(string $nome, array $dados): void

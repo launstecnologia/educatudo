@@ -103,7 +103,8 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                 </div>
                 <div>
                     <label class="block text-sm font-medium text-gray-700 mb-2" for="ec-usuario">ID do administrador escolar <span class="text-red-500">*</span></label>
-                    <input id="ec-usuario" name="usuario" required type="number" min="1" class="<?= $campo ?>">
+                    <input id="ec-usuario" name="usuario" required type="number" min="1" class="<?= $campo ?>"
+                           value="<?= (int) ($user['id'] ?? 0) ?>">
                 </div>
                 <div class="md:col-span-2 flex justify-end">
                     <button type="submit"
@@ -191,7 +192,7 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                         <p class="text-sm font-semibold text-gray-900">Webhook de recebimento</p>
                         <p class="text-xs text-gray-500 mt-0.5">
                             <?= $zapiWebhookPronto
-                                ? 'URL completa desta escola — registre na uazapi (eventos messages).'
+                                ? 'Copie esta URL e cole no painel da uazapi (evento messages). Não enviamos webhook pela API.'
                                 : 'Prévia pelo domínio da escola. O token secreto é gerado ao salvar a instância.' ?>
                         </p>
                     </div>
@@ -210,22 +211,8 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                         Domínio atual não é HTTPS — a uazapi precisa de URL pública HTTPS para o webhook.
                     </div>
                 <?php endif; ?>
-                <?php if (!empty($pareamento['webhook']['mensagem'])): ?>
-                    <p class="text-sm <?= !empty($pareamento['webhook']['ok']) ? 'text-green-700' : 'text-amber-800' ?>">
-                        <?= htmlspecialchars((string) $pareamento['webhook']['mensagem']) ?>
-                    </p>
-                <?php endif; ?>
-                <?php if ($zapiWebhookPronto): ?>
-                    <form method="post" action="<?= URL ?>/admin/educaconnect/configuracao/webhook">
-                        <input type="hidden" name="_token" value="<?= htmlspecialchars($csrf_token) ?>">
-                        <button type="submit"
-                                class="inline-flex items-center px-4 py-2.5 bg-primary text-primary rounded-lg text-sm font-semibold hover:opacity-90 transition-colors shadow-sm">
-                            <i class="fa-solid fa-satellite-dish mr-2" aria-hidden="true"></i>
-                            Registrar webhook na uazapi
-                        </button>
-                    </form>
-                <?php else: ?>
-                    <p class="text-xs text-gray-500">Salve a instância para gerar o token e liberar o registro do webhook.</p>
+                <?php if (!$zapiWebhookPronto): ?>
+                    <p class="text-xs text-gray-500">Salve a instância para gerar a URL completa com token.</p>
                 <?php endif; ?>
             </div>
 

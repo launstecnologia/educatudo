@@ -342,28 +342,6 @@ final class CanalQrTesteService implements EnvioMetaInterface
         return str_starts_with($this->webhookUrl(), 'https://');
     }
 
-    /**
-     * @return array{ok:bool,url:string,mensagem:string}
-     */
-    public function configurarWebhook(): array
-    {
-        $url = $this->webhookUrl();
-        if (!str_starts_with($url, 'http://') && !str_starts_with($url, 'https://')) {
-            return ['ok' => false, 'url' => $url, 'mensagem' => 'URL de webhook inválida.'];
-        }
-        $this->requisitar('POST', '/webhook', [
-            'enabled' => true,
-            'url' => $url,
-            'events' => ['messages', 'messages_update', 'connection'],
-            'excludeMessages' => ['wasSentByApi'],
-        ]);
-        return [
-            'ok' => true,
-            'url' => $url,
-            'mensagem' => 'Webhook registrado na uazapi.',
-        ];
-    }
-
     public function autorizarWebhook(?string $tokenQuery, ?string $headerTeste, ?string $authorization = null, ?string $tokenPayload = null): bool
     {
         if (is_string($tokenQuery) && $tokenQuery !== '' && hash_equals($this->webhookSegredo, $tokenQuery)) {
@@ -380,15 +358,9 @@ final class CanalQrTesteService implements EnvioMetaInterface
 
     public function parear(): array
     {
-        try {
-            $webhook = $this->configurarWebhook();
-        } catch (RuntimeException $erro) {
-            $webhook = ['ok' => false, 'url' => $this->webhookUrl(), 'mensagem' => $erro->getMessage()];
-        }
-
         $status = $this->requisitar('GET', '/instance/status');
         if (!empty($status['status']['connected']) || (($status['instance']['status'] ?? '') === 'connected')) {
-            return ['conectado' => true, 'webhook' => $webhook];
+            return ['conectado' => true];
         }
 
         // Inicia QR se ainda não estiver connecting com QR disponível.
@@ -396,20 +368,20 @@ final class CanalQrTesteService implements EnvioMetaInterface
         if ($qr === '') {
             $conexao = $this->requisitar('POST', '/instance/connect', new \stdClass());
             $qr = (string) ($conexao['instance']['qrcode'] ?? $conexao['qrcode'] ?? '');
-            if (!empty($conexao['status']['connected'])) {
-                return ['conectado' => true, 'webhook' => $webhook];
+            if (!empty($conexao['status']['connected']) || !empty($conexao['connected'])) {
+                return ['conectado' => true];
             }
             // Atualiza status para pegar QR fresco.
             if ($qr === '') {
                 $status = $this->requisitar('GET', '/instance/status');
                 $qr = (string) ($status['instance']['qrcode'] ?? '');
                 if (!empty($status['status']['connected'])) {
-                    return ['conectado' => true, 'webhook' => $webhook];
+                    return ['conectado' => true];
                 }
             }
         }
 
-        return ['conectado' => false, 'imagem' => self::imagemQr(['qrcode' => $qr, 'value' => $qr]), 'webhook' => $webhook];
+        return ['conectado' => false, 'imagem' => self::imagemQr(['qrcode' => $qr, 'value' => $qr])];
     }
 
     public static function imagemQr(array $resultado): string
