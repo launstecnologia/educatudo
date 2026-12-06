@@ -33,8 +33,9 @@ final class MasterEducaMailController extends BaseController
         $master = $this->master();
         $cfg = new ConfiguracaoMasterService($master);
         $monitor = new MonitoramentoMasterService($master);
-        $dados = ['aba' => $aba, 'provedor' => $cfg->provedor()];
+        $dados = ['aba' => $aba, 'provedor' => []];
         try {
+            $dados['provedor'] = $cfg->provedor();
             switch ($aba) {
                 case 'provedor':
                     $dados['credenciais'] = $cfg->credenciaisAtivas();
