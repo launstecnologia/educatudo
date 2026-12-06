@@ -15,7 +15,7 @@ final class EducaConnectMysqlTest extends TestCase
         $servidor = new PDO('mysql:host=mysql', 'root', getenv('EDUCACONNECT_SENHA_TESTE'), [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
         $bases = [];
         $conexoes = [];
-        $nome = '2026_12_04_educaconnect';
+        $nome = '2026_12_06_educaconnect';
         try {
             foreach (['master','a','b'] as $papel) {
                 $base = $prefixo . '_' . $papel;
@@ -27,7 +27,7 @@ final class EducaConnectMysqlTest extends TestCase
             $master->exec('CREATE TABLE migrations_escolas (escola_id INT, migration_name VARCHAR(255), PRIMARY KEY(escola_id,migration_name))');
             Migrations::runMasterMigrationsSelected($master, [$nome . '_master.sql']);
             foreach (['a'=>1,'b'=>2] as $papel => $id) {
-                Migrations::runTenantMigrationsSelected($master, $conexoes[$papel], $id, [$nome . '.sql', '2026_12_05_educaconnect_transferencias.sql']);
+                Migrations::runTenantMigrationsSelected($master, $conexoes[$papel], $id, [$nome . '.sql']);
             }
             $entrada = ['id'=>'wamid.X', 'from'=>'55110000', 'timestamp'=>'1780000000', 'type'=>'text', 'text'=>['body'=>'Teste fictício']];
             RecepcaoService::receberMensagem($conexoes['a'], '123', $entrada);
@@ -116,12 +116,6 @@ final class EducaConnectMysqlTest extends TestCase
             self::assertEquals(1, $conexoes['b']->query("SELECT COUNT(*) FROM ec_mensagens WHERE numero_meta='456'")->fetchColumn());
             self::assertEquals(0, $conexoes['a']->query("SELECT COUNT(*) FROM ec_mensagens WHERE numero_meta='456'")->fetchColumn());
             foreach ($conexoes as $papel => $pdo) {
-                if ($papel !== 'master') {
-                    $reverter = dirname(__DIR__, 2) . '/database/migrations/2026_12_05_educaconnect_transferencias_rollback.sql';
-                    foreach (Migrations::splitSqlStatements(file_get_contents($reverter)) as $sql) {
-                        $pdo->exec($sql);
-                    }
-                }
                 $arquivo = $nome . ($papel === 'master' ? '_master' : '') . '_rollback.sql';
                 foreach (Migrations::splitSqlStatements(file_get_contents(dirname(__DIR__, 2) . '/database/migrations/' . $arquivo)) as $sql) {
                     $pdo->exec($sql);

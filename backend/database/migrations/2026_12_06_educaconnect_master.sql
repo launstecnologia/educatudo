@@ -1,3 +1,4 @@
+-- EducaConnect no banco master: números vinculados, fila de webhooks e cota de números.
 CREATE TABLE IF NOT EXISTS ec_ativos (
     tipo VARCHAR(32) NOT NULL,
     identificador VARCHAR(64) NOT NULL,
@@ -17,4 +18,9 @@ CREATE TABLE IF NOT EXISTS ec_eventos_recebidos (
     tentativas INT UNSIGNED NOT NULL DEFAULT 0,
     disponivel_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     KEY fila (estado, disponivel_em, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS ec_quotas (
+    escola_id INT UNSIGNED PRIMARY KEY,
+    max_numeros INT UNSIGNED NOT NULL DEFAULT 10
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

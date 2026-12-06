@@ -5,7 +5,7 @@ O módulo está desligado por padrão. A entrega atual cobre vinculação manual
 ## Preparar um ambiente de homologação
 
 1. Regenerar o autoload do Composer após instalar esta versão. Conferir extensões PDO MySQL, cURL, mbstring e sodium no PHP CLI e no PHP-FPM.
-2. No painel de migrations, aplicar a migration Master e a migration da escola com prefixo `2026_12_04_educaconnect`. Em seguida, aplicar a migration de tenant `2026_12_05_educaconnect_transferencias.sql`. Usar uma escola de teste. O rollback de cada migration remove suas tabelas e seus dados.
+2. No painel de migrations, aplicar `2026_12_06_educaconnect_master.sql` no master e `2026_12_06_educaconnect.sql` na escola de teste. O rollback de cada uma remove as tabelas do EducaConnect e os dados.
 3. Configurar no ambiente do PHP-FPM e dos workers os valores abaixo. A chave de proteção precisa ser a mesma nos dois processos. Preservá-la no gerenciador de segredos para que backups continuem recuperáveis.
 
 | Variável | Valor |
