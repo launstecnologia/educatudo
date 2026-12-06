@@ -140,37 +140,77 @@ $avatarHtml = static function (string $titulo, string $foto, string $tamanho = '
 #ec-composer {
     background: #f0f2f5;
 }
-.ec-bolha-saida {
-    background: #d9fdd3;
+#ec-historico {
+    display: block;
+    width: 100%;
+}
+.ec-linha {
+    display: block;
+    width: 100%;
+    margin: 0 0 0.4rem;
+    overflow: hidden; /* contém o float */
 }
 .ec-bolha {
-    width: fit-content;
-    max-width: min(78%, 26rem);
-    border-radius: 0.75rem;
+    display: inline-block;
+    float: left;
+    clear: both;
+    max-width: 75%;
+    width: auto;
+    min-width: 0;
+    box-sizing: border-box;
+    padding: 0.35rem 0.55rem 0.25rem;
+    border-radius: 0.55rem 0.55rem 0.55rem 0.15rem;
+    text-align: left;
+    box-shadow: 0 1px 0.5px rgba(11, 20, 26, 0.13);
+    vertical-align: top;
 }
-.ec-bolha-entrada {
-    border-top-left-radius: 0.25rem;
+.ec-linha-saida .ec-bolha {
+    float: right;
+    clear: both;
+    background: #d9fdd3;
+    border-radius: 0.55rem 0.55rem 0.15rem 0.55rem;
 }
-.ec-bolha-saida {
-    border-top-right-radius: 0.25rem;
+.ec-linha-entrada .ec-bolha {
+    float: left;
+    clear: both;
+    background: #fff;
+}
+.ec-autor {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #008069;
+    margin: 0 0 0.1rem;
+    text-align: left;
+}
+.ec-texto {
+    margin: 0;
+    font-size: 0.875rem;
+    line-height: 1.35;
+    color: #111b21;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    text-align: left;
 }
 .ec-meta-hora {
-    font-size: 0.65rem;
-    line-height: 1;
-    opacity: 0.85;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.2rem;
+    margin: 0.15rem 0 0;
+    float: right;
+    margin-left: 0.55rem;
+    font-size: 0.68rem;
+    line-height: 1.15;
+    color: #667781;
+    white-space: nowrap;
 }
 .ec-ticks {
-    font-size: 0.72rem;
-    margin-left: 0.15rem;
+    font-size: 0.78rem;
 }
 .ec-ticks-ok { color: #667781; }
 .ec-ticks-lidas { color: #53bdeb; }
 .ec-ticks-erro { color: #e53935; }
-#ec-historico {
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-}
 @media (min-width: 768px) {
     #ec-lista {
         width: 24rem;
@@ -440,10 +480,10 @@ $avatarHtml = static function (string $titulo, string $foto, string $tamanho = '
                             $hora = $formatarHora($item['criada_em'] ?? null);
                             $ticksHtml = $ticksEstadoMsg((string) ($item['estado'] ?? ''), $entrada);
                             ?>
-                            <div class="flex <?= $entrada ? 'justify-start' : 'justify-end' ?>">
-                                <div class="ec-bolha px-3 py-1.5 shadow-sm <?= $entrada ? 'bg-white ec-bolha-entrada' : 'ec-bolha-saida' ?>">
+                            <div class="ec-linha <?= $entrada ? 'ec-linha-entrada' : 'ec-linha-saida' ?>">
+                                <div class="ec-bolha">
                                     <?php if (!$entrada && $autorNome !== ''): ?>
-                                        <p class="text-xs font-semibold text-teal-700 mb-0.5"><?= htmlspecialchars($autorNome) ?></p>
+                                        <p class="ec-autor"><?= htmlspecialchars($autorNome) ?></p>
                                     <?php endif; ?>
                                     <?php if ($tipo === 'image'): ?>
                                         <a href="<?= htmlspecialchars($urlAnexo) ?>" target="_blank" rel="noopener" class="block">
@@ -467,17 +507,15 @@ $avatarHtml = static function (string $titulo, string $foto, string $tamanho = '
                                     <?php endif; ?>
 
                                     <?php if ($corpo !== '' && $corpo !== 'Anexo'): ?>
-                                        <p class="text-sm text-gray-900 whitespace-pre-wrap break-words <?= in_array($tipo, ['image', 'audio', 'video', 'document'], true) ? 'mt-2' : '' ?>">
-                                            <?= htmlspecialchars($corpo) ?>
-                                        </p>
+                                        <p class="ec-texto<?= in_array($tipo, ['image', 'audio', 'video', 'document'], true) ? ' mt-2' : '' ?>"><?= htmlspecialchars($corpo) ?></p>
                                     <?php elseif ($tipo === 'text'): ?>
-                                        <p class="text-sm text-gray-900 whitespace-pre-wrap break-words"><?= htmlspecialchars($corpo !== '' ? $corpo : (string) $tipo) ?></p>
+                                        <p class="ec-texto"><?= htmlspecialchars($corpo !== '' ? $corpo : (string) $tipo) ?></p>
                                     <?php endif; ?>
 
-                                    <div class="ec-meta-hora mt-0.5 flex items-center justify-end gap-1 text-gray-600">
+                                    <span class="ec-meta-hora">
                                         <?php if ($hora !== ''): ?><span><?= htmlspecialchars($hora) ?></span><?php endif; ?>
                                         <?php if ($ticksHtml !== ''): ?><?= $ticksHtml ?><?php endif; ?>
-                                    </div>
+                                    </span>
                                 </div>
                             </div>
                         <?php endforeach; ?>
@@ -613,6 +651,38 @@ $avatarHtml = static function (string $titulo, string $foto, string $tamanho = '
         crypto.getRandomValues(bytes);
         return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
     }
+
+    let enviandoTexto = false;
+    const formTexto = document.getElementById('ec-form-texto');
+    formTexto?.addEventListener('submit', (evento) => {
+        if (enviandoTexto) {
+            evento.preventDefault();
+            return;
+        }
+        enviandoTexto = true;
+        encerrado = true; // pausa polling/WS durante o POST
+        const botao = document.getElementById('ec-btn-enviar');
+        const area = document.getElementById('ec-resposta');
+        if (botao) {
+            botao.disabled = true;
+            botao.classList.add('opacity-60', 'pointer-events-none');
+        }
+        if (area) area.setAttribute('readonly', 'readonly');
+    });
+
+    document.querySelector('#ec-nova-conversa form')?.addEventListener('submit', (evento) => {
+        const form = evento.currentTarget;
+        if (form.dataset.enviando === '1') {
+            evento.preventDefault();
+            return;
+        }
+        form.dataset.enviando = '1';
+        encerrado = true;
+        form.querySelectorAll('button[type="submit"]').forEach((b) => {
+            b.disabled = true;
+            b.classList.add('opacity-60');
+        });
+    });
 
     function statusMidia(texto, erro = false) {
         const el = document.getElementById('ec-status-midia');
@@ -766,15 +836,20 @@ $avatarHtml = static function (string $titulo, string $foto, string $tamanho = '
 
     let ocupado = false, repetir = false, encerrado = false, socket, timer;
     async function atualizar() {
+        if (encerrado || enviandoTexto || document.hidden) return;
         if (ocupado) { repetir = true; return; }
         ocupado = true;
         try {
-            const resposta = await fetch(location.href, { cache: 'no-store' });
+            const resposta = await fetch(location.href, { cache: 'no-store', credentials: 'same-origin' });
             if (!resposta.ok || resposta.redirected) { location.reload(); return; }
             const doc = new DOMParser().parseFromString(await resposta.text(), 'text/html');
             const lista = doc.getElementById('ec-lista');
             if (!lista) { location.reload(); return; }
+            // Preserva formulário "Nova" aberto e o texto digitado no composer.
+            const novaAberta = !document.getElementById('ec-nova-conversa')?.classList.contains('hidden');
+            const rascunho = document.getElementById('ec-resposta')?.value ?? '';
             document.getElementById('ec-lista').replaceChildren(...lista.childNodes);
+            if (novaAberta) document.getElementById('ec-nova-conversa')?.classList.remove('hidden');
             const atual = document.getElementById('ec-historico');
             const novo = doc.getElementById('ec-historico');
             if (atual && !novo) { location.reload(); return; }
@@ -783,8 +858,10 @@ $avatarHtml = static function (string $titulo, string $foto, string $tamanho = '
                 const caixa = atual.parentElement;
                 if (caixa) caixa.scrollTop = caixa.scrollHeight;
             }
+            const area = document.getElementById('ec-resposta');
+            if (area && rascunho !== '' && area.value === '') area.value = rascunho;
         } catch { /* A próxima reconexão ou consulta recupera a lista. */ }
-        finally { ocupado = false; if (repetir) { repetir = false; atualizar(); } }
+        finally { ocupado = false; if (repetir && !encerrado && !enviandoTexto) { repetir = false; atualizar(); } }
     }
     let comWebsocket = false;
     async function conectar() {

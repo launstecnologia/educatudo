@@ -319,7 +319,8 @@ final class AtendimentoController extends AdminBaseController
             $this->json(['erro' => 'Confira o atendimento atribuído, o texto e a janela de 24 horas.'], 422);
             return;
         }
-        $this->despacharPendenteDoCanalQr();
+        // Não espera a uazapi na request (evita freeze e reenvio). Despacha após responder.
+        $this->agendarDespachoQrAposResposta();
         $this->redirect('/admin/educaconnect?conversa=' . $id);
     }
 
@@ -355,28 +356,38 @@ final class AtendimentoController extends AdminBaseController
             $this->redirect('/admin/educaconnect');
             return;
         }
-        try {
-            $servico->despachar($canal->identificador(), '', $canal);
-        } catch (\Throwable $erro) {
-            $this->setFlashMessage('Conversa aberta, mas o envio falhou. Tente reenviar na conversa.', 'error');
-            $this->redirect('/admin/educaconnect?conversa=' . $id);
-            return;
-        }
-        $this->setFlashMessage('Mensagem enviada para o número informado.', 'success');
+        $this->setFlashMessage('Conversa aberta. A mensagem será enviada em instantes.', 'success');
+        $this->agendarDespachoQrAposResposta();
         $this->redirect('/admin/educaconnect?conversa=' . $id);
     }
 
-    private function despacharPendenteDoCanalQr(): void
+    /** Despacha a fila uazapi só depois de devolver a resposta HTTP (sem travar o navegador). */
+    private function agendarDespachoQrAposResposta(): void
     {
-        $canal = CanalQrTesteService::daEscola((int) TENANT_ID);
-        if (!$canal) {
-            return;
-        }
-        try {
-            (new RespostaService($this->db->getPdo()))->despachar($canal->identificador(), '', $canal);
-        } catch (\Throwable $erro) {
-            // Cron segue tentando; não bloqueia a UX do composer.
-        }
+        $escola = (int) TENANT_ID;
+        $pdo = $this->db->getPdo();
+        register_shutdown_function(static function () use ($escola, $pdo): void {
+            if ($escola < 1) {
+                return;
+            }
+            try {
+                if (function_exists('fastcgi_finish_request')) {
+                    @fastcgi_finish_request();
+                }
+                $canal = CanalQrTesteService::daEscola($escola);
+                if (!$canal) {
+                    return;
+                }
+                $servico = new RespostaService($pdo);
+                for ($i = 0; $i < 5; ++$i) {
+                    if (!$servico->despachar($canal->identificador(), '', $canal)) {
+                        break;
+                    }
+                }
+            } catch (\Throwable $erro) {
+                // Cron educaconnect_enviar segue cobrindo falhas.
+            }
+        });
     }
 
     public function assinar(): void
