@@ -12,7 +12,7 @@
  *                                                   roda um job (processo separado, iniciado pelo dispatcher)
  *
  * Cada job roda em processo próprio, com trava por job (não sobrepõe), timeout e status gravado
- * em cron_jobs. Cada disparo também gera uma linha em cron_execucoes (histórico, em Master > Crons > Logs).
+ * em cron_jobs. Cada disparo também gera uma linha em cron_jobs_execucoes (histórico, em Master > Crons > Logs).
  * O dispatcher não espera os jobs terminarem, então um job longo não atrasa os outros.
  */
 
@@ -39,7 +39,7 @@ function cronAgendadosLog(string $mensagem): void
 }
 
 /**
- * Roda um job e grava o resultado (cron_jobs e cron_execucoes). Retorna código de saída do dispatcher.
+ * Roda um job e grava o resultado (cron_jobs e cron_jobs_execucoes). Retorna código de saída do dispatcher.
  */
 function cronAgendadosExecutarJob(int $id, string $motivo = 'agendado'): int
 {

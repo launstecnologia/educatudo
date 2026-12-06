@@ -4,6 +4,7 @@
  */
 namespace App\Painel\Master\Services;
 
+use App\Infra\Services\CronExecucaoService;
 
 class MasterFilaIaService
 {

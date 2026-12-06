@@ -74,7 +74,7 @@ $badgeMotivo = static function (?string $motivo): string {
 
     <?php if ($historico === null): ?>
         <div class="px-5 py-8 text-sm text-amber-900">
-            O histórico ainda não existe no master. Rode a migration <code class="bg-amber-100 px-1 rounded">2026_12_06_cron_execucoes_master.sql</code> em Migrations.
+            O histórico ainda não existe no master. Rode a migration <code class="bg-amber-100 px-1 rounded">2026_12_06_cron_jobs_execucoes_master.sql</code> em Migrations.
         </div>
     <?php elseif ($historico === []): ?>
         <div class="px-5 py-8 text-center text-sm text-slate-500">

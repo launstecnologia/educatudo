@@ -473,7 +473,7 @@ final class CronJobService
         }
         try {
             $pdo->prepare(
-                'INSERT INTO cron_execucoes (cron_job_id, script, motivo, inicio, status)
+                'INSERT INTO cron_jobs_execucoes (cron_job_id, script, motivo, inicio, status)
                  VALUES (:id, :script, :motivo, :inicio, \'rodando\')'
             )->execute([
                 'id' => $id,
@@ -501,7 +501,7 @@ final class CronJobService
         }
         try {
             $pdo->prepare(
-                'UPDATE cron_execucoes SET fim = :fim, status = :status, codigo_saida = :codigo WHERE id = :id'
+                'UPDATE cron_jobs_execucoes SET fim = :fim, status = :status, codigo_saida = :codigo WHERE id = :id'
             )->execute([
                 'fim' => self::agora(),
                 'status' => $status,
@@ -520,13 +520,13 @@ final class CronJobService
         if (!$pdo) {
             return;
         }
-        $st = $pdo->prepare('SELECT id FROM cron_execucoes WHERE cron_job_id = :id ORDER BY id DESC LIMIT 1 OFFSET :manter');
+        $st = $pdo->prepare('SELECT id FROM cron_jobs_execucoes WHERE cron_job_id = :id ORDER BY id DESC LIMIT 1 OFFSET :manter');
         $st->bindValue('id', $id, \PDO::PARAM_INT);
         $st->bindValue('manter', self::HISTORICO_MANTER, \PDO::PARAM_INT);
         $st->execute();
         $corte = $st->fetchColumn();
         if ($corte !== false) {
-            $pdo->prepare('DELETE FROM cron_execucoes WHERE cron_job_id = :id AND id <= :corte')
+            $pdo->prepare('DELETE FROM cron_jobs_execucoes WHERE cron_job_id = :id AND id <= :corte')
                 ->execute(['id' => $id, 'corte' => (int) $corte]);
         }
     }
@@ -544,7 +544,7 @@ final class CronJobService
             return null;
         }
         try {
-            $st = $pdo->prepare('SELECT * FROM cron_execucoes WHERE cron_job_id = :id ORDER BY id DESC LIMIT :limite');
+            $st = $pdo->prepare('SELECT * FROM cron_jobs_execucoes WHERE cron_job_id = :id ORDER BY id DESC LIMIT :limite');
             $st->bindValue('id', $id, \PDO::PARAM_INT);
             $st->bindValue('limite', $limite, \PDO::PARAM_INT);
             $st->execute();

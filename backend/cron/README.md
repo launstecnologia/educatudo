@@ -319,12 +319,12 @@ Um único cron no servidor dispara tudo, a cada minuto:
 - Job sem expressão só roda por "Executar agora".
 - **Adicionar:** escolhe um script de `cron/` que ainda não tem agendamento. Entra desligado, a não ser que "Ligar ao cadastrar" esteja marcado. `index.php`, `executar_agendados.php` e `restore.php` não aparecem na lista.
 - **Excluir:** remove só o agendamento da tabela. O arquivo do script continua no servidor e pode ser cadastrado de novo. Não exclui enquanto o script estiver rodando. Também apaga o histórico de execuções dele.
-- **Ver logs** (Master > Crons > Ver logs): mostra as últimas 30 execuções (início, fim, duração, se foi agendado ou manual, status e código de saída) e as últimas 200 linhas do log do script, `storage/logs/cron_<nome>.log`. O histórico fica na tabela `cron_execucoes` (migration `2026_12_06_cron_execucoes_master.sql`), com no máximo 200 execuções por cron.
+- **Ver logs** (Master > Crons > Ver logs): mostra as últimas 30 execuções (início, fim, duração, se foi agendado ou manual, status e código de saída) e as últimas 200 linhas do log do script, `storage/logs/cron_<nome>.log`. O histórico fica na tabela `cron_jobs_execucoes` (migration `2026_12_06_cron_jobs_execucoes_master.sql`), com no máximo 200 execuções por cron.
 - Se um disparo não aparece no histórico, o dispatcher não rodou naquele minuto: confira o crontab do servidor e o log `storage/logs/executar_agendados.log`.
 - Requer a função `exec()` habilitada no PHP do servidor.
 
 **Migração do crontab (fazer uma vez):**
-1. Aplicar as migrations `2026_12_06_cron_jobs_master.sql` e `2026_12_06_cron_execucoes_master.sql` em Master > Migrations.
+1. Aplicar as migrations `2026_12_06_cron_jobs_master.sql` e `2026_12_06_cron_jobs_execucoes_master.sql` em Master > Migrations.
 2. Conferir na tela Crons a expressão de cada script contra o crontab atual do servidor. Os scripts `bancario_fila`, `educaconnect_enviar`, `educaconnect_receber`, `backup` e `send_metrics` não têm horário documentado: preencha antes de tirar as linhas antigas.
 3. Adicionar a linha do `executar_agendados.php` e **remover** as linhas antigas dos demais scripts. Manter as duas ao mesmo tempo faz o script rodar em dobro.
 
