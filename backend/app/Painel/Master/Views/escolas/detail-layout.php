@@ -10,7 +10,7 @@ $sections = [
     ['id' => 'alunos', 'url' => 'alunos', 'label' => 'Alunos', 'desc' => 'Consultar, trocar e-mail e senha, turmas e créditos.', 'icon' => '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/>'],
     ['id' => 'modulos', 'url' => 'modulos', 'label' => 'Módulos', 'desc' => 'Ativar ou desativar funcionalidades.', 'icon' => '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zm10 0a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zm10 0a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/>'],
     ['id' => 'aplicativos', 'url' => 'aplicativos', 'label' => 'App Educa', 'desc' => 'Autorizar o app multi-escola dos responsáveis e liberar funcionalidades.', 'icon' => '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"/>'],
-    ['id' => 'creditos', 'url' => 'creditos', 'label' => 'TudiCoins', 'desc' => 'Planos, pacotes e saldo de TudiCoins.', 'icon' => '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>'],
+    ['id' => 'creditos', 'url' => 'creditos', 'label' => 'TudiCoins', 'desc' => 'Plano, cortesias, cota mensal, preços e saldo.', 'pagina_cheia' => true, 'icon' => '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>'],
     ['id' => 'layout', 'url' => 'layout', 'label' => 'Layout', 'desc' => 'Cores, logos e aparência da escola.', 'icon' => '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01"/>'],
     ['id' => 'sliders', 'url' => 'sliders', 'label' => 'Sliders', 'desc' => 'Banners e carrosséis do portal.', 'icon' => '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="1.5"/><circle cx="16" cy="12" r="1.5"/><circle cx="10" cy="18" r="1.5"/>'],
     ['id' => 'links-uteis', 'url' => 'links-uteis', 'label' => 'Links Úteis', 'desc' => 'Links rápidos exibidos aos usuários.', 'icon' => '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 015.656 0l1.414 1.414a4 4 0 010 5.656l-1.414 1.414a4 4 0 01-5.656 0M10.172 13.828a4 4 0 01-5.656 0L3.102 12.414a4 4 0 010-5.656L4.516 5.344a4 4 0 015.656 0"/>'],
@@ -60,9 +60,9 @@ $sections = [
 <?php
 $backUrl = URL . '/master/escolas/' . $escola['id'] . '/detalhes';
 $escolaBasePath = '/master/escolas/' . $escola['id'] . '/';
-$paginasCheias = ['visao-geral', 'provas-ao-vivo'];
+$paginasCheias = ['visao-geral', 'provas-ao-vivo', 'creditos'];
 $hasOffcanvasContent = !in_array($current_section, $paginasCheias, true);
-$esconderGradeCards = ($current_section === 'provas-ao-vivo');
+$esconderGradeCards = in_array($current_section, $paginasCheias, true) && $current_section !== 'visao-geral';
 $currentLabel = 'Visão Geral';
 foreach ($sections as $s) {
     if ($s['id'] === $current_section) {

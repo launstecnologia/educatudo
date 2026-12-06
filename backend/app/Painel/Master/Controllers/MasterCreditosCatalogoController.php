@@ -2,7 +2,7 @@
 
 namespace App\Painel\Master\Controllers;
 /**
- * Catálogos Master: tabelas de custo por módulo, pacotes e planos (mensalidade).
+ * Catálogos Master: tabelas de custo por módulo, pacotes e planos da escola (cota mensal B2B).
  */
 
 
@@ -10,6 +10,7 @@ use App\Core\BaseController;
 use App\Core\CreditosDecimalHelper;
 use App\Core\CreditosModuleRegistry;
 use App\Core\Database;
+use App\Painel\Master\Services\MasterPlanoEscolaService;
 
 if (!class_exists(__NAMESPACE__ . '\\MasterCreditosCatalogoController', false)) {
 
@@ -389,34 +390,130 @@ class MasterCreditosCatalogoController extends BaseController
         exit;
     }
 
-    /* ---------- Planos catálogo ---------- */
+    /* ---------- Planos da escola (B2B) ---------- */
 
     public function planosIndex()
     {
         $this->requireMaster();
-        header('Location: ' . URL . '/master/creditos-catalogo/tabelas');
-        exit;
+        $lista = [];
+        $tabelas = [];
+        $erro = null;
+        if (!MasterPlanoEscolaService::disponivel()) {
+            $erro = 'Execute a migration 2026_12_06_tudicoins_planos_cortesias_master.sql no banco master.';
+        } else {
+            try {
+                $lista = MasterPlanoEscolaService::listar();
+                $tabelas = Database::getInstance()->fetchAll('SELECT id, nome, ativo FROM creditos_tabela_custo ORDER BY nome');
+            } catch (\Throwable $e) {
+                $erro = 'Não foi possível carregar os planos: ' . $e->getMessage();
+            }
+        }
+        $this->viewWithLayout('master', 'master/creditos_catalogo/planos_index', [
+            'title'        => 'Planos da escola - Master',
+            'page_title'   => 'Planos da escola (catálogo)',
+            'current_page' => 'creditos_catalogo_planos',
+            'master_nome'  => $_SESSION['master_user_nome'] ?? 'Admin',
+            'lista'        => $lista,
+            'tabelas'      => $tabelas,
+            'erro_tabela'  => $erro,
+            'csrf_token'   => $this->generateCsrfToken(),
+            'flash'        => $this->getFlashMessage(),
+        ]);
     }
 
     public function planoDados($id)
     {
         $this->requireMaster();
-        header('Content-Type: application/json; charset=utf-8');
-        echo json_encode(['success' => false, 'error' => 'Planos do catálogo foram removidos da UI.'], JSON_UNESCAPED_UNICODE);
-        exit;
+        $id = (int) $id;
+        try {
+            $row = MasterPlanoEscolaService::buscar($id);
+        } catch (\Throwable $e) {
+            $this->jsonOut(['success' => false, 'error' => 'Catálogo indisponível.']);
+        }
+        if (!$row) {
+            $this->jsonOut(['success' => false, 'error' => 'Plano não encontrado.']);
+        }
+        $cotas = [];
+        foreach (MasterPlanoEscolaService::CAMPOS_COTA as $campo) {
+            $cotas[$campo] = CreditosDecimalHelper::formatInput(CreditosDecimalHelper::fromScalar($row[$campo] ?? 0, 0.0));
+        }
+        $this->jsonOut([
+            'success' => true,
+            'item' => array_merge($cotas, [
+                'id' => (int) $row['id'],
+                'nome' => (string) ($row['nome'] ?? ''),
+                'descricao' => (string) ($row['descricao'] ?? ''),
+                'modo_pool' => !empty($row['modo_pool']) ? 1 : 0,
+                'tabela_custo_id' => (int) ($row['tabela_custo_id'] ?? 0),
+                'ativo' => !empty($row['ativo']) ? 1 : 0,
+            ]),
+        ]);
     }
 
     public function planoSalvar()
     {
         $this->requireMaster();
-        header('Location: ' . URL . '/master/creditos-catalogo/tabelas');
+        $wantsJson = $this->wantsJsonResponse();
+        if (!$this->verifyCsrfToken($_POST['_token'] ?? '')) {
+            if ($wantsJson) {
+                $this->jsonOut(['success' => false, 'error' => 'Sessão expirada. Recarregue a página.']);
+            }
+            $this->setFlashMessage('Sessão expirada. Recarregue a página e tente novamente.', 'error');
+            header('Location: ' . URL . '/master/creditos-catalogo/planos');
+            exit;
+        }
+        $id = (int) ($_POST['id'] ?? 0);
+        $dados = $_POST;
+        // Criar sempre ativo; ao editar, o flag desmarcado não é enviado pelo navegador.
+        $dados['ativo'] = $id > 0 ? ((string) ($_POST['ativo'] ?? '0') === '1' ? '1' : '0') : '1';
+        try {
+            MasterPlanoEscolaService::salvar($id, $dados);
+            $msg = $id > 0 ? 'Plano atualizado.' : 'Plano criado no catálogo.';
+            if ($wantsJson) {
+                $this->jsonOut(['success' => true, 'message' => $msg]);
+            }
+            $this->setFlashMessage($msg, 'success');
+        } catch (\InvalidArgumentException $e) {
+            if ($wantsJson) {
+                $this->jsonOut(['success' => false, 'error' => $e->getMessage()]);
+            }
+            $this->setFlashMessage($e->getMessage(), 'error');
+        } catch (\Throwable $e) {
+            if ($wantsJson) {
+                $this->jsonOut(['success' => false, 'error' => 'Erro ao salvar o plano.']);
+            }
+            $this->setFlashMessage('Erro ao salvar o plano.', 'error');
+        }
+        header('Location: ' . URL . '/master/creditos-catalogo/planos');
         exit;
     }
 
     public function planoToggle()
     {
         $this->requireMaster();
-        header('Location: ' . URL . '/master/creditos-catalogo/tabelas');
+        $wantsJson = $this->wantsJsonResponse();
+        if (!$this->verifyCsrfToken($_POST['_token'] ?? '')) {
+            if ($wantsJson) {
+                $this->jsonOut(['success' => false, 'error' => 'Sessão expirada.']);
+            }
+            $this->setFlashMessage('Sessão expirada. Recarregue a página e tente novamente.', 'error');
+            header('Location: ' . URL . '/master/creditos-catalogo/planos');
+            exit;
+        }
+        try {
+            MasterPlanoEscolaService::alternarAtivo((int) ($_POST['id'] ?? 0));
+        } catch (\Throwable $e) {
+            if ($wantsJson) {
+                $this->jsonOut(['success' => false, 'error' => 'Erro ao alternar o plano.']);
+            }
+            $this->setFlashMessage('Erro ao alternar o plano.', 'error');
+            header('Location: ' . URL . '/master/creditos-catalogo/planos');
+            exit;
+        }
+        if ($wantsJson) {
+            $this->jsonOut(['success' => true]);
+        }
+        header('Location: ' . URL . '/master/creditos-catalogo/planos');
         exit;
     }
 

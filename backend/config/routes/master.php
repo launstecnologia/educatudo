@@ -124,6 +124,9 @@ $router->get('/master/escolas/{id}/creditos', 'Master/MasterEscolaDetailControll
 $router->post('/master/escolas/{id}/creditos', 'Master/MasterEscolaDetailController@creditosSalvar');
 $router->post('/master/escolas/{id}/creditos/renovar', 'Master/MasterEscolaDetailController@creditosRenovarTodos');
 $router->post('/master/escolas/{id}/creditos/catalogo-vinculos', 'Master/MasterEscolaDetailController@creditosCatalogoVinculosSalvar');
+$router->post('/master/escolas/{id}/creditos/plano', 'Master/MasterEscolaDetailController@creditosPlanoAplicar');
+$router->post('/master/escolas/{id}/creditos/cortesias', 'Master/MasterEscolaDetailController@creditosCortesiaCriar');
+$router->post('/master/escolas/{id}/creditos/cortesias/{cortesiaId}/cancelar', 'Master/MasterEscolaDetailController@creditosCortesiaCancelar');
 $router->get('/master/escolas/{id}/layout', 'Master/MasterEscolaDetailController@layout');
 $router->post('/master/escolas/{id}/layout', 'Master/MasterEscolaDetailController@layoutSalvar');
 $router->get('/master/escolas/{id}/sliders', 'Master/MasterEscolaDetailController@sliders');

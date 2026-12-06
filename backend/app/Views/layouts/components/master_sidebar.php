@@ -77,6 +77,7 @@ $iconClass = static function (bool $active): string {
             $activePrecif = in_array(($current_page ?? ''), [
                 'creditos_catalogo_tabelas',
                 'creditos_catalogo_pacotes',
+                'creditos_catalogo_planos',
             ], true);
             $activeAlunosCreditos = ($current_page ?? '') === 'creditos_alunos';
             $activeExtrato = ($current_page ?? '') === 'creditos_extrato';

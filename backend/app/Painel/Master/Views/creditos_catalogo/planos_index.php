@@ -1,18 +1,29 @@
 <?php
 $lista = $lista ?? [];
+$tabelas = $tabelas ?? [];
 $erro_tabela = $erro_tabela ?? null;
 $flash = $flash ?? [];
 $csrf_token = $csrf_token ?? '';
-$destinoLabels = [
-    'aluno' => 'Aluno',
-    'professor' => 'Professor',
-    'ambos' => 'Ambos',
-];
+$fmtCota = static fn ($v): string => \App\Core\CreditosDecimalHelper::formatDisplay(\App\Core\CreditosDecimalHelper::fromScalar($v ?? 0, 0.0));
+$inputClass = 'w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500';
 ?>
+<style>
+.lx-flag { display: inline-flex; align-items: center; gap: 0.55rem; color: #4b5563; font-size: 0.8125rem; font-weight: 500; cursor: pointer; user-select: none; }
+.lx-flag input { position: absolute; opacity: 0; pointer-events: none; width: 0; height: 0; }
+.lx-flag .lx-switch { position: relative; width: 2.25rem; height: 1.25rem; border-radius: 9999px; background: #d1d5db; flex-shrink: 0; transition: background 0.15s ease; }
+.lx-flag .lx-switch::after { content: ''; position: absolute; top: 0.125rem; left: 0.125rem; width: 1rem; height: 1rem; border-radius: 9999px; background: #fff; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.2); transition: transform 0.15s ease; }
+.lx-flag.is-on { color: var(--primary-color, #2563eb); }
+.lx-flag.is-on .lx-switch { background: var(--primary-color, #2563eb); }
+.lx-flag.is-on .lx-switch::after { transform: translateX(1rem); }
+</style>
+
 <div class="mb-6 flex flex-wrap justify-between gap-4 items-start">
     <div>
-        <h2 class="text-2xl font-bold text-slate-900 mb-2">Planos de mensalidade</h2>
-        <p class="text-slate-600 text-sm max-w-2xl">Crie vários planos com TudiCoins mensais. Depois, em cada escola → TudiCoins, marque os planos e sincronize. Assinatura B2C no app depende da flag legada <code class="text-xs">creditos_liberar_b2c</code> no layout da escola (não editada mais nesta tela).</p>
+        <h2 class="text-2xl font-bold text-slate-900 mb-2">Planos da escola</h2>
+        <p class="text-slate-600 text-sm max-w-3xl">
+            Um plano é um pacote pronto de <strong>cota mensal</strong> (aluno, professor, admin e escola), com a opção de quem paga o consumo e de uma tabela de preço.
+            Em cada escola, na página TudiCoins, você aplica o plano de uma vez e o histórico fica registrado.
+        </p>
     </div>
     <?php if (!$erro_tabela): ?>
     <button type="button" data-csp-click="openPlanoDrawer"
@@ -39,10 +50,14 @@ $destinoLabels = [
         <table class="min-w-full divide-y divide-gray-200">
             <thead class="bg-slate-50">
                 <tr>
-                    <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">Nome</th>
-                    <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">TudiCoins/mês</th>
-                    <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">Valor mensal</th>
-                    <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">Destino</th>
+                    <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">Plano</th>
+                    <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">Aluno</th>
+                    <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">Professor</th>
+                    <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">Admin</th>
+                    <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">Escola</th>
+                    <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">Quem paga</th>
+                    <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">Tabela de preço</th>
+                    <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">Escolas</th>
                     <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">Status</th>
                     <th class="px-6 py-3 text-right text-xs font-medium text-slate-500 uppercase tracking-wider">Ações</th>
                 </tr>
@@ -51,10 +66,19 @@ $destinoLabels = [
                 <?php foreach ($lista as $pl): ?>
                 <?php $planoId = (int) ($pl['id'] ?? 0); ?>
                 <tr class="hover:bg-slate-50">
-                    <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-slate-900"><?= htmlspecialchars($pl['nome'] ?? '') ?></td>
-                    <td class="px-6 py-4 whitespace-nowrap text-sm text-slate-700"><?= (int) ($pl['creditos_mensais'] ?? 0) ?></td>
-                    <td class="px-6 py-4 whitespace-nowrap text-sm text-slate-700">R$ <?= number_format((float) ($pl['valor_mensal'] ?? 0), 2, ',', '.') ?></td>
-                    <td class="px-6 py-4 whitespace-nowrap text-sm text-slate-700"><?= htmlspecialchars($destinoLabels[$pl['destino'] ?? ''] ?? (string) ($pl['destino'] ?? '')) ?></td>
+                    <td class="px-6 py-4 text-sm">
+                        <p class="font-medium text-slate-900"><?= htmlspecialchars((string) ($pl['nome'] ?? '')) ?></p>
+                        <?php if (!empty($pl['descricao'])): ?>
+                        <p class="text-xs text-slate-500 mt-0.5 max-w-xs"><?= htmlspecialchars((string) $pl['descricao']) ?></p>
+                        <?php endif; ?>
+                    </td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-slate-700 tabular-nums"><?= htmlspecialchars($fmtCota($pl['cota_aluno'] ?? 0)) ?></td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-slate-700 tabular-nums"><?= htmlspecialchars($fmtCota($pl['cota_professor'] ?? 0)) ?></td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-slate-700 tabular-nums"><?= htmlspecialchars($fmtCota($pl['cota_admin'] ?? 0)) ?></td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-slate-700 tabular-nums"><?= htmlspecialchars($fmtCota($pl['cota_escola'] ?? 0)) ?></td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-slate-700"><?= !empty($pl['modo_pool']) ? 'Escola' : 'Cada usuário' ?></td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-slate-700"><?= htmlspecialchars((string) ($pl['tabela_nome'] ?? '—')) ?></td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-slate-700"><?= (int) ($pl['escolas_usando'] ?? 0) ?></td>
                     <td class="px-6 py-4 whitespace-nowrap text-sm">
                         <?php if (!empty($pl['ativo'])): ?>
                             <span class="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-green-100 text-green-800">Ativo</span>
@@ -78,7 +102,7 @@ $destinoLabels = [
                 <?php endforeach; ?>
                 <?php if (empty($lista)): ?>
                 <tr>
-                    <td colspan="6" class="px-6 py-12 text-center text-slate-500 text-sm">
+                    <td colspan="10" class="px-6 py-12 text-center text-slate-500 text-sm">
                         Nenhum plano no catálogo.
                         <button type="button" data-csp-click="openPlanoDrawer" class="ml-1 text-blue-600 hover:underline font-medium">Criar o primeiro</button>
                     </td>
@@ -108,36 +132,59 @@ $destinoLabels = [
         <div class="flex-1 overflow-y-auto px-6 sm:px-8 py-6 space-y-8">
             <section>
                 <h3 class="text-lg font-semibold text-gray-900 border-b border-gray-200 pb-2 mb-4">Dados do plano</h3>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-5">
-                    <div class="sm:col-span-2">
+                <div class="grid grid-cols-1 gap-y-5">
+                    <div>
                         <label for="plano_nome" class="block text-sm font-medium text-gray-700 mb-1">Nome <span class="text-red-500">*</span></label>
-                        <input type="text" id="plano_nome" name="nome" required
-                               class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                               placeholder="Ex.: Plano Básico">
+                        <input type="text" id="plano_nome" name="nome" required maxlength="120" class="<?= $inputClass ?>" placeholder="Ex.: Plano Essencial">
                     </div>
                     <div>
-                        <label for="plano_creditos_mensais" class="block text-sm font-medium text-gray-700 mb-1">TudiCoins / mês</label>
-                        <input type="number" id="plano_creditos_mensais" name="creditos_mensais" value="30" min="0" step="1"
-                               class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                        <label for="plano_descricao" class="block text-sm font-medium text-gray-700 mb-1">Descrição</label>
+                        <input type="text" id="plano_descricao" name="descricao" maxlength="255" class="<?= $inputClass ?>" placeholder="Para quem é este plano">
+                    </div>
+                </div>
+            </section>
+
+            <section>
+                <h3 class="text-lg font-semibold text-gray-900 border-b border-gray-200 pb-2 mb-1">Cota mensal</h3>
+                <p class="text-xs text-slate-500 mb-4">TudiCoins creditados todo mês a cada pessoa ativa. 1 TudiCoin = R$ 0,20.</p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-5">
+                    <?php foreach (['cota_aluno' => 'Aluno', 'cota_professor' => 'Professor', 'cota_admin' => 'Usuário admin', 'cota_escola' => 'Escola (carteira institucional)'] as $campo => $rotulo): ?>
+                    <div>
+                        <label for="plano_<?= $campo ?>" class="block text-sm font-medium text-gray-700 mb-1"><?= htmlspecialchars($rotulo) ?></label>
+                        <input type="text" id="plano_<?= $campo ?>" name="<?= $campo ?>" value="0" inputmode="decimal" autocomplete="off" class="<?= $inputClass ?> tabular-nums">
+                    </div>
+                    <?php endforeach; ?>
+                </div>
+            </section>
+
+            <section>
+                <h3 class="text-lg font-semibold text-gray-900 border-b border-gray-200 pb-2 mb-4">Regras</h3>
+                <div class="space-y-5">
+                    <div class="flex items-start justify-between gap-4">
+                        <div>
+                            <p class="text-sm font-medium text-gray-700">Escola paga o consumo</p>
+                            <p class="text-xs text-slate-500 mt-0.5">Ligado: o uso de todos sai da carteira da escola, que recebe a soma das cotas. Desligado: cada um gasta o próprio saldo.</p>
+                        </div>
+                        <label class="lx-flag shrink-0" data-lx-flag>
+                            <input type="checkbox" id="plano_modo_pool" name="modo_pool" value="1">
+                            <span class="lx-switch" aria-hidden="true"></span>
+                        </label>
                     </div>
                     <div>
-                        <label for="plano_valor_mensal" class="block text-sm font-medium text-gray-700 mb-1">Valor mensal (R$)</label>
-                        <input type="number" id="plano_valor_mensal" name="valor_mensal" value="0" min="0" step="0.01" inputmode="decimal"
-                               class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
-                    </div>
-                    <div>
-                        <label for="plano_destino" class="block text-sm font-medium text-gray-700 mb-1">Disponível para</label>
-                        <select id="plano_destino" name="destino"
-                                class="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 appearance-none">
-                            <option value="aluno">Aluno</option>
-                            <option value="professor">Professor</option>
-                            <option value="ambos" selected>Ambos</option>
+                        <label for="plano_tabela_custo_id" class="block text-sm font-medium text-gray-700 mb-1">Tabela de preço aplicada junto</label>
+                        <select id="plano_tabela_custo_id" name="tabela_custo_id" class="<?= $inputClass ?> bg-white appearance-none">
+                            <option value="0">Não mexer na tabela de preço da escola</option>
+                            <?php foreach ($tabelas as $t): ?>
+                            <option value="<?= (int) $t['id'] ?>"><?= htmlspecialchars((string) $t['nome']) ?><?= empty($t['ativo']) ? ' (inativa)' : '' ?></option>
+                            <?php endforeach; ?>
                         </select>
+                        <p class="text-xs text-slate-500 mt-1">Na hora de aplicar, o Master escolhe se usa esta tabela.</p>
                     </div>
-                    <div id="plano-ativo-wrap" class="hidden flex items-end">
-                        <label class="flex items-center gap-2 text-sm text-gray-700 pb-2">
-                            <input type="checkbox" id="plano_ativo" name="ativo" value="1" checked class="rounded border-gray-300">
-                            Ativo
+                    <div id="plano-ativo-wrap" class="hidden flex items-center justify-between gap-4">
+                        <p class="text-sm font-medium text-gray-700">Plano ativo (aparece para aplicar nas escolas)</p>
+                        <label class="lx-flag shrink-0" data-lx-flag>
+                            <input type="checkbox" id="plano_ativo" name="ativo" value="1" checked>
+                            <span class="lx-switch" aria-hidden="true"></span>
                         </label>
                     </div>
                 </div>
@@ -160,6 +207,17 @@ $destinoLabels = [
 <script>
 const URL_BASE = <?= json_encode(URL) ?>;
 const CSRF_TOKEN = <?= json_encode($csrf_token) ?>;
+const CAMPOS_COTA = ['cota_aluno', 'cota_professor', 'cota_admin', 'cota_escola'];
+
+function sincronizarFlags() {
+    document.querySelectorAll('[data-lx-flag]').forEach(function (label) {
+        var input = label.querySelector('input[type="checkbox"]');
+        label.classList.toggle('is-on', !!(input && input.checked));
+    });
+}
+document.querySelectorAll('[data-lx-flag] input').forEach(function (input) {
+    input.addEventListener('change', sincronizarFlags);
+});
 
 function showPlanoDrawer() {
     document.getElementById('planoDrawerBackdrop').classList.remove('hidden');
@@ -180,16 +238,15 @@ function openPlanoDrawer(id) {
     const form = document.getElementById('plano-form');
     form.reset();
     document.getElementById('plano_id').value = '';
+    CAMPOS_COTA.forEach(function (c) { document.getElementById('plano_' + c).value = '0'; });
     document.getElementById('plano_ativo').checked = true;
     document.getElementById('plano-ativo-wrap').classList.add('hidden');
+    sincronizarFlags();
 
     if (!id) {
         form.dataset.mode = 'create';
         document.getElementById('planoDrawerTitle').textContent = 'Novo plano';
         document.getElementById('plano-form-submit-label').textContent = 'Salvar';
-        document.getElementById('plano_creditos_mensais').value = '30';
-        document.getElementById('plano_valor_mensal').value = '0';
-        document.getElementById('plano_destino').value = 'ambos';
         showPlanoDrawer();
         return;
     }
@@ -211,10 +268,12 @@ function openPlanoDrawer(id) {
             var item = data.item;
             document.getElementById('plano_id').value = item.id;
             document.getElementById('plano_nome').value = item.nome || '';
-            document.getElementById('plano_creditos_mensais').value = item.creditos_mensais;
-            document.getElementById('plano_valor_mensal').value = item.valor_mensal;
-            document.getElementById('plano_destino').value = item.destino || 'ambos';
+            document.getElementById('plano_descricao').value = item.descricao || '';
+            CAMPOS_COTA.forEach(function (c) { document.getElementById('plano_' + c).value = item[c]; });
+            document.getElementById('plano_modo_pool').checked = !!item.modo_pool;
+            document.getElementById('plano_tabela_custo_id').value = String(item.tabela_custo_id || 0);
             document.getElementById('plano_ativo').checked = !!item.ativo;
+            sincronizarFlags();
         })
         .catch(function () {
             alert('Erro de conexão ao carregar o plano.');

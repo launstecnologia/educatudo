@@ -16,7 +16,10 @@ use App\Services\MediaStorageService;
 use App\Core\ModuloCatalogo;
 use App\Core\MysqlProvisioningService;
 use App\Painel\Master\Services\LimparDadosEscolaEducaService;
+use App\Painel\Master\Services\MasterCortesiaTudiCoinsService;
+use App\Painel\Master\Services\MasterEscolaTudiCoinsResumoService;
 use App\Painel\Master\Services\MasterFilaService;
+use App\Painel\Master\Services\MasterPlanoEscolaService;
 use App\Painel\Master\Services\SchemaTenantService;
 
 if (!class_exists(__NAMESPACE__ . '\\MasterEscolaDetailController', false)) {
@@ -1585,6 +1588,39 @@ class MasterEscolaDetailController extends BaseController
             $catalogoDisponivel = false;
         }
 
+        $tenantPdo = $this->getTenantPdo($id);
+        $resumo = $tenantPdo ? MasterEscolaTudiCoinsResumoService::carregar($tenantPdo) : null;
+
+        $planosDisponivel = MasterPlanoEscolaService::disponivel();
+        $planosAtivos = [];
+        $planoAtual = null;
+        $planoHistorico = [];
+        if ($planosDisponivel) {
+            try {
+                $planosAtivos = MasterPlanoEscolaService::listar(true);
+                $planoAtual = MasterPlanoEscolaService::atual($id);
+                $planoHistorico = MasterPlanoEscolaService::historico($id);
+            } catch (\Throwable $e) {
+                $planosDisponivel = false;
+            }
+        }
+
+        $cortesiaMasterOk = MasterCortesiaTudiCoinsService::masterDisponivel();
+        $cortesiaTenantOk = MasterCortesiaTudiCoinsService::tenantDisponivel($tenantPdo);
+        $cortesias = [];
+        if ($cortesiaMasterOk) {
+            try {
+                $cortesias = MasterCortesiaTudiCoinsService::listar($id, $tenantPdo);
+            } catch (\Throwable $e) {
+                $cortesiaMasterOk = false;
+            }
+        }
+
+        $modulosPorGrupo = [];
+        foreach (CreditosModuleRegistry::getModuleKeys() as $mk) {
+            $modulosPorGrupo[CreditosModuleRegistry::getGrupo($mk)][$mk] = CreditosModuleRegistry::getLabel($mk);
+        }
+
         $this->renderDetail($id, 'creditos', 'creditos', [
             'layout_config'         => $layoutConfig,
             'creditos_labels'       => $labels,
@@ -1594,6 +1630,16 @@ class MasterEscolaDetailController extends BaseController
             'vinculo_tabela_id'     => $vinculoTabelaId,
             'vinculo_pacote_ids'    => $vinculoPacoteIds,
             'catalogo_disponivel'   => $catalogoDisponivel,
+            'resumo'                => $resumo,
+            'tenant_conectado'      => $tenantPdo !== null,
+            'planos_disponivel'     => $planosDisponivel,
+            'planos_ativos'         => $planosAtivos,
+            'plano_atual'           => $planoAtual,
+            'plano_historico'       => $planoHistorico,
+            'cortesia_master_ok'    => $cortesiaMasterOk,
+            'cortesia_tenant_ok'    => $cortesiaTenantOk,
+            'cortesias'             => $cortesias,
+            'modulos_por_grupo'     => $modulosPorGrupo,
         ]);
     }
 
@@ -1664,37 +1710,24 @@ class MasterEscolaDetailController extends BaseController
         exit;
     }
 
-    public function creditosRenovarTodos($id)
+    /**
+     * Refaz a cota mensal (aluno, professor, admin, escola) no banco da escola. Saldo comprado e lotes de cortesia não mudam.
+     *
+     * @param array<string,mixed> $layoutConfig
+     * @return array{alunos:int,professores:int,admins:int,escola:int}
+     * @throws \Throwable
+     */
+    private function renovarCotaMensalEscola(\PDO $pdo, array $layoutConfig): array
     {
-        $this->requireMaster();
-        $id = (int) $id;
-        if (!$this->verifyCsrfToken($_POST['_token'] ?? '')) {
-            $this->setFlashMessage('Sessão expirada. Recarregue a página e tente novamente.', 'error');
-            header('Location: ' . URL . '/master/escolas/' . $id . '/creditos');
-            exit;
-        }
-        $escola = $this->getEscolaOrFail($id);
-        $layoutConfig = $this->getMergedLayoutConfig($id, $escola);
         $creditosMensalAluno = max(0, (float) ($layoutConfig['creditos_mensal_aluno'] ?? 0));
         $creditosMensalProfessor = max(0, (float) ($layoutConfig['creditos_mensal_professor'] ?? 0));
         $creditosMensalAdmin = max(0, (float) ($layoutConfig['creditos_mensal_admin'] ?? 0));
         $creditosMensalEscola = max(0, (float) ($layoutConfig['creditos_mensal_escola'] ?? 0));
         $modoPool = ($layoutConfig['creditos_modo_pool_escola'] ?? '0') === '1';
 
-        $pdo = $this->getTenantPdo($id);
-        if (!$pdo) {
-            $this->setFlashMessage('Não foi possível conectar ao banco da escola.', 'error');
-            header('Location: ' . URL . '/master/escolas/' . $id . '/creditos');
-            exit;
-        }
-
         try {
             $pdo->beginTransaction();
             $this->ensureTenantWalletColumns($pdo);
-            $renovadosAlunos = 0;
-            $renovadosProfessores = 0;
-            $renovadosAdmins = 0;
-            $renovadaEscola = 0;
             $idsAdmins = $pdo->query(
                 "SELECT id FROM usuarios WHERE ativo = 1 AND tipo IN ('admin','admin_escola')"
             )->fetchAll(\PDO::FETCH_COLUMN);
@@ -1743,6 +1776,39 @@ class MasterEscolaDetailController extends BaseController
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
             }
+            throw $e;
+        }
+
+        return [
+            'alunos' => $renovadosAlunos,
+            'professores' => $renovadosProfessores,
+            'admins' => $renovadosAdmins,
+            'escola' => $renovadaEscola,
+        ];
+    }
+
+    public function creditosRenovarTodos($id)
+    {
+        $this->requireMaster();
+        $id = (int) $id;
+        if (!$this->verifyCsrfToken($_POST['_token'] ?? '')) {
+            $this->setFlashMessage('Sessão expirada. Recarregue a página e tente novamente.', 'error');
+            header('Location: ' . URL . '/master/escolas/' . $id . '/creditos');
+            exit;
+        }
+        $escola = $this->getEscolaOrFail($id);
+        $layoutConfig = $this->getMergedLayoutConfig($id, $escola);
+
+        $pdo = $this->getTenantPdo($id);
+        if (!$pdo) {
+            $this->setFlashMessage('Não foi possível conectar ao banco da escola.', 'error');
+            header('Location: ' . URL . '/master/escolas/' . $id . '/creditos');
+            exit;
+        }
+
+        try {
+            $r = $this->renovarCotaMensalEscola($pdo, $layoutConfig);
+        } catch (\Throwable $e) {
             $this->setFlashMessage('Erro ao renovar créditos: ' . $e->getMessage(), 'error');
             header('Location: ' . URL . '/master/escolas/' . $id . '/creditos');
             exit;
@@ -1750,16 +1816,206 @@ class MasterEscolaDetailController extends BaseController
 
         $this->setFlashMessage(
             sprintf(
-                'Renovação concluída. Alunos: %d. Professores: %d. Admins: %d. Escola: %s. Créditos comprados foram preservados.',
-                $renovadosAlunos,
-                $renovadosProfessores,
-                $renovadosAdmins,
-                $renovadaEscola > 0 ? 'sim' : 'não'
+                'Renovação concluída. Alunos: %d. Professores: %d. Admins: %d. Escola: %s. Créditos comprados e cortesias foram preservados.',
+                $r['alunos'],
+                $r['professores'],
+                $r['admins'],
+                $r['escola'] > 0 ? 'sim' : 'não'
             ),
             'success'
         );
         header('Location: ' . URL . '/master/escolas/' . $id . '/creditos');
         exit;
+    }
+
+    private function nomeMasterLogado(): string
+    {
+        return mb_substr((string) ($_SESSION['master_user_nome'] ?? 'Master'), 0, 120);
+    }
+
+    /** Redireciona de volta à página TudiCoins da escola (com âncora) e encerra. */
+    private function voltarCreditos(int $escolaId, string $ancora = ''): void
+    {
+        header('Location: ' . URL . '/master/escolas/' . $escolaId . '/creditos' . ($ancora !== '' ? '#' . $ancora : ''));
+        exit;
+    }
+
+    public function creditosPlanoAplicar($id)
+    {
+        $this->requireMaster();
+        $id = (int) $id;
+        if (!$this->verifyCsrfToken($_POST['_token'] ?? '')) {
+            $this->setFlashMessage('Sessão expirada. Recarregue a página e tente novamente.', 'error');
+            $this->voltarCreditos($id, 'plano');
+        }
+        $escola = $this->getEscolaOrFail($id);
+        if (!MasterPlanoEscolaService::disponivel()) {
+            $this->setFlashMessage('Planos indisponíveis. Rode a migration 2026_12_06_tudicoins_planos_cortesias_master.sql em /master/migrations.', 'error');
+            $this->voltarCreditos($id, 'plano');
+        }
+
+        $por = $this->nomeMasterLogado();
+        $observacao = mb_substr(trim((string) ($_POST['observacao'] ?? '')), 0, 255);
+        $observacao = $observacao !== '' ? $observacao : null;
+        $planoId = (int) ($_POST['plano_id'] ?? 0);
+
+        if ($planoId <= 0) {
+            MasterPlanoEscolaService::registrarRemocao($id, $por, $observacao);
+            $this->setFlashMessage('Plano removido da escola. As cotas, flags e preços atuais continuam como estão.', 'success');
+            $this->voltarCreditos($id, 'plano');
+        }
+
+        $plano = MasterPlanoEscolaService::buscar($planoId);
+        if (!$plano || empty($plano['ativo'])) {
+            $this->setFlashMessage('Plano não encontrado ou inativo.', 'error');
+            $this->voltarCreditos($id, 'plano');
+        }
+
+        $habilitar = (string) ($_POST['habilitar'] ?? '') === '1';
+        $aplicarTabela = (string) ($_POST['aplicar_tabela'] ?? '') === '1' && (int) ($plano['tabela_custo_id'] ?? 0) > 0;
+        $renovarAgora = (string) ($_POST['renovar_agora'] ?? '') === '1';
+
+        $config = [
+            'creditos_mensal_aluno'     => (string) round((float) $plano['cota_aluno'], 4),
+            'creditos_mensal_professor' => (string) round((float) $plano['cota_professor'], 4),
+            'creditos_mensal_admin'     => (string) round((float) $plano['cota_admin'], 4),
+            'creditos_mensal_escola'    => (string) round((float) $plano['cota_escola'], 4),
+            'creditos_modo_pool_escola' => !empty($plano['modo_pool']) ? '1' : '0',
+        ];
+        if ($habilitar) {
+            $config['creditos_habilitado'] = '1';
+        }
+
+        $avisos = [];
+        try {
+            if ($aplicarTabela) {
+                $db = Database::getInstance();
+                $pacIds = array_map(
+                    static fn ($r) => (int) $r['catalogo_pacote_id'],
+                    $db->fetchAll('SELECT catalogo_pacote_id FROM escolas_creditos_pacotes WHERE escola_id = ?', [$id])
+                );
+                // Planos B2C legados ficam como estão; só a tabela de preço muda.
+                $plLegado = array_map(
+                    static fn ($r) => (int) $r['catalogo_plano_id'],
+                    $db->fetchAll('SELECT catalogo_plano_id FROM escolas_creditos_planos WHERE escola_id = ?', [$id])
+                );
+                \App\Services\MasterCreditosCatalogoSyncService::salvarVinculos($id, (int) $plano['tabela_custo_id'], $pacIds, $plLegado);
+                $res = \App\Services\MasterCreditosCatalogoSyncService::sincronizarTenant($id);
+                if (!empty($res['layout_patch']) && is_array($res['layout_patch'])) {
+                    $config = array_merge($config, $res['layout_patch']);
+                }
+                foreach ($res['errors'] ?? [] as $erro) {
+                    $avisos[] = (string) $erro;
+                }
+            }
+
+            $this->setLayoutConfig($id, $config);
+            $this->syncLayoutToTenant($id, array_keys($config));
+            MasterPlanoEscolaService::registrarAplicacao($id, $plano, $por, $observacao);
+
+            if (!empty($plano['modo_pool']) && MasterCortesiaTudiCoinsService::masterDisponivel()) {
+                $bonusIndividual = (int) Database::getInstance()->fetch(
+                    "SELECT COUNT(*) AS n FROM escolas_creditos_cortesias
+                     WHERE escola_id = ? AND tipo = 'bonus' AND alvo <> 'escola' AND status = 'ativa' AND fim_em > NOW()",
+                    [$id]
+                )['n'];
+                if ($bonusIndividual > 0) {
+                    $avisos[] = 'Há bônus de cortesia por perfil ainda vigente; com a escola pagando o consumo, esse bônus não é gasto. Cancele-o e conceda para "Escola".';
+                }
+            }
+
+            $renovou = false;
+            if ($renovarAgora) {
+                $pdo = $this->getTenantPdo($id);
+                if ($pdo) {
+                    $this->renovarCotaMensalEscola($pdo, $this->getMergedLayoutConfig($id, $escola));
+                    $renovou = true;
+                } else {
+                    $avisos[] = 'Não foi possível conectar ao banco da escola para renovar o saldo.';
+                }
+            }
+        } catch (\Throwable $e) {
+            Logger::error('Falha ao aplicar plano TudiCoins: ' . $e->getMessage(), ['escola_id' => $id, 'plano_id' => $planoId]);
+            $this->setFlashMessage('Erro ao aplicar o plano: ' . $e->getMessage(), 'error');
+            $this->voltarCreditos($id, 'plano');
+        }
+
+        $msg = 'Plano "' . $plano['nome'] . '" aplicado.'
+            . ($renovou ? ' Saldos renovados agora.' : ' Os saldos mudam na próxima renovação mensal (ou use Renovar todos).');
+        if ($avisos !== []) {
+            $msg .= ' Avisos: ' . implode(' ', $avisos);
+        }
+        $this->setFlashMessage($msg, $avisos === [] ? 'success' : 'warning');
+        $this->voltarCreditos($id, 'plano');
+    }
+
+    public function creditosCortesiaCriar($id)
+    {
+        $this->requireMaster();
+        $id = (int) $id;
+        if (!$this->verifyCsrfToken($_POST['_token'] ?? '')) {
+            $this->setFlashMessage('Sessão expirada. Recarregue a página e tente novamente.', 'error');
+            $this->voltarCreditos($id, 'cortesias');
+        }
+        $escola = $this->getEscolaOrFail($id);
+        if (!MasterCortesiaTudiCoinsService::masterDisponivel()) {
+            $this->setFlashMessage('Cortesias indisponíveis. Rode a migration 2026_12_06_tudicoins_planos_cortesias_master.sql em /master/migrations.', 'error');
+            $this->voltarCreditos($id, 'cortesias');
+        }
+        $pdo = $this->getTenantPdo($id);
+        if (!$pdo) {
+            $this->setFlashMessage('Não foi possível conectar ao banco da escola.', 'error');
+            $this->voltarCreditos($id, 'cortesias');
+        }
+        if (!MasterCortesiaTudiCoinsService::tenantDisponivel($pdo)) {
+            $this->setFlashMessage('O banco desta escola ainda não tem as tabelas de cortesia. Rode a migration 2026_12_06_tudicoins_cortesias_tenant.sql para esta escola em /master/migrations.', 'error');
+            $this->voltarCreditos($id, 'cortesias');
+        }
+
+        $layoutConfig = $this->getMergedLayoutConfig($id, $escola);
+        $modoPool = ($layoutConfig['creditos_modo_pool_escola'] ?? '0') === '1';
+
+        try {
+            $this->ensureTenantWalletColumns($pdo);
+            $cortesiaId = MasterCortesiaTudiCoinsService::criar($id, $pdo, $_POST, $this->nomeMasterLogado(), $modoPool);
+            Logger::info('Master concedeu cortesia TudiCoins', ['escola_id' => $id, 'cortesia_id' => $cortesiaId]);
+            $this->setFlashMessage('Cortesia #' . $cortesiaId . ' criada.', 'success');
+        } catch (\InvalidArgumentException $e) {
+            $this->setFlashMessage($e->getMessage(), 'error');
+        } catch (\Throwable $e) {
+            Logger::error('Falha ao criar cortesia TudiCoins: ' . $e->getMessage(), ['escola_id' => $id]);
+            $this->setFlashMessage('Erro ao criar a cortesia. Nada foi aplicado.', 'error');
+        }
+        $this->voltarCreditos($id, 'cortesias');
+    }
+
+    public function creditosCortesiaCancelar($id, $cortesiaId)
+    {
+        $this->requireMaster();
+        $id = (int) $id;
+        $cortesiaId = (int) $cortesiaId;
+        if (!$this->verifyCsrfToken($_POST['_token'] ?? '')) {
+            $this->setFlashMessage('Sessão expirada. Recarregue a página e tente novamente.', 'error');
+            $this->voltarCreditos($id, 'cortesias');
+        }
+        $this->getEscolaOrFail($id);
+        $pdo = $this->getTenantPdo($id);
+        if (!$pdo) {
+            $this->setFlashMessage('Não foi possível conectar ao banco da escola.', 'error');
+            $this->voltarCreditos($id, 'cortesias');
+        }
+
+        try {
+            MasterCortesiaTudiCoinsService::cancelar($id, $cortesiaId, $pdo, $this->nomeMasterLogado());
+            Logger::info('Master cancelou cortesia TudiCoins', ['escola_id' => $id, 'cortesia_id' => $cortesiaId]);
+            $this->setFlashMessage('Cortesia cancelada. O bônus que sobrou deixou de valer e os módulos voltaram a cobrar.', 'success');
+        } catch (\InvalidArgumentException $e) {
+            $this->setFlashMessage($e->getMessage(), 'error');
+        } catch (\Throwable $e) {
+            Logger::error('Falha ao cancelar cortesia TudiCoins: ' . $e->getMessage(), ['escola_id' => $id, 'cortesia_id' => $cortesiaId]);
+            $this->setFlashMessage('Erro ao cancelar a cortesia.', 'error');
+        }
+        $this->voltarCreditos($id, 'cortesias');
     }
 
     public function creditosPlanosSalvar($id)

@@ -39,6 +39,133 @@ class CreditosService
         return $v === '1' || $v === 1 || $v === true;
     }
 
+    /** Cobra TudiCoins neste item agora: o módulo cobra e não há cortesia (módulo grátis) aberta para este perfil. */
+    private function moduloDebita(string $moduloKey, string $userType): bool
+    {
+        return $this->moduloCobraCredito($moduloKey) && !$this->cortesiaModuloAtiva($moduloKey, $userType);
+    }
+
+    /**
+     * Cortesia de módulo grátis aberta (tabela tenant `tudicoins_cortesias_modulo`, janela inicio_em/fim_em).
+     * Sem a tabela (migration pendente) devolve false e o item segue cobrando normalmente.
+     */
+    public function cortesiaModuloAtiva(string $moduloKey, string $userType): bool
+    {
+        $perfil = $userType === 'admin_escola' ? 'admin' : $userType;
+        foreach ($this->janelasModuloGratis() as $janela) {
+            if ($janela['alvo'] !== 'todos' && $janela['alvo'] !== $perfil) {
+                continue;
+            }
+            if ($janela['modulos'] === [] || in_array($moduloKey, $janela['modulos'], true)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Janelas de módulo grátis abertas agora, com cache curto por escola (a cada 30 s relê o banco).
+     *
+     * @return list<array{alvo:string,modulos:list<string>}>
+     */
+    private function janelasModuloGratis(): array
+    {
+        static $cache = [];
+        try {
+            $schemaRow = $this->db->fetch('SELECT DATABASE() AS db_name');
+            $chave = trim((string) ($schemaRow['db_name'] ?? ''));
+        } catch (\Throwable $e) {
+            $chave = '';
+        }
+        $chave .= '|' . intdiv(time(), 30);
+        if (isset($cache[$chave])) {
+            return $cache[$chave];
+        }
+        $cache = [];
+        $janelas = [];
+        try {
+            $rows = $this->db->fetchAll(
+                "SELECT alvo, modulo_keys
+                 FROM tudicoins_cortesias_modulo
+                 WHERE cancelada = 0 AND inicio_em <= NOW() AND fim_em > NOW()"
+            );
+            foreach ($rows as $r) {
+                $modulos = array_values(array_filter(array_map('trim', explode(',', (string) ($r['modulo_keys'] ?? '')))));
+                $janelas[] = ['alvo' => (string) ($r['alvo'] ?? 'todos'), 'modulos' => $modulos];
+            }
+        } catch (\Throwable $e) {
+            $janelas = [];
+        }
+        $cache[$chave] = $janelas;
+        return $janelas;
+    }
+
+    /**
+     * Lotes de bônus (cortesia) dentro da janela de validade, do que vence primeiro ao que vence depois.
+     * Sem a tabela (migration pendente) devolve lista vazia.
+     *
+     * @return list<array{id:int,valor_restante:float}>
+     */
+    private function lotesCortesiaAtivos(string $userType, int $userId, bool $paraUpdate = false): array
+    {
+        try {
+            $rows = $this->db->fetchAll(
+                "SELECT id, valor_restante
+                 FROM carteira_cortesia_lotes
+                 WHERE user_type = :ut AND user_id = :uid
+                   AND cancelado = 0 AND valor_restante > 0
+                   AND inicio_em <= NOW() AND expira_em > NOW()
+                 ORDER BY expira_em ASC, id ASC" . ($paraUpdate ? ' FOR UPDATE' : ''),
+                ['ut' => $userType, 'uid' => $userId]
+            );
+        } catch (\Throwable $e) {
+            // Só tabela ausente (migration pendente) vira "sem lotes"; trava/deadlock precisa subir
+            // para a transação do débito não seguir sem a linha bloqueada.
+            if ($paraUpdate && stripos($e->getMessage(), '42S02') === false && stripos($e->getMessage(), "doesn't exist") === false) {
+                throw $e;
+            }
+            return [];
+        }
+        $out = [];
+        foreach ($rows as $r) {
+            $out[] = [
+                'id' => (int) $r['id'],
+                'valor_restante' => \App\Core\CreditosDecimalHelper::fromScalar($r['valor_restante'] ?? 0, 0.0),
+            ];
+        }
+        return $out;
+    }
+
+    /** @param list<array{id:int,valor_restante:float}> $lotes */
+    private function somaLotesCortesia(array $lotes): float
+    {
+        $soma = 0.0;
+        foreach ($lotes as $l) {
+            $soma += $l['valor_restante'];
+        }
+        return round($soma, \App\Core\CreditosDecimalHelper::SCALE);
+    }
+
+    /** @param list<array{id:int,valor_restante:float}> $lotes */
+    private function debitarLotesCortesia(array $lotes, float $valor): void
+    {
+        $falta = round($valor, \App\Core\CreditosDecimalHelper::SCALE);
+        foreach ($lotes as $lote) {
+            if ($falta <= 0.00009) {
+                break;
+            }
+            $tira = round(min($lote['valor_restante'], $falta), \App\Core\CreditosDecimalHelper::SCALE);
+            if ($tira <= 0) {
+                continue;
+            }
+            $this->db->query(
+                "UPDATE carteira_cortesia_lotes SET valor_restante = GREATEST(0, valor_restante - :tira) WHERE id = :id",
+                ['tira' => $tira, 'id' => $lote['id']]
+            );
+            $falta = round($falta - $tira, \App\Core\CreditosDecimalHelper::SCALE);
+        }
+    }
+
     /**
      * Resolve quem paga o débito desta ação.
      * @return array{0:string,1:int} [userType, userId]
@@ -92,12 +219,16 @@ class CreditosService
     }
 
     /**
-     * @return array{saldo_total:float,saldo_escola:float,saldo_comprado:float}
+     * `saldo_total` soma cota da escola, saldo comprado e bônus de cortesia dentro da validade.
+     *
+     * @return array{saldo_total:float,saldo_escola:float,saldo_comprado:float,saldo_cortesia:float}
      */
     public function getWalletSaldos(string $userType, int $userId): array
     {
         $this->assertUserType($userType, true);
         $this->ensureWalletSchema();
+
+        $saldoCortesia = $this->somaLotesCortesia($this->lotesCortesiaAtivos($userType, $userId));
 
         $row = $this->db->fetch(
             "SELECT saldo, saldo_escola, saldo_comprado
@@ -113,25 +244,28 @@ class CreditosService
                 ['ut' => $userType, 'uid' => $userId]
             );
             return [
-                'saldo_total' => 0.0,
+                'saldo_total' => $saldoCortesia,
                 'saldo_escola' => 0.0,
                 'saldo_comprado' => 0.0,
+                'saldo_cortesia' => $saldoCortesia,
             ];
         }
 
         $saldoEscola = \App\Core\CreditosDecimalHelper::fromScalar($row['saldo_escola'] ?? 0, 0.0);
         $saldoComprado = \App\Core\CreditosDecimalHelper::fromScalar($row['saldo_comprado'] ?? 0, 0.0);
-        $saldoTotal = round($saldoEscola + $saldoComprado, \App\Core\CreditosDecimalHelper::SCALE);
+        $saldoBase = round($saldoEscola + $saldoComprado, \App\Core\CreditosDecimalHelper::SCALE);
         $saldoAtual = \App\Core\CreditosDecimalHelper::fromScalar($row['saldo'] ?? 0, 0.0);
 
-        if (abs($saldoAtual - $saldoTotal) > 0.00009) {
+        // A coluna `saldo` guarda só cota + comprado; o bônus de cortesia vive nos lotes.
+        if (abs($saldoAtual - $saldoBase) > 0.00009) {
             $this->syncWalletSaldos($userType, $userId, $saldoEscola, $saldoComprado);
         }
 
         return [
-            'saldo_total' => $saldoTotal,
+            'saldo_total' => round($saldoBase + $saldoCortesia, \App\Core\CreditosDecimalHelper::SCALE),
             'saldo_escola' => $saldoEscola,
             'saldo_comprado' => $saldoComprado,
+            'saldo_cortesia' => $saldoCortesia,
         ];
     }
 
@@ -144,8 +278,8 @@ class CreditosService
         if (!$this->isCreditosHabilitado()) {
             return false;
         }
-        if (!$this->moduloCobraCredito($moduloKey)) {
-            return true; // sistema on, mas este item não cobra → libera sem debitar
+        if (!$this->moduloDebita($moduloKey, $userType)) {
+            return true; // sistema on, mas este item não cobra (ou está em cortesia) → libera sem debitar
         }
         $custo = $this->getCustoModulo($moduloKey);
         if ($custo <= 0) {
@@ -163,7 +297,7 @@ class CreditosService
         if (!$this->isCreditosHabilitado()) {
             throw new \Exception('TudiCoins desabilitado para esta escola. Ações com IA não estão disponíveis.');
         }
-        if (!$this->moduloCobraCredito($moduloKey)) {
+        if (!$this->moduloDebita($moduloKey, $userType)) {
             return;
         }
         $custo = $this->getCustoModulo($moduloKey);
@@ -190,7 +324,7 @@ class CreditosService
         if (!$this->isCreditosHabilitado()) {
             throw new \Exception('TudiCoins desabilitado para esta escola. Ações com IA não estão disponíveis.');
         }
-        if (!$this->moduloCobraCredito($moduloKey)) {
+        if (!$this->moduloDebita($moduloKey, $userType)) {
             return;
         }
         $custo = round(max(0.0, $valor), \App\Core\CreditosDecimalHelper::SCALE);
@@ -228,39 +362,64 @@ class CreditosService
 
             $saldoEscola = \App\Core\CreditosDecimalHelper::fromScalar($row['saldo_escola'] ?? 0, 0.0);
             $saldoComprado = \App\Core\CreditosDecimalHelper::fromScalar($row['saldo_comprado'] ?? 0, 0.0);
-            $saldoTotal = round($saldoEscola + $saldoComprado, \App\Core\CreditosDecimalHelper::SCALE);
+            $lotesCortesia = $this->lotesCortesiaAtivos($payType, $payId, true);
+            $saldoCortesia = $this->somaLotesCortesia($lotesCortesia);
+            $saldoTotal = round($saldoEscola + $saldoComprado + $saldoCortesia, \App\Core\CreditosDecimalHelper::SCALE);
             if (round($saldoTotal, \App\Core\CreditosDecimalHelper::SCALE) + 1e-9 < round($custo, \App\Core\CreditosDecimalHelper::SCALE)) {
                 throw new \Exception('TudiCoins insuficientes. Compre mais ou aguarde a recarga mensal.');
             }
 
-            $consumirEscola = min($saldoEscola, $custo);
-            $restante = round($custo - $consumirEscola, \App\Core\CreditosDecimalHelper::SCALE);
+            // Ordem de débito: bônus de cortesia (vence primeiro) → cota da escola → saldo comprado.
+            $consumirCortesia = min($saldoCortesia, $custo);
+            $restante = round($custo - $consumirCortesia, \App\Core\CreditosDecimalHelper::SCALE);
+            $consumirEscola = min($saldoEscola, $restante);
+            $restante = round($restante - $consumirEscola, \App\Core\CreditosDecimalHelper::SCALE);
             $consumirComprado = $restante > 0 ? min($saldoComprado, $restante) : 0.0;
 
+            if ($consumirCortesia > 0.00009) {
+                $this->debitarLotesCortesia($lotesCortesia, $consumirCortesia);
+            }
             $novoSaldoEscola = round($saldoEscola - $consumirEscola, \App\Core\CreditosDecimalHelper::SCALE);
             $novoSaldoComprado = round($saldoComprado - $consumirComprado, \App\Core\CreditosDecimalHelper::SCALE);
             $this->syncWalletSaldos($payType, $payId, $novoSaldoEscola, $novoSaldoComprado);
 
+            // Cortesia é dinheiro da escola: no extrato conta como origem "escola".
+            $parteEscola = round($consumirEscola + $consumirCortesia, \App\Core\CreditosDecimalHelper::SCALE);
             $origem = 'misto';
             if ($consumirComprado <= 0.00009) {
                 $origem = 'escola';
-            } elseif ($consumirEscola <= 0.00009) {
+            } elseif ($parteEscola <= 0.00009) {
                 $origem = 'comprado';
             }
 
+            $observacao = $consumirCortesia > 0.00009
+                ? 'Inclui ' . \App\Core\CreditosDecimalHelper::formatDisplay($consumirCortesia) . ' TudiCoins de cortesia.'
+                : null;
+
             $ref = $referenciaId !== null ? (string) $referenciaId : null;
-            $this->db->insert(
-                "INSERT INTO carteira_movimentacoes (user_type, user_id, tipo, saldo_origem, valor, modulo_key, referencia_id)
-                 VALUES (:ut, :uid, 'consumo', :origem, :valor, :mk, :ref)",
-                [
-                    'ut' => $payType,
-                    'uid' => $payId,
-                    'origem' => $origem,
-                    'valor' => -$custo,
-                    'mk' => $moduloKey,
-                    'ref' => $ref,
-                ]
-            );
+            $paramsMov = [
+                'ut' => $payType,
+                'uid' => $payId,
+                'origem' => $origem,
+                'valor' => -$custo,
+                'mk' => $moduloKey,
+                'ref' => $ref,
+            ];
+            if ($observacao !== null) {
+                // Só quando houve cortesia (tabela de lotes existe, logo a migration 054 também).
+                $paramsMov['obs'] = $observacao;
+                $this->db->insert(
+                    "INSERT INTO carteira_movimentacoes (user_type, user_id, tipo, saldo_origem, valor, modulo_key, referencia_id, observacao)
+                     VALUES (:ut, :uid, 'consumo', :origem, :valor, :mk, :ref, :obs)",
+                    $paramsMov
+                );
+            } else {
+                $this->db->insert(
+                    "INSERT INTO carteira_movimentacoes (user_type, user_id, tipo, saldo_origem, valor, modulo_key, referencia_id)
+                     VALUES (:ut, :uid, 'consumo', :origem, :valor, :mk, :ref)",
+                    $paramsMov
+                );
+            }
 
             if ($ownTx) {
                 $this->db->commit();
@@ -281,7 +440,7 @@ class CreditosService
         if (!$this->isCreditosHabilitado()) {
             return false;
         }
-        if (!$this->moduloCobraCredito($moduloKey)) {
+        if (!$this->moduloDebita($moduloKey, $userType)) {
             return true;
         }
         $custo = round(max(0.0, $valor), \App\Core\CreditosDecimalHelper::SCALE);
@@ -364,7 +523,7 @@ class CreditosService
             if (!\App\Core\CreditosModuleRegistry::isValid($mk)) {
                 continue;
             }
-            if (!$this->moduloCobraCredito($mk)) {
+            if (!$this->moduloDebita($mk, $userType)) {
                 continue;
             }
             $custo = $this->getCustoModulo($mk);
@@ -530,7 +689,8 @@ class CreditosService
             return;
         }
         $wallet = $this->getWalletSaldos($userType, $userId);
-        if ($wallet['saldo_total'] > 0) {
+        // Bônus de cortesia não conta: a recarga inicial segue a regra de cota + comprado.
+        if (round($wallet['saldo_escola'] + $wallet['saldo_comprado'], \App\Core\CreditosDecimalHelper::SCALE) > 0) {
             return;
         }
         $jaRecebeu = $this->db->fetch(

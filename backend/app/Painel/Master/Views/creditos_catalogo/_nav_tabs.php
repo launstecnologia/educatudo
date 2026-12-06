@@ -1,9 +1,10 @@
 <?php
-/** Abas do catálogo TudiCoins (só tabelas e pacotes). */
+/** Abas do catálogo TudiCoins (tabelas de preço, pacotes e planos da escola). */
 $catalogo_tab = $catalogo_tab ?? '';
 $tabs = [
     'tabelas' => ['label' => 'Tabelas de preço', 'href' => URL . '/master/creditos-catalogo/tabelas'],
     'pacotes' => ['label' => 'Pacotes', 'href' => URL . '/master/creditos-catalogo/pacotes'],
+    'planos' => ['label' => 'Planos da escola', 'href' => URL . '/master/creditos-catalogo/planos'],
 ];
 ?>
 <nav class="mb-6 flex flex-wrap gap-2 border-b border-slate-200 pb-3" aria-label="Catálogo TudiCoins">
