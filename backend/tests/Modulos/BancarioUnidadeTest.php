@@ -40,6 +40,36 @@ final class BancarioUnidadeTest extends TestCase
         $this->assertSame([1, 2], $unidades->unidadesPorDocumento('12.345.678/0001-99'));
     }
 
+    public function testBancosSemAdaptadorApareceMDesabilitadosENaoEntramNaEscolha(): void
+    {
+        $repo = new ConfiguracaoMemoria();
+        $servico = $this->servico($repo);
+        $porCodigo = array_column($servico->central([], null, []), null, 'codigo');
+
+        $this->assertSame(
+            ['banco_do_brasil', 'asaas', 'itau', 'sicredi', 'sicoob', 'bradesco', 'santander'],
+            array_keys($porCodigo)
+        );
+        $this->assertSame('nao_configurada', $porCodigo['banco_do_brasil']['api']);
+        foreach (['itau', 'sicredi', 'sicoob', 'bradesco', 'santander'] as $codigo) {
+            $this->assertFalse($porCodigo[$codigo]['suportada']);
+            $this->assertSame('indisponivel', $porCodigo[$codigo]['api']);
+            $this->assertSame('indisponivel', $porCodigo[$codigo]['cnab']);
+            $this->assertFalse($porCodigo[$codigo]['habilitado']);
+            $this->assertStringStartsWith('/static/images/bancos/', $porCodigo[$codigo]['logo']);
+        }
+        $this->assertSame(['banco_do_brasil', 'asaas'], array_column($servico->instituicoesNaTela(), 'codigo'));
+
+        $payload = $this->conta(1);
+        $payload['provedor_codigo'] = 'itau';
+        try {
+            $servico->gravar($payload, $this->cofre(), 'escola-a', 7);
+            $this->fail('Itaú ainda não tem adaptador.');
+        } catch (BancarioException $e) {
+            $this->assertSame('provedor_ausente', $e->codigo);
+        }
+    }
+
     public function testContaExigeUnidadeENaoGuardaCopiaDoBeneficiario(): void
     {
         $repo = new ConfiguracaoMemoria();

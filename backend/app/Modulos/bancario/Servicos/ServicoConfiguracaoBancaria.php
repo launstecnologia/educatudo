@@ -47,7 +47,7 @@ final class ServicoConfiguracaoBancaria
     {
         $lista = [];
         foreach (CatalogoInstituicoes::paraEscola() as $item) {
-            if (!$this->habilitado($item['codigo'])) {
+            if (!$item['suportada'] || !$this->habilitado($item['codigo'])) {
                 continue;
             }
             $provedor = $this->registro->obter($item['codigo'], AmbienteBancario::Sandbox);
@@ -450,16 +450,20 @@ final class ServicoConfiguracaoBancaria
             $ativas = count(array_filter($daInstituicao, static fn (array $c): bool => $c['status'] === 'ativo'));
             $api = $daInstituicao === [] ? 'nao_configurada' : ($ativas > 0 ? 'conectada' : 'configurada');
             $cnab = $carteirasCnab[$codigo] ?? null;
+            $suportada = (bool) $item['suportada'];
             $cards[] = [
                 'codigo' => $codigo,
                 'nome' => $item['nome'],
                 'codigo_compe' => $item['codigo_compe'] ?? '',
-                'habilitado' => $this->habilitado($codigo),
+                'logo' => $item['logo'],
+                'suportada' => $suportada,
+                'habilitado' => $suportada && $this->habilitado($codigo),
                 'contas' => count($daInstituicao),
                 'ativas' => $ativas,
                 'unidades' => count(array_unique(array_map(static fn (array $c): int => (int) ($c['unidade_id'] ?? 0), $daInstituicao))),
-                'api' => $api,
-                'cnab' => $cnab === null ? 'nao_disponivel' : ($cnab > 0 ? 'habilitado' : 'disponivel'),
+                // Sem adaptador, API e CNAB ficam desabilitadas mesmo que exista conta cadastrada por engano.
+                'api' => $suportada ? $api : 'indisponivel',
+                'cnab' => !$suportada ? 'indisponivel' : ($cnab === null ? 'nao_disponivel' : ($cnab > 0 ? 'habilitado' : 'disponivel')),
             ];
         }
         return $cards;

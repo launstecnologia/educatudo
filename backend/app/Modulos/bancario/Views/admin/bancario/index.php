@@ -14,15 +14,18 @@ $badges = [
     'erro' => 'bg-red-100 text-red-800',
     'suspenso' => 'bg-gray-100 text-gray-600',
 ];
+// [texto, classes do fundo/letra, classes do ponto]
 $rotuloApi = [
-    'conectada' => ['API · Conectada', 'text-green-700'],
-    'configurada' => ['API · Configurada', 'text-amber-700'],
-    'nao_configurada' => ['API · Não configurada', 'text-gray-500'],
+    'conectada' => ['API · Conectada', 'bg-green-100 text-green-800', 'bg-green-500'],
+    'configurada' => ['API · Configurada', 'bg-amber-100 text-amber-800', 'bg-amber-500'],
+    'nao_configurada' => ['API · Não configurada', 'bg-gray-100 text-gray-600', 'bg-gray-400'],
+    'indisponivel' => ['API · Em breve', 'bg-gray-50 text-gray-400 border border-dashed border-gray-300', 'bg-gray-300'],
 ];
 $rotuloCnab = [
-    'habilitado' => ['CNAB · Habilitado', 'text-green-700'],
-    'disponivel' => ['CNAB · Disponível', 'text-gray-500'],
-    'nao_disponivel' => ['CNAB · Não disponível', 'text-gray-400'],
+    'habilitado' => ['CNAB · Habilitado', 'bg-green-100 text-green-800', 'bg-green-500'],
+    'disponivel' => ['CNAB · Disponível', 'bg-sky-100 text-sky-800', 'bg-blue-500'],
+    'nao_disponivel' => ['CNAB · Não disponível', 'bg-gray-100 text-gray-600', 'bg-gray-400'],
+    'indisponivel' => ['CNAB · Em breve', 'bg-gray-50 text-gray-400 border border-dashed border-gray-300', 'bg-gray-300'],
 ];
 $nomesUnidade = [];
 foreach ($unidades as $u) {
@@ -72,26 +75,39 @@ include __DIR__ . '/_topo.php';
     <?php if ($instituicao === null): ?>
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         <?php foreach ($cards as $card): ?>
-        <?php [$apiTexto, $apiCor] = $rotuloApi[$card['api']]; [$cnabTexto, $cnabCor] = $rotuloCnab[$card['cnab']]; ?>
+        <?php
+        [$apiTexto, $apiCor, $apiPonto] = $rotuloApi[$card['api']];
+        [$cnabTexto, $cnabCor, $cnabPonto] = $rotuloCnab[$card['cnab']];
+        $suportada = !empty($card['suportada']);
+        ?>
         <div class="rounded-xl border border-gray-200 bg-white shadow-sm p-5 flex flex-col">
-            <div class="flex items-start justify-between gap-3">
-                <div>
-                    <p class="text-base font-semibold text-gray-900"><?= $esc($card['nome']) ?></p>
-                    <p class="text-sm text-gray-500"><?= $esc($card['codigo_compe']) ?></p>
+            <div class="flex items-center justify-between gap-3">
+                <div class="flex h-12 items-center">
+                    <img src="<?= $esc(URL . $card['logo']) ?>" alt="Logo <?= $esc($card['nome']) ?>" class="h-12 w-auto max-w-full object-contain">
                 </div>
-                <span class="inline-flex rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-700">
+                <span class="inline-flex shrink-0 rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-700">
                     <?= (int) $card['contas'] ?> <?= (int) $card['contas'] === 1 ? 'conta' : 'contas' ?>
                 </span>
             </div>
-            <div class="mt-4 pt-4 border-t border-gray-100 text-center text-xs space-y-1">
-                <p class="<?= $esc($apiCor) ?>"><?= $esc($apiTexto) ?></p>
-                <p class="<?= $esc($cnabCor) ?>"><?= $esc($cnabTexto) ?></p>
-                <?php if ((int) $card['contas'] > 0): ?>
-                <p class="text-gray-500"><?= (int) $card['unidades'] ?> <?= (int) $card['unidades'] === 1 ? 'unidade' : 'unidades' ?></p>
-                <?php endif; ?>
+            <div class="mt-3">
+                <p class="text-base font-semibold text-gray-900"><?= $esc($card['nome']) ?></p>
+                <p class="text-sm text-gray-500">Código <?= $esc($card['codigo_compe']) ?></p>
             </div>
+            <div class="mt-4 pt-4 border-t border-gray-100 flex flex-wrap justify-center gap-2 text-xs">
+                <span class="inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-semibold <?= $esc($apiCor) ?>">
+                    <span class="h-1.5 w-1.5 rounded-full <?= $esc($apiPonto) ?>"></span><?= $esc($apiTexto) ?>
+                </span>
+                <span class="inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-semibold <?= $esc($cnabCor) ?>">
+                    <span class="h-1.5 w-1.5 rounded-full <?= $esc($cnabPonto) ?>"></span><?= $esc($cnabTexto) ?>
+                </span>
+            </div>
+            <?php if ((int) $card['contas'] > 0): ?>
+            <p class="mt-3 text-center text-xs text-gray-500"><?= (int) $card['unidades'] ?> <?= (int) $card['unidades'] === 1 ? 'unidade' : 'unidades' ?></p>
+            <?php endif; ?>
             <div class="mt-4">
-                <?php if (!$card['habilitado']): ?>
+                <?php if (!$suportada): ?>
+                <button type="button" disabled class="block w-full text-center px-4 py-2 rounded-lg text-sm font-semibold bg-gray-100 text-gray-400 cursor-not-allowed">Em breve</button>
+                <?php elseif (!$card['habilitado']): ?>
                 <p class="text-center text-sm text-gray-500 py-2">Desligado no catálogo do master</p>
                 <?php else: ?>
                 <a href="<?= URL ?>/admin/finance/bancario?instituicao=<?= $esc(rawurlencode($card['codigo'])) . $esc($filtroQuery) ?>"

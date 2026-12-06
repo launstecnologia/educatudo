@@ -12,16 +12,32 @@ use App\Modulos\Bancario\Servicos\RegistroProvedores;
 
 /**
  * Instituições que a escola pode escolher. O simulado não aparece na tela.
+ * "suportada" = tem adaptador de API e CNAB. As demais aparecem na Central, desabilitadas, até o adaptador existir.
  */
 final class CatalogoInstituicoes
 {
-    /** @return list<array{codigo:string,nome:string,na_tela:bool,codigo_compe:string}> */
+    /** @return list<array{codigo:string,nome:string,na_tela:bool,codigo_compe:string,suportada:bool,logo:string}> */
     public static function paraEscola(): array
     {
         return [
-            ['codigo' => 'banco_do_brasil', 'nome' => 'Banco do Brasil', 'na_tela' => true, 'codigo_compe' => '001'],
-            ['codigo' => 'asaas', 'nome' => 'Asaas', 'na_tela' => true, 'codigo_compe' => '461'],
+            ['codigo' => 'banco_do_brasil', 'nome' => 'Banco do Brasil', 'na_tela' => true, 'codigo_compe' => '001', 'suportada' => true, 'logo' => '/static/images/bancos/banco-do-brasil.png'],
+            ['codigo' => 'asaas', 'nome' => 'Asaas', 'na_tela' => true, 'codigo_compe' => '461', 'suportada' => true, 'logo' => '/static/images/bancos/asaas.png'],
+            ['codigo' => 'itau', 'nome' => 'Itaú', 'na_tela' => true, 'codigo_compe' => '341', 'suportada' => false, 'logo' => '/static/images/bancos/itau.png'],
+            ['codigo' => 'sicredi', 'nome' => 'Sicredi', 'na_tela' => true, 'codigo_compe' => '748', 'suportada' => false, 'logo' => '/static/images/bancos/sicredi.png'],
+            ['codigo' => 'sicoob', 'nome' => 'Sicoob', 'na_tela' => true, 'codigo_compe' => '756', 'suportada' => false, 'logo' => '/static/images/bancos/sicoob.png'],
+            ['codigo' => 'bradesco', 'nome' => 'Bradesco', 'na_tela' => true, 'codigo_compe' => '237', 'suportada' => false, 'logo' => '/static/images/bancos/bradesco.png'],
+            ['codigo' => 'santander', 'nome' => 'Santander', 'na_tela' => true, 'codigo_compe' => '033', 'suportada' => false, 'logo' => '/static/images/bancos/santander.png'],
         ];
+    }
+
+    public static function suportada(string $codigo): bool
+    {
+        foreach (self::paraEscola() as $item) {
+            if ($item['codigo'] === $codigo) {
+                return $item['suportada'];
+            }
+        }
+        return false;
     }
 
     public static function registro(): RegistroProvedores
