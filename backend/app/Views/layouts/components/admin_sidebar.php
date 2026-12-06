@@ -192,11 +192,13 @@
         $tudicoinsNestedOpen = in_array($cp, ['tudicoins_escola', 'creditos_pacotes'], true);
         $vidaEscolarNestedOpen = in_array($cp, ['vida_escolar', 'vida_escolar_oficios'], true);
         $cobrancasNestedOpen = in_array($cp, ['finance_charges', 'finance_charge_batch'], true);
+        $finConfigPages = ['finance_settings', 'finance_bancario', 'finance_cnab'];
+        $finConfigNestedOpen = in_array($cp, $finConfigPages, true);
         $finPages = [
             'finance', 'finance_contracts', 'finance_plans', 'finance_charges', 'finance_charge_batch',
             'finance_bills', 'finance_cashflow', 'finance_dre', 'finance_dfc', 'finance_balanco',
             'finance_dmpl', 'finance_dlpa', 'finance_price', 'finance_discounts',
-            'finance_inadimplencia', 'finance_settings', 'financeiro', 'finance_cnab',
+            'finance_inadimplencia', 'finance_settings', 'financeiro', 'finance_cnab', 'finance_bancario',
         ];
         $finItems = [
             // Ordem por fluxo: visão → cadastro → operação → acompanhamento → config.
@@ -213,11 +215,21 @@
                 'also_active' => ['finance_charge_batch'],
             ],
             ['url' => '/admin/finance/bills', 'label' => 'Contas a Pagar', 'page' => 'finance_bills', 'icon' => 'fa-file-invoice-dollar'],
-            ['url' => '/admin/finance/cnab', 'label' => 'Remessa e Retorno', 'page' => 'finance_cnab', 'icon' => 'fa-file-import'],
             ['url' => '/admin/finance/report/inadimplencia', 'label' => 'Inadimplência', 'page' => 'finance_inadimplencia', 'icon' => 'fa-chart-line'],
-            ['url' => '/admin/finance/settings', 'label' => 'Configurações', 'page' => 'finance_settings', 'icon' => 'fa-sliders'],
+            [
+                'url' => '/admin/finance/settings',
+                'label' => 'Configurações',
+                'page' => 'finance_settings',
+                'icon' => 'fa-sliders',
+                'also_active' => $finConfigPages,
+                'children' => [
+                    ['url' => '/admin/finance/settings', 'label' => 'Régua e cobrança', 'page' => 'finance_settings'],
+                    ['url' => '/admin/finance/bancario', 'label' => 'Integração bancária', 'page' => 'finance_bancario'],
+                    ['url' => '/admin/finance/cnab', 'label' => 'Remessa e Retorno', 'page' => 'finance_cnab'],
+                ],
+            ],
         ];
-        $renderFinNav = static function (array $items, string $cpFin) use ($cobrancasNestedOpen): void {
+        $renderFinNav = static function (array $items, string $cpFin) use ($cobrancasNestedOpen, $finConfigNestedOpen): void {
             foreach ($items as $fi) {
                 $alsoActive = $fi['also_active'] ?? [];
                 $active = $cpFin === $fi['page'] || in_array($cpFin, $alsoActive, true);
@@ -230,7 +242,9 @@
                     }
                 }
                 $nestedId = 'fin-' . preg_replace('/[^a-z0-9]+/i', '-', (string) $fi['page']);
-                $nestedOpen = $active || $childActive || ($fi['page'] === 'finance_charges' && $cobrancasNestedOpen);
+                $nestedOpen = $active || $childActive
+                    || ($fi['page'] === 'finance_charges' && $cobrancasNestedOpen)
+                    || ($fi['page'] === 'finance_settings' && $finConfigNestedOpen);
                 if ($children !== []) {
                     ?>
                     <div class="flex items-center rounded-lg <?= $active ? 'bg-white/20' : '' ?>">
@@ -856,7 +870,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // Auto-open menu group if current page is inside it
     const currentPage = '<?= addslashes($current_page ?? '') ?>';
-    const financePages = ['finance','finance_contracts','finance_plans','finance_charges','finance_charge_batch','finance_bills','finance_cashflow','finance_dre','finance_dfc','finance_balanco','finance_dmpl','finance_dlpa','finance_price','finance_discounts','finance_inadimplencia','finance_settings','financeiro','finance_cnab'];
+    const financePages = ['finance','finance_contracts','finance_plans','finance_charges','finance_charge_batch','finance_bills','finance_cashflow','finance_dre','finance_dfc','finance_balanco','finance_dmpl','finance_dlpa','finance_price','finance_discounts','finance_inadimplencia','finance_settings','financeiro','finance_cnab','finance_bancario'];
     const autoOpenMap = {
         'academico': 'academico',
         'students': 'academico',

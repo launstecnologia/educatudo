@@ -1,7 +1,7 @@
 <?php
 /**
- * Núcleo de integração bancária. Opcional por escola. Default desligado.
- * A escola escolhe o banco em /admin/finance/bancario. Sem HTTP nesta fase.
+ * Núcleo de integração bancária.
+ * Sem card próprio no Master — entra no toggle único "Financeiro".
  */
 return [
     'chave' => 'bancario',
@@ -11,8 +11,8 @@ return [
     'feature_keys' => [
         'admin' => 'bancario',
     ],
-    'master_feature_keys' => ['bancario'],
-    'master_form_key' => 'geral_bancario',
+    'master_feature_keys' => [],
+    'master_form_key' => '',
     'feature_defaults' => [
         'bancario' => '0',
     ],
