@@ -11,15 +11,34 @@ class CnabCarteiraService
     private CnabCarteira $carteiras;
     private CnabSequencia $sequencias;
     private AdaptadorCnab240Bb $adaptador;
+    private ?CnabBeneficiarioService $beneficiarios;
 
     public function __construct(
         ?CnabCarteira $carteiras = null,
         ?CnabSequencia $sequencias = null,
-        ?AdaptadorCnab240Bb $adaptador = null
+        ?AdaptadorCnab240Bb $adaptador = null,
+        ?CnabBeneficiarioService $beneficiarios = null
     ) {
         $this->carteiras = $carteiras ?? new CnabCarteira();
         $this->sequencias = $sequencias ?? new CnabSequencia();
         $this->adaptador = $adaptador ?? new AdaptadorCnab240Bb();
+        $this->beneficiarios = $beneficiarios;
+    }
+
+    private function beneficiarios(): CnabBeneficiarioService
+    {
+        return $this->beneficiarios ??= new CnabBeneficiarioService();
+    }
+
+    /** @return list<array<string,mixed>> */
+    public function unidades(): array
+    {
+        return $this->beneficiarios()->unidades();
+    }
+
+    public function suportaUnidade(): bool
+    {
+        return $this->pronto() && $this->carteiras->suportaUnidade();
     }
 
     public function pronto(): bool
@@ -63,13 +82,28 @@ class CnabCarteiraService
      */
     public function salvar(array $post, ?int $atorId): array
     {
+        if (!$this->suportaUnidade()) {
+            return ['id' => (int) ($post['id'] ?? 0), 'erros' => [
+                'Rode a migration 2026_12_06_bancario_contas_unidade antes de salvar carteiras: o beneficiário agora vem do cadastro de unidades.',
+            ]];
+        }
         $dados = $this->normalizar($post);
-        $erros = $this->adaptador->validarConfiguracao($dados);
+        $erros = [];
+        $unidade = $dados['unidade_id'] > 0 ? $this->beneficiarios()->resolverUnidade($dados['unidade_id']) : null;
+        if ($unidade === null || empty($unidade['ativo'])) {
+            $erros[] = 'Escolha uma unidade ativa: o beneficiário da carteira é a unidade vinculada.';
+        }
+        $comBeneficiario = $this->beneficiarios()->aplicar($dados);
+        if ($unidade !== null) {
+            $erros = array_merge($erros, $this->adaptador->validarConfiguracao($comBeneficiario));
+        }
         if (trim((string) $dados['nome']) === '') {
             $erros[] = 'Campo obrigatório ausente: nome';
         }
-        if (trim((string) $dados['nome_beneficiario']) === '') {
-            $erros[] = 'Campo obrigatório ausente: nome_beneficiario';
+        $contaUnidade = $this->beneficiarios()->unidadeDaContaBancaria((int) $dados['bancario_conta_id']);
+        if ($contaUnidade !== null && $unidade !== null
+            && !$this->beneficiarios()->mesmaPessoaJuridica($contaUnidade, (int) $dados['unidade_id'])) {
+            $erros[] = 'A conta bancária vinculada pertence a outra unidade (outro CNPJ).';
         }
         $status = (string) $dados['status'];
         if (!in_array($status, ['rascunho', 'em_homologacao', 'homologada', 'suspensa'], true)) {
@@ -83,6 +117,12 @@ class CnabCarteiraService
             if ($existente === null) {
                 return ['id' => 0, 'erros' => ['Carteira não encontrada.']];
             }
+        }
+
+        $documentoLegado = preg_replace('/\D+/', '', (string) ($existente['documento_beneficiario'] ?? '')) ?? '';
+        if ($existente !== null && empty($existente['unidade_id']) && $documentoLegado !== ''
+            && $unidade !== null && $documentoLegado !== $unidade['documento'] && empty($post['confirmar_divergencia'])) {
+            $erros[] = 'O CNPJ gravado nesta carteira é diferente do CNPJ da unidade escolhida. Marque a confirmação para vincular mesmo assim.';
         }
 
         $statusAnterior = (string) ($existente['status'] ?? '');
@@ -107,7 +147,7 @@ class CnabCarteiraService
 
         if ($id > 0) {
             if ($statusAnterior === 'homologada') {
-                $material = $this->alteracaoMaterial($existente, $dados);
+                $material = $this->alteracaoMaterial($this->beneficiarios()->aplicar($existente), $comBeneficiario);
                 if ($material) {
                     $dados['status'] = 'em_homologacao';
                 } else {
@@ -146,8 +186,9 @@ class CnabCarteiraService
         return [
             'nome' => trim((string) ($post['nome'] ?? '')),
             'codigo_banco' => AdaptadorCnab240Bb::CODIGO_BANCO,
-            'documento_beneficiario' => $somenteDigitos($post['documento_beneficiario'] ?? ''),
-            'nome_beneficiario' => trim((string) ($post['nome_beneficiario'] ?? '')),
+            'unidade_id' => (int) ($post['unidade_id'] ?? 0),
+            'documento_beneficiario' => null,
+            'nome_beneficiario' => null,
             'agencia' => $somenteDigitos($post['agencia'] ?? ''),
             'digito_agencia' => trim((string) ($post['digito_agencia'] ?? '')),
             'numero_conta' => $somenteDigitos($post['numero_conta'] ?? ''),
@@ -172,7 +213,7 @@ class CnabCarteiraService
     /** @param array<string,mixed> $antes @param array<string,mixed> $depois */
     private function alteracaoMaterial(array $antes, array $depois): bool
     {
-        foreach (['convenio', 'carteira_cobranca', 'variacao', 'modalidade', 'versao_layout', 'agencia', 'numero_conta'] as $campo) {
+        foreach (['documento_beneficiario', 'convenio', 'carteira_cobranca', 'variacao', 'modalidade', 'versao_layout', 'agencia', 'numero_conta'] as $campo) {
             if ((string) ($antes[$campo] ?? '') !== (string) ($depois[$campo] ?? '')) {
                 return true;
             }

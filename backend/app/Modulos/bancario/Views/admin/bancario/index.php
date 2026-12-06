@@ -1,6 +1,10 @@
 <?php
 $esc = static fn($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
-$integracoes = $integracoes ?? [];
+$cards = $cards ?? [];
+$grupos = $grupos ?? [];
+$unidades = $unidades ?? [];
+$instituicao = $instituicao ?? null;
+$unidade_filtro = $unidade_filtro ?? null;
 $csrf_token = $csrf_token ?? '';
 $ativo = 'integracoes';
 $badges = [
@@ -10,6 +14,24 @@ $badges = [
     'erro' => 'bg-red-100 text-red-800',
     'suspenso' => 'bg-gray-100 text-gray-600',
 ];
+$rotuloApi = [
+    'conectada' => ['API · Conectada', 'text-green-700'],
+    'configurada' => ['API · Configurada', 'text-amber-700'],
+    'nao_configurada' => ['API · Não configurada', 'text-gray-500'],
+];
+$rotuloCnab = [
+    'habilitado' => ['CNAB · Habilitado', 'text-green-700'],
+    'disponivel' => ['CNAB · Disponível', 'text-gray-500'],
+    'nao_disponivel' => ['CNAB · Não disponível', 'text-gray-400'],
+];
+$nomesUnidade = [];
+foreach ($unidades as $u) {
+    $nomesUnidade[(int) $u['unidade_id']] = (string) $u['nome_fantasia'];
+}
+$filtroQuery = $unidade_filtro !== null ? '&unidade_id=' . (int) $unidade_filtro : '';
+$novaUrl = URL . '/admin/finance/bancario/nova?'
+    . ($instituicao !== null ? 'instituicao=' . rawurlencode($instituicao['codigo']) : '')
+    . $filtroQuery;
 include __DIR__ . '/_topo.php';
 ?>
 <div class="w-full space-y-6 mt-6">
@@ -18,36 +40,111 @@ include __DIR__ . '/_topo.php';
         Defina <span class="font-mono">BANCARIO_ENCRYPTION_KEY</span> no ambiente antes de gravar credenciais. A chave não fica no código.
     </div>
     <?php endif; ?>
-
-    <div class="flex justify-end">
-        <a href="<?= URL ?>/admin/finance/bancario/nova" class="btn-primary-custom inline-flex items-center px-4 py-2 rounded-lg text-sm font-semibold">
-            <i class="fa-solid fa-plus mr-2"></i> Nova integração
-        </a>
+    <?php if (!empty($migracao_pendente)): ?>
+    <div class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        A migration <span class="font-mono">2026_12_06_bancario_contas_unidade</span> ainda não rodou nesta escola. As contas aparecem sem unidade até ela rodar.
     </div>
+    <?php endif; ?>
 
-    <div class="bg-white rounded-xl shadow-sm border border-gray-200 w-full">
+    <form method="get" action="<?= URL ?>/admin/finance/bancario" class="flex flex-wrap items-end justify-between gap-3">
+        <?php if ($instituicao !== null): ?>
+        <input type="hidden" name="instituicao" value="<?= $esc($instituicao['codigo']) ?>">
+        <?php endif; ?>
+        <label class="block text-sm w-full md:w-80">
+            <span class="font-medium text-gray-700">Unidade</span>
+            <select name="unidade_id" onchange="this.form.submit()" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white">
+                <option value="">Todas as unidades</option>
+                <?php foreach ($unidades as $u): ?>
+                <option value="<?= (int) $u['unidade_id'] ?>" <?= (int) $u['unidade_id'] === (int) $unidade_filtro ? 'selected' : '' ?>><?= $esc($u['nome_fantasia']) ?></option>
+                <?php endforeach; ?>
+            </select>
+        </label>
+        <div class="flex gap-2">
+            <?php if ($instituicao !== null): ?>
+            <a href="<?= URL ?>/admin/finance/bancario<?= $unidade_filtro !== null ? '?unidade_id=' . (int) $unidade_filtro : '' ?>" class="px-4 py-2 rounded-lg border border-gray-300 text-sm text-gray-700 bg-white hover:bg-gray-50">← Todas as instituições</a>
+            <?php endif; ?>
+            <a href="<?= $esc($novaUrl) ?>" class="btn-primary-custom inline-flex items-center px-4 py-2 rounded-lg text-sm font-semibold">
+                <i class="fa-solid fa-plus mr-2"></i> Nova conta bancária
+            </a>
+        </div>
+    </form>
+
+    <?php if ($instituicao === null): ?>
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <?php foreach ($cards as $card): ?>
+        <?php [$apiTexto, $apiCor] = $rotuloApi[$card['api']]; [$cnabTexto, $cnabCor] = $rotuloCnab[$card['cnab']]; ?>
+        <div class="rounded-xl border border-gray-200 bg-white shadow-sm p-5 flex flex-col">
+            <div class="flex items-start justify-between gap-3">
+                <div>
+                    <p class="text-base font-semibold text-gray-900"><?= $esc($card['nome']) ?></p>
+                    <p class="text-sm text-gray-500"><?= $esc($card['codigo_compe']) ?></p>
+                </div>
+                <span class="inline-flex rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-700">
+                    <?= (int) $card['contas'] ?> <?= (int) $card['contas'] === 1 ? 'conta' : 'contas' ?>
+                </span>
+            </div>
+            <div class="mt-4 pt-4 border-t border-gray-100 text-center text-xs space-y-1">
+                <p class="<?= $esc($apiCor) ?>"><?= $esc($apiTexto) ?></p>
+                <p class="<?= $esc($cnabCor) ?>"><?= $esc($cnabTexto) ?></p>
+                <?php if ((int) $card['contas'] > 0): ?>
+                <p class="text-gray-500"><?= (int) $card['unidades'] ?> <?= (int) $card['unidades'] === 1 ? 'unidade' : 'unidades' ?></p>
+                <?php endif; ?>
+            </div>
+            <div class="mt-4">
+                <?php if (!$card['habilitado']): ?>
+                <p class="text-center text-sm text-gray-500 py-2">Desligado no catálogo do master</p>
+                <?php else: ?>
+                <a href="<?= URL ?>/admin/finance/bancario?instituicao=<?= $esc(rawurlencode($card['codigo'])) . $esc($filtroQuery) ?>"
+                   class="block text-center px-4 py-2 rounded-lg text-sm font-semibold <?= $card['api'] === 'conectada' ? 'btn-primary-custom' : 'border border-gray-300 text-gray-700 hover:bg-gray-50' ?>">Configurar</a>
+                <?php endif; ?>
+            </div>
+        </div>
+        <?php endforeach; ?>
+    </div>
+    <?php endif; ?>
+
+    <?php if ($grupos === []): ?>
+    <div class="bg-white rounded-xl shadow-sm border border-gray-200 w-full px-6 py-8 text-sm text-gray-500">
+        Nenhuma conta bancária<?= $instituicao !== null ? ' no ' . $esc($instituicao['nome']) : '' ?><?= $unidade_filtro !== null ? ' para esta unidade' : '' ?>.
+    </div>
+    <?php endif; ?>
+
+    <?php foreach ($grupos as $grupo): ?>
+    <?php $semUnidade = $grupo['unidade_id'] === null; ?>
+    <section class="rounded-xl border <?= $semUnidade ? 'border-amber-200' : 'border-gray-200' ?> bg-white shadow-sm w-full overflow-hidden">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 <?= $semUnidade ? 'bg-amber-50' : 'bg-gray-50' ?> px-5 py-4">
+            <div>
+                <p class="text-sm font-semibold text-gray-900"><?= $esc($grupo['nome']) ?></p>
+                <p class="text-sm text-gray-500 mt-0.5">
+                    <?php if ($semUnidade): ?>
+                    Contas cadastradas antes do vínculo com unidade. Continuam funcionando; vincule para ativar de novo ou usar em rotas.
+                    <?php else: ?>
+                    <?= count($grupo['contas']) ?> <?= count($grupo['contas']) === 1 ? 'conta' : 'contas' ?>
+                    <?php endif; ?>
+                </p>
+            </div>
+            <?php if (!$semUnidade): ?>
+            <a href="<?= URL ?>/admin/finance/bancario/nova?unidade_id=<?= (int) $grupo['unidade_id'] ?><?= $instituicao !== null ? '&instituicao=' . $esc(rawurlencode($instituicao['codigo'])) : '' ?>"
+               class="text-sm text-teal-700 hover:underline"><i class="fa-solid fa-plus mr-1"></i>Conta nesta unidade</a>
+            <?php endif; ?>
+        </div>
         <div class="overflow-x-auto">
             <table class="min-w-full divide-y divide-gray-200">
-                <thead class="bg-gray-50">
+                <thead class="bg-white">
                     <tr>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Integração</th>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Ambiente</th>
                         <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Conta</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Ambiente</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Agência / conta</th>
                         <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
                         <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Ações</th>
                     </tr>
                 </thead>
                 <tbody class="bg-white divide-y divide-gray-200">
-                <?php if ($integracoes === []): ?>
-                    <tr>
-                        <td colspan="5" class="px-6 py-8 text-sm text-gray-500">Nenhuma instituição configurada. A escola ainda não escolheu o banco de recebimento.</td>
-                    </tr>
-                <?php endif; ?>
-                <?php foreach ($integracoes as $linha): ?>
-                    <tr class="hover:bg-gray-50">
+                <?php foreach ($grupo['contas'] as $linha): ?>
+                    <tr class="hover:bg-gray-50 align-top">
                         <td class="px-6 py-4 text-sm text-gray-900">
                             <div class="font-medium"><?= $esc($linha['nome']) ?></div>
-                            <div class="text-gray-500"><?= $esc($linha['provedor_nome']) ?></div>
+                            <div class="text-gray-500"><?= $esc($linha['provedor_nome']) ?><?= $linha['finalidade'] !== '' ? ' · ' . $esc($linha['finalidade']) : '' ?></div>
                         </td>
                         <td class="px-6 py-4 text-sm text-gray-700"><?= $esc($linha['ambiente']) ?></td>
                         <td class="px-6 py-4 text-sm text-gray-700"><?= $esc($linha['agencia']) ?> / <?= $esc($linha['numero_conta']) ?></td>
@@ -106,10 +203,51 @@ include __DIR__ . '/_topo.php';
                             <?php endif; ?>
                         </td>
                     </tr>
+                    <?php if ($semUnidade && $linha['provedor_codigo'] !== 'simulado' && empty($migracao_pendente)): ?>
+                    <?php
+                    $sugestoes = $linha['sugestoes_unidade'] ?? [];
+                    $sugerida = count($sugestoes) === 1 ? (int) $sugestoes[0] : 0;
+                    ?>
+                    <tr class="bg-amber-50/40">
+                        <td colspan="5" class="px-6 py-3">
+                            <form method="post" action="<?= URL ?>/admin/finance/bancario/vincular-unidade" class="flex flex-wrap items-end gap-3 text-sm">
+                                <input type="hidden" name="_token" value="<?= $esc($csrf_token) ?>">
+                                <input type="hidden" name="id" value="<?= (int) $linha['id'] ?>">
+                                <label class="block">
+                                    <span class="text-gray-700">Vincular à unidade</span>
+                                    <select name="unidade_id" required class="mt-1 border border-gray-300 rounded-lg px-3 py-2 bg-white">
+                                        <option value="">Escolha</option>
+                                        <?php foreach ($unidades as $u): ?>
+                                        <option value="<?= (int) $u['unidade_id'] ?>" <?= (int) $u['unidade_id'] === $sugerida ? 'selected' : '' ?>>
+                                            <?= $esc($u['nome_fantasia']) ?><?= in_array((int) $u['unidade_id'], $sugestoes, true) ? ' — mesmo CNPJ' : '' ?>
+                                        </option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                </label>
+                                <p class="text-gray-600 max-w-md pb-2">
+                                    <?php if ($sugestoes === []): ?>
+                                    Nenhuma unidade com o CNPJ desta conta<?= $linha['documento'] !== '' ? ' (' . $esc($linha['documento']) . ')' : '' ?>.
+                                    <?php elseif (count($sugestoes) > 1): ?>
+                                    Mais de uma unidade usa este CNPJ. Confirme qual delas é a dona da conta.
+                                    <?php else: ?>
+                                    Sugestão pelo CNPJ da conta. Confira antes de vincular.
+                                    <?php endif; ?>
+                                </p>
+                                <label class="inline-flex items-center gap-2 text-xs text-gray-600 pb-2">
+                                    <input type="checkbox" name="confirmar_divergencia" value="1">
+                                    Vincular mesmo se o CNPJ for diferente
+                                </label>
+                                <button type="submit" class="btn-primary-custom px-4 py-2 rounded-lg text-sm font-semibold">Vincular</button>
+                            </form>
+                        </td>
+                    </tr>
+                    <?php endif; ?>
                 <?php endforeach; ?>
                 </tbody>
             </table>
         </div>
-    </div>
+    </section>
+    <?php endforeach; ?>
+
     <p class="text-xs text-gray-500">O teste não emite boleto, Pix nem cobrança. No Banco do Brasil, o sandbox só pede o token. Homologação, produção e Asaas ainda não abrem HTTP.</p>
 </div>

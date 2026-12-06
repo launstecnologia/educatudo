@@ -3,6 +3,7 @@
 namespace Tests\Modulos;
 
 use App\Core\AdminPermissionMatrix;
+use App\Dominio\Escola\Services\BeneficiarioUnidadeService;
 use App\Modulos\Bancario\Enums\AmbienteBancario;
 use App\Modulos\Bancario\Exceptions\BancarioException;
 use App\Modulos\Bancario\Providers\Asaas\DescritorAsaas;
@@ -108,6 +109,7 @@ final class BancarioFase03Test extends TestCase
         $servico = $this->servico(new ConfiguracaoMemoria());
         $gravado = $servico->gravar($this->asaas(), $this->cofre(), 'escola-a', 7);
         $servico->salvarRota([
+            'unidade_id' => 1,
             'finalidade' => 'educashop',
             'modalidade' => 'pix',
             'ambiente' => 'sandbox',
@@ -182,7 +184,22 @@ final class BancarioFase03Test extends TestCase
         $registro->registrar(new \App\Modulos\Bancario\Providers\BancoDoBrasil\DescritorBancoDoBrasil());
         $registro->registrar(new DescritorAsaas());
         $registro->registrar(new \App\Modulos\Bancario\Providers\Simulado\ProvedorSimulado());
-        return new ServicoConfiguracaoBancaria($repo, $registro, null);
+        return new ServicoConfiguracaoBancaria($repo, $registro, null, null, self::unidades());
+    }
+
+    public static function unidades(): BeneficiarioUnidadeService
+    {
+        $base = [
+            'tipo' => 'matriz', 'endereco' => 'Rua A', 'numero' => '10', 'complemento' => '',
+            'bairro' => 'Centro', 'cidade' => 'Recife', 'uf' => 'PE', 'cep' => '50000-000',
+            'telefone' => '81 3000-0000', 'email' => 'escola@exemplo.com', 'ativo' => 1,
+        ];
+        return BeneficiarioUnidadeService::emMemoria([
+            ['id' => 1, 'nome' => 'Sede', 'razao_social' => 'Escola Exemplo LTDA', 'cnpj' => '12.345.678/0001-99'] + $base,
+            ['id' => 2, 'nome' => 'Filial mesmo CNPJ', 'razao_social' => 'Escola Exemplo LTDA', 'cnpj' => '12345678000199', 'tipo' => 'filial'] + $base,
+            ['id' => 3, 'nome' => 'Outra empresa', 'razao_social' => 'Outra PJ LTDA', 'cnpj' => '98765432000110', 'tipo' => 'filial'] + $base,
+            ['id' => 4, 'nome' => 'Sem endereço', 'razao_social' => 'Escola Exemplo LTDA', 'cnpj' => '11222333000144', 'endereco' => '', 'bairro' => ''] + $base,
+        ]);
     }
 
     private function cofre(): CofreBancario
@@ -197,8 +214,7 @@ final class BancarioFase03Test extends TestCase
             'nome' => 'Conta da escola',
             'provedor_codigo' => $provedor,
             'ambiente' => $ambiente,
-            'documento' => '12345678000199',
-            'razao_social' => 'Escola Exemplo',
+            'unidade_id' => 1,
             'agencia' => '0001',
             'numero_conta' => self::CONTA,
             'api_key' => self::CHAVE,

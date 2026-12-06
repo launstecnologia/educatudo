@@ -130,6 +130,7 @@ class AdminPermissionMatrix
             'bancario_credenciais' => ['label' => 'Bancário — Credenciais', 'prefixes' => [
                 '/admin/finance/bancario/salvar',
                 '/admin/finance/bancario/nova',
+                '/admin/finance/bancario/vincular-unidade',
             ]],
             'bancario_cobrancas' => ['label' => 'Bancário — Cobranças', 'prefixes' => [
                 '/admin/finance/bancario/sandbox',

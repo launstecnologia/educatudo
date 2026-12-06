@@ -6,6 +6,11 @@ interface ConfiguracaoBancariaRepositorio
 {
     public function transacao(callable $acao): mixed;
 
+    /** A migration que liga a conta à unidade já rodou neste banco. */
+    public function suportaUnidade(): bool;
+
+    public function vincularUnidade(int $integracaoId, int $unidadeId): void;
+
     /** @return list<array<string,mixed>> */
     public function listarIntegracoes(): array;
 

@@ -132,6 +132,83 @@ final class BancarioMigrationTest extends TestCase
         $this->assertSame([], $restouM);
     }
 
+    public function testContaECarteiraPassamAUsarAUnidadeSemPerderOBeneficiario(): void
+    {
+        $this->admin = @new \mysqli('127.0.0.1', 'root', 'root', '', 3307);
+        if ($this->admin->connect_errno) {
+            $this->fail('MySQL local indisponível: ' . $this->admin->connect_error);
+        }
+        $banco = 'educatudo_bancario_unidade_' . getmypid();
+        $this->bancos = [$banco];
+        $this->assertTrue($this->admin->query('CREATE DATABASE `' . $banco . '` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci'));
+        $pdo = $this->pdo($banco);
+        $pdo->exec(
+            "CREATE TABLE unidades (
+                id INT(11) NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                nome VARCHAR(150) NOT NULL,
+                razao_social VARCHAR(200) NULL,
+                cnpj VARCHAR(20) NULL
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+        );
+        $pdo->exec("INSERT INTO unidades (nome, razao_social, cnpj) VALUES ('Sede', 'Escola Exemplo LTDA', '12.345.678/0001-99')");
+
+        $raiz = dirname(__DIR__, 2) . '/database/migrations';
+        $this->aplicarNoBanco($banco, $raiz . '/2026_12_04_bancario_nucleo.sql');
+        $this->aplicarNoBanco($banco, $raiz . '/2026_12_05_cnab_bb_carteiras.sql');
+        $antiga = $pdo->prepare(
+            'INSERT INTO bancario_contas (provedor_codigo, documento_beneficiario, agencia, numero_conta)
+             VALUES (:p, :d, :a, :c)'
+        );
+        $antiga->execute(['p' => 'asaas', 'd' => '12345678000199', 'a' => '0001', 'c' => '1']);
+        $contaAntiga = (int) $pdo->lastInsertId();
+
+        $this->aplicarNoBanco($banco, $raiz . '/2026_12_06_bancario_contas_unidade.sql');
+        $this->aplicarNoBanco($banco, $raiz . '/2026_12_06_bancario_contas_unidade.sql');
+
+        $this->assertSame(
+            '12345678000199',
+            $pdo->query('SELECT documento_beneficiario FROM bancario_contas WHERE id = ' . $contaAntiga)->fetchColumn()
+        );
+        $nova = $pdo->prepare(
+            'INSERT INTO bancario_contas (unidade_id, provedor_codigo, documento_beneficiario, agencia, numero_conta, tipo_conta)
+             VALUES (1, :p, NULL, :a, :c, :t)'
+        );
+        $nova->execute(['p' => 'banco_do_brasil', 'a' => '1234', 'c' => '99', 't' => 'corrente']);
+        $contaNova = (int) $pdo->lastInsertId();
+        try {
+            $pdo->exec("INSERT INTO bancario_contas (unidade_id, provedor_codigo, agencia, numero_conta) VALUES (999, 'asaas', '1', '2')");
+            $this->fail('Unidade inexistente deveria violar a FK.');
+        } catch (\PDOException $e) {
+            $this->assertStringContainsString('1452', $e->getCode() . ' ' . $e->getMessage());
+        }
+        try {
+            $pdo->exec('DELETE FROM unidades WHERE id = 1');
+            $this->fail('Unidade com conta não pode sumir.');
+        } catch (\PDOException $e) {
+            $this->assertStringContainsString('1451', $e->getCode() . ' ' . $e->getMessage());
+        }
+        $carteiraUnidade = $pdo->query(
+            "SELECT COUNT(*) FROM information_schema.COLUMNS
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'cnab_carteiras' AND COLUMN_NAME = 'unidade_id'"
+        )->fetchColumn();
+        $this->assertSame(1, (int) $carteiraUnidade);
+
+        $this->aplicarNoBanco($banco, $raiz . '/2026_12_06_bancario_contas_unidade_rollback.sql');
+        $this->assertSame(
+            '12345678000199',
+            $pdo->query('SELECT documento_beneficiario FROM bancario_contas WHERE id = ' . $contaNova)->fetchColumn()
+        );
+        $semColuna = $pdo->query(
+            "SELECT COUNT(*) FROM information_schema.COLUMNS
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('bancario_contas','cnab_carteiras') AND COLUMN_NAME = 'unidade_id'"
+        )->fetchColumn();
+        $this->assertSame(0, (int) $semColuna);
+
+        $this->aplicarNoBanco($banco, $raiz . '/2026_12_05_cnab_bb_carteiras_rollback.sql');
+        $this->aplicarNoBanco($banco, $raiz . '/2026_12_04_bancario_nucleo_rollback.sql');
+        $this->assertSame([], $pdo->query("SHOW TABLES LIKE 'bancario\\_%'")->fetchAll());
+    }
+
     private function aplicarNoBanco(string $banco, string $arquivo): void
     {
         $db = @new \mysqli('127.0.0.1', 'root', 'root', $banco, 3307);

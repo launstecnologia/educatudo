@@ -15,12 +15,12 @@ use App\Modulos\Bancario\Servicos\RegistroProvedores;
  */
 final class CatalogoInstituicoes
 {
-    /** @return list<array{codigo:string,nome:string,na_tela:bool}> */
+    /** @return list<array{codigo:string,nome:string,na_tela:bool,codigo_compe:string}> */
     public static function paraEscola(): array
     {
         return [
-            ['codigo' => 'banco_do_brasil', 'nome' => 'Banco do Brasil', 'na_tela' => true],
-            ['codigo' => 'asaas', 'nome' => 'Asaas', 'na_tela' => true],
+            ['codigo' => 'banco_do_brasil', 'nome' => 'Banco do Brasil', 'na_tela' => true, 'codigo_compe' => '001'],
+            ['codigo' => 'asaas', 'nome' => 'Asaas', 'na_tela' => true, 'codigo_compe' => '461'],
         ];
     }
 

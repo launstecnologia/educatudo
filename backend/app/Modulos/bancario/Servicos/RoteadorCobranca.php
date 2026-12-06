@@ -13,6 +13,13 @@ use App\Modulos\Bancario\Exceptions\BancarioException;
 final class RoteadorCobranca
 {
     /**
+     * @param (\Closure(int,int):bool)|null $mesmaPessoaJuridica compara a unidade da conta com a da cobrança
+     */
+    public function __construct(private readonly ?\Closure $mesmaPessoaJuridica = null)
+    {
+    }
+
+    /**
      * @param list<array<string,mixed>> $rotas
      */
     public function resolver(array $rotas, PedidoEmissao $pedido, string $ambiente, string $provedorDaIntegracao): RotaResolvida
@@ -40,6 +47,9 @@ final class RoteadorCobranca
             }
             $unidade = $rota['unidade_id'] ?? null;
             if ($unidade !== null && (int) $unidade !== (int) $pedido->unidadeId) {
+                continue;
+            }
+            if (!$this->contaCompativel($rota, $pedido)) {
                 continue;
             }
             $especificidade = ($categoria !== null ? 2 : 0) + ($unidade !== null ? 2 : 0);
@@ -70,6 +80,17 @@ final class RoteadorCobranca
             $ambiente,
             $prioridade
         );
+    }
+
+    /** @param array<string,mixed> $rota */
+    private function contaCompativel(array $rota, PedidoEmissao $pedido): bool
+    {
+        $contaUnidade = (int) ($rota['conta_unidade_id'] ?? 0);
+        $pedidoUnidade = (int) ($pedido->unidadeId ?? 0);
+        if ($contaUnidade <= 0 || $pedidoUnidade <= 0 || $contaUnidade === $pedidoUnidade) {
+            return true;
+        }
+        return $this->mesmaPessoaJuridica !== null && ($this->mesmaPessoaJuridica)($contaUnidade, $pedidoUnidade);
     }
 
     /** @param array<string,mixed> $rota */

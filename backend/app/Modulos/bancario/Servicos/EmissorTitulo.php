@@ -95,6 +95,7 @@ final class EmissorTitulo
                 'valor_desconto' => $pedido->valorDesconto,
                 'valor_multa' => $pedido->valorMulta,
                 'valor_juros' => $pedido->valorJuros,
+                'beneficiario' => $pedido->beneficiario,
             ], JSON_UNESCAPED_UNICODE),
         ]);
         $this->nucleo->atualizarOperacao((int) $row['id'], ['titulo_id' => $tituloId, 'status' => 'enviada']);

@@ -11,6 +11,7 @@ class CnabCarteira
 {
     /** @var Database */
     private $db;
+    private ?bool $temUnidade = null;
 
     public function __construct()
     {
@@ -21,6 +22,13 @@ class CnabCarteira
     {
         $row = $this->db->fetch("SHOW TABLES LIKE 'cnab_carteiras'");
         return !empty($row);
+    }
+
+    /** A migration que liga a carteira à unidade já rodou neste banco. */
+    public function suportaUnidade(): bool
+    {
+        return $this->temUnidade ??= $this->tabelaExiste()
+            && !empty($this->db->fetch("SHOW COLUMNS FROM cnab_carteiras LIKE 'unidade_id'"));
     }
 
     /** @return list<array<string,mixed>> */
@@ -40,9 +48,24 @@ class CnabCarteira
         return $row ?: null;
     }
 
-    /** Carteira padrão ativa, ou a primeira ativa (para emissão a partir da parcela). */
-    public function buscarOperacional(): ?array
+    /**
+     * Carteira padrão ativa, ou a primeira ativa (para emissão a partir da parcela).
+     * Com unidade informada, prefere carteira da própria unidade; carteira antiga sem unidade fica por último.
+     */
+    public function buscarOperacional(?int $unidadeId = null): ?array
     {
+        if ($unidadeId !== null && $unidadeId > 0 && $this->suportaUnidade()) {
+            $row = $this->db->fetch(
+                "SELECT * FROM cnab_carteiras
+                 WHERE ativo = 1 AND (unidade_id = :u OR unidade_id IS NULL)
+                 ORDER BY unidade_id IS NULL ASC, padrao DESC,
+                          FIELD(status, 'homologada', 'em_homologacao', 'rascunho', 'suspensa'),
+                          id ASC
+                 LIMIT 1",
+                ['u' => $unidadeId]
+            );
+            return $row ?: null;
+        }
         $row = $this->db->fetch(
             "SELECT * FROM cnab_carteiras
              WHERE ativo = 1
@@ -65,21 +88,29 @@ class CnabCarteira
     /** @param array<string,mixed> $dados */
     public function criar(array $dados): int
     {
+        $bind = $this->bindCarteira($dados);
+        $colunaUnidade = '';
+        $valorUnidade = '';
+        if ($this->suportaUnidade()) {
+            $colunaUnidade = ', unidade_id';
+            $valorUnidade = ', :unidade_id';
+            $bind['unidade_id'] = !empty($dados['unidade_id']) ? (int) $dados['unidade_id'] : null;
+        }
         return (int) $this->db->insert(
             'INSERT INTO cnab_carteiras (
                 nome, codigo_banco, documento_beneficiario, nome_beneficiario,
                 agencia, digito_agencia, numero_conta, digito_conta,
                 convenio, carteira_cobranca, variacao, modalidade, versao_layout,
                 codigo_emissao, codigo_distribuicao, ambiente_operacional, status,
-                padrao, ativo, bancario_conta_id, snapshot_config, criado_por
+                padrao, ativo, bancario_conta_id, snapshot_config, criado_por' . $colunaUnidade . '
             ) VALUES (
                 :nome, :codigo_banco, :documento_beneficiario, :nome_beneficiario,
                 :agencia, :digito_agencia, :numero_conta, :digito_conta,
                 :convenio, :carteira_cobranca, :variacao, :modalidade, :versao_layout,
                 :codigo_emissao, :codigo_distribuicao, :ambiente_operacional, :status,
-                :padrao, :ativo, :bancario_conta_id, :snapshot_config, :criado_por
+                :padrao, :ativo, :bancario_conta_id, :snapshot_config, :criado_por' . $valorUnidade . '
             )',
-            $this->bindCarteira($dados)
+            $bind
         );
     }
 
@@ -90,8 +121,14 @@ class CnabCarteira
         $bind['id'] = $id;
         $bind['atualizado_por'] = $dados['atualizado_por'] ?? null;
         unset($bind['criado_por']);
+        $setUnidade = '';
+        if ($this->suportaUnidade()) {
+            $setUnidade = 'unidade_id = :unidade_id,';
+            $bind['unidade_id'] = !empty($dados['unidade_id']) ? (int) $dados['unidade_id'] : null;
+        }
         $this->db->query(
             'UPDATE cnab_carteiras SET
+                ' . $setUnidade . '
                 nome = :nome,
                 codigo_banco = :codigo_banco,
                 documento_beneficiario = :documento_beneficiario,
@@ -137,8 +174,8 @@ class CnabCarteira
         return [
             'nome' => (string) ($dados['nome'] ?? ''),
             'codigo_banco' => (string) ($dados['codigo_banco'] ?? '001'),
-            'documento_beneficiario' => (string) ($dados['documento_beneficiario'] ?? ''),
-            'nome_beneficiario' => (string) ($dados['nome_beneficiario'] ?? ''),
+            'documento_beneficiario' => ($dados['documento_beneficiario'] ?? '') !== '' ? (string) $dados['documento_beneficiario'] : null,
+            'nome_beneficiario' => ($dados['nome_beneficiario'] ?? '') !== '' ? (string) $dados['nome_beneficiario'] : null,
             'agencia' => (string) ($dados['agencia'] ?? ''),
             'digito_agencia' => $dados['digito_agencia'] !== null && $dados['digito_agencia'] !== ''
                 ? (string) $dados['digito_agencia'] : null,

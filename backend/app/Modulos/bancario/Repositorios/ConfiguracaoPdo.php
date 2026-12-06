@@ -10,8 +10,42 @@ use PDO;
  */
 final class ConfiguracaoPdo implements ConfiguracaoBancariaRepositorio
 {
+    private ?bool $temUnidade = null;
+
     public function __construct(private readonly PDO $pdo)
     {
+    }
+
+    public function suportaUnidade(): bool
+    {
+        if ($this->temUnidade === null) {
+            try {
+                $this->temUnidade = $this->pdo->query("SHOW COLUMNS FROM bancario_contas LIKE 'unidade_id'")->fetchColumn() !== false;
+            } catch (\Throwable $e) {
+                $this->temUnidade = false;
+            }
+        }
+        return $this->temUnidade;
+    }
+
+    public function vincularUnidade(int $integracaoId, int $unidadeId): void
+    {
+        $st = $this->pdo->prepare(
+            'UPDATE bancario_contas c
+             INNER JOIN bancario_integracoes i ON i.conta_id = c.id
+             SET c.unidade_id = :unidade
+             WHERE i.id = :id'
+        );
+        $st->bindValue(':unidade', $unidadeId, PDO::PARAM_INT);
+        $st->bindValue(':id', $integracaoId, PDO::PARAM_INT);
+        $st->execute();
+    }
+
+    private function colunasConta(): string
+    {
+        return $this->suportaUnidade()
+            ? 'c.unidade_id, c.tipo_conta, c.finalidade'
+            : "NULL AS unidade_id, 'corrente' AS tipo_conta, NULL AS finalidade";
     }
 
     public function transacao(callable $acao): mixed
@@ -36,7 +70,7 @@ final class ConfiguracaoPdo implements ConfiguracaoBancariaRepositorio
     {
         $sql = 'SELECT i.id, i.uuid, i.nome, i.provedor_codigo, i.ambiente, i.status,
                        i.ultima_conexao_em, i.ultimo_sucesso_em, i.ultimo_erro_em,
-                       c.agencia, c.numero_conta, c.documento_beneficiario
+                       c.agencia, c.numero_conta, c.documento_beneficiario, c.metadados, ' . $this->colunasConta() . '
                 FROM bancario_integracoes i
                 INNER JOIN bancario_contas c ON c.id = i.conta_id
                 ORDER BY i.id DESC';
@@ -48,7 +82,8 @@ final class ConfiguracaoPdo implements ConfiguracaoBancariaRepositorio
         $st = $this->pdo->prepare(
             'SELECT i.id, i.uuid, i.nome, i.provedor_codigo, i.ambiente, i.status, i.configuracoes,
                     i.capacidades, i.versao_credencial, i.ultima_conexao_em, i.ultimo_sucesso_em, i.ultimo_erro_em,
-                    c.agencia, c.digito_agencia, c.numero_conta, c.digito_conta, c.documento_beneficiario, c.metadados
+                    c.agencia, c.digito_agencia, c.numero_conta, c.digito_conta, c.documento_beneficiario, c.metadados,
+                    ' . $this->colunasConta() . '
              FROM bancario_integracoes i
              INNER JOIN bancario_contas c ON c.id = i.conta_id
              WHERE i.id = :id'
@@ -73,18 +108,20 @@ final class ConfiguracaoPdo implements ConfiguracaoBancariaRepositorio
     {
         $st = $this->pdo->prepare(
             'INSERT INTO bancario_contas
-                (provedor_codigo, documento_beneficiario, agencia, digito_agencia, numero_conta, digito_conta, metadados)
-             VALUES (:provedor, :documento, :agencia, :digito_agencia, :conta, :digito_conta, :metadados)'
+                (unidade_id, provedor_codigo, documento_beneficiario, agencia, digito_agencia, numero_conta, digito_conta,
+                 tipo_conta, finalidade, metadados)
+             VALUES (:unidade, :provedor, NULL, :agencia, :digito_agencia, :conta, :digito_conta, :tipo_conta, :finalidade, :metadados)'
         );
-        $st->execute([
-            'provedor' => $conta['provedor_codigo'],
-            'documento' => $conta['documento_beneficiario'],
-            'agencia' => $conta['agencia'],
-            'digito_agencia' => $conta['digito_agencia'],
-            'conta' => $conta['numero_conta'],
-            'digito_conta' => $conta['digito_conta'],
-            'metadados' => $conta['metadados'],
-        ]);
+        $st->bindValue(':unidade', (int) $conta['unidade_id'], PDO::PARAM_INT);
+        $st->bindValue(':provedor', $conta['provedor_codigo']);
+        $st->bindValue(':agencia', $conta['agencia']);
+        $st->bindValue(':digito_agencia', $conta['digito_agencia']);
+        $st->bindValue(':conta', $conta['numero_conta']);
+        $st->bindValue(':digito_conta', $conta['digito_conta']);
+        $st->bindValue(':tipo_conta', $conta['tipo_conta']);
+        $st->bindValue(':finalidade', $conta['finalidade']);
+        $st->bindValue(':metadados', $conta['metadados']);
+        $st->execute();
         $contaId = (int) $this->pdo->lastInsertId();
 
         $st = $this->pdo->prepare(
@@ -115,13 +152,16 @@ final class ConfiguracaoPdo implements ConfiguracaoBancariaRepositorio
         $st = $this->pdo->prepare(
             'UPDATE bancario_contas c
              INNER JOIN bancario_integracoes i ON i.conta_id = c.id
-             SET c.documento_beneficiario = :documento, c.agencia = :agencia, c.digito_agencia = :digito_agencia,
-                 c.numero_conta = :conta, c.digito_conta = :digito_conta, c.metadados = :metadados,
+             SET c.unidade_id = :unidade, c.agencia = :agencia, c.digito_agencia = :digito_agencia,
+                 c.numero_conta = :conta, c.digito_conta = :digito_conta, c.tipo_conta = :tipo_conta,
+                 c.finalidade = :finalidade, c.metadados = :metadados,
                  i.nome = :nome, i.configuracoes = :configuracoes, i.capacidades = :capacidades
              WHERE i.id = :id'
         );
         $st->bindValue(':id', $id, PDO::PARAM_INT);
-        $st->bindValue(':documento', $conta['documento_beneficiario']);
+        $st->bindValue(':unidade', (int) $conta['unidade_id'], PDO::PARAM_INT);
+        $st->bindValue(':tipo_conta', $conta['tipo_conta']);
+        $st->bindValue(':finalidade', $conta['finalidade']);
         $st->bindValue(':agencia', $conta['agencia']);
         $st->bindValue(':digito_agencia', $conta['digito_agencia']);
         $st->bindValue(':conta', $conta['numero_conta']);
@@ -200,10 +240,13 @@ final class ConfiguracaoPdo implements ConfiguracaoBancariaRepositorio
 
     public function listarRotas(): array
     {
-        $sql = 'SELECT r.id, r.finalidade, r.categoria, r.modalidade, r.ambiente, r.integracao_id,
-                       r.prioridade, r.vigencia_inicio, r.vigencia_fim, r.ativo, i.nome AS integracao_nome
+        $contaUnidade = $this->suportaUnidade() ? 'c.unidade_id' : 'NULL';
+        $sql = 'SELECT r.id, r.finalidade, r.categoria, r.unidade_id, r.modalidade, r.ambiente, r.integracao_id,
+                       r.prioridade, r.vigencia_inicio, r.vigencia_fim, r.ativo, i.nome AS integracao_nome,
+                       ' . $contaUnidade . ' AS conta_unidade_id
                 FROM bancario_rotas r
                 INNER JOIN bancario_integracoes i ON i.id = r.integracao_id
+                INNER JOIN bancario_contas c ON c.id = i.conta_id
                 ORDER BY r.finalidade, r.prioridade, r.id';
         return $this->pdo->query($sql)->fetchAll(PDO::FETCH_ASSOC) ?: [];
     }
@@ -212,11 +255,16 @@ final class ConfiguracaoPdo implements ConfiguracaoBancariaRepositorio
     {
         $st = $this->pdo->prepare(
             'INSERT INTO bancario_rotas
-                (finalidade, categoria, modalidade, ambiente, integracao_id, prioridade, vigencia_inicio, ativo)
-             VALUES (:finalidade, :categoria, :modalidade, :ambiente, :integracao, :prioridade, :vigencia, 1)'
+                (finalidade, categoria, unidade_id, modalidade, ambiente, integracao_id, prioridade, vigencia_inicio, ativo)
+             VALUES (:finalidade, :categoria, :unidade, :modalidade, :ambiente, :integracao, :prioridade, :vigencia, 1)'
         );
         $st->bindValue(':finalidade', $dados['finalidade']);
         $st->bindValue(':categoria', $dados['categoria']);
+        if (empty($dados['unidade_id'])) {
+            $st->bindValue(':unidade', null, PDO::PARAM_NULL);
+        } else {
+            $st->bindValue(':unidade', (int) $dados['unidade_id'], PDO::PARAM_INT);
+        }
         $st->bindValue(':modalidade', $dados['modalidade']);
         $st->bindValue(':ambiente', $dados['ambiente']);
         $st->bindValue(':integracao', (int) $dados['integracao_id'], PDO::PARAM_INT);

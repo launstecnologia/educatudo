@@ -2,6 +2,8 @@
 
 ## Em andamento
 
+- [x] **Integrações bancárias — beneficiário vem da unidade** — sem cadastro novo de beneficiário/PJ. `bancario_contas.unidade_id` e `cnab_carteiras.unidade_id` (FK para `unidades`), `tipo_conta` e `finalidade` na conta. Resolvedor compartilhado `Dominio/Escola/Services/BeneficiarioUnidadeService` (API e CNAB), snapshot do beneficiário no título, bloqueio de cobrança para outra PJ, ação "Vincular à unidade" para contas antigas (sugere pelo CNPJ). Central com filtro por unidade, cards por banco com contagem e contas agrupadas por unidade. Migration `2026_12_06_bancario_contas_unidade.sql` (+ rollback). **Pendente operacional:** rodar a migration pelo Master e vincular as contas/carteiras antigas. — 2026-12-06
+
 - [x] **CNAB BB (Remessa e Retorno)** — módulo `app/Modulos/cnab/bb` (CNAB 240 BB). F0–F8 no código: carteiras, títulos↔parcelas, gerador/parser, remessas imutáveis, retornos+conciliação idempotente, inconsistências, boleto PDF pós-registro, homologação com checklist/evidências. Migrations `2026_12_05_cnab_bb_carteiras.sql` + `2026_12_05_cnab_bb_operacao.sql`. **Pendente operacional (F9):** rodar migrations, validar no Validador BB, registrar hash dos manuais oficiais, piloto autorizado. Fora do MVP: CNAB 400, outros bancos, PIX híbrido, transmissão automática. — 2026-12-05
 
 ## Backlog

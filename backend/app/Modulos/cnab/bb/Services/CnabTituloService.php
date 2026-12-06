@@ -13,12 +13,24 @@ class CnabTituloService
     private $db;
     private CnabCarteira $carteiras;
     private CnabSequencia $sequencias;
+    private ?CnabBeneficiarioService $beneficiarios = null;
 
     public function __construct()
     {
         $this->db = Database::getInstance();
         $this->carteiras = new CnabCarteira();
         $this->sequencias = new CnabSequencia();
+    }
+
+    private function beneficiarios(): CnabBeneficiarioService
+    {
+        return $this->beneficiarios ??= new CnabBeneficiarioService();
+    }
+
+    /** @return list<int> */
+    private function unidadesDaParcela(int $parcelaId): array
+    {
+        return $this->carteiras->suportaUnidade() ? $this->beneficiarios()->unidadesDaParcela($parcelaId) : [];
     }
 
     public function tabelasOk(): bool
@@ -108,7 +120,8 @@ class CnabTituloService
         if ($carteiraId !== null && $carteiraId > 0) {
             $carteira = $this->carteiras->buscarPorId($carteiraId);
         } else {
-            $carteira = $this->carteiras->buscarOperacional();
+            $unidades = $this->unidadesDaParcela($parcelaId);
+            $carteira = $this->carteiras->buscarOperacional(count($unidades) === 1 ? $unidades[0] : null);
         }
         if ($carteira === null) {
             throw new \InvalidArgumentException(
@@ -116,7 +129,7 @@ class CnabTituloService
             );
         }
 
-        $id = $this->criarDeParcela($carteira, $parcelaId);
+        $id = $this->criarDeParcela($carteira, $parcelaId, $unidades ?? null);
         $titulo = $this->buscar($id);
         if ($titulo === null) {
             throw new \RuntimeException('Título CNAB criado, mas não foi possível recarregar.');
@@ -124,8 +137,11 @@ class CnabTituloService
         return $titulo;
     }
 
-    /** @param array<string,mixed> $carteira */
-    public function criarDeParcela(array $carteira, int $parcelaId): int
+    /**
+     * @param array<string,mixed> $carteira
+     * @param list<int>|null $unidadesCobranca já resolvidas pelo chamador
+     */
+    public function criarDeParcela(array $carteira, int $parcelaId, ?array $unidadesCobranca = null): int
     {
         $p = $this->db->fetch(
             'SELECT fi.*, fc.aluno_id, fc.responsavel_nome, fc.responsavel_cpf,
@@ -161,6 +177,18 @@ class CnabTituloService
             throw new \InvalidArgumentException('Nome do pagador ausente.');
         }
 
+        $snapshotBeneficiario = null;
+        $unidadeCobranca = null;
+        if ((int) ($carteira['unidade_id'] ?? 0) > 0) {
+            $unidadesCobranca ??= $this->unidadesDaParcela($parcelaId);
+            $this->beneficiarios()->exigirCompatibilidade($carteira, $unidadesCobranca);
+            $this->beneficiarios()->exigirCompleto($carteira);
+            $unidadeCobranca = count($unidadesCobranca) === 1 ? $unidadesCobranca[0] : null;
+            $snapshotBeneficiario = $this->beneficiarios()->snapshot($carteira);
+        } elseif (!empty($carteira['documento_beneficiario'])) {
+            $snapshotBeneficiario = $this->beneficiarios()->snapshot($carteira);
+        }
+
         $nosso = $this->sequencias->reservarNossoNumero((int) $carteira['id']);
         $seu = 'P' . $parcelaId;
         $snapshot = [
@@ -168,6 +196,8 @@ class CnabTituloService
             'valor_cobrado' => $p['valor_cobrado'],
             'descricao' => $p['descricao'],
             'aluno_nome' => $p['aluno_nome'] ?? null,
+            'unidade_cobranca_id' => $unidadeCobranca,
+            'beneficiario' => $snapshotBeneficiario,
             'em' => date('c'),
         ];
 

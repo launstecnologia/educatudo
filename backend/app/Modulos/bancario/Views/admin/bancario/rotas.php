@@ -2,7 +2,12 @@
 $esc = static fn($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
 $rotas = $rotas ?? [];
 $integracoes = $integracoes ?? [];
+$unidades = $unidades ?? [];
 $csrf_token = $csrf_token ?? '';
+$nomesUnidade = [];
+foreach ($unidades as $u) {
+    $nomesUnidade[(int) $u['unidade_id']] = (string) $u['nome_fantasia'];
+}
 $ativo = 'rotas';
 include __DIR__ . '/_topo.php';
 ?>
@@ -14,12 +19,20 @@ include __DIR__ . '/_topo.php';
                 <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal-600 text-sm font-semibold text-white">1</span>
                 <div>
                     <p class="text-sm font-semibold text-gray-900">Nova rota</p>
-                    <p class="text-sm text-gray-500 mt-0.5">Mensalidade, EducaShop ou avulsa apontam para a integração escolhida.</p>
+                    <p class="text-sm text-gray-500 mt-0.5">Cada finalidade de cada unidade aponta para uma conta da mesma pessoa jurídica.</p>
                 </div>
             </div>
             <button type="submit" class="btn-primary-custom px-4 py-2 rounded-lg text-sm font-semibold">Gravar rota</button>
         </div>
         <div class="p-5 grid grid-cols-1 md:grid-cols-3 gap-4">
+            <label class="block text-sm"><span class="font-medium text-gray-700">Unidade responsável</span>
+                <select name="unidade_id" required class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white">
+                    <option value="">Escolha a unidade</option>
+                    <?php foreach ($unidades as $u): ?>
+                    <option value="<?= (int) $u['unidade_id'] ?>"><?= $esc($u['nome_fantasia']) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </label>
             <label class="block text-sm"><span class="font-medium text-gray-700">Finalidade</span>
                 <select name="finalidade" required class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white">
                     <option value="mensalidade">Mensalidade</option>
@@ -41,12 +54,14 @@ include __DIR__ . '/_topo.php';
                     <option value="producao">Produção</option>
                 </select>
             </label>
-            <label class="block text-sm md:col-span-2"><span class="font-medium text-gray-700">Integração</span>
+            <label class="block text-sm md:col-span-2"><span class="font-medium text-gray-700">Conta bancária</span>
                 <select name="integracao_id" required class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white">
                     <?php foreach ($integracoes as $linha): ?>
-                    <option value="<?= (int) $linha['id'] ?>"><?= $esc($linha['nome']) ?> — <?= $esc($linha['provedor_nome']) ?> (<?= $esc($linha['ambiente']) ?>)</option>
+                    <?php if (empty($linha['unidade_id'])) { continue; } ?>
+                    <option value="<?= (int) $linha['id'] ?>"><?= $esc($nomesUnidade[(int) $linha['unidade_id']] ?? 'Unidade ' . (int) $linha['unidade_id']) ?> — <?= $esc($linha['nome']) ?> — <?= $esc($linha['provedor_nome']) ?> (<?= $esc($linha['ambiente']) ?>)</option>
                     <?php endforeach; ?>
                 </select>
+                <span class="mt-1 block text-xs text-gray-500">Só aparecem contas já vinculadas a uma unidade.</span>
             </label>
             <label class="block text-sm"><span class="font-medium text-gray-700">Prioridade</span>
                 <input name="prioridade" type="number" min="1" max="9999" value="100" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white">
@@ -64,6 +79,7 @@ include __DIR__ . '/_topo.php';
         <table class="min-w-full divide-y divide-gray-200">
             <thead class="bg-gray-50">
                 <tr>
+                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Unidade</th>
                     <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Finalidade</th>
                     <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Modalidade</th>
                     <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Ambiente</th>
@@ -73,10 +89,11 @@ include __DIR__ . '/_topo.php';
             </thead>
             <tbody class="divide-y divide-gray-200">
             <?php if ($rotas === []): ?>
-                <tr><td colspan="5" class="px-6 py-8 text-sm text-gray-500">Nenhuma rota. Sem rota, o núcleo não escolhe banco sozinho.</td></tr>
+                <tr><td colspan="6" class="px-6 py-8 text-sm text-gray-500">Nenhuma rota. Sem rota, o núcleo não escolhe banco sozinho.</td></tr>
             <?php endif; ?>
             <?php foreach ($rotas as $rota): ?>
                 <tr class="hover:bg-gray-50 text-sm text-gray-700">
+                    <td class="px-6 py-4"><?= empty($rota['unidade_id']) ? '<span class="text-gray-400">Rota antiga, sem unidade</span>' : $esc($nomesUnidade[(int) $rota['unidade_id']] ?? 'Unidade ' . (int) $rota['unidade_id']) ?></td>
                     <td class="px-6 py-4"><?= $esc($rota['finalidade']) ?></td>
                     <td class="px-6 py-4"><?= $esc($rota['modalidade']) ?></td>
                     <td class="px-6 py-4"><?= $esc($rota['ambiente']) ?></td>

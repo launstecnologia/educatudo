@@ -2,6 +2,7 @@
 
 namespace App\Modulos\Bancario\Controllers;
 
+use App\Dominio\Escola\Services\BeneficiarioUnidadeService;
 use App\Modulos\Bancario\Catalogo\CatalogoInstituicoes;
 use App\Modulos\Bancario\Exceptions\BancarioException;
 use App\Modulos\Bancario\Repositorios\ConfiguracaoPdo;
@@ -18,10 +19,50 @@ class BancarioAdminController extends \App\Controllers\Admin\AdminBaseController
             return;
         }
         $servico = $this->servico();
-        $this->tela('admin/bancario/index', 'Integração bancária', [
-            'integracoes' => $servico->listar(),
+        $unidadeFiltro = (int) ($_GET['unidade_id'] ?? 0);
+        $unidadeFiltro = $unidadeFiltro > 0 ? $unidadeFiltro : null;
+        $instituicao = ServicoConfiguracaoBancaria::codigoDaEscolha((string) ($_GET['instituicao'] ?? ''));
+        $contas = $servico->listar();
+        $cards = $servico->central($contas, $unidadeFiltro, $this->carteirasCnab($unidadeFiltro));
+        $card = null;
+        foreach ($cards as $item) {
+            if ($item['codigo'] === $instituicao) {
+                $card = $item;
+            }
+        }
+        $visiveis = array_values(array_filter(
+            $contas,
+            static fn (array $c): bool => ($card === null || $c['provedor_codigo'] === $card['codigo'])
+                && ($unidadeFiltro === null || (int) ($c['unidade_id'] ?? 0) === $unidadeFiltro)
+        ));
+        $this->tela('admin/bancario/index', $card === null ? 'Central de Integrações Bancárias' : $card['nome'], [
+            'cards' => $cards,
+            'instituicao' => $card,
+            'grupos' => $servico->agruparPorUnidade($visiveis),
+            'unidades' => $servico->unidades(),
+            'unidade_filtro' => $unidadeFiltro,
+            'migracao_pendente' => !$servico->suportaUnidade(),
             'cofre_pronto' => $this->cofrePronto(),
         ]);
+    }
+
+    public function vincularUnidade(): void
+    {
+        if (!$this->pronto() || !$this->postValido()) {
+            return;
+        }
+        try {
+            $this->servico()->vincularUnidade(
+                (int) ($_POST['id'] ?? 0),
+                (int) ($_POST['unidade_id'] ?? 0),
+                ($_POST['confirmar_divergencia'] ?? '') === '1',
+                $this->atorId()
+            );
+            $this->setFlashMessage('Conta vinculada à unidade. Cobranças já emitidas não foram alteradas.', 'success');
+        } catch (BancarioException $e) {
+            $this->setFlashMessage($e->getMessage(), 'error');
+        }
+        $this->redirect('/admin/finance/bancario');
     }
 
     public function nova(): void
@@ -111,6 +152,7 @@ class BancarioAdminController extends \App\Controllers\Admin\AdminBaseController
         $this->tela('admin/bancario/rotas', 'Rotas de recebimento', [
             'rotas' => $servico->rotas(),
             'integracoes' => $servico->listar(),
+            'unidades' => $servico->unidades(),
         ]);
     }
 
@@ -226,7 +268,38 @@ class BancarioAdminController extends \App\Controllers\Admin\AdminBaseController
 
     private function servico(): ServicoConfiguracaoBancaria
     {
-        return new ServicoConfiguracaoBancaria(new ConfiguracaoPdo($this->db->getPdo()), CatalogoInstituicoes::registro(), $this->pdoMaster());
+        $pdo = $this->db->getPdo();
+        return new ServicoConfiguracaoBancaria(
+            new ConfiguracaoPdo($pdo),
+            CatalogoInstituicoes::registro(),
+            $this->pdoMaster(),
+            null,
+            new BeneficiarioUnidadeService($pdo)
+        );
+    }
+
+    /** @return array<string,int> */
+    private function carteirasCnab(?int $unidadeId): array
+    {
+        if (!$this->db->fetch("SHOW TABLES LIKE 'cnab_carteiras'")) {
+            return [];
+        }
+        $temUnidade = (bool) $this->db->fetch("SHOW COLUMNS FROM cnab_carteiras LIKE 'unidade_id'");
+        if ($unidadeId !== null && $temUnidade) {
+            $row = $this->db->fetch(
+                'SELECT COUNT(*) AS total FROM cnab_carteiras WHERE ativo = 1 AND unidade_id = :u',
+                ['u' => $unidadeId]
+            );
+        } else {
+            $row = $this->db->fetch('SELECT COUNT(*) AS total FROM cnab_carteiras WHERE ativo = 1');
+        }
+        return ['banco_do_brasil' => (int) ($row['total'] ?? 0)];
+    }
+
+    private function podeEditarUnidade(): bool
+    {
+        $permissoes = \App\Core\AdminPermissionMatrix::effectivePermissionsForUser($this->db, $this->auth->getUser() ?? []);
+        return \App\Core\AdminPermissionMatrix::can($permissoes, 'unidades', 'alterar');
     }
 
     private function pdoMaster(): ?\PDO
@@ -255,9 +328,14 @@ class BancarioAdminController extends \App\Controllers\Admin\AdminBaseController
         if (!in_array($escolha, ['banco_do_brasil', 'asaas'], true)) {
             $escolha = '';
         }
+        $servico = $this->servico();
         $this->tela('admin/bancario/formulario', $titulo, [
             'formulario' => $formulario,
-            'instituicoes' => $this->servico()->instituicoesNaTela(),
+            'unidades' => $servico->unidades(),
+            'unidade_sugerida' => (int) ($_GET['unidade_id'] ?? 0),
+            'pode_editar_unidade' => $this->podeEditarUnidade(),
+            'migracao_pendente' => !$servico->suportaUnidade(),
+            'instituicoes' => $servico->instituicoesNaTela(),
             'cofre_pronto' => $this->cofrePronto(),
             'escolha' => $escolha,
             'rascunho' => $rascunho,
@@ -289,7 +367,7 @@ class BancarioAdminController extends \App\Controllers\Admin\AdminBaseController
                 'title' => 'Integração bancária — EducaTudo',
                 'page_title' => 'Integração bancária',
                 'user' => $this->auth->getUser(),
-                'current_page' => 'finance',
+                'current_page' => 'finance_bancario',
                 'csrf_token' => $this->generateCsrfToken(),
             ]);
             return false;
@@ -314,7 +392,7 @@ class BancarioAdminController extends \App\Controllers\Admin\AdminBaseController
             'title' => $titulo . ' — EducaTudo',
             'page_title' => $titulo,
             'user' => $this->auth->getUser(),
-            'current_page' => 'finance',
+            'current_page' => 'finance_bancario',
             'csrf_token' => $this->generateCsrfToken(),
             'flash' => $this->getFlashMessage(),
         ]);

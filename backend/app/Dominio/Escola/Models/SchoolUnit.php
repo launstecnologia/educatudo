@@ -152,6 +152,23 @@ class SchoolUnit
         return (int) ($row['total'] ?? 0);
     }
 
+    private const TABELAS_BENEFICIARIO = ['bancario_contas', 'cnab_carteiras'];
+
+    /** Contas bancárias e carteiras CNAB que usam a unidade como beneficiária. */
+    public function contarVinculosBancarios(int $id): int
+    {
+        $total = 0;
+        foreach (self::TABELAS_BENEFICIARIO as $tabela) {
+            if (empty($this->db->fetch("SHOW TABLES LIKE '{$tabela}'"))
+                || empty($this->db->fetch("SHOW COLUMNS FROM {$tabela} LIKE 'unidade_id'"))) {
+                continue;
+            }
+            $row = $this->db->fetch("SELECT COUNT(*) AS total FROM {$tabela} WHERE unidade_id = :id", ['id' => $id]);
+            $total += (int) ($row['total'] ?? 0);
+        }
+        return $total;
+    }
+
     /**
      * Indica se alunos.unidade_id existe (a migration original pode ter criado
      * a tabela unidades sem a coluna, e a listagem de Instituição quebrava).

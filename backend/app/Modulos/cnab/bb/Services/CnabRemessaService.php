@@ -85,6 +85,20 @@ class CnabRemessaService
             $titulos[] = $t;
         }
 
+        $carteira = (new CnabBeneficiarioService())->exigirCompleto($carteira);
+        $documentoAtual = preg_replace('/\D+/', '', (string) $carteira['documento_beneficiario']) ?? '';
+        foreach ($titulos as $t) {
+            $snap = json_decode((string) ($t['snapshot_json'] ?? ''), true);
+            $documentoEmissao = is_array($snap) && is_array($snap['beneficiario'] ?? null)
+                ? (string) ($snap['beneficiario']['documento'] ?? '')
+                : '';
+            if ($documentoEmissao !== '' && $documentoEmissao !== $documentoAtual) {
+                throw new \InvalidArgumentException(
+                    "Título {$t['id']} foi emitido para outro CNPJ do beneficiário. Cancele e emita de novo pela unidade correta."
+                );
+            }
+        }
+
         $seq = $this->sequencias->reservarRemessa($carteiraId);
         $arquivo = $this->gerador->gerar($carteira, $titulos, $seq);
         $nome = sprintf('CB%05d%s.rem', $seq, date('dmY'));

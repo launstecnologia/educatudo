@@ -11,6 +11,7 @@ $router->post('/admin/finance/bancario/salvar', 'Modulos/bancario/BancarioAdminC
 $router->post('/admin/finance/bancario/testar', 'Modulos/bancario/BancarioAdminController@testar');
 $router->post('/admin/finance/bancario/ativar', 'Modulos/bancario/BancarioAdminController@ativar');
 $router->post('/admin/finance/bancario/suspender', 'Modulos/bancario/BancarioAdminController@suspender');
+$router->post('/admin/finance/bancario/vincular-unidade', 'Modulos/bancario/BancarioAdminController@vincularUnidade');
 $router->get('/admin/finance/bancario/rotas', 'Modulos/bancario/BancarioAdminController@rotas');
 $router->post('/admin/finance/bancario/rotas/salvar', 'Modulos/bancario/BancarioAdminController@salvarRota');
 $router->get('/admin/finance/bancario/perfis', 'Modulos/bancario/BancarioAdminController@perfis');

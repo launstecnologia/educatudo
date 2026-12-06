@@ -490,4 +490,11 @@ document.addEventListener('keydown', function (e) {
         closeUnitDrawer();
     }
 });
+
+(function () {
+    const editar = parseInt(new URLSearchParams(window.location.search).get('editar') || '', 10);
+    if (editar > 0) {
+        openUnitDrawer(editar);
+    }
+})();
 </script>

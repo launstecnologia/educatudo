@@ -32,6 +32,19 @@ final class ConfiguracaoMemoria implements ConfiguracaoBancariaRepositorio
         return $acao();
     }
 
+    public function suportaUnidade(): bool
+    {
+        return true;
+    }
+
+    public function vincularUnidade(int $integracaoId, int $unidadeId): void
+    {
+        $contaId = $this->integracoes[$integracaoId]['conta_id'] ?? null;
+        if ($contaId !== null) {
+            $this->contas[$contaId]['unidade_id'] = $unidadeId;
+        }
+    }
+
     public function listarIntegracoes(): array
     {
         $lista = [];
@@ -42,6 +55,10 @@ final class ConfiguracaoMemoria implements ConfiguracaoBancariaRepositorio
                 'agencia' => $conta['agencia'] ?? '',
                 'numero_conta' => $conta['numero_conta'] ?? '',
                 'documento_beneficiario' => $conta['documento_beneficiario'] ?? '',
+                'metadados' => $conta['metadados'] ?? null,
+                'unidade_id' => $conta['unidade_id'] ?? null,
+                'tipo_conta' => $conta['tipo_conta'] ?? 'corrente',
+                'finalidade' => $conta['finalidade'] ?? null,
             ];
         }
         return array_reverse($lista);
@@ -60,7 +77,10 @@ final class ConfiguracaoMemoria implements ConfiguracaoBancariaRepositorio
             'numero_conta' => $conta['numero_conta'] ?? '',
             'digito_conta' => $conta['digito_conta'] ?? null,
             'documento_beneficiario' => $conta['documento_beneficiario'] ?? '',
-            'razao_social' => $conta['razao_social'] ?? '',
+            'metadados' => $conta['metadados'] ?? null,
+            'unidade_id' => $conta['unidade_id'] ?? null,
+            'tipo_conta' => $conta['tipo_conta'] ?? 'corrente',
+            'finalidade' => $conta['finalidade'] ?? null,
         ];
     }
 

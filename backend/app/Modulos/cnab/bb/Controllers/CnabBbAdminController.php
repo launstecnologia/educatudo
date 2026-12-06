@@ -48,7 +48,7 @@ class CnabBbAdminController extends \App\Controllers\Admin\AdminBaseController
         }
         $this->tela('admin/cnab/carteira_form', 'Nova carteira BB', [
             'ativo' => 'carteiras', 'carteira' => null, 'rascunho' => [], 'erros' => [],
-        ]);
+        ] + $this->dadosUnidade());
     }
 
     public function editarCarteira($id): void
@@ -64,7 +64,7 @@ class CnabBbAdminController extends \App\Controllers\Admin\AdminBaseController
         }
         $this->tela('admin/cnab/carteira_form', 'Editar carteira BB', [
             'ativo' => 'carteiras', 'carteira' => $carteira, 'rascunho' => [], 'erros' => [],
-        ]);
+        ] + $this->dadosUnidade());
     }
 
     public function salvarCarteira(): void
@@ -80,7 +80,7 @@ class CnabBbAdminController extends \App\Controllers\Admin\AdminBaseController
                 'carteira' => $id > 0 ? $this->servicoCarteiras()->buscar($id) : null,
                 'rascunho' => $this->rascunho($_POST),
                 'erros' => $r['erros'],
-            ]);
+            ] + $this->dadosUnidade());
             return;
         }
         $this->setFlashMessage('Carteira salva.', 'success');
@@ -541,6 +541,21 @@ class CnabBbAdminController extends \App\Controllers\Admin\AdminBaseController
             'csrf_token' => $this->generateCsrfToken(),
             'flash' => $this->getFlashMessage(),
         ]);
+    }
+
+    /** @return array{unidades:list<array<string,mixed>>,pode_editar_unidade:bool,migracao_unidade_pendente:bool} */
+    private function dadosUnidade(): array
+    {
+        $servico = $this->servicoCarteiras();
+        return [
+            'unidades' => $servico->unidades(),
+            'pode_editar_unidade' => \App\Core\AdminPermissionMatrix::can(
+                \App\Core\AdminPermissionMatrix::effectivePermissionsForUser($this->db, $this->auth->getUser() ?? []),
+                'unidades',
+                'alterar'
+            ),
+            'migracao_unidade_pendente' => !$servico->suportaUnidade(),
+        ];
     }
 
     /** @param array<string,mixed> $post @return array<string,string> */

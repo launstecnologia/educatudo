@@ -2,6 +2,7 @@
 
 namespace App\Modulos\Bancario\Servicos;
 
+use App\Dominio\Escola\Services\BeneficiarioUnidadeService;
 use App\Modulos\Bancario\DTO\ContextoIntegracao;
 use App\Modulos\Bancario\DTO\PagadorBoleto;
 use App\Modulos\Bancario\DTO\PedidoEmissao;
@@ -86,7 +87,12 @@ final class TesteSandboxService
         $contexto = $this->contexto($pdo, $interpretado['integracao_id'], $tenantRef);
         $provedor = $this->provedor($pdo, $interpretado['integracao_id'], $tenantRef)->comPagador($interpretado['pagador']);
         $nucleo = new NucleoPdo($pdo);
-        $resultado = (new EmissaoBoletoSandbox())->emitir($nucleo, $provedor, $contexto, $interpretado['pedido']);
+        $pedido = $interpretado['pedido'];
+        $beneficiario = $this->configuracao($pdo)->beneficiarioDaIntegracao($interpretado['integracao_id']);
+        if ($beneficiario !== null) {
+            $pedido = $pedido->comBeneficiario($beneficiario);
+        }
+        $resultado = (new EmissaoBoletoSandbox())->emitir($nucleo, $provedor, $contexto, $pedido);
         $titulo = $nucleo->titulo((int) $resultado->tituloId);
         if ($titulo === null) {
             throw new BancarioException('operacao_ausente', 'O sandbox não devolveu o título.');
@@ -159,6 +165,17 @@ final class TesteSandboxService
             AmbienteBancario::Sandbox,
             (int) ($linha['versao_credencial'] ?? 1),
             'banco_do_brasil'
+        );
+    }
+
+    private function configuracao(\PDO $pdo): ServicoConfiguracaoBancaria
+    {
+        return new ServicoConfiguracaoBancaria(
+            new ConfiguracaoPdo($pdo),
+            \App\Modulos\Bancario\Catalogo\CatalogoInstituicoes::registro(),
+            null,
+            null,
+            new BeneficiarioUnidadeService($pdo)
         );
     }
 

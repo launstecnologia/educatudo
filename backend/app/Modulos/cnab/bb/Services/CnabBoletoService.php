@@ -44,6 +44,7 @@ class CnabBoletoService
         if ($carteira === null) {
             throw new \InvalidArgumentException('Carteira ausente.');
         }
+        $carteira = $this->comBeneficiario($carteira, $titulo);
 
         $boleto = CnabBoletoCodigo::montar($carteira, $titulo);
         $boleto['barras_data_uri'] = CnabCodigoBarrasItf::pngDataUri($boleto['codigo_barras'], 50, 1.2);
@@ -271,7 +272,10 @@ class CnabBoletoService
             $instrucoes[] = 'Multa: R$ ' . number_format((float) $titulo['valor_multa'], 2, ',', '.') . '.';
         }
 
-        $enderecoBenef = trim((string) ($cfg['endereco_beneficiario'] ?? ''));
+        $enderecoBenef = trim((string) ($carteira['endereco_beneficiario'] ?? ''));
+        if ($enderecoBenef === '') {
+            $enderecoBenef = trim((string) ($cfg['endereco_beneficiario'] ?? ''));
+        }
         if ($enderecoBenef === '') {
             try {
                 $partes = array_filter([
@@ -295,6 +299,24 @@ class CnabBoletoService
             'logo_data_uri' => $this->logoEscolaDataUri(),
             'logo_bb_data_uri' => CnabLogoBb::pngDataUri(),
         ];
+    }
+
+    /**
+     * Beneficiário do boleto: o snapshot gravado na emissão; título antigo sem snapshot usa a unidade atual.
+     *
+     * @param array<string,mixed> $carteira
+     * @param array<string,mixed> $titulo
+     * @return array<string,mixed>
+     */
+    private function comBeneficiario(array $carteira, array $titulo): array
+    {
+        $beneficiarios = new CnabBeneficiarioService();
+        $snap = json_decode((string) ($titulo['snapshot_json'] ?? ''), true);
+        $beneficiario = is_array($snap) ? ($snap['beneficiario'] ?? null) : null;
+        if (is_array($beneficiario) && (string) ($beneficiario['documento'] ?? '') !== '') {
+            return $beneficiarios->aplicarSnapshot($carteira, $beneficiario);
+        }
+        return $beneficiarios->aplicar($carteira);
     }
 
     private function logoEscolaDataUri(): string

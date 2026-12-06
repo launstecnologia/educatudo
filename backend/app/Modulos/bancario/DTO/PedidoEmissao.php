@@ -22,7 +22,32 @@ final class PedidoEmissao
         public readonly ?string $categoria = null,
         public readonly ?int $unidadeId = null,
         public readonly ?string $cenario = null,
-        public readonly string $dataReferencia = '2026-12-04'
+        public readonly string $dataReferencia = '2026-12-04',
+        /** @var array<string,mixed>|null */
+        public readonly ?array $beneficiario = null
     ) {
+    }
+
+    /** @param array<string,mixed> $beneficiario */
+    public function comBeneficiario(array $beneficiario): self
+    {
+        return new self(
+            $this->origemTipo,
+            $this->origemId,
+            $this->versao,
+            $this->metodo,
+            $this->valorOriginal,
+            $this->valorDesconto,
+            $this->valorMulta,
+            $this->valorJuros,
+            $this->dataVencimento,
+            $this->finalidade,
+            $this->modalidade,
+            $this->categoria,
+            $this->unidadeId,
+            $this->cenario,
+            $this->dataReferencia,
+            $beneficiario
+        );
     }
 }

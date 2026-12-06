@@ -36,22 +36,44 @@ include __DIR__ . '/_topo.php';
             <input type="hidden" name="id" value="<?= (int) $carteira['id'] ?>">
             <?php endif; ?>
 
+            <?php if (!empty($migracao_unidade_pendente)): ?>
+            <div class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                Falta rodar a migration <strong>2026_12_06_bancario_contas_unidade</strong> no painel Master. Sem ela a carteira não pode ser salva.
+            </div>
+            <?php endif; ?>
+            <?php if (!empty($carteira['id']) && empty($carteira['unidade_id']) && !empty($carteira['nome_beneficiario'])): ?>
+            <div class="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800">
+                Carteira antiga: o beneficiário gravado é <strong><?= $esc($carteira['nome_beneficiario']) ?></strong>
+                (<?= $esc($carteira['documento_beneficiario'] ?? '') ?>). Escolha a unidade com este CNPJ para passar a usar o cadastro de unidades.
+                <label class="mt-2 flex items-center gap-2">
+                    <input type="checkbox" name="confirmar_divergencia" value="1" class="rounded border-gray-300">
+                    Vincular mesmo se o CNPJ da unidade for diferente do gravado
+                </label>
+            </div>
+            <?php endif; ?>
+
+            <div>
+                <?php
+                $beneficiario_unidades = $unidades ?? [];
+                $beneficiario_selecionada = (int) $val('unidade_id', 0);
+                if ($beneficiario_selecionada === 0 && !empty($carteira['documento_beneficiario'])) {
+                    $docLegado = preg_replace('/\D+/', '', (string) $carteira['documento_beneficiario']);
+                    $mesmos = array_values(array_filter($beneficiario_unidades, static fn($u) => $u['documento'] === $docLegado));
+                    if (count($mesmos) === 1) {
+                        $beneficiario_selecionada = (int) $mesmos[0]['unidade_id'];
+                    }
+                }
+                $beneficiario_pode_editar = !empty($pode_editar_unidade);
+                $beneficiario_campo = 'unidade_id';
+                include __DIR__ . '/../../../../../../Views/admin/_partials/beneficiario_unidade.php';
+                ?>
+            </div>
+
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div class="mb-0 md:col-span-2">
                     <label class="block text-sm font-medium text-gray-700 mb-1" for="nome">Nome da carteira</label>
                     <input id="nome" name="nome" required value="<?= $esc($val('nome')) ?>"
                            class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent">
-                </div>
-                <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-1" for="nome_beneficiario">Beneficiário</label>
-                    <input id="nome_beneficiario" name="nome_beneficiario" required value="<?= $esc($val('nome_beneficiario')) ?>"
-                           class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent">
-                </div>
-                <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-1" for="documento_beneficiario">CPF/CNPJ</label>
-                    <input id="documento_beneficiario" name="documento_beneficiario" required value="<?= $esc($val('documento_beneficiario')) ?>"
-                           class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent"
-                           inputmode="numeric">
                 </div>
                 <div>
                     <label class="block text-sm font-medium text-gray-700 mb-1" for="agencia">Agência</label>

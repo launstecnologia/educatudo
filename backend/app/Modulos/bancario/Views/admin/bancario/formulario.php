@@ -41,9 +41,46 @@ include __DIR__ . '/_topo.php';
     <input type="hidden" name="ambiente" value="<?= $esc($formulario['ambiente']) ?>">
     <?php endif; ?>
 
+    <?php if (!empty($migracao_pendente)): ?>
+    <div class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        A migration <span class="font-mono">2026_12_06_bancario_contas_unidade</span> ainda não rodou nesta escola. Sem ela a conta não é gravada.
+    </div>
+    <?php endif; ?>
+
     <section class="rounded-xl border border-gray-200 bg-white shadow-sm w-full overflow-hidden">
         <div class="flex items-center gap-3 border-b border-gray-200 bg-gray-50 px-5 py-4">
             <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal-600 text-sm font-semibold text-white">1</span>
+            <div>
+                <p class="text-sm font-semibold text-gray-900">Unidade</p>
+                <p class="text-sm text-gray-500 mt-0.5">A unidade é o beneficiário da cobrança. Razão social, CNPJ e endereço vêm do cadastro de unidades.</p>
+            </div>
+        </div>
+        <div class="p-5 space-y-4">
+            <?php if ($editando && is_array($formulario['legado'] ?? null)): ?>
+            <div class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                Conta cadastrada antes do vínculo com unidade<?= $formulario['legado']['documento'] !== '' ? ' (CNPJ/CPF gravado: ' . $esc($formulario['legado']['documento']) . ')' : '' ?>.
+                Escolha a unidade para continuar. Cobranças já emitidas não mudam.
+                <?php if ($formulario['legado']['documento'] !== ''): ?>
+                <label class="mt-2 flex items-center gap-2">
+                    <input type="checkbox" name="confirmar_divergencia" value="1" class="rounded border-gray-300">
+                    Vincular mesmo se o CNPJ da unidade for diferente do gravado
+                </label>
+                <?php endif; ?>
+            </div>
+            <?php endif; ?>
+            <?php
+            $beneficiario_unidades = $unidades ?? [];
+            $beneficiario_selecionada = (int) ($valor('unidade_id') !== '' ? $valor('unidade_id') : ($unidade_sugerida ?? 0));
+            $beneficiario_pode_editar = !empty($pode_editar_unidade);
+            $beneficiario_campo = 'unidade_id';
+            include __DIR__ . '/../../../../../Views/admin/_partials/beneficiario_unidade.php';
+            ?>
+        </div>
+    </section>
+
+    <section class="rounded-xl border border-gray-200 bg-white shadow-sm w-full overflow-hidden">
+        <div class="flex items-center gap-3 border-b border-gray-200 bg-gray-50 px-5 py-4">
+            <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal-600 text-sm font-semibold text-white">2</span>
             <div>
                 <p class="text-sm font-semibold text-gray-900">Instituição</p>
                 <p class="text-sm text-gray-500 mt-0.5">Banco do Brasil ou Asaas da própria escola. O Asaas do master não entra aqui.</p>
@@ -51,8 +88,8 @@ include __DIR__ . '/_topo.php';
         </div>
         <div class="p-5 grid grid-cols-1 md:grid-cols-2 gap-4">
             <label class="block text-sm">
-                <span class="font-medium text-gray-700">Nome</span>
-                <input name="nome" required maxlength="120" value="<?= $esc($valor('nome')) ?>" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white">
+                <span class="font-medium text-gray-700">Nome interno da conta</span>
+                <input name="nome" required maxlength="120" placeholder="Ex.: Recebimento de mensalidades" value="<?= $esc($valor('nome')) ?>" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white">
             </label>
             <label class="block text-sm">
                 <span class="font-medium text-gray-700">Instituição</span>
@@ -83,19 +120,15 @@ include __DIR__ . '/_topo.php';
                 <?php endif; ?>
             </label>
             <label class="block text-sm">
-                <span class="font-medium text-gray-700">CPF ou CNPJ do beneficiário</span>
-                <input name="documento" required inputmode="numeric" value="<?= $esc($valor('documento')) ?>" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white">
-            </label>
-            <label class="block text-sm md:col-span-2">
-                <span class="font-medium text-gray-700">Razão social</span>
-                <input name="razao_social" maxlength="160" value="<?= $esc($valor('razao_social')) ?>" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white">
+                <span class="font-medium text-gray-700">Finalidade</span>
+                <input name="finalidade" maxlength="120" placeholder="Ex.: Mensalidades, material didático" value="<?= $esc($valor('finalidade')) ?>" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white">
             </label>
         </div>
     </section>
 
     <section class="rounded-xl border border-gray-200 bg-white shadow-sm w-full overflow-hidden">
         <div class="flex items-center gap-3 border-b border-gray-200 bg-gray-50 px-5 py-4">
-            <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal-600 text-sm font-semibold text-white">2</span>
+            <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal-600 text-sm font-semibold text-white">3</span>
             <div>
                 <p class="text-sm font-semibold text-gray-900">Conta de recebimento</p>
                 <p class="campo-banco_do_brasil text-sm text-gray-500 mt-0.5">Agência e conta da escola. No teste de sandbox, qualquer número serve.</p>
@@ -115,12 +148,20 @@ include __DIR__ . '/_topo.php';
             <label class="block text-sm"><span class="font-medium text-gray-700">Dígito</span>
                 <input name="digito_conta" maxlength="2" value="<?= $esc($valor('digito_conta')) ?>" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white">
             </label>
+            <label class="block text-sm md:col-span-2"><span class="font-medium text-gray-700">Tipo de conta</span>
+                <?php $tipoContaAtual = $valor('tipo_conta', 'corrente'); ?>
+                <select name="tipo_conta" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white">
+                    <?php foreach (['corrente' => 'Conta corrente', 'poupanca' => 'Poupança', 'pagamento' => 'Conta de pagamento'] as $k => $rotulo): ?>
+                    <option value="<?= $k ?>" <?= $tipoContaAtual === $k ? 'selected' : '' ?>><?= $rotulo ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </label>
         </div>
     </section>
 
     <section class="rounded-xl border border-gray-200 bg-white shadow-sm w-full overflow-hidden">
         <div class="flex items-center gap-3 border-b border-gray-200 bg-gray-50 px-5 py-4">
-            <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal-600 text-sm font-semibold text-white">3</span>
+            <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal-600 text-sm font-semibold text-white">4</span>
             <div>
                 <p class="text-sm font-semibold text-gray-900">Credenciais</p>
                 <p class="text-sm text-gray-500 mt-0.5">Gravação só de ida. O token de acesso não é pedido: o banco emite o token na fase de conexão.</p>
@@ -166,7 +207,7 @@ include __DIR__ . '/_topo.php';
 
     <section class="rounded-xl border border-gray-200 bg-white shadow-sm w-full overflow-hidden">
         <div class="flex items-center gap-3 border-b border-gray-200 bg-gray-50 px-5 py-4">
-            <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal-600 text-sm font-semibold text-white">4</span>
+            <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal-600 text-sm font-semibold text-white">5</span>
             <div>
                 <p class="text-sm font-semibold text-gray-900">Modalidades</p>
                 <p class="text-sm text-gray-500 mt-0.5">O que a escola pretende receber nesta conta. A rota por finalidade fica na tela de rotas.</p>
@@ -182,10 +223,10 @@ include __DIR__ . '/_topo.php';
     <section class="rounded-xl border border-gray-200 bg-white shadow-sm w-full overflow-hidden">
         <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 bg-gray-50 px-5 py-4">
             <div class="flex items-center gap-3">
-                <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal-600 text-sm font-semibold text-white">5</span>
+                <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal-600 text-sm font-semibold text-white">6</span>
                 <div>
                     <p class="text-sm font-semibold text-gray-900">Validação</p>
-                    <p class="text-sm text-gray-500 mt-0.5">Salvar deixa a integração em rascunho. Produção só ativa com confirmação na lista. O teste não emite cobrança.</p>
+                    <p class="text-sm text-gray-500 mt-0.5">Salvar deixa a integração em rascunho. Ativar exige o cadastro da unidade completo. Produção só ativa com confirmação na lista. O teste não emite cobrança.</p>
                 </div>
             </div>
             <button type="submit" class="btn-primary-custom px-4 py-2 rounded-lg text-sm font-semibold">Salvar integração</button>

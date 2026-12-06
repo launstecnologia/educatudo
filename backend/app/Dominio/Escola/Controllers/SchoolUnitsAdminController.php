@@ -112,6 +112,12 @@ class SchoolUnitsAdminController extends AdminBaseController
                 throw new \RuntimeException('Unidade não encontrada');
             }
             $dados = $this->extractPost();
+            if ((int) ($unit['ativo'] ?? 1) === 1 && (int) $dados['ativo'] === 0) {
+                $bancarios = $this->model()->contarVinculosBancarios((int) $id);
+                if ($bancarios > 0) {
+                    throw new \RuntimeException("Não é possível inativar: {$bancarios} conta(s) bancária(s) ou carteira(s) CNAB usam esta unidade como beneficiária.");
+                }
+            }
             $this->aplicarLogo($dados);
             $this->model()->update((int) $id, $dados);
             $this->auditarUnidade('UPDATE_UNIT', (int) $id);
@@ -138,6 +144,10 @@ class SchoolUnitsAdminController extends AdminBaseController
             $vinculados = $model->countStudents((int) $id);
             if ($vinculados > 0) {
                 throw new \RuntimeException("Não é possível excluir: {$vinculados} aluno(s) vinculado(s) a esta unidade.");
+            }
+            $bancarios = $model->contarVinculosBancarios((int) $id);
+            if ($bancarios > 0) {
+                throw new \RuntimeException("Não é possível excluir: {$bancarios} conta(s) bancária(s) ou carteira(s) CNAB usam esta unidade como beneficiária.");
             }
             $model->delete((int) $id);
             $this->auditarUnidade('DELETE_UNIT', (int) $id, ['nome' => $unit['nome'] ?? null]);

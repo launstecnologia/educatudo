@@ -2,6 +2,7 @@
 
 namespace App\Modulos\Bancario\Servicos;
 
+use App\Dominio\Escola\Services\BeneficiarioUnidadeService;
 use App\Modulos\Bancario\Catalogo\CatalogoInstituicoes;
 use App\Modulos\Bancario\DTO\ContextoIntegracao;
 use App\Modulos\Bancario\Enums\AmbienteBancario;
@@ -15,15 +16,30 @@ use PDO;
 /**
  * Grava a escolha de banco da escola. Não emite cobrança.
  * No Banco do Brasil, o sandbox só pede o token OAuth do contrato.
+ * O beneficiário vem da unidade vinculada à conta; a conta não guarda CNPJ nem razão social.
  */
 final class ServicoConfiguracaoBancaria
 {
+    private const TIPOS_CONTA = ['corrente', 'poupanca', 'pagamento'];
+
     public function __construct(
         private readonly ConfiguracaoBancariaRepositorio $repositorio,
         private readonly RegistroProvedores $registro,
         private readonly ?PDO $master = null,
-        private readonly ?ClienteOAuthBancoDoBrasil $oauth = null
+        private readonly ?ClienteOAuthBancoDoBrasil $oauth = null,
+        private readonly ?BeneficiarioUnidadeService $beneficiarios = null
     ) {
+    }
+
+    /** @return list<array<string,mixed>> */
+    public function unidades(): array
+    {
+        return $this->beneficiarios?->listarAtivas() ?? [];
+    }
+
+    public function suportaUnidade(): bool
+    {
+        return $this->repositorio->suportaUnidade();
     }
 
     /** @return list<array<string,mixed>> */
@@ -59,7 +75,7 @@ final class ServicoConfiguracaoBancaria
         }
         $config = $this->json($linha['configuracoes'] ?? null);
         $capacidades = $this->json($linha['capacidades'] ?? null);
-        $meta = $this->json($linha['metadados'] ?? null);
+        $unidadeId = (int) ($linha['unidade_id'] ?? 0);
         return [
             'id' => (int) $linha['id'],
             'nome' => (string) $linha['nome'],
@@ -67,8 +83,10 @@ final class ServicoConfiguracaoBancaria
             'provedor_nome' => $this->nomeProvedor((string) $linha['provedor_codigo']),
             'ambiente' => (string) $linha['ambiente'],
             'status' => (string) $linha['status'],
-            'documento' => (string) ($linha['documento_beneficiario'] ?? ''),
-            'razao_social' => (string) ($linha['razao_social'] ?? ($meta['razao_social'] ?? '')),
+            'unidade_id' => $unidadeId > 0 ? $unidadeId : null,
+            'tipo_conta' => (string) ($linha['tipo_conta'] ?? 'corrente'),
+            'finalidade' => (string) ($linha['finalidade'] ?? ''),
+            'legado' => $unidadeId > 0 ? null : $this->legado($linha),
             'agencia' => (string) ($linha['agencia'] ?? ''),
             'digito_agencia' => (string) ($linha['digito_agencia'] ?? ''),
             'numero_conta' => (string) ($linha['numero_conta'] ?? ''),
@@ -77,6 +95,47 @@ final class ServicoConfiguracaoBancaria
             'capacidades' => $capacidades,
             'segredos' => $this->repositorio->propositosComSegredo($id),
         ];
+    }
+
+    /**
+     * Beneficiário que a conta usa hoje: a unidade vinculada ou, em conta antiga sem vínculo,
+     * o documento gravado antes desta regra.
+     *
+     * @return array<string,mixed>|null
+     */
+    public function beneficiarioDaIntegracao(int $id): ?array
+    {
+        $linha = $this->repositorio->obterIntegracao($id);
+        if ($linha === null) {
+            return null;
+        }
+        $unidadeId = (int) ($linha['unidade_id'] ?? 0);
+        if ($unidadeId > 0 && $this->beneficiarios !== null) {
+            $beneficiario = $this->beneficiarios->resolver($unidadeId);
+            if ($beneficiario !== null) {
+                return $this->beneficiarios->snapshot($beneficiario);
+            }
+        }
+        $legado = $this->legado($linha);
+        return $legado['documento'] === '' ? null : $legado + ['origem' => 'conta_sem_unidade', 'capturado_em' => date('c')];
+    }
+
+    /**
+     * Recusa emitir para uma unidade de outra pessoa jurídica.
+     */
+    public function exigirCompatibilidade(int $integracaoId, int $unidadeCobranca): void
+    {
+        $linha = $this->exigir($integracaoId);
+        $unidadeConta = (int) ($linha['unidade_id'] ?? 0);
+        if ($unidadeConta <= 0 || $unidadeCobranca <= 0) {
+            return;
+        }
+        if ($this->beneficiarios === null || !$this->beneficiarios->mesmaPessoaJuridica($unidadeConta, $unidadeCobranca)) {
+            throw new BancarioException(
+                'unidade_incompativel',
+                'Esta conta pertence a outra unidade (outro CNPJ). Use uma conta da unidade responsável pela cobrança.'
+            );
+        }
     }
 
     /**
@@ -105,13 +164,20 @@ final class ServicoConfiguracaoBancaria
             : $this->ambiente((string) ($post['ambiente'] ?? ''));
         $this->registro->obter($provedorCodigo, $ambiente);
 
+        if (!$this->repositorio->suportaUnidade()) {
+            throw new BancarioException('migracao_pendente', 'Rode a migration 2026_12_06_bancario_contas_unidade antes de cadastrar contas.');
+        }
+        $unidadeId = $this->exigirUnidade((int) ($post['unidade_id'] ?? 0));
+        if ($atual !== null) {
+            $this->exigirTrocaDeUnidade($atual, $unidadeId, !empty($post['confirmar_divergencia']));
+        }
         $nome = trim((string) ($post['nome'] ?? ''));
         if ($nome === '' || strlen($nome) > 120) {
-            throw new BancarioException('nome_invalido', 'Informe o nome da integração.');
+            throw new BancarioException('nome_invalido', 'Informe o nome interno da conta.');
         }
-        $documento = preg_replace('/\D+/', '', (string) ($post['documento'] ?? '')) ?? '';
-        if (!in_array(strlen($documento), [11, 14], true)) {
-            throw new BancarioException('documento_invalido', 'Informe o CPF ou CNPJ do beneficiário.');
+        $tipoConta = (string) ($post['tipo_conta'] ?? 'corrente');
+        if (!in_array($tipoConta, self::TIPOS_CONTA, true)) {
+            throw new BancarioException('tipo_conta_invalido', 'Escolha conta corrente, poupança ou conta de pagamento.');
         }
         $agencia = trim((string) ($post['agencia'] ?? ''));
         $numeroConta = trim((string) ($post['numero_conta'] ?? ''));
@@ -156,14 +222,15 @@ final class ServicoConfiguracaoBancaria
             'pix' => !empty($post['pix']),
         ];
         $conta = [
+            'unidade_id' => $unidadeId,
             'provedor_codigo' => $provedorCodigo,
-            'documento_beneficiario' => $documento,
             'agencia' => $agencia,
             'digito_agencia' => $this->digito($post['digito_agencia'] ?? null),
             'numero_conta' => $numeroConta,
             'digito_conta' => $this->digito($post['digito_conta'] ?? null),
-            'metadados' => json_encode(['razao_social' => trim((string) ($post['razao_social'] ?? ''))], JSON_UNESCAPED_UNICODE),
-            'razao_social' => trim((string) ($post['razao_social'] ?? '')),
+            'tipo_conta' => $tipoConta,
+            'finalidade' => $this->textoCurto($post['finalidade'] ?? null, 120),
+            'metadados' => is_string($atual['metadados'] ?? null) ? $atual['metadados'] : '{}',
         ];
         $uuid = $atual['uuid'] ?? $this->uuid();
         $integracao = [
@@ -274,6 +341,11 @@ final class ServicoConfiguracaoBancaria
         if (!in_array((string) $linha['status'], ['rascunho', 'erro', 'suspenso', 'validando'], true)) {
             throw new BancarioException('status_invalido', 'Esta integração não pode ser ativada a partir do status atual.');
         }
+        $unidadeId = (int) ($linha['unidade_id'] ?? 0);
+        if ($unidadeId <= 0) {
+            throw new BancarioException('unidade_ausente', 'Vincule a conta a uma unidade antes de ativar.');
+        }
+        $this->exigirBeneficiarioCompleto($unidadeId);
         $this->repositorio->atualizarStatus($id, 'ativo', 'status');
         $this->repositorio->registrarLog($id, $ambiente->value, $this->ator($atorId), 'ativar', 'ok', 'Integração ativada. Nenhuma cobrança foi emitida.');
         $this->registrarMapa((string) $linha['uuid'], $ambiente->value, (string) $linha['provedor_codigo'], 'ativo');
@@ -288,9 +360,146 @@ final class ServicoConfiguracaoBancaria
         $this->registrarMapa((string) $linha['uuid'], (string) $linha['ambiente'], (string) $linha['provedor_codigo'], 'suspenso');
     }
 
+    /**
+     * Liga uma conta antiga, cadastrada antes da regra de unidade, a uma unidade existente.
+     * Se o CNPJ gravado na conta for de outra unidade, só segue com confirmação explícita.
+     */
+    public function vincularUnidade(int $id, int $unidadeId, bool $confirmouDivergencia, ?int $atorId): void
+    {
+        if (!$this->repositorio->suportaUnidade()) {
+            throw new BancarioException('migracao_pendente', 'Rode a migration 2026_12_06_bancario_contas_unidade antes de vincular contas.');
+        }
+        $linha = $this->exigir($id);
+        $this->recusarSimulado($linha);
+        if ((int) ($linha['unidade_id'] ?? 0) > 0) {
+            throw new BancarioException('ja_vinculada', 'Esta conta já tem unidade. Para trocar, edite a conta.');
+        }
+        $unidadeId = $this->exigirUnidade($unidadeId);
+        $this->exigirTrocaDeUnidade($linha, $unidadeId, $confirmouDivergencia);
+        $this->repositorio->vincularUnidade($id, $unidadeId);
+        $this->repositorio->registrarLog(
+            $id,
+            (string) $linha['ambiente'],
+            $this->ator($atorId),
+            'vincular_unidade',
+            'ok',
+            'Conta vinculada à unidade ' . $unidadeId . '. Cobranças já emitidas não mudam.'
+        );
+    }
+
+    /**
+     * Regras para mudar o beneficiário de uma conta existente:
+     * conta antiga com CNPJ diferente pede confirmação; conta ativa ou com rotas não troca de pessoa jurídica;
+     * conta ativa só fica numa unidade com cadastro completo.
+     *
+     * @param array<string,mixed> $linha
+     */
+    private function exigirTrocaDeUnidade(array $linha, int $unidadeNova, bool $confirmouDivergencia): void
+    {
+        $unidadeAtual = (int) ($linha['unidade_id'] ?? 0);
+        if ($unidadeAtual === $unidadeNova) {
+            return;
+        }
+        $documentoNovo = (string) ($this->beneficiarios?->resolver($unidadeNova)['documento'] ?? '');
+        if ($unidadeAtual <= 0) {
+            $documentoConta = BeneficiarioUnidadeService::digitos($linha['documento_beneficiario'] ?? '');
+            if ($documentoConta !== '' && $documentoConta !== $documentoNovo && !$confirmouDivergencia) {
+                throw new BancarioException(
+                    'vinculo_divergente',
+                    'O CNPJ gravado nesta conta é diferente do CNPJ da unidade escolhida. Marque a confirmação para vincular mesmo assim.'
+                );
+            }
+        } elseif ($this->beneficiarios === null || !$this->beneficiarios->mesmaPessoaJuridica($unidadeAtual, $unidadeNova)) {
+            if ((string) ($linha['status'] ?? '') === 'ativo') {
+                throw new BancarioException(
+                    'troca_pj_conta_ativa',
+                    'A unidade escolhida tem outro CNPJ. Suspenda a conta antes de trocar o beneficiário.'
+                );
+            }
+            foreach ($this->repositorio->listarRotas() as $rota) {
+                if ((int) ($rota['integracao_id'] ?? 0) === (int) $linha['id']) {
+                    throw new BancarioException(
+                        'troca_pj_com_rotas',
+                        'Há rotas de recebimento apontando para esta conta. Remova as rotas antes de trocar para uma unidade de outro CNPJ.'
+                    );
+                }
+            }
+        }
+        if ((string) ($linha['status'] ?? '') === 'ativo') {
+            $this->exigirBeneficiarioCompleto($unidadeNova);
+        }
+    }
+
+    /**
+     * Cards da central: uma instituição por card, com contas contadas pelo filtro de unidade.
+     *
+     * @param list<array<string,mixed>> $contas saída de listar()
+     * @param array<string,int> $carteirasCnab contagem de carteiras CNAB por código de instituição
+     * @return list<array<string,mixed>>
+     */
+    public function central(array $contas, ?int $unidadeFiltro, array $carteirasCnab = []): array
+    {
+        $cards = [];
+        foreach (CatalogoInstituicoes::paraEscola() as $item) {
+            $codigo = $item['codigo'];
+            $daInstituicao = array_values(array_filter(
+                $contas,
+                static fn (array $c): bool => $c['provedor_codigo'] === $codigo
+                    && ($unidadeFiltro === null || (int) ($c['unidade_id'] ?? 0) === $unidadeFiltro)
+            ));
+            $ativas = count(array_filter($daInstituicao, static fn (array $c): bool => $c['status'] === 'ativo'));
+            $api = $daInstituicao === [] ? 'nao_configurada' : ($ativas > 0 ? 'conectada' : 'configurada');
+            $cnab = $carteirasCnab[$codigo] ?? null;
+            $cards[] = [
+                'codigo' => $codigo,
+                'nome' => $item['nome'],
+                'codigo_compe' => $item['codigo_compe'] ?? '',
+                'habilitado' => $this->habilitado($codigo),
+                'contas' => count($daInstituicao),
+                'ativas' => $ativas,
+                'unidades' => count(array_unique(array_map(static fn (array $c): int => (int) ($c['unidade_id'] ?? 0), $daInstituicao))),
+                'api' => $api,
+                'cnab' => $cnab === null ? 'nao_disponivel' : ($cnab > 0 ? 'habilitado' : 'disponivel'),
+            ];
+        }
+        return $cards;
+    }
+
+    /**
+     * Contas agrupadas pela unidade. Contas antigas sem unidade ficam no grupo "sem unidade".
+     *
+     * @param list<array<string,mixed>> $contas saída de listar()
+     * @return list<array{unidade_id:int|null,nome:string,contas:list<array<string,mixed>>}>
+     */
+    public function agruparPorUnidade(array $contas): array
+    {
+        $nomes = [];
+        foreach ($this->unidades() as $unidade) {
+            $nomes[(int) $unidade['unidade_id']] = (string) $unidade['nome_fantasia'];
+        }
+        $grupos = [];
+        foreach ($contas as $conta) {
+            $unidadeId = (int) ($conta['unidade_id'] ?? 0);
+            $chave = $unidadeId > 0 ? $unidadeId : 0;
+            if (!isset($grupos[$chave])) {
+                $grupos[$chave] = [
+                    'unidade_id' => $unidadeId > 0 ? $unidadeId : null,
+                    'nome' => $unidadeId > 0 ? ($nomes[$unidadeId] ?? (string) ($conta['unidade_nome'] ?? 'Unidade ' . $unidadeId)) : 'Sem unidade vinculada',
+                    'contas' => [],
+                ];
+            }
+            $grupos[$chave]['contas'][] = $conta;
+        }
+        uasort($grupos, static fn (array $a, array $b): int => [$a['unidade_id'] === null, $a['nome']] <=> [$b['unidade_id'] === null, $b['nome']]);
+        return array_values($grupos);
+    }
+
     /** @param array<string,mixed> $post */
     public function salvarRota(array $post, ?int $atorId): int
     {
+        if (!$this->repositorio->suportaUnidade()) {
+            throw new BancarioException('migracao_pendente', 'Rode a migration 2026_12_06_bancario_contas_unidade antes de criar rotas.');
+        }
         $finalidade = (string) ($post['finalidade'] ?? '');
         if (!in_array($finalidade, ['mensalidade', 'educashop', 'avulsa'], true)) {
             throw new BancarioException('finalidade_invalida', 'Escolha mensalidade, EducaShop ou avulsa.');
@@ -309,10 +518,16 @@ final class ServicoConfiguracaoBancaria
         if ($prioridade < 1 || $prioridade > 9999) {
             throw new BancarioException('prioridade_invalida', 'A prioridade fica entre 1 e 9999.');
         }
+        $unidadeId = $this->exigirUnidade((int) ($post['unidade_id'] ?? 0));
+        if ((int) ($integracao['unidade_id'] ?? 0) <= 0) {
+            throw new BancarioException('unidade_ausente', 'Vincule a conta a uma unidade antes de usá-la em uma rota.');
+        }
+        $this->exigirCompatibilidade((int) $integracao['id'], $unidadeId);
         $vigencia = $this->data((string) ($post['vigencia_inicio'] ?? ''));
         $id = $this->repositorio->salvarRota([
             'finalidade' => $finalidade,
             'categoria' => $this->textoCurto($post['categoria'] ?? null, 40),
+            'unidade_id' => $unidadeId,
             'modalidade' => $modalidade,
             'ambiente' => $ambiente->value,
             'integracao_id' => (int) $integracao['id'],
@@ -377,7 +592,16 @@ final class ServicoConfiguracaoBancaria
     /** @param array<string,mixed> $linha @return array<string,mixed> */
     private function apresentarLinha(array $linha): array
     {
+        $unidadeId = (int) ($linha['unidade_id'] ?? 0);
+        $sugestoes = [];
+        if ($unidadeId <= 0 && $this->beneficiarios !== null) {
+            $sugestoes = $this->beneficiarios->unidadesPorDocumento((string) ($linha['documento_beneficiario'] ?? ''));
+        }
         return [
+            'unidade_id' => $unidadeId > 0 ? $unidadeId : null,
+            'sugestoes_unidade' => $sugestoes,
+            'tipo_conta' => (string) ($linha['tipo_conta'] ?? 'corrente'),
+            'finalidade' => (string) ($linha['finalidade'] ?? ''),
             'id' => (int) $linha['id'],
             'uuid' => (string) $linha['uuid'],
             'nome' => (string) $linha['nome'],
@@ -391,6 +615,41 @@ final class ServicoConfiguracaoBancaria
             'ultima_conexao_em' => $linha['ultima_conexao_em'] ?? null,
             'ultimo_sucesso_em' => $linha['ultimo_sucesso_em'] ?? null,
             'ultimo_erro_em' => $linha['ultimo_erro_em'] ?? null,
+        ];
+    }
+
+    private function exigirUnidade(int $unidadeId): int
+    {
+        if ($unidadeId <= 0) {
+            throw new BancarioException('unidade_ausente', 'Escolha a unidade da escola dona desta conta.');
+        }
+        foreach ($this->unidades() as $unidade) {
+            if ((int) $unidade['unidade_id'] === $unidadeId) {
+                return $unidadeId;
+            }
+        }
+        throw new BancarioException('unidade_ausente', 'Unidade não encontrada ou inativa no cadastro de unidades.');
+    }
+
+    private function exigirBeneficiarioCompleto(int $unidadeId): void
+    {
+        if ($this->beneficiarios === null) {
+            throw new BancarioException('unidade_ausente', 'Cadastro de unidades indisponível.');
+        }
+        try {
+            $this->beneficiarios->exigirCompleto($unidadeId);
+        } catch (\DomainException $e) {
+            throw new BancarioException('beneficiario_incompleto', $e->getMessage());
+        }
+    }
+
+    /** @param array<string,mixed> $linha @return array{documento:string,razao_social:string} */
+    private function legado(array $linha): array
+    {
+        $meta = $this->json($linha['metadados'] ?? null);
+        return [
+            'documento' => BeneficiarioUnidadeService::digitos($linha['documento_beneficiario'] ?? ''),
+            'razao_social' => trim((string) ($meta['razao_social'] ?? '')),
         ];
     }
 

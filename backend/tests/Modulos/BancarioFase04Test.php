@@ -135,13 +135,14 @@ final class BancarioFase04Test extends TestCase
             new ConfiguracaoMemoria(),
             $this->registro(),
             null,
-            new ClienteOAuthBancoDoBrasil($transporte, new CacheTokenMemoria())
+            new ClienteOAuthBancoDoBrasil($transporte, new CacheTokenMemoria()),
+            BancarioFase03Test::unidades()
         );
         $gravado = $servico->gravar([
             'nome' => 'BB sandbox',
             'provedor_codigo' => 'banco_do_brasil',
             'ambiente' => 'sandbox',
-            'documento' => '12345678000199',
+            'unidade_id' => 1,
             'agencia' => '0001',
             'numero_conta' => '12345',
             'numeroConvenio' => '1234567',
