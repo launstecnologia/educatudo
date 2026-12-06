@@ -32,7 +32,7 @@ final class AnexoController extends AdminBaseController
         if (!$this->verifyCsrfToken($_POST['_token'] ?? '')) { http_response_code(403); return; }
         $id = (int) ($_POST['conversa'] ?? 0);
         $usuario = (int) $this->auth->getUser()['id'];
-        $elegivel = $this->db->fetch("SELECT c.numero_meta FROM ec_conversas c JOIN ec_equipe e ON e.departamento_id=c.departamento_id AND e.usuario_id=c.atendente_id WHERE c.id=? AND c.atendente_id=? AND c.ultima_entrada>UTC_TIMESTAMP()-INTERVAL 24 HOUR",[$id,$usuario]);
+        $elegivel = $this->db->fetch("SELECT c.numero_meta FROM ec_conversas c JOIN ec_equipe e ON e.departamento_id=c.departamento_id AND e.usuario_id=c.atendente_id WHERE c.id=? AND c.atendente_id=? AND (c.numero_meta LIKE 'qr:%' OR c.ultima_entrada>UTC_TIMESTAMP()-INTERVAL 24 HOUR)",[$id,$usuario]);
         $arquivo = $_FILES['arquivo']['tmp_name'] ?? '';
         if (!$elegivel || !ctype_digit($elegivel['numero_meta']) || !is_uploaded_file($arquivo)) {
             $this->json(['erro'=>'Anexo ou atendimento indisponível.'],422);

@@ -140,10 +140,52 @@ $nomeContato = $chatAberto
                 <p class="text-sm font-semibold text-gray-900">Conversas</p>
                 <p class="text-xs text-gray-500 truncate">Seus departamentos</p>
             </div>
-            <span class="inline-flex items-center rounded-full bg-white border border-gray-200 px-2.5 py-1 text-xs font-semibold text-slate-700">
-                <?= count($conversas) ?>
-            </span>
+            <div class="flex items-center gap-2 shrink-0">
+                <?php if (!empty($ec_canal_ok)): ?>
+                    <button type="button" id="ec-btn-nova"
+                            class="inline-flex items-center px-2.5 py-1.5 border border-gray-300 rounded-lg text-xs font-medium text-gray-700 bg-white hover:bg-gray-50"
+                            title="Iniciar conversa com um número">
+                        <i class="fa-solid fa-plus mr-1" aria-hidden="true"></i>
+                        Nova
+                    </button>
+                <?php endif; ?>
+                <span class="inline-flex items-center rounded-full bg-white border border-gray-200 px-2.5 py-1 text-xs font-semibold text-slate-700">
+                    <?= count($conversas) ?>
+                </span>
+            </div>
         </div>
+
+        <?php if (!empty($ec_canal_ok)): ?>
+            <div id="ec-nova-conversa" class="hidden border-b border-gray-200 bg-gray-50 px-4 py-3">
+                <form method="post" action="<?= URL ?>/admin/educaconnect/iniciar" class="space-y-3">
+                    <input type="hidden" name="_token" value="<?= htmlspecialchars($csrf_token) ?>">
+                    <input type="hidden" name="chave" value="<?= bin2hex(random_bytes(16)) ?>">
+                    <div>
+                        <label class="block text-xs font-medium text-gray-600 mb-1" for="ec-novo-tel">Telefone (DDI + DDD)</label>
+                        <input id="ec-novo-tel" name="telefone" required inputmode="tel" maxlength="20"
+                               class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white"
+                               placeholder="5511999999999">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-gray-600 mb-1" for="ec-novo-texto">Mensagem</label>
+                        <textarea id="ec-novo-texto" name="texto" required maxlength="4096" rows="3"
+                                  class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white"
+                                  placeholder="Olá! Aqui é a escola…"></textarea>
+                    </div>
+                    <div class="flex justify-end gap-2">
+                        <button type="button" id="ec-btn-nova-cancelar"
+                                class="inline-flex items-center px-3 py-2 border border-gray-300 rounded-lg text-xs font-medium text-gray-700 bg-white hover:bg-gray-50">
+                            Cancelar
+                        </button>
+                        <button type="submit"
+                                class="inline-flex items-center px-3 py-2 bg-primary text-primary rounded-lg text-xs font-semibold hover:opacity-90 shadow-sm">
+                            <i class="fa-solid fa-paper-plane mr-1" aria-hidden="true"></i>
+                            Enviar
+                        </button>
+                    </div>
+                </form>
+            </div>
+        <?php endif; ?>
 
         <div class="flex-1 overflow-y-auto">
             <?php if (!$conversas):
@@ -173,13 +215,8 @@ $nomeContato = $chatAberto
                         </a>
                     <?php else: ?>
                         <p class="text-sm text-gray-500 mt-2">
-                            WhatsApp configurado. Envie uma mensagem de teste para o número conectado — a conversa aparece aqui ao chegar o webhook.
+                            WhatsApp conectado. Clique em <strong>Nova</strong> para chamar um número, ou aguarde alguém escrever.
                         </p>
-                        <a href="<?= URL ?>/admin/educaconnect/configuracao"
-                           class="inline-flex items-center mt-5 px-4 py-2.5 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 transition-colors">
-                            <i class="fa-solid fa-qrcode mr-2 text-gray-500" aria-hidden="true"></i>
-                            Conferir conexão / webhook
-                        </a>
                     <?php endif; ?>
                 </div>
             <?php else: ?>
@@ -650,6 +687,16 @@ $nomeContato = $chatAberto
         botao.addEventListener('click', () => {
             painel(botao.getAttribute('data-ec-fechar'))?.classList.add('hidden');
         });
+    });
+
+    document.getElementById('ec-shell')?.addEventListener('click', (evento) => {
+        if (evento.target.closest('#ec-btn-nova')) {
+            document.getElementById('ec-nova-conversa')?.classList.toggle('hidden');
+            document.getElementById('ec-novo-tel')?.focus();
+        }
+        if (evento.target.closest('#ec-btn-nova-cancelar')) {
+            document.getElementById('ec-nova-conversa')?.classList.add('hidden');
+        }
     });
 
     const historico = document.getElementById('ec-historico');

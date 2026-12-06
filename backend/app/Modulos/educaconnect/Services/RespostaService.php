@@ -56,15 +56,77 @@ final class RespostaService
         }
     }
 
+    /**
+     * Abre conversa no canal WhatsApp Web (qr:) e enfileira a primeira mensagem.
+     * @return int|null id da conversa
+     */
+    public function iniciarSaidaQr(string $numeroMeta, string $telefone, int $usuario, string $texto, string $chave): ?int
+    {
+        if (!str_starts_with($numeroMeta, 'qr:')) {
+            return null;
+        }
+        $telefone = preg_replace('/\D+/', '', $telefone) ?? '';
+        if (strlen($telefone) < 10 || strlen($telefone) > 15) {
+            return null;
+        }
+        if (trim($texto) === '' || mb_strlen($texto) > 4096 || !preg_match('/^[a-f0-9]{32}$/D', $chave) || $usuario < 1) {
+            return null;
+        }
+
+        $this->tenant->beginTransaction();
+        try {
+            $equipe = $this->tenant->prepare(
+                'SELECT departamento_id FROM ec_equipe WHERE usuario_id=? ORDER BY departamento_id ASC LIMIT 1'
+            );
+            $equipe->execute([$usuario]);
+            $departamento = (int) $equipe->fetchColumn();
+            if ($departamento < 1) {
+                $this->tenant->rollBack();
+                return null;
+            }
+
+            $agora = gmdate('Y-m-d H:i:s');
+            $this->tenant->prepare(
+                'INSERT INTO ec_conversas (numero_meta,contato,ultima_entrada,departamento_id,atendente_id,estado,versao)
+                 VALUES (?,?,?,?,?,\'atribuida\',1)
+                 ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id), departamento_id=VALUES(departamento_id),
+                   atendente_id=VALUES(atendente_id), estado=\'atribuida\', versao=versao+1,
+                   ultima_entrada=GREATEST(COALESCE(ultima_entrada,VALUES(ultima_entrada)),VALUES(ultima_entrada))'
+            )->execute([$numeroMeta, $telefone, $agora, $departamento, $usuario]);
+            $conversaId = (int) $this->tenant->lastInsertId();
+            if ($conversaId < 1) {
+                $this->tenant->rollBack();
+                return null;
+            }
+
+            $dados = ['body' => $texto, 'autor' => $usuario];
+            $this->tenant->prepare(
+                "INSERT INTO ec_mensagens (conversa_id,numero_meta,chave_cliente,direcao,tipo,conteudo,estado,criada_em)
+                 VALUES (?,?,?,'saida','text',?,'queued',UTC_TIMESTAMP())
+                 ON DUPLICATE KEY UPDATE id=ec_mensagens.id"
+            )->execute([$conversaId, $numeroMeta, $chave, json_encode($dados, JSON_THROW_ON_ERROR)]);
+
+            $this->tenant->commit();
+            return $conversaId;
+        } catch (\Throwable $erro) {
+            if ($this->tenant->inTransaction()) {
+                $this->tenant->rollBack();
+            }
+            throw $erro;
+        }
+    }
+
     public function enfileirar(int $id, int $usuario, string $texto, string $chave, ?array $anexo = null): bool
     {
         if (trim($texto) === '' || mb_strlen($texto) > 4096 || !preg_match('/^[a-f0-9]{32}$/D', $chave)) {
             return false;
         }
+        // Canal qr (uazapi/WhatsApp Web) não exige janela de 24h da Cloud API.
         $comando = $this->tenant->prepare("INSERT INTO ec_mensagens (conversa_id,numero_meta,chave_cliente,direcao,tipo,conteudo,estado,criada_em)
             SELECT c.id,c.numero_meta,?,'saida',?,?,'queued',UTC_TIMESTAMP() FROM ec_conversas c
             JOIN ec_equipe e ON e.departamento_id=c.departamento_id AND e.usuario_id=c.atendente_id
-            WHERE c.id=? AND c.atendente_id=? AND c.ultima_entrada>UTC_TIMESTAMP()-INTERVAL 24 HOUR
+            WHERE c.id=? AND c.atendente_id=?
+              AND (c.numero_meta LIKE 'qr:%' OR c.ultima_entrada>UTC_TIMESTAMP()-INTERVAL 24 HOUR)
             ON DUPLICATE KEY UPDATE id=ec_mensagens.id");
         $dados = ['body'=>$texto,'autor'=>$usuario] + ($anexo ?? []);
         $comando->execute([$chave,$anexo['tipo'] ?? 'text',json_encode($dados, JSON_THROW_ON_ERROR),$id,$usuario]);
@@ -120,7 +182,8 @@ final class RespostaService
         $this->tenant->beginTransaction();
         try {
             $selecao = $this->tenant->prepare("SELECT m.id,m.tipo,m.conteudo,c.contato,c.ultima_entrada,
-                ((m.tipo='template' OR c.ultima_entrada>UTC_TIMESTAMP()-INTERVAL 24 HOUR) AND e.usuario_id IS NOT NULL AND c.atendente_id=JSON_EXTRACT(m.conteudo,'$.autor')) AS permitido
+                ((m.tipo='template' OR c.numero_meta LIKE 'qr:%' OR c.ultima_entrada>UTC_TIMESTAMP()-INTERVAL 24 HOUR)
+                  AND e.usuario_id IS NOT NULL AND c.atendente_id=JSON_EXTRACT(m.conteudo,'$.autor')) AS permitido
                 FROM ec_mensagens m JOIN ec_conversas c ON c.id=m.conversa_id
                 LEFT JOIN ec_equipe e ON e.departamento_id=c.departamento_id AND e.usuario_id=c.atendente_id
                 WHERE m.estado='queued' AND m.numero_meta=? ORDER BY m.id LIMIT 1 FOR UPDATE SKIP LOCKED");

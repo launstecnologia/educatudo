@@ -289,7 +289,64 @@ final class AtendimentoController extends AdminBaseController
             $this->json(['erro' => 'Confira o atendimento atribuído, o texto e a janela de 24 horas.'], 422);
             return;
         }
+        $this->despacharPendenteDoCanalQr();
         $this->redirect('/admin/educaconnect?conversa=' . $id);
+    }
+
+    /** Inicia conversa ativa: informa o telefone e envia a primeira mensagem pelo uazapi. */
+    public function iniciar(): void
+    {
+        if (!$this->mutacao('enviar')) {
+            return;
+        }
+        $canal = CanalQrTesteService::daEscola((int) TENANT_ID);
+        if (!$canal) {
+            $this->setFlashMessage('Configure o WhatsApp Web (uazapi) antes de iniciar uma conversa.', 'error');
+            $this->redirect('/admin/educaconnect/configuracao');
+            return;
+        }
+        $this->garantirEquipePadrao((int) $this->auth->getUser()['id']);
+        $servico = new RespostaService($this->db->getPdo());
+        try {
+            $id = $servico->iniciarSaidaQr(
+                $canal->identificador(),
+                (string) ($_POST['telefone'] ?? ''),
+                (int) $this->auth->getUser()['id'],
+                trim((string) ($_POST['texto'] ?? '')),
+                (string) ($_POST['chave'] ?? '')
+            );
+        } catch (\Throwable $erro) {
+            $this->setFlashMessage('Não foi possível abrir a conversa. Confira o número e tente de novo.', 'error');
+            $this->redirect('/admin/educaconnect');
+            return;
+        }
+        if (!$id) {
+            $this->setFlashMessage('Informe um telefone válido (com DDI, ex.: 5511999999999) e a mensagem.', 'error');
+            $this->redirect('/admin/educaconnect');
+            return;
+        }
+        try {
+            $servico->despachar($canal->identificador(), '', $canal);
+        } catch (\Throwable $erro) {
+            $this->setFlashMessage('Conversa aberta, mas o envio falhou. Tente reenviar na conversa.', 'error');
+            $this->redirect('/admin/educaconnect?conversa=' . $id);
+            return;
+        }
+        $this->setFlashMessage('Mensagem enviada para o número informado.', 'success');
+        $this->redirect('/admin/educaconnect?conversa=' . $id);
+    }
+
+    private function despacharPendenteDoCanalQr(): void
+    {
+        $canal = CanalQrTesteService::daEscola((int) TENANT_ID);
+        if (!$canal) {
+            return;
+        }
+        try {
+            (new RespostaService($this->db->getPdo()))->despachar($canal->identificador(), '', $canal);
+        } catch (\Throwable $erro) {
+            // Cron segue tentando; não bloqueia a UX do composer.
+        }
     }
 
     public function assinar(): void
