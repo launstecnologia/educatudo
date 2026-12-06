@@ -165,7 +165,7 @@ $nomeContato = $chatAberto
                         $idConversa = (int) $conversa['id'];
                         $ativa = $idConversa === $selecionada;
                         [$textoEstado, $classeEstado] = $rotuloEstado((string) $conversa['estado']);
-                        $canal = str_starts_with((string) $conversa['numero_meta'], 'qr:') ? 'WhatsApp Web (Z-API)' : 'WhatsApp oficial';
+                        $canal = str_starts_with((string) $conversa['numero_meta'], 'qr:') ? 'WhatsApp Web (uazapi)' : 'WhatsApp oficial';
                         $tituloLista = (string) $conversa['contato'];
                         ?>
                         <li>

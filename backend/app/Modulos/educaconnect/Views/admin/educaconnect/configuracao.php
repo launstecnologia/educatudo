@@ -120,8 +120,9 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
     $zapiWebhookUrl = (string) ($zapi_webhook_url ?? '');
     $zapiWebhookHttps = !empty($zapi_webhook_https);
     $zapiWebhookPronto = !empty($zapi_webhook_pronto);
-    $zapiCanalId = (string) ($zapi_canal_id ?? '');
-    $zapiPublicKey = (string) ($zapi_public_key ?? '');
+    $uazapiBaseUrl = (string) ($uazapi_base_url ?? '');
+    $uazapiInstanciaId = (string) ($uazapi_instancia_id ?? '');
+    $uazapiTemAdmin = !empty($uazapi_tem_admin);
     $campo = 'w-full px-4 py-2 border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-purple-500 focus:border-transparent';
     ?>
     <section class="rounded-xl border border-gray-200 bg-white shadow-sm w-full overflow-hidden">
@@ -129,56 +130,57 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
             <div class="flex items-center gap-3 min-w-0">
                 <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal-600 text-sm font-semibold text-white">3</span>
                 <div>
-                    <p class="text-sm font-semibold text-gray-900">WhatsApp Web (Omni Z-API)</p>
-                    <p class="text-sm text-gray-500 mt-0.5">Credenciais da API desta escola — Public Key + Chave de API</p>
+                    <p class="text-sm font-semibold text-gray-900">WhatsApp Web (uazapi)</p>
+                    <p class="text-sm text-gray-500 mt-0.5">Credenciais desta escola — <a class="text-primary underline" href="https://docs.uazapi.com/docs/authentication" target="_blank" rel="noopener">docs.uazapi.com</a></p>
                 </div>
             </div>
         </div>
         <div class="p-5 space-y-6">
             <form method="post" action="<?= URL ?>/admin/educaconnect/configuracao/zapi" class="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <input type="hidden" name="_token" value="<?= htmlspecialchars($csrf_token) ?>">
-                <div class="md:col-span-2">
+                <div class="md:col-span-2 space-y-2">
                     <p class="text-sm text-gray-600">
-                        Em Omni → <strong>Segurança → Credenciais da API</strong>: copie Public Key e Chave de API.
-                        Ao salvar, o EducaConnect cria o canal WhatsApp Web via
-                        <a class="text-primary underline" href="https://developer.omni.z-api.io/channels/create-channel" target="_blank" rel="noopener">POST /v1/channels</a>
-                        (tipo <code>Z_API_WHATSAPP</code>). ID/token do canal só são necessários se você já tiver um canal pronto.
+                        Cada escola usa a própria <strong>Server URL</strong>, <strong>admintoken</strong> e <strong>token da instância</strong>.
+                        Com admintoken, deixe o token da instância em branco na primeira vez para criar a instância.
+                        Campos de senha vazios mantêm o valor já salvo.
                     </p>
+                    <?php if ($uazapiInstanciaId !== ''): ?>
+                        <p class="text-xs text-gray-500">Instância vinculada: <code><?= htmlspecialchars($uazapiInstanciaId) ?></code>
+                            <?= $uazapiTemAdmin ? ' · admintoken salvo' : '' ?></p>
+                    <?php endif; ?>
                 </div>
                 <div class="md:col-span-2">
-                    <label class="block text-sm font-medium text-gray-700 mb-2" for="zapi-public">Public Key <span class="text-red-500">*</span></label>
-                    <input id="zapi-public" name="public_key" required maxlength="220" autocomplete="off"
-                           value="<?= htmlspecialchars($zapiPublicKey) ?>"
-                           class="<?= $campo ?>" placeholder="pk_live_…">
-                </div>
-                <div class="md:col-span-2">
-                    <label class="block text-sm font-medium text-gray-700 mb-2" for="zapi-api">Chave de API (Secret Key) <span class="text-red-500">*</span></label>
-                    <input id="zapi-api" name="api_key" type="password" required autocomplete="new-password"
-                           class="<?= $campo ?>" placeholder="<?= $qrDisponivel ? '•••••••• (informe de novo para atualizar)' : 'sk_live_…' ?>">
+                    <label class="block text-sm font-medium text-gray-700 mb-2" for="uazapi-server">Server URL <span class="text-red-500">*</span></label>
+                    <input id="uazapi-server" name="url_servidor" required maxlength="220" autocomplete="off"
+                           value="<?= htmlspecialchars($uazapiBaseUrl) ?>"
+                           class="<?= $campo ?>" placeholder="https://seu-servidor.uazapi.com">
                 </div>
                 <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-2" for="zapi-canal">ID do canal <span class="text-xs font-normal text-gray-500">(opcional)</span></label>
-                    <input id="zapi-canal" name="canal_id" maxlength="64" autocomplete="off"
-                           value="<?= htmlspecialchars($zapiCanalId) ?>"
-                           class="<?= $campo ?>" placeholder="Deixe vazio para criar automaticamente">
+                    <label class="block text-sm font-medium text-gray-700 mb-2" for="uazapi-admin">admintoken</label>
+                    <input id="uazapi-admin" name="token_admin" type="password" autocomplete="new-password"
+                           class="<?= $campo ?>"
+                           placeholder="<?= $uazapiTemAdmin ? '•••••••• (deixe vazio para manter)' : 'Para criar instância nesta escola' ?>">
                 </div>
                 <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-2" for="zapi-canal-token">Token do canal <span class="text-xs font-normal text-gray-500">(opcional)</span></label>
-                    <input id="zapi-canal-token" name="canal_token" type="password" autocomplete="new-password"
-                           class="<?= $campo ?>" placeholder="<?= $qrDisponivel ? '•••••••• (só se for reutilizar canal)' : 'Só se já existir canal no Omni' ?>">
+                    <label class="block text-sm font-medium text-gray-700 mb-2" for="uazapi-token">Token da instância</label>
+                    <input id="uazapi-token" name="token_instancia" type="password" autocomplete="new-password"
+                           class="<?= $campo ?>"
+                           placeholder="<?= $qrDisponivel
+                               ? '•••••••• (deixe vazio para manter)'
+                               : 'Ou deixe vazio e use o admintoken' ?>">
                 </div>
                 <div class="md:col-span-2 flex flex-wrap gap-3 justify-end">
                     <?php if ($qrDisponivel): ?>
                         <button type="submit" formaction="<?= URL ?>/admin/educaconnect/configuracao/zapi/desativar" formnovalidate
                                 class="inline-flex items-center px-4 py-2.5 border border-red-200 rounded-lg text-sm font-medium text-red-700 bg-white hover:bg-red-50 transition-colors"
-                                onclick="return confirm('Desvincular as credenciais Omni desta escola?');">
+                                onclick="return confirm('Desvincular a instância uazapi desta escola?');">
                             Desvincular
                         </button>
                     <?php endif; ?>
                     <button type="submit"
                             class="inline-flex items-center px-4 py-2.5 bg-primary text-primary rounded-lg text-sm font-semibold hover:opacity-90 transition-colors shadow-sm">
                         <i class="fa-solid fa-floppy-disk mr-2" aria-hidden="true"></i>
-                        Salvar credenciais Omni
+                        Salvar instância uazapi
                     </button>
                 </div>
             </form>
@@ -189,8 +191,8 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                         <p class="text-sm font-semibold text-gray-900">Webhook de recebimento</p>
                         <p class="text-xs text-gray-500 mt-0.5">
                             <?= $zapiWebhookPronto
-                                ? 'URL completa desta escola — copie ou registre no Omni.'
-                                : 'Prévia pelo domínio da escola. O token secreto é gerado ao salvar as credenciais.' ?>
+                                ? 'URL completa desta escola — registre na uazapi (eventos messages).'
+                                : 'Prévia pelo domínio da escola. O token secreto é gerado ao salvar a instância.' ?>
                         </p>
                     </div>
                     <?php if ($zapiWebhookPronto && $zapiWebhookUrl !== '' && str_starts_with($zapiWebhookUrl, 'http')): ?>
@@ -205,7 +207,7 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                 <code id="ec-webhook-url" class="block text-xs break-all bg-white border border-gray-200 rounded-lg px-3 py-2"><?= htmlspecialchars($zapiWebhookUrl !== '' ? $zapiWebhookUrl : 'Domínio da escola ainda não definido.') ?></code>
                 <?php if (!$zapiWebhookHttps): ?>
                     <div class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
-                        Domínio atual não é HTTPS — o Omni precisa de URL pública HTTPS para o webhook.
+                        Domínio atual não é HTTPS — a uazapi precisa de URL pública HTTPS para o webhook.
                     </div>
                 <?php endif; ?>
                 <?php if (!empty($pareamento['webhook']['mensagem'])): ?>
@@ -219,11 +221,11 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                         <button type="submit"
                                 class="inline-flex items-center px-4 py-2.5 bg-primary text-primary rounded-lg text-sm font-semibold hover:opacity-90 transition-colors shadow-sm">
                             <i class="fa-solid fa-satellite-dish mr-2" aria-hidden="true"></i>
-                            Registrar webhook no Omni
+                            Registrar webhook na uazapi
                         </button>
                     </form>
                 <?php else: ?>
-                    <p class="text-xs text-gray-500">Salve as credenciais para gerar o token e liberar o registro do webhook.</p>
+                    <p class="text-xs text-gray-500">Salve a instância para gerar o token e liberar o registro do webhook.</p>
                 <?php endif; ?>
             </div>
 
@@ -234,13 +236,13 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                     </p>
                     <?php if (!empty($pareamento['conectado'])): ?>
                         <div class="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800" role="status">
-                            Instância Z-API conectada ao WhatsApp.
+                            Instância uazapi conectada ao WhatsApp.
                         </div>
                     <?php elseif (isset($pareamento['imagem'])): ?>
-                        <img alt="QR Code Z-API para conectar o WhatsApp" width="260" height="260"
+                        <img alt="QR Code uazapi para conectar o WhatsApp" width="260" height="260"
                              class="rounded-lg border border-gray-200 bg-white p-2"
                              src="<?= htmlspecialchars((string) $pareamento['imagem'], ENT_QUOTES) ?>">
-                        <p class="text-xs text-gray-500">O QR expira em cerca de 20 segundos.</p>
+                        <p class="text-xs text-gray-500">O QR expira em poucos segundos — atualize se necessário.</p>
                     <?php endif; ?>
                     <form method="post" action="<?= URL ?>/admin/educaconnect/configuracao/qr">
                         <input type="hidden" name="_token" value="<?= htmlspecialchars($csrf_token) ?>">

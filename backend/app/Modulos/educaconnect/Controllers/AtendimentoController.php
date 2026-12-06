@@ -76,7 +76,7 @@ final class AtendimentoController extends AdminBaseController
                 $webhookHttps = $canalQr->webhookEhHttps();
                 $webhookPronto = true;
             } else {
-                $webhookUrl = CanalQrTesteService::webhookBaseDaEscola($escolaId) . '?token=(gerado ao salvar)';
+                $webhookUrl = CanalQrTesteService::webhookBaseDaEscola($escolaId) . '?escola=' . $escolaId . '&token=(gerado ao salvar)';
                 $webhookHttps = str_starts_with(CanalQrTesteService::basePublicaDaEscola($escolaId), 'https://');
             }
         } catch (\RuntimeException $e) {
@@ -87,8 +87,9 @@ final class AtendimentoController extends AdminBaseController
             'numeros' => $consulta->fetchAll(\PDO::FETCH_ASSOC),
             'qrDisponivel' => $canalQr !== null,
             'pareamento' => $pareamento,
-            'zapi_canal_id' => $canalQr?->instanciaId() ?? '',
-            'zapi_public_key' => $canalQr?->chavePublica() ?? '',
+            'uazapi_instancia_id' => $canalQr?->instanciaId() ?? '',
+            'uazapi_base_url' => $canalQr?->baseUrl() ?? '',
+            'uazapi_tem_admin' => $canalQr?->temTokenAdmin() ?? false,
             'zapi_webhook_url' => $webhookUrl,
             'zapi_webhook_https' => $webhookHttps,
             'zapi_webhook_pronto' => $webhookPronto,
@@ -103,12 +104,11 @@ final class AtendimentoController extends AdminBaseController
         try {
             CanalQrTesteService::salvar(
                 (int) TENANT_ID,
-                (string) ($_POST['public_key'] ?? ''),
-                (string) ($_POST['api_key'] ?? ''),
-                (string) ($_POST['canal_id'] ?? ''),
-                (string) ($_POST['canal_token'] ?? '')
+                (string) ($_POST['url_servidor'] ?? ''),
+                (string) ($_POST['token_instancia'] ?? ''),
+                (string) ($_POST['token_admin'] ?? '')
             );
-            $this->setFlashMessage('Credenciais Omni Z-API vinculadas a esta escola.', 'success');
+            $this->setFlashMessage('Instância uazapi vinculada a esta escola.', 'success');
         } catch (\RuntimeException $erro) {
             $this->setFlashMessage($erro->getMessage(), 'error');
         }
@@ -121,7 +121,7 @@ final class AtendimentoController extends AdminBaseController
             return;
         }
         CanalQrTesteService::desativar((int) TENANT_ID);
-        $this->setFlashMessage('Canal Omni Z-API desvinculado desta escola.', 'success');
+        $this->setFlashMessage('Canal uazapi desvinculado desta escola.', 'success');
         $this->redirect('/admin/educaconnect/configuracao');
     }
 
@@ -132,7 +132,7 @@ final class AtendimentoController extends AdminBaseController
         }
         $canal = CanalQrTesteService::daEscola((int) TENANT_ID);
         if (!$canal) {
-            $this->setFlashMessage('Cadastre as credenciais Omni Z-API desta escola antes de enviar o webhook.', 'error');
+            $this->setFlashMessage('Cadastre a instância uazapi desta escola antes de enviar o webhook.', 'error');
             $this->redirect('/admin/educaconnect/configuracao');
             return;
         }

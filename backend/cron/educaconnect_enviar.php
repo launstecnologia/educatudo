@@ -50,6 +50,6 @@ foreach (CanalQrTesteService::todosAtivos() as $canal) {
             }
         }
     } catch (\Throwable $erro) {
-        error_log('EducaConnect: falha no canal Z-API da escola ' . $canal->escolaId());
+        error_log('EducaConnect: falha no canal uazapi da escola ' . $canal->escolaId());
     }
 }
