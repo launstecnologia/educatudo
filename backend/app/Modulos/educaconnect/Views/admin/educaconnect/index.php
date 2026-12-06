@@ -74,6 +74,42 @@ include __DIR__ . '/_nav.php';
     background: #f9fafb;
 }
 .ec-col-scroll { flex: 1 1 auto; overflow-y: auto; min-height: 0; }
+#ec-lista-ul:has(.ec-lista-vazia) { min-height: 100%; display: flex; }
+.ec-lista-vazia {
+    flex: 1;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 2rem 1.25rem;
+    list-style: none;
+}
+.ec-lista-vazia i {
+    display: block;
+    font-size: 1.875rem;
+    line-height: 1;
+    color: #d1d5db;
+    margin: 0 0 0.75rem;
+}
+.ec-lista-vazia-titulo {
+    margin: 0;
+    max-width: 14rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.35;
+    color: #374151;
+    text-align: center;
+}
+.ec-lista-vazia-texto {
+    margin: 0.35rem 0 0;
+    max-width: 13rem;
+    font-size: 0.75rem;
+    line-height: 1.4;
+    color: #6b7280;
+    text-align: center;
+}
 .ec-col-lista {
     width: 100%;
     border-right: 1px solid #e5e7eb;
@@ -166,4 +202,4 @@ window.EC_CFG = {
     usuarioId: <?= (int) $usuarioId ?>
 };
 </script>
-<script src="<?= URL ?>/static/js/educaconnect/app.js?v=2" <?= \App\Core\CspPolitica::attrNonce() ?> defer></script>
+<script src="<?= URL ?>/static/js/educaconnect/app.js?v=4" <?= \App\Core\CspPolitica::attrNonce() ?> defer></script>

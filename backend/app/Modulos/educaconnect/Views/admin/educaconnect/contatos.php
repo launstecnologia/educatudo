@@ -12,7 +12,7 @@ include __DIR__ . '/_nav.php';
 </form>
 <div class="bg-white border border-gray-200 rounded-xl overflow-hidden">
     <table class="w-full text-sm">
-        <thead class="bg-gray-50 text-left text-gray-500"><tr><th class="px-4 py-2">Nome</th><th class="px-4 py-2">Telefone</th><th class="px-4 py-2">País</th><th class="px-4 py-2">Usuário</th></tr></thead>
+        <thead class="bg-gray-50 text-left text-gray-500"><tr><th class="px-4 py-2">Nome</th><th class="px-4 py-2">Telefone</th><th class="px-4 py-2">País</th><th class="px-4 py-2">Usuário</th><th class="px-4 py-2"></th></tr></thead>
         <tbody>
         <?php foreach ($contatos ?? [] as $c): ?>
             <tr class="border-t border-gray-100">
@@ -20,6 +20,17 @@ include __DIR__ . '/_nav.php';
                 <td class="px-4 py-2"><?= htmlspecialchars((string) $c['telefone']) ?></td>
                 <td class="px-4 py-2"><?= htmlspecialchars((string) ($c['mercado'] ?? '')) ?></td>
                 <td class="px-4 py-2"><?= htmlspecialchars((string) ($c['usuario_vinculado'] ?? '')) ?></td>
+                <td class="px-4 py-2 text-right">
+                    <?php if (!empty($ec_pode_enviar)): ?>
+                        <form method="post" action="<?= URL ?>/admin/educaconnect/iniciar" class="inline">
+                            <input type="hidden" name="_token" value="<?= htmlspecialchars((string) ($csrf_token ?? '')) ?>">
+                            <input type="hidden" name="telefone" value="<?= htmlspecialchars((string) $c['telefone']) ?>">
+                            <button type="submit" class="inline-flex items-center px-3 py-1.5 bg-primary text-primary rounded-lg text-xs font-semibold hover:opacity-90">
+                                Conversar
+                            </button>
+                        </form>
+                    <?php endif; ?>
+                </td>
             </tr>
         <?php endforeach; ?>
         </tbody>

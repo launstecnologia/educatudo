@@ -582,12 +582,13 @@ final class AtendimentoController extends AdminBaseController
         }
         $this->garantirEquipePadrao((int) $this->auth->getUser()['id']);
         $servico = new RespostaService($this->db->getPdo());
+        $texto = trim((string) ($_POST['texto'] ?? ''));
         try {
             $id = $servico->iniciarSaidaQr(
                 $canal->identificador(),
                 (string) ($_POST['telefone'] ?? ''),
                 (int) $this->auth->getUser()['id'],
-                trim((string) ($_POST['texto'] ?? '')),
+                $texto,
                 (string) ($_POST['chave'] ?? '')
             );
         } catch (\Throwable $erro) {
@@ -601,14 +602,16 @@ final class AtendimentoController extends AdminBaseController
         }
         if (!$id) {
             if ($this->querJson()) {
-                $this->json(['erro' => 'Informe um telefone válido (com DDI, ex.: 5511999999999) e a mensagem.'], 422);
+                $this->json(['erro' => 'Informe o telefone com DDD, ex.: (11) 99999-9999.'], 422);
                 return;
             }
-            $this->setFlashMessage('Informe um telefone válido (com DDI, ex.: 5511999999999) e a mensagem.', 'error');
+            $this->setFlashMessage('Informe o telefone com DDD, ex.: (11) 99999-9999.', 'error');
             $this->redirect('/admin/educaconnect');
             return;
         }
-        $this->agendarDespachoQrAposResposta();
+        if ($texto !== '') {
+            $this->agendarDespachoQrAposResposta();
+        }
         if ($this->querJson()) {
             $this->json(['ok' => true, 'conversa' => $id]);
             return;

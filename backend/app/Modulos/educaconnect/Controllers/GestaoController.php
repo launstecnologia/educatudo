@@ -2,6 +2,7 @@
 
 namespace App\Modulos\EducaConnect\Controllers;
 
+use App\Core\AdminPermissionMatrix;
 use App\Core\FeatureGate;
 use App\Modulos\EducaConnect\Services\OperacaoService;
 use App\Painel\Admin\Controllers\AdminBaseController;
@@ -61,7 +62,12 @@ final class GestaoController extends AdminBaseController
         } else {
             $linhas = $this->db->fetchAll('SELECT telefone,nome,mercado,usuario_vinculado FROM ec_contatos ORDER BY nome LIMIT 100');
         }
-        $this->tela('contatos', ['contatos' => $linhas, 'q' => $q]);
+        $perms = AdminPermissionMatrix::effectivePermissionsForUser($this->db, $this->auth->getUser() ?? []);
+        $this->tela('contatos', [
+            'contatos' => $linhas,
+            'q' => $q,
+            'ec_pode_enviar' => AdminPermissionMatrix::can($perms, 'educaconnect_enviar', 'alterar'),
+        ]);
     }
 
     public function relatorios(): void

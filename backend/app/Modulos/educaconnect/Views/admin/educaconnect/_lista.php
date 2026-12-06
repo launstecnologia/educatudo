@@ -91,16 +91,10 @@ $abas = [
                 <input type="hidden" name="_token" value="<?= htmlspecialchars($csrf_token) ?>">
                 <input type="hidden" name="chave" value="<?= bin2hex(random_bytes(16)) ?>">
                 <div>
-                    <label class="block text-xs font-medium text-gray-600 mb-1" for="ec-novo-tel">Telefone (DDI + DDD)</label>
-                    <input id="ec-novo-tel" name="telefone" required inputmode="tel" maxlength="20"
+                    <label class="block text-xs font-medium text-gray-600 mb-1" for="ec-novo-tel">Celular ou telefone</label>
+                    <input id="ec-novo-tel" name="telefone" required inputmode="tel" maxlength="16" autocomplete="tel"
                            class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white"
-                           placeholder="5511999999999">
-                </div>
-                <div>
-                    <label class="block text-xs font-medium text-gray-600 mb-1" for="ec-novo-texto">Mensagem</label>
-                    <textarea id="ec-novo-texto" name="texto" required maxlength="4096" rows="3"
-                              class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white"
-                              placeholder="Olá! Aqui é a escola…"></textarea>
+                           placeholder="(11) 99999-9999">
                 </div>
                 <div class="flex justify-end gap-2">
                     <button type="button" id="ec-btn-nova-cancelar"
@@ -109,8 +103,7 @@ $abas = [
                     </button>
                     <button type="submit"
                             class="inline-flex items-center px-3 py-2 bg-primary text-primary rounded-lg text-xs font-semibold hover:opacity-90 shadow-sm">
-                        <i class="fa-solid fa-paper-plane mr-1" aria-hidden="true"></i>
-                        Enviar
+                        Abrir conversa
                     </button>
                 </div>
             </form>
@@ -120,10 +113,10 @@ $abas = [
     <div id="ec-lista-scroll" class="ec-col-scroll">
         <ul id="ec-lista-ul" class="divide-y divide-gray-100">
             <?php if (!$conversas): ?>
-                <li class="px-6 py-14 text-center">
-                    <i class="fa-solid fa-inbox text-3xl text-gray-300 mb-3" aria-hidden="true"></i>
-                    <p class="text-sm font-medium text-gray-700">Nenhuma conversa nesta fila</p>
-                    <p class="text-xs text-gray-500 mt-1">Quando houver atendimentos, eles aparecem aqui.</p>
+                <li class="ec-lista-vazia">
+                    <i class="fa-solid fa-inbox" aria-hidden="true"></i>
+                    <p class="ec-lista-vazia-titulo">Nenhuma conversa nesta fila</p>
+                    <p class="ec-lista-vazia-texto">Quando houver atendimentos, eles aparecem aqui.</p>
                 </li>
             <?php else: ?>
                 <?php foreach ($conversas as $conversa):

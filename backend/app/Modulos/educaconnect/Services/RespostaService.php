@@ -127,11 +127,15 @@ final class RespostaService
         if (!str_starts_with($numeroMeta, 'qr:')) {
             return null;
         }
-        $telefone = preg_replace('/\D+/', '', $telefone) ?? '';
-        if (strlen($telefone) < 10 || strlen($telefone) > 15) {
+        $telefone = self::normalizarTelefoneBrasil($telefone);
+        if (!preg_match('/^55\d{10,11}$/', $telefone)) {
             return null;
         }
-        if (trim($texto) === '' || mb_strlen($texto) > 4096 || !preg_match('/^[a-f0-9]{32}$/D', $chave) || $usuario < 1) {
+        $texto = trim($texto);
+        if ($usuario < 1 || mb_strlen($texto) > 4096) {
+            return null;
+        }
+        if ($texto !== '' && !preg_match('/^[a-f0-9]{32}$/D', $chave)) {
             return null;
         }
 
@@ -161,19 +165,20 @@ final class RespostaService
                 return null;
             }
 
-            $dados = [
-                'body' => $texto,
-                'autor' => $usuario,
-                'autor_nome' => $this->nomeAtendente($usuario),
-            ];
-            $this->tenant->prepare(
-                "INSERT INTO ec_mensagens (conversa_id,numero_meta,chave_cliente,direcao,tipo,conteudo,estado,criada_em)
-                 VALUES (?,?,?,'saida','text',?,'queued',UTC_TIMESTAMP())
-                 ON DUPLICATE KEY UPDATE id=ec_mensagens.id"
-            )->execute([$conversaId, $numeroMeta, $chave, json_encode($dados, JSON_THROW_ON_ERROR)]);
-
             $msgs = new MensagemService($this->tenant);
-            $msgs->atualizarPreview($conversaId, MensagemService::resumoDeMensagem('text', $dados, 'saida'), false);
+            if ($texto !== '') {
+                $dados = [
+                    'body' => $texto,
+                    'autor' => $usuario,
+                    'autor_nome' => $this->nomeAtendente($usuario),
+                ];
+                $this->tenant->prepare(
+                    "INSERT INTO ec_mensagens (conversa_id,numero_meta,chave_cliente,direcao,tipo,conteudo,estado,criada_em)
+                     VALUES (?,?,?,'saida','text',?,'queued',UTC_TIMESTAMP())
+                     ON DUPLICATE KEY UPDATE id=ec_mensagens.id"
+                )->execute([$conversaId, $numeroMeta, $chave, json_encode($dados, JSON_THROW_ON_ERROR)]);
+                $msgs->atualizarPreview($conversaId, MensagemService::resumoDeMensagem('text', $dados, 'saida'), false);
+            }
             $msgs->garantirProtocolo($conversaId);
 
             $this->tenant->commit();
@@ -184,6 +189,19 @@ final class RespostaService
             }
             throw $erro;
         }
+    }
+
+    /** DDD + número vira 55. Quem já digitou o DDI permanece como está. */
+    public static function normalizarTelefoneBrasil(string $telefone): string
+    {
+        $digitos = preg_replace('/\D+/', '', $telefone) ?? '';
+        if (preg_match('/^55\d{10,11}$/', $digitos)) {
+            return $digitos;
+        }
+        if (preg_match('/^\d{10,11}$/', $digitos)) {
+            return '55' . $digitos;
+        }
+        return $digitos;
     }
 
     public function enfileirar(int $id, int $usuario, string $texto, string $chave, ?array $anexo = null): bool

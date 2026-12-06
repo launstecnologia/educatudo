@@ -408,7 +408,7 @@
         const vazio = listaUl.querySelector('.px-6.py-14');
         if (conversas.length === 0) {
             if (!vazio) {
-                listaUl.innerHTML = '<li class="px-6 py-14 text-center"><p class="text-sm font-medium text-gray-700">Nenhuma conversa nesta fila</p></li>';
+                listaUl.innerHTML = '<li class="ec-lista-vazia"><i class="fa-solid fa-inbox" aria-hidden="true"></i><p class="ec-lista-vazia-titulo">Nenhuma conversa nesta fila</p><p class="ec-lista-vazia-texto">Quando houver atendimentos, eles aparecem aqui.</p></li>';
             }
             return;
         }
@@ -604,6 +604,7 @@
             const conversa = Number(json.conversa || cfg.conversaId || 0);
             if (conversa > 0) params.set('conversa', String(conversa));
             await carregarParcial(params, true);
+            document.getElementById('ec-resposta')?.focus();
             if (json.mensagem) statusMidia(String(json.mensagem));
         } catch (e) {
             statusMidia(e.message || 'Não foi possível concluir.', true);
@@ -611,6 +612,25 @@
             botoes.forEach((botao) => { botao.disabled = false; });
         }
     }
+
+    function mascaraTelefoneBr(valor) {
+        let digitos = String(valor || '').replace(/\D/g, '');
+        if (digitos.startsWith('55') && digitos.length > 11) digitos = digitos.slice(2);
+        digitos = digitos.slice(0, 11);
+        if (digitos.length === 0) return '';
+        if (digitos.length <= 2) return '(' + digitos;
+        if (digitos.length <= 6) return '(' + digitos.slice(0, 2) + ') ' + digitos.slice(2);
+        if (digitos.length <= 10) return '(' + digitos.slice(0, 2) + ') ' + digitos.slice(2, 6) + '-' + digitos.slice(6);
+        return '(' + digitos.slice(0, 2) + ') ' + digitos.slice(2, 7) + '-' + digitos.slice(7);
+    }
+
+    shell?.addEventListener('input', (evento) => {
+        const campo = evento.target;
+        if (!(campo instanceof HTMLInputElement) || campo.id !== 'ec-novo-tel') return;
+        const mascarado = mascaraTelefoneBr(campo.value);
+        if (campo.value === mascarado) return;
+        campo.value = mascarado;
+    });
 
     shell?.addEventListener('click', (evento) => {
         const link = evento.target.closest('a[data-ec-nav]');
