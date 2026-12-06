@@ -106,16 +106,26 @@ final class CanalQrTesteService implements EnvioMetaInterface
     }
 
     /**
-     * Cadastro Omni: Public Key + Chave de API (Secret Key).
-     * Resolve ou cria canal Z_API_WHATSAPP no workspace.
+     * Cadastro Omni: Public Key + Chave de API + canal WhatsApp Web.
+     * Sem role ENTERPRISE, o canal deve ser criado no painel e informado aqui.
+     *
+     * @param string $canalId ID do canal no Omni (painel → Canais)
+     * @param string $tokenCanal Token do canal (visível no painel do canal)
      */
-    public static function salvar(int $escola, string $chavePublica, string $chaveApi): self
-    {
+    public static function salvar(
+        int $escola,
+        string $chavePublica,
+        string $chaveApi,
+        string $canalId = '',
+        string $tokenCanal = ''
+    ): self {
         if ($escola < 1) {
             throw new RuntimeException('Escola inválida.');
         }
         $chavePublica = trim($chavePublica);
         $chaveApi = trim($chaveApi);
+        $canalId = trim($canalId);
+        $tokenCanal = trim($tokenCanal);
         if (!self::chavePublicaValida($chavePublica)) {
             throw new RuntimeException('Informe a Public Key do Omni (começa com pk_live_ ou pk_).');
         }
@@ -123,14 +133,25 @@ final class CanalQrTesteService implements EnvioMetaInterface
             throw new RuntimeException('Informe a Chave de API / Secret Key do Omni (começa com sk_live_ ou sk_).');
         }
 
-        $canalOmni = self::resolverCanalWhatsappWeb($chaveApi, $escola);
-        $canalId = (string) ($canalOmni['id'] ?? '');
-        $tokenCanal = (string) ($canalOmni['token'] ?? '');
-        if ($canalId === '' || $tokenCanal === '') {
-            throw new RuntimeException(
-                'Não foi possível obter o canal WhatsApp Web. Crie um canal Z_API_WHATSAPP no painel Omni '
-                . 'ou use uma Chave de API com permissões channels:read, channels:write e channel_tokens:read.'
-            );
+        if ($canalId !== '' || $tokenCanal !== '') {
+            if (!preg_match('/^[a-zA-Z0-9_-]{8,64}$/D', $canalId)
+                || $tokenCanal === '' || strpbrk($tokenCanal, "\r\n") !== false) {
+                throw new RuntimeException(
+                    'Informe o ID e o token do canal WhatsApp Web (painel Omni) ou deixe ambos vazios para criar via API.'
+                );
+            }
+        } else {
+            // POST /v1/channels — cria canal WhatsApp Web e devolve id+token (Secret Key).
+            // @see https://developer.omni.z-api.io/channels/create-channel
+            $canalOmni = self::criarCanalWhatsappWeb($chaveApi, $escola);
+            $canalId = (string) ($canalOmni['id'] ?? '');
+            $tokenCanal = (string) ($canalOmni['token'] ?? '');
+            if ($canalId === '' || $tokenCanal === '') {
+                throw new RuntimeException(
+                    'O Omni criou o canal sem devolver o token. Use uma Chave de API com permissão channel_tokens:read '
+                    . 'ou informe o ID e o token do canal manualmente.'
+                );
+            }
         }
 
         $pdo = Database::createMasterPdo();
@@ -408,43 +429,30 @@ final class CanalQrTesteService implements EnvioMetaInterface
     }
 
     /**
-     * Lista canal WhatsApp Web do workspace ou cria um novo.
+     * Cria canal Z_API_WHATSAPP via POST /v1/channels (não depende de listagem ENTERPRISE).
      * @return array{id:string,token:string}
      */
-    private static function resolverCanalWhatsappWeb(string $chaveApi, int $escola): array
+    private static function criarCanalWhatsappWeb(string $chaveApi, int $escola): array
     {
         $nome = 'EducaTudo escola ' . $escola;
-        $lista = self::omniComChave($chaveApi, 'GET', '/v1/channels?type=Z_API_WHATSAPP&pageSize=100');
-        $conteudo = is_array($lista['content'] ?? null) ? $lista['content'] : [];
-        foreach ($conteudo as $item) {
-            if (!is_array($item)) {
-                continue;
-            }
-            $id = (string) ($item['id'] ?? '');
-            $token = (string) ($item['token'] ?? '');
-            if ($id === '') {
-                continue;
-            }
-            if ($token === '') {
-                $detalhe = self::omniComChave($chaveApi, 'GET', '/v1/channels/' . rawurlencode($id));
-                $token = (string) ($detalhe['token'] ?? '');
-            }
-            if ($token !== '') {
-                return ['id' => $id, 'token' => $token];
-            }
-        }
-
         try {
             $criado = self::omniComChave($chaveApi, 'POST', '/v1/channels', [
                 'name' => $nome,
                 'type' => 'Z_API_WHATSAPP',
             ], [201, 200]);
         } catch (RuntimeException $e) {
-            if (str_contains($e->getMessage(), 'channel_name_in_use')) {
+            $msg = $e->getMessage();
+            if (str_contains($msg, 'channel_name_in_use')) {
                 $criado = self::omniComChave($chaveApi, 'POST', '/v1/channels', [
                     'name' => $nome . ' ' . substr(bin2hex(random_bytes(3)), 0, 6),
                     'type' => 'Z_API_WHATSAPP',
                 ], [201, 200]);
+            } elseif (str_contains($msg, 'channel_type_not_enabled')) {
+                throw new RuntimeException(
+                    'WhatsApp Web não está habilitado neste workspace Omni. Peça ao suporte do Omni para habilitar Z_API_WHATSAPP.',
+                    0,
+                    $e
+                );
             } else {
                 throw $e;
             }
@@ -494,8 +502,8 @@ final class CanalQrTesteService implements EnvioMetaInterface
             }
             if ($status === 403 && (str_contains($erro, 'plan_required') || str_contains((string) $resposta, 'plan_required'))) {
                 throw new RuntimeException(
-                    'Esta Chave de API não tem role ENTERPRISE para listar/criar canais pela API. '
-                    . 'Crie o canal WhatsApp Web no painel Omni (app.omni.z-api.io) e peça ao suporte a role, ou use uma chave com permissão adequada.'
+                    'A Omni recusou esta operação (plan_required). Informe o ID e o token do canal no formulário, '
+                    . 'ou peça ao suporte Omni a liberação necessária para a Chave de API.'
                 );
             }
             if ($erro === 'NEED_SIGN_ZAPI' || str_contains((string) $resposta, 'NEED_SIGN_ZAPI')) {

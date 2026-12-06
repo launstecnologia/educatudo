@@ -104,7 +104,9 @@ final class AtendimentoController extends AdminBaseController
             CanalQrTesteService::salvar(
                 (int) TENANT_ID,
                 (string) ($_POST['public_key'] ?? ''),
-                (string) ($_POST['api_key'] ?? '')
+                (string) ($_POST['api_key'] ?? ''),
+                (string) ($_POST['canal_id'] ?? ''),
+                (string) ($_POST['canal_token'] ?? '')
             );
             $this->setFlashMessage('Credenciais Omni Z-API vinculadas a esta escola.', 'success');
         } catch (\RuntimeException $erro) {

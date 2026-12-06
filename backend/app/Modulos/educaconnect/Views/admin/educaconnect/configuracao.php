@@ -139,9 +139,10 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                 <input type="hidden" name="_token" value="<?= htmlspecialchars($csrf_token) ?>">
                 <div class="md:col-span-2">
                     <p class="text-sm text-gray-600">
-                        No painel Omni → <strong>Segurança → Credenciais da API</strong>, copie a
-                        <strong>Public Key</strong> e a <strong>Chave de API</strong> (Secret Key).
-                        O canal WhatsApp Web é resolvido automaticamente; o webhook usa o domínio da escola.
+                        Em Omni → <strong>Segurança → Credenciais da API</strong>: copie Public Key e Chave de API.
+                        Ao salvar, o EducaConnect cria o canal WhatsApp Web via
+                        <a class="text-primary underline" href="https://developer.omni.z-api.io/channels/create-channel" target="_blank" rel="noopener">POST /v1/channels</a>
+                        (tipo <code>Z_API_WHATSAPP</code>). ID/token do canal só são necessários se você já tiver um canal pronto.
                     </p>
                 </div>
                 <div class="md:col-span-2">
@@ -155,11 +156,17 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                     <input id="zapi-api" name="api_key" type="password" required autocomplete="new-password"
                            class="<?= $campo ?>" placeholder="<?= $qrDisponivel ? '•••••••• (informe de novo para atualizar)' : 'sk_live_…' ?>">
                 </div>
-                <?php if ($zapiCanalId !== ''): ?>
-                    <div class="md:col-span-2">
-                        <p class="text-xs text-gray-500">Canal Omni vinculado: <code class="text-gray-700"><?= htmlspecialchars($zapiCanalId) ?></code></p>
-                    </div>
-                <?php endif; ?>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2" for="zapi-canal">ID do canal <span class="text-xs font-normal text-gray-500">(opcional)</span></label>
+                    <input id="zapi-canal" name="canal_id" maxlength="64" autocomplete="off"
+                           value="<?= htmlspecialchars($zapiCanalId) ?>"
+                           class="<?= $campo ?>" placeholder="Deixe vazio para criar automaticamente">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2" for="zapi-canal-token">Token do canal <span class="text-xs font-normal text-gray-500">(opcional)</span></label>
+                    <input id="zapi-canal-token" name="canal_token" type="password" autocomplete="new-password"
+                           class="<?= $campo ?>" placeholder="<?= $qrDisponivel ? '•••••••• (só se for reutilizar canal)' : 'Só se já existir canal no Omni' ?>">
+                </div>
                 <div class="md:col-span-2 flex flex-wrap gap-3 justify-end">
                     <?php if ($qrDisponivel): ?>
                         <button type="submit" formaction="<?= URL ?>/admin/educaconnect/configuracao/zapi/desativar" formnovalidate
