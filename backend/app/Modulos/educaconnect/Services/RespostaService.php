@@ -172,6 +172,10 @@ final class RespostaService
                  ON DUPLICATE KEY UPDATE id=ec_mensagens.id"
             )->execute([$conversaId, $numeroMeta, $chave, json_encode($dados, JSON_THROW_ON_ERROR)]);
 
+            $msgs = new MensagemService($this->tenant);
+            $msgs->atualizarPreview($conversaId, MensagemService::resumoDeMensagem('text', $dados, 'saida'), false);
+            $msgs->garantirProtocolo($conversaId);
+
             $this->tenant->commit();
             return $conversaId;
         } catch (\Throwable $erro) {
@@ -199,8 +203,12 @@ final class RespostaService
             'autor' => $usuario,
             'autor_nome' => $this->nomeAtendente($usuario),
         ] + ($anexo ?? []);
-        $comando->execute([$chave,$anexo['tipo'] ?? 'text',json_encode($dados, JSON_THROW_ON_ERROR),$id,$usuario]);
+        $tipoMsg = $anexo['tipo'] ?? 'text';
+        $comando->execute([$chave, $tipoMsg, json_encode($dados, JSON_THROW_ON_ERROR), $id, $usuario]);
         if ($comando->rowCount() > 0) {
+            $msgs = new MensagemService($this->tenant);
+            $msgs->atualizarPreview($id, MensagemService::resumoDeMensagem((string) $tipoMsg, $dados, 'saida'), false);
+            $msgs->garantirProtocolo($id);
             return true;
         }
         $anterior = $this->tenant->prepare("SELECT conteudo FROM ec_mensagens WHERE conversa_id=? AND chave_cliente=?");

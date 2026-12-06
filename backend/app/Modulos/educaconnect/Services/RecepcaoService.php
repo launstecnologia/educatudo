@@ -79,11 +79,23 @@ final class RecepcaoService
             $conversa = $pdo->prepare('INSERT INTO ec_conversas (numero_meta,contato,ultima_entrada,departamento_id) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id),ultima_entrada=GREATEST(COALESCE(ultima_entrada,?),?)');
             $conversa->execute([$numero, $mensagem['from'], $data, $departamento, $data, $data]);
             $id = $pdo->lastInsertId();
+            $tipoMsg = (string) ($mensagem['type'] ?? 'text');
+            $payloadTipo = $mensagem[$tipoMsg] ?? [];
+            if (!is_array($payloadTipo)) {
+                $payloadTipo = [];
+            }
             $gravar = $pdo->prepare("INSERT INTO ec_mensagens (conversa_id,numero_meta,id_meta,direcao,tipo,conteudo,estado,criada_em) VALUES (?,?,?,'entrada',?,?,'recebida',?) ON DUPLICATE KEY UPDATE id=id");
-            $gravar->execute([$id, $numero, $mensagem['id'], $mensagem['type'], json_encode($mensagem[$mensagem['type']] ?? [], JSON_THROW_ON_ERROR), $data]);
+            $gravar->execute([$id, $numero, $mensagem['id'], $tipoMsg, json_encode($payloadTipo, JSON_THROW_ON_ERROR), $data]);
             if ($gravar->rowCount() === 1) {
                 $reabrir = $pdo->prepare("UPDATE ec_conversas SET estado='aguardando',versao=versao+1 WHERE id=? AND estado='resolvida' AND ultima_entrada=?");
                 $reabrir->execute([$id, $data]);
+                $resumo = MensagemService::resumoDeMensagem($tipoMsg, $payloadTipo, 'entrada');
+                $pdo->prepare(
+                    'UPDATE ec_conversas
+                     SET ultima_mensagem_em=?, ultima_mensagem_resumo=?, nao_lidas=nao_lidas+1,
+                         protocolo=IFNULL(NULLIF(protocolo,\'\'), CONCAT(\'EC\', LPAD(id, 10, \'0\')))
+                     WHERE id=?'
+                )->execute([$data, mb_substr($resumo, 0, 160), $id]);
             }
             $pdo->commit();
         } catch (\Throwable $erro) {

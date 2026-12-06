@@ -5,8 +5,12 @@ namespace App\Modulos\EducaConnect\Controllers;
 use App\Painel\Admin\Controllers\AdminBaseController;
 use App\Core\Database;
 use App\Modulos\EducaConnect\Services\CanalQrTesteService;
+use App\Modulos\EducaConnect\Services\ConversaAcaoService;
+use App\Modulos\EducaConnect\Services\ConversaListaService;
+use App\Modulos\EducaConnect\Services\MensagemService;
 use App\Modulos\EducaConnect\Services\VinculoService;
 use App\Modulos\EducaConnect\Services\RespostaService;
+use App\Core\AdminPermissionMatrix;
 use App\Core\FeatureGate;
 use App\Modulos\EducaConnect\Services\IntegracaoMetaService as Meta;
 
@@ -28,15 +32,44 @@ final class AtendimentoController extends AdminBaseController
         }
         $usuarioId = (int) $this->auth->getUser()['id'];
         $this->garantirEquipePadrao($usuarioId);
+        $aba = ConversaListaService::abaValida((string) ($_GET['aba'] ?? ConversaListaService::ABA_TODOS));
         $antesConversa = max(0, (int) ($_GET['antes_conversa'] ?? 0));
-        $conversas = $this->db->fetchAll('SELECT c.id,c.numero_meta,c.contato,c.estado,d.nome AS departamento FROM ec_conversas c JOIN ec_departamentos d ON d.id=c.departamento_id JOIN ec_equipe e ON e.departamento_id=d.id WHERE e.usuario_id=:usuario AND (:primeira=1 OR c.id<:antes) ORDER BY c.id DESC LIMIT 101', ['primeira' => (int) ($antesConversa === 0), 'antes' => $antesConversa, 'usuario' => $usuarioId]);
+        $listaSvc = new ConversaListaService($this->db->getPdo());
+        $conversas = $listaSvc->listar($usuarioId, $aba, $antesConversa, 40);
+        $contadores = $listaSvc->contadores($usuarioId);
         $selecionada = (int) ($_GET['conversa'] ?? 0);
         $antes = max(0, (int) ($_GET['antes'] ?? 0));
-        $mensagens = $this->db->fetchAll('SELECT m.id,m.tipo,m.direcao,m.conteudo,m.estado,m.criada_em FROM ec_mensagens m JOIN ec_conversas c ON c.id=m.conversa_id JOIN ec_equipe e ON e.departamento_id=c.departamento_id WHERE c.id=:conversa AND e.usuario_id=:usuario AND (:primeira=1 OR m.id<:antes) ORDER BY m.id DESC LIMIT 101', ['primeira' => (int) ($antes === 0), 'antes' => $antes, 'conversa' => $selecionada, 'usuario' => $usuarioId]);
-        $atendimento = $selecionada ? $this->db->fetch('SELECT c.departamento_id,c.versao,c.estado,c.atendente_id,c.numero_meta,c.contato,d.nome AS departamento,ct.nome,ct.mercado,ct.usuario_vinculado FROM ec_conversas c JOIN ec_departamentos d ON d.id=c.departamento_id LEFT JOIN ec_contatos ct ON ct.telefone=c.contato JOIN ec_equipe e ON e.departamento_id=c.departamento_id WHERE c.id=? AND e.usuario_id=?', [$selecionada, $usuarioId]) : null;
-        $destinos = $atendimento ? $this->db->fetchAll('SELECT id,nome FROM ec_departamentos WHERE id<>? ORDER BY nome', [$atendimento['departamento_id']]) : [];
+        $mensagens = $this->db->fetchAll(
+            'SELECT m.id,m.tipo,m.direcao,m.conteudo,m.estado,m.criada_em
+             FROM ec_mensagens m
+             JOIN ec_conversas c ON c.id=m.conversa_id
+             JOIN ec_equipe e ON e.departamento_id=c.departamento_id
+             WHERE c.id=:conversa AND e.usuario_id=:usuario AND (:primeira=1 OR m.id<:antes)
+             ORDER BY m.id DESC LIMIT 101',
+            ['primeira' => (int) ($antes === 0), 'antes' => $antes, 'conversa' => $selecionada, 'usuario' => $usuarioId]
+        );
+        $atendimento = $selecionada ? $this->db->fetch(
+            'SELECT c.id,c.departamento_id,c.versao,c.estado,c.atendente_id,c.numero_meta,c.contato,c.protocolo,
+                    c.nao_lidas,d.nome AS departamento,ct.nome,ct.mercado,ct.usuario_vinculado,u.nome AS atendente_nome
+             FROM ec_conversas c
+             JOIN ec_departamentos d ON d.id=c.departamento_id
+             LEFT JOIN ec_contatos ct ON ct.telefone=c.contato
+             LEFT JOIN usuarios u ON u.id=c.atendente_id
+             JOIN ec_equipe e ON e.departamento_id=c.departamento_id
+             WHERE c.id=? AND e.usuario_id=?',
+            [$selecionada, $usuarioId]
+        ) : null;
+        if ($atendimento) {
+            (new MensagemService($this->db->getPdo()))->garantirProtocolo((int) $atendimento['id']);
+            if (empty($atendimento['protocolo'])) {
+                $atendimento['protocolo'] = 'EC' . str_pad((string) $selecionada, 10, '0', STR_PAD_LEFT);
+            }
+        }
+        $destinos = $atendimento
+            ? $this->db->fetchAll('SELECT id,nome FROM ec_departamentos WHERE id<>? ORDER BY nome', [$atendimento['departamento_id']])
+            : [];
         $canal = CanalQrTesteService::daEscola((int) TENANT_ID);
-        $listaConversas = array_slice($conversas, 0, 100);
+        $listaConversas = array_slice($conversas, 0, 40);
         $telefones = array_column($listaConversas, 'contato');
         if ($atendimento && !empty($atendimento['contato'])) {
             $telefones[] = (string) $atendimento['contato'];
@@ -52,10 +85,11 @@ final class AtendimentoController extends AdminBaseController
             }
         }
         $totalConversas = (int) ($this->db->fetch('SELECT COUNT(*) AS total FROM ec_conversas')['total'] ?? 0);
+        $perms = AdminPermissionMatrix::effectivePermissionsForUser($this->db, $this->auth->getUser() ?? []);
         $this->tela('index', [
             'atendimento' => $atendimento,
             'destinos' => $destinos,
-            'maisConversas' => count($conversas) > 100,
+            'maisConversas' => count($conversas) > 40,
             'conversas' => $listaConversas,
             'selecionada' => $selecionada,
             'maisAntigas' => count($mensagens) > 100,
@@ -63,6 +97,11 @@ final class AtendimentoController extends AdminBaseController
             'ec_canal_ok' => $canal !== null,
             'ec_total_conversas' => $totalConversas,
             'ec_contatos' => $contatosMapa,
+            'ec_aba' => $aba,
+            'ec_contadores' => $contadores,
+            'ec_pode_assumir' => AdminPermissionMatrix::can($perms, 'educaconnect_assumir', 'alterar'),
+            'ec_pode_enviar' => AdminPermissionMatrix::can($perms, 'educaconnect_enviar', 'alterar'),
+            'ec_pode_transferir' => AdminPermissionMatrix::can($perms, 'educaconnect_transferir', 'alterar'),
         ]);
     }
 
@@ -73,7 +112,7 @@ final class AtendimentoController extends AdminBaseController
         $this->json(\App\Modulos\EducaConnect\Services\TempoRealService::acesso($this->db->getPdo(),(int) TENANT_ID,(int) $this->auth->getUser()['id']));
     }
 
-    /** Feed leve para atualizar o chat sem recarregar a página. */
+    /** Feed leve para atualizar lista + chat sem recarregar a página. */
     public function sincronizar(): void
     {
         if (!$this->autorizado('visualizar')) {
@@ -83,9 +122,32 @@ final class AtendimentoController extends AdminBaseController
         $usuarioId = (int) $this->auth->getUser()['id'];
         $conversaId = max(0, (int) ($_GET['conversa'] ?? 0));
         $depoisId = max(0, (int) ($_GET['depois'] ?? 0));
-
-        // Feed leve do chat aberto (mensagens + ticks). Lista lateral continua no HTML inicial.
+        $aba = ConversaListaService::abaValida((string) ($_GET['aba'] ?? ConversaListaService::ABA_TODOS));
+        $listaSvc = new ConversaListaService($this->db->getPdo());
+        $rows = $listaSvc->listarSync($usuarioId, $aba, 40);
+        $mapa = $this->mapaContatosWhatsapp(array_column($rows, 'contato'), null);
+        $conversas = [];
+        foreach ($rows as $c) {
+            $tel = (string) $c['contato'];
+            $conversas[] = [
+                'id' => (int) $c['id'],
+                'protocolo' => (string) ($c['protocolo'] ?? ''),
+                'contato' => $tel,
+                'nome' => (string) (($mapa[$tel]['nome'] ?? '') !== '' ? $mapa[$tel]['nome'] : $tel),
+                'foto' => (string) ($mapa[$tel]['foto'] ?? ''),
+                'estado' => (string) $c['estado'],
+                'departamento' => (string) $c['departamento'],
+                'atendente_nome' => trim((string) ($c['atendente_nome'] ?? '')),
+                'resumo' => (string) ($c['ultima_mensagem_resumo'] ?? ''),
+                'hora' => $this->formatarHoraLista($c['ultima_mensagem_em'] ?? null),
+                'nao_lidas' => (int) ($c['nao_lidas'] ?? 0),
+                'numero_meta' => (string) ($c['numero_meta'] ?? ''),
+            ];
+        }
         $payload = [
+            'aba' => $aba,
+            'contadores' => $listaSvc->contadores($usuarioId),
+            'conversas' => $conversas,
             'mensagens' => [],
             'estados' => [],
             'atendimento' => null,
@@ -93,7 +155,7 @@ final class AtendimentoController extends AdminBaseController
 
         if ($conversaId > 0) {
             $atendimento = $this->db->fetch(
-                'SELECT c.id,c.versao,c.estado,c.atendente_id,c.contato
+                'SELECT c.id,c.versao,c.estado,c.atendente_id,c.contato,c.protocolo,c.nao_lidas
                  FROM ec_conversas c
                  JOIN ec_equipe e ON e.departamento_id=c.departamento_id
                  WHERE c.id=? AND e.usuario_id=?',
@@ -105,6 +167,8 @@ final class AtendimentoController extends AdminBaseController
                     'versao' => (int) $atendimento['versao'],
                     'estado' => (string) $atendimento['estado'],
                     'atendente_id' => (int) ($atendimento['atendente_id'] ?? 0),
+                    'protocolo' => (string) ($atendimento['protocolo'] ?? ''),
+                    'nao_lidas' => (int) ($atendimento['nao_lidas'] ?? 0),
                 ];
                 $novas = $this->db->fetchAll(
                     'SELECT m.id,m.tipo,m.direcao,m.conteudo,m.estado,m.criada_em
@@ -116,7 +180,7 @@ final class AtendimentoController extends AdminBaseController
                     ['conversa' => $conversaId, 'usuario' => $usuarioId, 'depois' => $depoisId]
                 );
                 foreach ($novas as $m) {
-                    $payload['mensagens'][] = $this->serializarMensagem($m);
+                    $payload['mensagens'][] = MensagemService::serializar($m);
                 }
                 $ids = array_filter(array_map('intval', explode(',', (string) ($_GET['ids'] ?? ''))));
                 $ids = array_slice(array_values(array_unique($ids)), 0, 80);
@@ -143,33 +207,48 @@ final class AtendimentoController extends AdminBaseController
         $this->json($payload);
     }
 
-    /** @param array<string,mixed> $item */
-    private function serializarMensagem(array $item): array
+    public function nota(): void
     {
-        $dados = json_decode((string) ($item['conteudo'] ?? ''), true);
-        if (!is_array($dados)) {
-            $dados = [];
+        if (!$this->mutacao('enviar')) {
+            return;
         }
-        $criada = (string) ($item['criada_em'] ?? '');
-        $hora = '';
-        if ($criada !== '') {
-            $ts = strtotime($criada . ' UTC');
-            if ($ts !== false) {
-                $hora = date('H:i', $ts);
-            }
+        $id = (int) ($_POST['conversa'] ?? 0);
+        $usuarioId = (int) $this->auth->getUser()['id'];
+        $msg = (new MensagemService($this->db->getPdo()))->registrarNotaInterna(
+            $id,
+            $usuarioId,
+            trim((string) ($_POST['texto'] ?? ''))
+        );
+        if (!$msg) {
+            $this->json(['erro' => 'Não foi possível registrar a nota interna.'], 422);
+            return;
         }
-        return [
-            'id' => (int) $item['id'],
-            'tipo' => (string) ($item['tipo'] ?? 'text'),
-            'direcao' => (string) ($item['direcao'] ?? ''),
-            'estado' => (string) ($item['estado'] ?? ''),
-            'corpo' => (string) ($dados['body'] ?? ''),
-            'autor_nome' => trim((string) ($dados['autor_nome'] ?? '')),
-            'hora' => $hora,
-            'anexo' => in_array(($item['tipo'] ?? ''), ['image', 'audio', 'video', 'document'], true)
-                ? (URL . '/admin/educaconnect/anexo?id=' . (int) $item['id'])
-                : null,
-        ];
+        $this->json(['ok' => true, 'conversa' => $id, 'mensagem' => $msg]);
+    }
+
+    public function ler(): void
+    {
+        if (!$this->mutacao('visualizar')) {
+            return;
+        }
+        $id = (int) ($_POST['conversa'] ?? 0);
+        $ok = (new MensagemService($this->db->getPdo()))->marcarLidas($id, (int) $this->auth->getUser()['id']);
+        $this->json(['ok' => $ok, 'conversa' => $id]);
+    }
+
+    private function formatarHoraLista(?string $valor): string
+    {
+        if ($valor === null || $valor === '') {
+            return '';
+        }
+        $ts = strtotime($valor . ' UTC');
+        if ($ts === false) {
+            return '';
+        }
+        if (gmdate('Y-m-d', $ts) === gmdate('Y-m-d')) {
+            return date('H:i', $ts);
+        }
+        return date('d/m', $ts);
     }
 
     public function configuracao(): void
@@ -371,12 +450,12 @@ final class AtendimentoController extends AdminBaseController
             return;
         }
         $id = (int) ($_POST['conversa'] ?? 0);
-        $servico = new RespostaService($this->db->getPdo());
+        $servico = new ConversaAcaoService($this->db->getPdo());
         if (!$servico->assumir($id, (int) $this->auth->getUser()['id'])) {
             $this->json(['erro' => 'Atendimento indisponível para atribuição.'], 409);
             return;
         }
-        $this->redirect('/admin/educaconnect?conversa=' . $id);
+        $this->redirect('/admin/educaconnect?conversa=' . $id . '&aba=meus');
     }
 
     public function concluir(): void
@@ -384,13 +463,13 @@ final class AtendimentoController extends AdminBaseController
         if (!$this->mutacao('assumir')) {
             return;
         }
-        $servico = new RespostaService($this->db->getPdo());
+        $servico = new ConversaAcaoService($this->db->getPdo());
         $id = (int) ($_POST['conversa'] ?? 0);
         if (!$servico->concluir($id, (int) $this->auth->getUser()['id'], (int) ($_POST['versao'] ?? -1))) {
             $this->json(['erro' => 'O atendimento mudou. Atualize a conversa.'], 409);
             return;
         }
-        $this->redirect('/admin/educaconnect?conversa=' . $id);
+        $this->redirect('/admin/educaconnect?aba=todos');
     }
 
     public function transferir(): void
@@ -398,13 +477,13 @@ final class AtendimentoController extends AdminBaseController
         if (!$this->mutacao('transferir')) {
             return;
         }
-        $servico = new RespostaService($this->db->getPdo());
+        $servico = new ConversaAcaoService($this->db->getPdo());
         if (!$servico->transferir((int) ($_POST['conversa'] ?? 0), (int) $this->auth->getUser()['id'],
             (int) ($_POST['destino'] ?? 0), (int) ($_POST['versao'] ?? -1), trim((string) ($_POST['motivo'] ?? '')))) {
             $this->json(['erro' => 'Transferência indisponível. Atualize o atendimento e confira o departamento.'], 409);
             return;
         }
-        $this->redirect('/admin/educaconnect');
+        $this->redirect('/admin/educaconnect?aba=fila');
     }
 
     public function enviar(): void
@@ -432,7 +511,7 @@ final class AtendimentoController extends AdminBaseController
             $this->json([
                 'ok' => true,
                 'conversa' => $id,
-                'mensagem' => $msg ? $this->serializarMensagem($msg) : null,
+                'mensagem' => $msg ? MensagemService::serializar($msg) : null,
             ]);
             return;
         }
