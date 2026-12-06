@@ -73,6 +73,105 @@ final class AtendimentoController extends AdminBaseController
         $this->json(\App\Modulos\EducaConnect\Services\TempoRealService::acesso($this->db->getPdo(),(int) TENANT_ID,(int) $this->auth->getUser()['id']));
     }
 
+    /** Feed leve para atualizar o chat sem recarregar a página. */
+    public function sincronizar(): void
+    {
+        if (!$this->autorizado('visualizar')) {
+            return;
+        }
+        header('Cache-Control: no-store');
+        $usuarioId = (int) $this->auth->getUser()['id'];
+        $conversaId = max(0, (int) ($_GET['conversa'] ?? 0));
+        $depoisId = max(0, (int) ($_GET['depois'] ?? 0));
+
+        // Feed leve do chat aberto (mensagens + ticks). Lista lateral continua no HTML inicial.
+        $payload = [
+            'mensagens' => [],
+            'estados' => [],
+            'atendimento' => null,
+        ];
+
+        if ($conversaId > 0) {
+            $atendimento = $this->db->fetch(
+                'SELECT c.id,c.versao,c.estado,c.atendente_id,c.contato
+                 FROM ec_conversas c
+                 JOIN ec_equipe e ON e.departamento_id=c.departamento_id
+                 WHERE c.id=? AND e.usuario_id=?',
+                [$conversaId, $usuarioId]
+            );
+            if ($atendimento) {
+                $payload['atendimento'] = [
+                    'id' => (int) $atendimento['id'],
+                    'versao' => (int) $atendimento['versao'],
+                    'estado' => (string) $atendimento['estado'],
+                    'atendente_id' => (int) ($atendimento['atendente_id'] ?? 0),
+                ];
+                $novas = $this->db->fetchAll(
+                    'SELECT m.id,m.tipo,m.direcao,m.conteudo,m.estado,m.criada_em
+                     FROM ec_mensagens m
+                     JOIN ec_conversas c ON c.id=m.conversa_id
+                     JOIN ec_equipe e ON e.departamento_id=c.departamento_id
+                     WHERE c.id=:conversa AND e.usuario_id=:usuario AND m.id>:depois
+                     ORDER BY m.id ASC LIMIT 100',
+                    ['conversa' => $conversaId, 'usuario' => $usuarioId, 'depois' => $depoisId]
+                );
+                foreach ($novas as $m) {
+                    $payload['mensagens'][] = $this->serializarMensagem($m);
+                }
+                $ids = array_filter(array_map('intval', explode(',', (string) ($_GET['ids'] ?? ''))));
+                $ids = array_slice(array_values(array_unique($ids)), 0, 80);
+                if ($ids !== []) {
+                    $ph = implode(',', array_fill(0, count($ids), '?'));
+                    $params = array_merge([$conversaId, $usuarioId], $ids);
+                    $estados = $this->db->fetchAll(
+                        "SELECT m.id,m.estado FROM ec_mensagens m
+                         JOIN ec_conversas c ON c.id=m.conversa_id
+                         JOIN ec_equipe e ON e.departamento_id=c.departamento_id
+                         WHERE c.id=? AND e.usuario_id=? AND m.id IN ($ph)",
+                        $params
+                    );
+                    foreach ($estados as $e) {
+                        $payload['estados'][] = [
+                            'id' => (int) $e['id'],
+                            'estado' => (string) $e['estado'],
+                        ];
+                    }
+                }
+            }
+        }
+
+        $this->json($payload);
+    }
+
+    /** @param array<string,mixed> $item */
+    private function serializarMensagem(array $item): array
+    {
+        $dados = json_decode((string) ($item['conteudo'] ?? ''), true);
+        if (!is_array($dados)) {
+            $dados = [];
+        }
+        $criada = (string) ($item['criada_em'] ?? '');
+        $hora = '';
+        if ($criada !== '') {
+            $ts = strtotime($criada . ' UTC');
+            if ($ts !== false) {
+                $hora = date('H:i', $ts);
+            }
+        }
+        return [
+            'id' => (int) $item['id'],
+            'tipo' => (string) ($item['tipo'] ?? 'text'),
+            'direcao' => (string) ($item['direcao'] ?? ''),
+            'estado' => (string) ($item['estado'] ?? ''),
+            'corpo' => (string) ($dados['body'] ?? ''),
+            'autor_nome' => trim((string) ($dados['autor_nome'] ?? '')),
+            'hora' => $hora,
+            'anexo' => in_array(($item['tipo'] ?? ''), ['image', 'audio', 'video', 'document'], true)
+                ? (URL . '/admin/educaconnect/anexo?id=' . (int) $item['id'])
+                : null,
+        ];
+    }
+
     public function configuracao(): void
     {
         $this->exibirConfiguracao();
@@ -314,13 +413,29 @@ final class AtendimentoController extends AdminBaseController
             return;
         }
         $id = (int) ($_POST['conversa'] ?? 0);
+        $chave = (string) ($_POST['chave'] ?? '');
         $servico = new RespostaService($this->db->getPdo());
-        if (!$servico->enfileirar($id, (int) $this->auth->getUser()['id'], trim($_POST['texto'] ?? ''), $_POST['chave'] ?? '')) {
+        if (!$servico->enfileirar($id, (int) $this->auth->getUser()['id'], trim($_POST['texto'] ?? ''), $chave)) {
             $this->json(['erro' => 'Confira o atendimento atribuído, o texto e a janela de 24 horas.'], 422);
             return;
         }
         // Não espera a uazapi na request (evita freeze e reenvio). Despacha após responder.
         $this->agendarDespachoQrAposResposta();
+
+        $querJson = str_contains((string) ($_SERVER['HTTP_ACCEPT'] ?? ''), 'application/json')
+            || strcasecmp((string) ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? ''), 'XMLHttpRequest') === 0;
+        if ($querJson) {
+            $msg = $this->db->fetch(
+                'SELECT id,tipo,direcao,conteudo,estado,criada_em FROM ec_mensagens WHERE conversa_id=? AND chave_cliente=? LIMIT 1',
+                [$id, $chave]
+            );
+            $this->json([
+                'ok' => true,
+                'conversa' => $id,
+                'mensagem' => $msg ? $this->serializarMensagem($msg) : null,
+            ]);
+            return;
+        }
         $this->redirect('/admin/educaconnect?conversa=' . $id);
     }
 
@@ -366,7 +481,8 @@ final class AtendimentoController extends AdminBaseController
     {
         $escola = (int) TENANT_ID;
         $pdo = $this->db->getPdo();
-        register_shutdown_function(static function () use ($escola, $pdo): void {
+        $config = is_array($this->config) ? $this->config : [];
+        register_shutdown_function(static function () use ($escola, $pdo, $config): void {
             if ($escola < 1) {
                 return;
             }
@@ -378,7 +494,7 @@ final class AtendimentoController extends AdminBaseController
                 if (!$canal) {
                     return;
                 }
-                $servico = new RespostaService($pdo);
+                $servico = new RespostaService($pdo, $config);
                 for ($i = 0; $i < 5; ++$i) {
                     if (!$servico->despachar($canal->identificador(), '', $canal)) {
                         break;

@@ -211,6 +211,47 @@ $avatarHtml = static function (string $titulo, string $foto, string $tamanho = '
 .ec-ticks-ok { color: #667781; }
 .ec-ticks-lidas { color: #53bdeb; }
 .ec-ticks-erro { color: #e53935; }
+#ec-chat { position: relative; }
+#ec-painel-contato,
+#ec-painel-transferir {
+    position: absolute;
+    inset: 0;
+    z-index: 30;
+    display: none;
+    flex-direction: column;
+    background: #fff;
+    overflow-y: auto;
+}
+#ec-painel-contato.ec-painel-aberto,
+#ec-painel-transferir.ec-painel-aberto {
+    display: flex;
+}
+.ec-contato-hero {
+    background: linear-gradient(180deg, #008069 0%, #008069 42%, #f0f2f5 42%, #f0f2f5 100%);
+    padding: 1.25rem 1.25rem 1.5rem;
+    text-align: center;
+}
+.ec-contato-hero-avatar {
+    margin: 0.75rem auto 0.85rem;
+    width: 6.5rem;
+    height: 6.5rem;
+    border-radius: 9999px;
+    overflow: hidden;
+    border: 4px solid #fff;
+    box-shadow: 0 2px 8px rgba(11, 20, 26, 0.18);
+    background: #d1d5db;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.75rem;
+    font-weight: 700;
+    color: #374151;
+}
+.ec-contato-hero-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
 @media (min-width: 768px) {
     #ec-lista {
         width: 24rem;
@@ -450,7 +491,7 @@ $avatarHtml = static function (string $titulo, string $foto, string $tamanho = '
                 </div>
             <?php endif; ?>
 
-            <div class="flex-1 overflow-y-auto px-3 sm:px-6 py-4">
+            <div id="ec-caixa-mensagens" class="flex-1 overflow-y-auto px-3 sm:px-6 py-4">
                 <?php if ($maisAntigas): ?>
                     <div class="mb-4 text-center">
                         <a class="inline-flex items-center rounded-full bg-white/80 px-3 py-1.5 text-xs font-medium text-gray-700 shadow-sm hover:bg-white"
@@ -463,7 +504,7 @@ $avatarHtml = static function (string $titulo, string $foto, string $tamanho = '
 
                 <div id="ec-historico">
                     <?php if (!$mensagens): ?>
-                        <div class="py-16 text-center text-sm text-gray-600">
+                        <div class="ec-vazio py-16 text-center text-sm text-gray-600">
                             Nenhuma mensagem nesta conversa ainda.
                         </div>
                     <?php else: ?>
@@ -480,7 +521,7 @@ $avatarHtml = static function (string $titulo, string $foto, string $tamanho = '
                             $hora = $formatarHora($item['criada_em'] ?? null);
                             $ticksHtml = $ticksEstadoMsg((string) ($item['estado'] ?? ''), $entrada);
                             ?>
-                            <div class="ec-linha <?= $entrada ? 'ec-linha-entrada' : 'ec-linha-saida' ?>">
+                            <div class="ec-linha <?= $entrada ? 'ec-linha-entrada' : 'ec-linha-saida' ?>" data-msg-id="<?= (int) $item['id'] ?>" data-estado="<?= htmlspecialchars((string) ($item['estado'] ?? ''), ENT_QUOTES) ?>">
                                 <div class="ec-bolha">
                                     <?php if (!$entrada && $autorNome !== ''): ?>
                                         <p class="ec-autor"><?= htmlspecialchars($autorNome) ?></p>
@@ -513,8 +554,8 @@ $avatarHtml = static function (string $titulo, string $foto, string $tamanho = '
                                     <?php endif; ?>
 
                                     <span class="ec-meta-hora">
-                                        <?php if ($hora !== ''): ?><span><?= htmlspecialchars($hora) ?></span><?php endif; ?>
-                                        <?php if ($ticksHtml !== ''): ?><?= $ticksHtml ?><?php endif; ?>
+                                        <?php if ($hora !== ''): ?><span class="ec-hora"><?= htmlspecialchars($hora) ?></span><?php endif; ?>
+                                        <span class="ec-ticks-wrap"><?php if ($ticksHtml !== ''): ?><?= $ticksHtml ?><?php endif; ?></span>
                                     </span>
                                 </div>
                             </div>
@@ -523,36 +564,59 @@ $avatarHtml = static function (string $titulo, string $foto, string $tamanho = '
                 </div>
             </div>
 
-            <div id="ec-painel-contato" class="hidden border-t border-gray-200 bg-white px-4 py-4">
-                <div class="flex items-center justify-between mb-3">
-                    <p class="text-sm font-semibold text-gray-900">Contato escolar</p>
-                    <button type="button" data-ec-fechar="contato" class="text-gray-500 hover:text-gray-800" aria-label="Fechar">
-                        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+            <div id="ec-painel-contato" aria-hidden="true">
+                <div class="ec-contato-hero relative">
+                    <button type="button" data-ec-fechar="contato"
+                            class="absolute left-3 top-3 inline-flex h-9 w-9 items-center justify-center rounded-full text-white/90 hover:bg-white/15"
+                            aria-label="Fechar contato">
+                        <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
                     </button>
+                    <p class="text-sm font-medium text-white/95">Dados do contato</p>
+                    <?php
+                    $fotoPainel = trim($fotoContatoAberto);
+                    $iniciaisPainel = $iniciais($nomeContato);
+                    ?>
+                    <div class="ec-contato-hero-avatar">
+                        <?php if ($fotoPainel !== '' && preg_match('#^https://#i', $fotoPainel)): ?>
+                            <img src="<?= htmlspecialchars($fotoPainel) ?>" alt="" referrerpolicy="no-referrer">
+                        <?php else: ?>
+                            <?= htmlspecialchars($iniciaisPainel) ?>
+                        <?php endif; ?>
+                    </div>
+                    <p class="text-lg font-semibold text-gray-900"><?= htmlspecialchars($nomeContato) ?></p>
+                    <p class="text-sm text-gray-600 mt-0.5"><?= htmlspecialchars((string) ($atendimento['contato'] ?? '')) ?></p>
+                    <p class="text-xs text-gray-500 mt-1">
+                        <?= htmlspecialchars((string) ($atendimento['departamento'] ?? '')) ?>
+                        · <?= htmlspecialchars($textoEstadoAtend) ?>
+                    </p>
                 </div>
-                <form method="post" action="<?= URL ?>/admin/educaconnect/configuracao/contato" class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <form method="post" action="<?= URL ?>/admin/educaconnect/configuracao/contato" class="px-4 py-4 space-y-4">
                     <input type="hidden" name="_token" value="<?= htmlspecialchars($csrf_token) ?>">
                     <input type="hidden" name="conversa" value="<?= $selecionada ?>">
                     <div>
-                        <label class="block text-xs font-medium text-gray-600 mb-1" for="ec-contato-nome">Nome</label>
+                        <label class="block text-xs font-medium text-gray-600 mb-1" for="ec-contato-nome">Nome na escola</label>
                         <input id="ec-contato-nome" name="nome" required maxlength="160"
                                value="<?= htmlspecialchars((string) ($atendimento['nome'] ?? '')) ?>"
-                               class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
+                               class="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600">
                     </div>
-                    <div>
-                        <label class="block text-xs font-medium text-gray-600 mb-1" for="ec-contato-mercado">País (ISO)</label>
-                        <input id="ec-contato-mercado" name="mercado" required maxlength="2"
-                               value="<?= htmlspecialchars((string) ($atendimento['mercado'] ?? '')) ?>"
-                               class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" placeholder="BR">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-medium text-gray-600 mb-1" for="ec-contato-mercado">País (ISO)</label>
+                            <input id="ec-contato-mercado" name="mercado" required maxlength="2"
+                                   value="<?= htmlspecialchars((string) ($atendimento['mercado'] ?? 'BR')) ?>"
+                                   class="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600" placeholder="BR">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-gray-600 mb-1" for="ec-contato-usuario">ID usuário vinculado</label>
+                            <input id="ec-contato-usuario" type="number" name="usuario_vinculado"
+                                   value="<?= htmlspecialchars((string) ($atendimento['usuario_vinculado'] ?? '')) ?>"
+                                   class="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600"
+                                   placeholder="Opcional">
+                        </div>
                     </div>
-                    <div>
-                        <label class="block text-xs font-medium text-gray-600 mb-1" for="ec-contato-usuario">Usuário vinculado</label>
-                        <input id="ec-contato-usuario" type="number" name="usuario_vinculado"
-                               value="<?= htmlspecialchars((string) ($atendimento['usuario_vinculado'] ?? '')) ?>"
-                               class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
-                    </div>
-                    <div class="md:col-span-3 flex justify-end">
-                        <button type="submit" class="inline-flex items-center px-4 py-2 bg-primary text-primary rounded-lg text-sm font-semibold hover:opacity-90">
+                    <div class="pt-1 flex justify-end">
+                        <button type="submit" class="inline-flex items-center px-4 py-2.5 bg-primary text-primary rounded-lg text-sm font-semibold hover:opacity-90 shadow-sm">
+                            <i class="fa-solid fa-floppy-disk mr-2" aria-hidden="true"></i>
                             Salvar contato
                         </button>
                     </div>
@@ -560,20 +624,22 @@ $avatarHtml = static function (string $titulo, string $foto, string $tamanho = '
             </div>
 
             <?php if ($destinos): ?>
-                <div id="ec-painel-transferir" class="hidden border-t border-gray-200 bg-white px-4 py-4">
-                    <div class="flex items-center justify-between mb-3">
-                        <p class="text-sm font-semibold text-gray-900">Transferir atendimento</p>
-                        <button type="button" data-ec-fechar="transferir" class="text-gray-500 hover:text-gray-800" aria-label="Fechar">
-                            <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                <div id="ec-painel-transferir" aria-hidden="true">
+                    <div class="flex items-center gap-3 px-4 py-3 border-b border-gray-200 bg-[#f0f2f5]">
+                        <button type="button" data-ec-fechar="transferir"
+                                class="inline-flex h-9 w-9 items-center justify-center rounded-full text-gray-600 hover:bg-gray-200"
+                                aria-label="Fechar transferência">
+                            <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
                         </button>
+                        <p class="text-sm font-semibold text-gray-900">Transferir atendimento</p>
                     </div>
-                    <form method="post" action="<?= URL ?>/admin/educaconnect/transferir" class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <form method="post" action="<?= URL ?>/admin/educaconnect/transferir" class="px-4 py-4 space-y-4">
                         <input type="hidden" name="_token" value="<?= htmlspecialchars($csrf_token) ?>">
                         <input type="hidden" name="conversa" value="<?= $selecionada ?>">
                         <input type="hidden" name="versao" value="<?= (int) $atendimento['versao'] ?>">
                         <div>
                             <label class="block text-xs font-medium text-gray-600 mb-1" for="ec-destino">Departamento</label>
-                            <select id="ec-destino" name="destino" required class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white">
+                            <select id="ec-destino" name="destino" required class="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm bg-white">
                                 <?php foreach ($destinos as $destino): ?>
                                     <option value="<?= (int) $destino['id'] ?>"><?= htmlspecialchars((string) $destino['nome']) ?></option>
                                 <?php endforeach; ?>
@@ -582,11 +648,11 @@ $avatarHtml = static function (string $titulo, string $foto, string $tamanho = '
                         <div>
                             <label class="block text-xs font-medium text-gray-600 mb-1" for="ec-motivo">Motivo</label>
                             <input id="ec-motivo" name="motivo" required maxlength="255"
-                                   class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
+                                   class="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm"
                                    placeholder="Descreva o motivo">
                         </div>
-                        <div class="md:col-span-2 flex justify-end">
-                            <button type="submit" class="inline-flex items-center px-4 py-2 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 bg-white hover:bg-gray-50">
+                        <div class="flex justify-end">
+                            <button type="submit" class="inline-flex items-center px-4 py-2.5 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 bg-white hover:bg-gray-50">
                                 Transferir
                             </button>
                         </div>
@@ -601,12 +667,13 @@ $avatarHtml = static function (string $titulo, string $foto, string $tamanho = '
                         <input type="hidden" name="_token" value="<?= htmlspecialchars($csrf_token) ?>">
                         <input type="hidden" name="chave" id="ec-chave-texto" value="<?= bin2hex(random_bytes(16)) ?>">
 
-                        <label class="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-gray-600 hover:bg-gray-200" title="Anexar arquivo">
+                        <button type="button" id="ec-btn-anexo"
+                                class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-gray-600 hover:bg-gray-200"
+                                title="Anexar arquivo" aria-label="Anexar arquivo">
                             <i class="fa-solid fa-paperclip text-lg" aria-hidden="true"></i>
-                            <span class="sr-only">Anexar arquivo</span>
-                            <input id="ec-input-anexo" type="file" class="hidden"
-                                   accept="image/jpeg,image/png,application/pdf,audio/mpeg,audio/ogg,audio/webm,video/mp4">
-                        </label>
+                        </button>
+                        <input id="ec-input-anexo" type="file" class="sr-only"
+                               accept="image/jpeg,image/png,application/pdf,audio/mpeg,audio/ogg,audio/webm,video/mp4">
 
                         <div class="flex-1">
                             <label class="sr-only" for="ec-resposta">Mensagem</label>
@@ -641,10 +708,18 @@ $avatarHtml = static function (string $titulo, string $foto, string $tamanho = '
 <script <?= \App\Core\CspPolitica::attrNonce() ?>>
 (() => {
     const urlAnexo = <?= json_encode(URL . '/admin/educaconnect/enviar/anexo') ?>;
+    const urlEnviar = <?= json_encode(URL . '/admin/educaconnect/enviar') ?>;
     const urlTempoReal = <?= json_encode(URL . '/admin/educaconnect/tempo-real') ?>;
-    const conversaId = <?= json_encode($selecionada) ?>;
+    const urlSincronizar = <?= json_encode(URL . '/admin/educaconnect/sincronizar') ?>;
+    const conversaId = <?= (int) $selecionada ?>;
     const csrf = <?= json_encode($csrf_token) ?>;
     const podeEnviar = <?= json_encode($souAtendente) ?>;
+
+    const historico = document.getElementById('ec-historico');
+    const caixa = document.getElementById('ec-caixa-mensagens') || historico?.parentElement;
+    const formTexto = document.getElementById('ec-form-texto');
+    const textarea = document.getElementById('ec-resposta');
+    const btnEnviar = document.getElementById('ec-btn-enviar');
 
     function novaChave() {
         const bytes = new Uint8Array(16);
@@ -652,22 +727,168 @@ $avatarHtml = static function (string $titulo, string $foto, string $tamanho = '
         return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
     }
 
-    let enviandoTexto = false;
-    const formTexto = document.getElementById('ec-form-texto');
-    formTexto?.addEventListener('submit', (evento) => {
-        if (enviandoTexto) {
-            evento.preventDefault();
+    function escapar(texto) {
+        return String(texto ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
+
+    function ticksHtml(estado, entrada) {
+        if (entrada) return '';
+        switch (estado) {
+            case 'queued':
+            case 'sending':
+                return '<i class="fa-regular fa-clock ec-ticks ec-ticks-ok" title="Enviando" aria-label="Enviando"></i>';
+            case 'accepted':
+            case 'sent':
+                return '<i class="fa-solid fa-check ec-ticks ec-ticks-ok" title="Enviada" aria-label="Enviada"></i>';
+            case 'delivered':
+                return '<i class="fa-solid fa-check-double ec-ticks ec-ticks-ok" title="Entregue" aria-label="Entregue"></i>';
+            case 'read':
+                return '<i class="fa-solid fa-check-double ec-ticks ec-ticks-lidas" title="Lida" aria-label="Lida"></i>';
+            case 'failed':
+            case 'unknown':
+                return '<i class="fa-solid fa-exclamation ec-ticks ec-ticks-erro" title="Falhou" aria-label="Falhou"></i>';
+            default:
+                return '';
+        }
+    }
+
+    function pertoDoFundo() {
+        if (!caixa) return true;
+        return (caixa.scrollHeight - caixa.scrollTop - caixa.clientHeight) < 96;
+    }
+
+    function rolarFundo(forcar = false) {
+        if (!caixa) return;
+        if (forcar || pertoDoFundo()) caixa.scrollTop = caixa.scrollHeight;
+    }
+
+    function ultimoIdMensagem() {
+        let max = 0;
+        historico?.querySelectorAll('[data-msg-id]').forEach((el) => {
+            const id = Number(el.getAttribute('data-msg-id') || 0);
+            if (id > max) max = id;
+        });
+        return max;
+    }
+
+    function idsParaEstado() {
+        const ids = [];
+        historico?.querySelectorAll('.ec-linha-saida[data-msg-id]').forEach((el) => {
+            const estado = el.getAttribute('data-estado') || '';
+            if (estado === 'read' || estado === 'failed') return;
+            ids.push(el.getAttribute('data-msg-id'));
+        });
+        return ids.slice(-80).join(',');
+    }
+
+    function montarLinha(msg) {
+        const entrada = msg.direcao === 'entrada';
+        const tipo = msg.tipo || 'text';
+        const corpo = String(msg.corpo || '');
+        const autor = String(msg.autor_nome || '');
+        const hora = String(msg.hora || '');
+        const anexo = msg.anexo || null;
+        let midia = '';
+        if (tipo === 'image' && anexo) {
+            midia = `<a href="${escapar(anexo)}" target="_blank" rel="noopener" class="block"><img src="${escapar(anexo)}" alt="Imagem enviada" class="max-h-64 rounded-md object-contain bg-black/5"></a>`;
+        } else if (tipo === 'audio' && anexo) {
+            midia = `<audio controls preload="metadata" class="w-56 max-w-full"><source src="${escapar(anexo)}"></audio>`;
+        } else if (tipo === 'video' && anexo) {
+            midia = `<video controls preload="metadata" class="max-h-64 rounded-md bg-black max-w-full"><source src="${escapar(anexo)}"></video>`;
+        } else if (tipo === 'document' && anexo) {
+            midia = `<a href="${escapar(anexo)}" class="inline-flex items-center gap-2 rounded-md bg-black/5 px-3 py-2 text-sm text-gray-800 hover:bg-black/10"><i class="fa-solid fa-file-lines text-gray-600" aria-hidden="true"></i>Baixar documento</a>`;
+        }
+        const temTexto = corpo !== '' && corpo !== 'Anexo';
+        const textoHtml = temTexto
+            ? `<p class="ec-texto${midia ? ' mt-2' : ''}">${escapar(corpo)}</p>`
+            : (tipo === 'text' ? `<p class="ec-texto">${escapar(corpo || tipo)}</p>` : '');
+        const autorHtml = (!entrada && autor !== '') ? `<p class="ec-autor">${escapar(autor)}</p>` : '';
+        const ticks = ticksHtml(msg.estado || '', entrada);
+        const linha = document.createElement('div');
+        linha.className = 'ec-linha ' + (entrada ? 'ec-linha-entrada' : 'ec-linha-saida');
+        linha.setAttribute('data-msg-id', String(msg.id));
+        linha.setAttribute('data-estado', String(msg.estado || ''));
+        linha.innerHTML = `<div class="ec-bolha">${autorHtml}${midia}${textoHtml}<span class="ec-meta-hora">${hora ? `<span class="ec-hora">${escapar(hora)}</span>` : ''}<span class="ec-ticks-wrap">${ticks}</span></span></div>`;
+        return linha;
+    }
+
+    function inserirMensagem(msg, forcarScroll = false) {
+        if (!historico || !msg?.id) return;
+        if (historico.querySelector(`[data-msg-id="${msg.id}"]`)) {
+            atualizarEstado(msg.id, msg.estado || '');
             return;
         }
-        enviandoTexto = true;
-        encerrado = true; // pausa polling/WS durante o POST
-        const botao = document.getElementById('ec-btn-enviar');
-        const area = document.getElementById('ec-resposta');
-        if (botao) {
-            botao.disabled = true;
-            botao.classList.add('opacity-60', 'pointer-events-none');
+        historico.querySelector('.ec-vazio')?.remove();
+        historico.appendChild(montarLinha(msg));
+        rolarFundo(forcarScroll);
+    }
+
+    function atualizarEstado(id, estado) {
+        const el = historico?.querySelector(`[data-msg-id="${id}"]`);
+        if (!el || !estado) return;
+        if (el.getAttribute('data-estado') === estado) return;
+        el.setAttribute('data-estado', estado);
+        const wrap = el.querySelector('.ec-ticks-wrap');
+        if (wrap) wrap.innerHTML = ticksHtml(estado, el.classList.contains('ec-linha-entrada'));
+    }
+
+    function setEnviando(ativo) {
+        enviandoTexto = ativo;
+        if (btnEnviar) {
+            btnEnviar.disabled = ativo;
+            btnEnviar.classList.toggle('opacity-60', ativo);
+            btnEnviar.classList.toggle('pointer-events-none', ativo);
         }
-        if (area) area.setAttribute('readonly', 'readonly');
+        if (textarea) {
+            if (ativo) textarea.setAttribute('readonly', 'readonly');
+            else textarea.removeAttribute('readonly');
+        }
+    }
+
+    let enviandoTexto = false;
+    let enviandoAnexo = false;
+    formTexto?.addEventListener('submit', async (evento) => {
+        evento.preventDefault();
+        if (!podeEnviar || !conversaId || enviandoTexto || enviandoAnexo) return;
+        const texto = (textarea?.value || '').trim();
+        if (!texto) return;
+        const chaveEl = document.getElementById('ec-chave-texto');
+        const chave = novaChave();
+        if (chaveEl) chaveEl.value = chave;
+        setEnviando(true);
+        const dados = new FormData(formTexto);
+        dados.set('chave', chave);
+        dados.set('texto', texto);
+        try {
+            const resposta = await fetch(urlEnviar, {
+                method: 'POST',
+                body: dados,
+                credentials: 'same-origin',
+                headers: {
+                    'Accept': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+            });
+            const json = await resposta.json().catch(() => ({}));
+            if (!resposta.ok || json.erro) {
+                throw new Error(json.erro || 'Não foi possível enviar.');
+            }
+            if (textarea) {
+                textarea.value = '';
+                textarea.style.height = 'auto';
+            }
+            if (json.mensagem) inserirMensagem(json.mensagem, true);
+            else await atualizar(true);
+        } catch (e) {
+            statusMidia(e.message || 'Falha no envio.', true);
+        } finally {
+            setEnviando(false);
+            textarea?.focus();
+        }
     });
 
     document.querySelector('#ec-nova-conversa form')?.addEventListener('submit', (evento) => {
@@ -698,39 +919,51 @@ $avatarHtml = static function (string $titulo, string $foto, string $tamanho = '
         el.classList.remove('hidden');
     }
 
-    async function enviarAnexo(arquivo) {
-        if (!podeEnviar || !conversaId || !arquivo) return;
+    async function enviarAnexo(arquivo, opcoes = {}) {
+        if (!podeEnviar || !conversaId || !arquivo || enviandoAnexo || enviandoTexto) return;
+        enviandoAnexo = true;
         const dados = new FormData();
         dados.append('_token', csrf);
         dados.append('conversa', String(conversaId));
         dados.append('chave', novaChave());
         dados.append('arquivo', arquivo, arquivo.name || 'anexo');
-        statusMidia('Enviando anexo…');
+        if (opcoes.ptt) dados.append('ptt', '1');
+        statusMidia(opcoes.ptt ? 'Enviando áudio…' : 'Enviando anexo…');
         try {
-            const resposta = await fetch(urlAnexo, { method: 'POST', body: dados, credentials: 'same-origin' });
-            if (!resposta.ok && !resposta.redirected) {
-                let msg = 'Não foi possível enviar o anexo.';
-                try {
-                    const json = await resposta.json();
-                    if (json?.erro) msg = json.erro;
-                } catch { /* ignore */ }
-                throw new Error(msg);
+            const resposta = await fetch(urlAnexo, {
+                method: 'POST',
+                body: dados,
+                credentials: 'same-origin',
+                headers: {
+                    'Accept': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+            });
+            const json = await resposta.json().catch(() => ({}));
+            if (!resposta.ok || json.erro) {
+                throw new Error(json.erro || 'Não foi possível enviar o anexo.');
             }
-            location.href = <?= json_encode(URL . '/admin/educaconnect?conversa=') ?> + conversaId;
+            statusMidia('');
+            if (json.mensagem) inserirMensagem(json.mensagem, true);
+            else await atualizar(true);
         } catch (e) {
             statusMidia(e.message || 'Falha no envio.', true);
+        } finally {
+            enviandoAnexo = false;
         }
     }
 
     const inputAnexo = document.getElementById('ec-input-anexo');
+    document.getElementById('ec-btn-anexo')?.addEventListener('click', () => {
+        if (!podeEnviar || enviandoAnexo || enviandoTexto) return;
+        inputAnexo?.click();
+    });
     inputAnexo?.addEventListener('change', () => {
         const arquivo = inputAnexo.files?.[0];
         if (arquivo) enviarAnexo(arquivo);
         inputAnexo.value = '';
     });
 
-    const textarea = document.getElementById('ec-resposta');
-    const formTexto = document.getElementById('ec-form-texto');
     textarea?.addEventListener('keydown', (evento) => {
         if (evento.key === 'Enter' && !evento.shiftKey) {
             evento.preventDefault();
@@ -740,10 +973,6 @@ $avatarHtml = static function (string $titulo, string $foto, string $tamanho = '
     textarea?.addEventListener('input', () => {
         textarea.style.height = 'auto';
         textarea.style.height = Math.min(textarea.scrollHeight, 128) + 'px';
-    });
-    formTexto?.addEventListener('submit', () => {
-        const chave = document.getElementById('ec-chave-texto');
-        if (chave) chave.value = novaChave();
     });
 
     const btnMic = document.getElementById('ec-btn-mic');
@@ -778,7 +1007,15 @@ $avatarHtml = static function (string $titulo, string $foto, string $tamanho = '
                 return;
             }
             const ext = tipo.includes('ogg') ? 'ogg' : 'webm';
-            await enviarAnexo(new File([blob], 'audio.' + ext, { type: tipo.split(';')[0] }));
+            await enviarAnexo(new File([blob], 'audio.' + ext, { type: tipo.split(';')[0] }), { ptt: true });
+            return;
+        }
+        if (!window.isSecureContext && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+            statusMidia('Áudio exige HTTPS (ou localhost).', true);
+            return;
+        }
+        if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+            statusMidia('Este navegador não grava áudio.', true);
             return;
         }
         try {
@@ -794,7 +1031,7 @@ $avatarHtml = static function (string $titulo, string $foto, string $tamanho = '
             btnMic.innerHTML = '<i class="fa-solid fa-stop text-lg" aria-hidden="true"></i>';
             statusMidia('Gravando… toque novamente para enviar.');
         } catch {
-            statusMidia('Não foi possível acessar o microfone.', true);
+            statusMidia('Permita o microfone no navegador para gravar.', true);
             stream?.getTracks().forEach((t) => t.stop());
             stream = null;
         }
@@ -803,19 +1040,31 @@ $avatarHtml = static function (string $titulo, string $foto, string $tamanho = '
     function painel(nome) {
         return document.getElementById('ec-painel-' + nome);
     }
+    function abrirPainel(nome) {
+        ['contato', 'transferir'].forEach((id) => {
+            const el = painel(id);
+            if (!el) return;
+            const aberto = id === nome;
+            el.classList.toggle('ec-painel-aberto', aberto);
+            el.setAttribute('aria-hidden', aberto ? 'false' : 'true');
+        });
+    }
+    function fecharPaineis() {
+        ['contato', 'transferir'].forEach((id) => {
+            const el = painel(id);
+            if (!el) return;
+            el.classList.remove('ec-painel-aberto');
+            el.setAttribute('aria-hidden', 'true');
+        });
+    }
     document.querySelectorAll('[data-ec-painel]').forEach((botao) => {
         botao.addEventListener('click', () => {
-            const nome = botao.getAttribute('data-ec-painel');
-            ['contato', 'transferir'].forEach((id) => {
-                const el = painel(id);
-                if (!el) return;
-                el.classList.toggle('hidden', id !== nome);
-            });
+            abrirPainel(botao.getAttribute('data-ec-painel'));
         });
     });
     document.querySelectorAll('[data-ec-fechar]').forEach((botao) => {
         botao.addEventListener('click', () => {
-            painel(botao.getAttribute('data-ec-fechar'))?.classList.add('hidden');
+            fecharPaineis();
         });
     });
 
@@ -829,40 +1078,42 @@ $avatarHtml = static function (string $titulo, string $foto, string $tamanho = '
         }
     });
 
-    const historico = document.getElementById('ec-historico');
-    if (historico) historico.scrollTop = historico.scrollHeight;
-    const scrollParent = historico?.parentElement;
-    if (scrollParent) scrollParent.scrollTop = scrollParent.scrollHeight;
+    rolarFundo(true);
 
     let ocupado = false, repetir = false, encerrado = false, socket, timer;
-    async function atualizar() {
-        if (encerrado || enviandoTexto || document.hidden) return;
+    async function atualizar(forcarScroll = false) {
+        if (encerrado || enviandoTexto || enviandoAnexo || document.hidden) return;
         if (ocupado) { repetir = true; return; }
         ocupado = true;
         try {
-            const resposta = await fetch(location.href, { cache: 'no-store', credentials: 'same-origin' });
-            if (!resposta.ok || resposta.redirected) { location.reload(); return; }
-            const doc = new DOMParser().parseFromString(await resposta.text(), 'text/html');
-            const lista = doc.getElementById('ec-lista');
-            if (!lista) { location.reload(); return; }
-            // Preserva formulário "Nova" aberto e o texto digitado no composer.
-            const novaAberta = !document.getElementById('ec-nova-conversa')?.classList.contains('hidden');
-            const rascunho = document.getElementById('ec-resposta')?.value ?? '';
-            document.getElementById('ec-lista').replaceChildren(...lista.childNodes);
-            if (novaAberta) document.getElementById('ec-nova-conversa')?.classList.remove('hidden');
-            const atual = document.getElementById('ec-historico');
-            const novo = doc.getElementById('ec-historico');
-            if (atual && !novo) { location.reload(); return; }
-            if (atual && novo) {
-                atual.replaceChildren(...novo.childNodes);
-                const caixa = atual.parentElement;
-                if (caixa) caixa.scrollTop = caixa.scrollHeight;
+            const params = new URLSearchParams();
+            if (conversaId > 0) {
+                params.set('conversa', String(conversaId));
+                params.set('depois', String(ultimoIdMensagem()));
+                const ids = idsParaEstado();
+                if (ids) params.set('ids', ids);
             }
-            const area = document.getElementById('ec-resposta');
-            if (area && rascunho !== '' && area.value === '') area.value = rascunho;
-        } catch { /* A próxima reconexão ou consulta recupera a lista. */ }
-        finally { ocupado = false; if (repetir && !encerrado && !enviandoTexto) { repetir = false; atualizar(); } }
+            const resposta = await fetch(urlSincronizar + '?' + params.toString(), {
+                cache: 'no-store',
+                credentials: 'same-origin',
+                headers: { 'Accept': 'application/json' },
+            });
+            if (!resposta.ok) return;
+            const dados = await resposta.json();
+            const manterFundo = forcarScroll || pertoDoFundo();
+            (dados.mensagens || []).forEach((msg) => inserirMensagem(msg, false));
+            (dados.estados || []).forEach((item) => atualizarEstado(item.id, item.estado));
+            if (manterFundo) rolarFundo(true);
+        } catch { /* próxima rodada recupera */ }
+        finally {
+            ocupado = false;
+            if (repetir && !encerrado && !enviandoTexto) {
+                repetir = false;
+                atualizar();
+            }
+        }
     }
+
     let comWebsocket = false;
     async function conectar() {
         if (encerrado) return;
@@ -875,7 +1126,7 @@ $avatarHtml = static function (string $titulo, string $foto, string $tamanho = '
                 comWebsocket = true;
                 socket.send(acesso.ticket);
             };
-            socket.onmessage = atualizar;
+            socket.onmessage = () => atualizar();
             socket.onclose = () => {
                 comWebsocket = false;
                 if (!encerrado) timer = setTimeout(conectar, 3000);
@@ -886,10 +1137,8 @@ $avatarHtml = static function (string $titulo, string $foto, string $tamanho = '
         }
     }
     conectar();
-    // Sem WS (caso comum): atualiza sozinho a cada 3s. Com WS: só backup a cada 20s.
     const consulta = setInterval(() => {
-        if (document.hidden) return;
-        if (comWebsocket) return;
+        if (document.hidden || comWebsocket) return;
         atualizar();
     }, 3000);
     const consultaReserva = setInterval(() => {

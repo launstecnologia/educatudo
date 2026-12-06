@@ -10,7 +10,8 @@ final class RespostaService
 {
     public const CONFIG_PREFIXO_ATENDENTE = 'educaconnect_prefixo_atendente';
 
-    public function __construct(private PDO $tenant)
+    /** @param array<string,mixed> $config */
+    public function __construct(private PDO $tenant, private array $config = [])
     {
     }
 
@@ -294,9 +295,13 @@ final class RespostaService
                     }
                 }
             } elseif ($msg['tipo'] !== 'text') {
-                $resultado = $meta instanceof IntegracaoMetaService
-                    ? $meta->enviarMidia($numero,$token,$msg['contato'],$conteudo,(string) $msg['id'])
-                    : ['estado'=>'failed','id'=>null];
+                if ($meta instanceof CanalQrTesteService) {
+                    $resultado = $meta->enviarMidiaLocal($msg['contato'], $conteudo, $this->config);
+                } elseif ($meta instanceof IntegracaoMetaService) {
+                    $resultado = $meta->enviarMidia($numero, $token, $msg['contato'], $conteudo, (string) $msg['id']);
+                } else {
+                    $resultado = ['estado' => 'failed', 'id' => null];
+                }
             } else {
                 $resultado = $meta->enviarTexto(
                     $numero,

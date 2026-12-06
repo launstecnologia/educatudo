@@ -52,12 +52,19 @@ final class MidiaService
 
     public static function ler(array $config, string $chave): string
     {
-        if (!preg_match('/^[a-f0-9]{48}$/D',$chave) || !defined('TENANT_SLUG')) throw new RuntimeException('Anexo indisponível.');
-        $config['tenant']['slug'] = TENANT_SLUG;
+        $slug = (defined('TENANT_SLUG') && TENANT_SLUG !== '' && TENANT_SLUG !== null)
+            ? (string) TENANT_SLUG
+            : (string) ($config['tenant']['slug'] ?? '');
+        if (!preg_match('/^[a-f0-9]{48}$/D', $chave) || !preg_match('/^[a-zA-Z0-9_-]+$/D', $slug)) {
+            throw new RuntimeException('Anexo indisponível.');
+        }
+        $config['tenant']['slug'] = $slug;
         $config['media']['tenant_prefix'] = true;
-        $config['media']['local_paths']['ec_privado'] = dirname(__DIR__,4).'/storage/educaconnect/'.TENANT_SLUG;
-        $valor = (new MediaStorageService($config))->getContents('ec_privado',$chave);
-        if (!is_string($valor)) throw new RuntimeException('Anexo indisponível.');
+        $config['media']['local_paths']['ec_privado'] = dirname(__DIR__, 4) . '/storage/educaconnect/' . $slug;
+        $valor = (new MediaStorageService($config))->getContents('ec_privado', $chave);
+        if (!is_string($valor)) {
+            throw new RuntimeException('Anexo indisponível.');
+        }
         return IntegracaoMetaService::decifrar($valor);
     }
 }

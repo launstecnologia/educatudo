@@ -25,3 +25,4 @@ $router->post('/admin/educaconnect/configuracao/contato', 'Modulos/educaconnect/
 $router->post('/admin/educaconnect/enviar/anexo', 'Modulos/educaconnect/AnexoController@enviar');
 $router->get('/admin/educaconnect/anexo', 'Modulos/educaconnect/AnexoController@baixar');
 $router->get('/admin/educaconnect/tempo-real', 'Modulos/educaconnect/AtendimentoController@tempoReal');
+$router->get('/admin/educaconnect/sincronizar', 'Modulos/educaconnect/AtendimentoController@sincronizar');

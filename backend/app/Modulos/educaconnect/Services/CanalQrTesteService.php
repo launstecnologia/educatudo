@@ -513,6 +513,67 @@ final class CanalQrTesteService implements EnvioMetaInterface
     }
 
     /**
+     * Envia imagem/áudio/vídeo/documento já armazenados localmente (chave MidiaService).
+     *
+     * @param array<string,mixed> $dados
+     * @param array<string,mixed> $config
+     * @return array{estado:string,id:?string}
+     * @see https://docs.uazapi.com/endpoint/post/send~media
+     */
+    public function enviarMidiaLocal(string $destino, array $dados, array $config = []): array
+    {
+        $destino = preg_replace('/\D+/', '', $destino) ?? '';
+        $chave = (string) ($dados['chave'] ?? '');
+        $mime = (string) ($dados['mime'] ?? '');
+        $tipo = (string) ($dados['tipo'] ?? '');
+        if ($destino === '' || $chave === '' || $mime === '' || $tipo === '') {
+            return ['estado' => 'failed', 'id' => null];
+        }
+        $mimesOk = [
+            'image/png' => 'image',
+            'image/jpeg' => 'image',
+            'application/pdf' => 'document',
+            'audio/mpeg' => 'audio',
+            'audio/ogg' => 'audio',
+            'audio/webm' => 'audio',
+            'video/webm' => 'audio',
+            'video/mp4' => 'video',
+        ];
+        if (($mimesOk[$mime] ?? null) !== $tipo) {
+            return ['estado' => 'failed', 'id' => null];
+        }
+        try {
+            $bytes = MidiaService::ler($config, $chave);
+        } catch (RuntimeException $erro) {
+            return ['estado' => 'failed', 'id' => null];
+        }
+        if ($bytes === '' || strlen($bytes) > MidiaService::LIMITE) {
+            return ['estado' => 'failed', 'id' => null];
+        }
+        $tipoEnvio = $tipo;
+        if (!empty($dados['ptt']) && $tipo === 'audio') {
+            $tipoEnvio = 'ptt';
+        }
+        $corpo = [
+            'number' => $destino,
+            'type' => $tipoEnvio,
+            'file' => 'data:' . $mime . ';base64,' . base64_encode($bytes),
+        ];
+        $nome = basename(trim((string) ($dados['nome_arquivo'] ?? '')));
+        $nome = preg_replace('/[^\w.\- ()\[\]]+/u', '_', $nome) ?? '';
+        if ($tipo === 'document' && $nome !== '') {
+            $corpo['docName'] = mb_substr($nome, 0, 120);
+        }
+        try {
+            $resposta = $this->requisitar('POST', '/send/media', $corpo, 90);
+        } catch (RuntimeException $erro) {
+            return ['estado' => 'unknown', 'id' => null];
+        }
+        $id = $resposta['messageid'] ?? $resposta['id'] ?? $resposta['message']['messageid'] ?? $resposta['message']['id'] ?? null;
+        return ['estado' => is_string($id) && $id !== '' ? 'accepted' : 'unknown', 'id' => $id];
+    }
+
+    /**
      * Nome e foto do contato via uazapi.
      *
      * @return array{nome:?string,foto:?string}
@@ -551,9 +612,9 @@ final class CanalQrTesteService implements EnvioMetaInterface
         return !str_contains($url, ' ') && !str_contains($url, '\\');
     }
 
-    private function requisitar(string $metodo, string $caminho, mixed $corpo = null): array
+    private function requisitar(string $metodo, string $caminho, mixed $corpo = null, int $timeout = 25): array
     {
-        return self::requisitarUrl($this->baseUrl, $metodo, $caminho, $this->tokenInstancia, $corpo);
+        return self::requisitarUrl($this->baseUrl, $metodo, $caminho, $this->tokenInstancia, $corpo, null, $timeout);
     }
 
     /**
@@ -565,7 +626,8 @@ final class CanalQrTesteService implements EnvioMetaInterface
         string $caminho,
         ?string $tokenInstancia,
         mixed $corpo = null,
-        ?string $adminToken = null
+        ?string $adminToken = null,
+        int $timeout = 25
     ): array {
         $url = rtrim($base, '/') . $caminho;
         $headers = [
@@ -581,7 +643,7 @@ final class CanalQrTesteService implements EnvioMetaInterface
         $opcoes = [
             CURLOPT_HTTPHEADER => $headers,
             CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT => 25,
+            CURLOPT_TIMEOUT => max(5, min(120, $timeout)),
             CURLOPT_CONNECTTIMEOUT => 5,
             CURLOPT_CUSTOMREQUEST => $metodo,
         ];
