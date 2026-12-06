@@ -161,7 +161,7 @@ $totalRodando = count(array_filter($jobs, static fn ($j) => ($j['ultimo_status']
                 <th class="px-4 py-3">Agendamento</th>
                 <th class="px-4 py-3">Última execução</th>
                 <th class="px-4 py-3">Estado</th>
-                <th class="px-4 py-3 text-right">Ações</th>
+                <th class="px-4 py-3">Ações</th>
             </tr>
         </thead>
         <tbody class="divide-y divide-slate-100">
@@ -182,19 +182,21 @@ $totalRodando = count(array_filter($jobs, static fn ($j) => ($j['ultimo_status']
                     <?php endif; ?>
                 </td>
 
-                <td class="px-4 py-4">
-                    <form method="post" action="<?= URL ?>/master/crons/<?= $id ?>/salvar" class="flex flex-wrap items-end gap-2">
+                <td class="px-4 py-4 w-72">
+                    <form method="post" action="<?= URL ?>/master/crons/<?= $id ?>/salvar" class="flex flex-col gap-2">
                         <input type="hidden" name="_token" value="<?= $e($csrf_token) ?>">
-                        <label class="text-xs text-slate-500">Expressão
+                        <label class="block text-xs text-slate-500">Expressão
                             <input type="text" name="expressao" value="<?= $e($expressao) ?>"
                                    placeholder="sem agendamento" maxlength="60"
-                                   class="mt-1 block w-44 font-mono text-xs border border-slate-300 rounded-lg px-2 py-1.5">
+                                   class="mt-1 block w-full font-mono text-xs border border-slate-300 rounded-lg px-2 py-1.5">
                         </label>
-                        <label class="text-xs text-slate-500">Timeout (min)
-                            <input type="number" name="timeout_min" min="1" max="1440" value="<?= (int) $job['timeout_min'] ?>"
-                                   class="mt-1 block w-24 text-xs border border-slate-300 rounded-lg px-2 py-1.5">
-                        </label>
-                        <button type="submit" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-medium hover:bg-blue-700">Salvar</button>
+                        <div class="flex items-end gap-2">
+                            <label class="block flex-1 text-xs text-slate-500">Timeout (min)
+                                <input type="number" name="timeout_min" min="1" max="1440" value="<?= (int) $job['timeout_min'] ?>"
+                                       class="mt-1 block w-full text-xs border border-slate-300 rounded-lg px-2 py-1.5">
+                            </label>
+                            <button type="submit" class="px-4 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-medium hover:bg-blue-700">Salvar</button>
+                        </div>
                     </form>
 
                     <?php if (!empty($job['expressao_erro'])): ?>
@@ -258,20 +260,22 @@ $totalRodando = count(array_filter($jobs, static fn ($j) => ($j['ultimo_status']
                     </form>
                 </td>
 
-                <td class="px-4 py-4 whitespace-nowrap text-right">
-                    <div class="inline-flex flex-col items-end gap-2">
+                <td class="px-4 py-4 w-36">
+                    <div class="flex flex-col gap-2">
                         <form method="post" action="<?= URL ?>/master/crons/<?= $id ?>/executar">
                             <input type="hidden" name="_token" value="<?= $e($csrf_token) ?>">
                             <button type="submit" <?= $ativo ? '' : 'disabled' ?>
-                                    class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-medium <?= $ativo ? 'hover:bg-slate-50' : 'opacity-50 cursor-not-allowed' ?>">
+                                    class="block w-full text-center px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-medium <?= $ativo ? 'hover:bg-slate-50' : 'opacity-50 cursor-not-allowed' ?>">
                                 Executar agora
                             </button>
                         </form>
-                        <a href="<?= URL ?>/master/crons/<?= $id ?>/logs" class="text-xs text-blue-700 hover:underline px-3 py-1.5">Ver logs</a>
+                        <a href="<?= URL ?>/master/crons/<?= $id ?>/logs"
+                           class="block w-full text-center px-3 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 text-xs font-medium hover:bg-blue-100">Ver logs</a>
                         <form method="post" action="<?= URL ?>/master/crons/<?= $id ?>/excluir"
                               onsubmit="return confirm(<?= $e(json_encode("Excluir o agendamento de " . $job['nome'] . "?\n\nO arquivo " . $job['script'] . " continua no servidor e pode ser cadastrado de novo. O histórico de execuções dele também será apagado.", JSON_UNESCAPED_UNICODE)) ?>);">
                             <input type="hidden" name="_token" value="<?= $e($csrf_token) ?>">
-                            <button type="submit" class="px-3 py-1.5 rounded-lg text-red-700 text-xs font-medium hover:bg-red-50">Excluir</button>
+                            <button type="submit"
+                                    class="block w-full text-center px-3 py-1.5 rounded-lg border border-red-200 bg-white text-red-700 text-xs font-medium hover:bg-red-50">Excluir</button>
                         </form>
                     </div>
                 </td>
