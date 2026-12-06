@@ -42,6 +42,27 @@ class MasterCronController extends BaseController
         ]);
     }
 
+    public function logs($id)
+    {
+        $this->requireMaster();
+
+        $job = CronJobService::buscar((int) $id);
+        if ($job === null) {
+            $_SESSION['flash_error'] = 'Cron não encontrado.';
+            $this->voltar();
+        }
+
+        $this->viewWithLayout('master', 'master/cron/logs', [
+            'title' => 'Logs do cron - Painel Master',
+            'page_title' => 'Logs do cron',
+            'current_page' => 'crons',
+            'master_nome' => $_SESSION['master_user_nome'] ?? 'Admin',
+            'job' => $job,
+            'historico' => CronJobService::historico((int) $id),
+            'log' => CronJobService::lerLog((string) $job['script']),
+        ]);
+    }
+
     public function adicionar()
     {
         $this->requireMaster();

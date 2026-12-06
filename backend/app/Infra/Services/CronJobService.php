@@ -457,6 +457,146 @@ final class CronJobService
         );
     }
 
+    /** Quantas execuções guardar por cron. Mais antigas são apagadas. */
+    private const HISTORICO_MANTER = 200;
+
+    /**
+     * Abre uma linha no histórico para este disparo. Retorna o id, ou null se o histórico
+     * não estiver disponível. O job roda mesmo assim: o histórico nunca bloqueia a execução.
+     */
+    public static function iniciarExecucao(int $id, string $motivo): ?int
+    {
+        $pdo = self::pdo();
+        $job = self::buscar($id);
+        if (!$pdo || $job === null) {
+            return null;
+        }
+        try {
+            $pdo->prepare(
+                'INSERT INTO cron_execucoes (cron_job_id, script, motivo, inicio, status)
+                 VALUES (:id, :script, :motivo, :inicio, \'rodando\')'
+            )->execute([
+                'id' => $id,
+                'script' => (string) $job['script'],
+                'motivo' => $motivo === 'manual' ? 'manual' : 'agendado',
+                'inicio' => self::agora(),
+            ]);
+            $execucaoId = (int) $pdo->lastInsertId();
+            self::podarHistorico($id);
+            return $execucaoId;
+        } catch (\PDOException $e) {
+            error_log('[CronJobService] histórico indisponível: ' . $e->getMessage());
+            return null;
+        }
+    }
+
+    public static function finalizarExecucao(?int $execucaoId, string $status, ?int $codigoSaida): void
+    {
+        $pdo = self::pdo();
+        if ($execucaoId === null || !$pdo) {
+            return;
+        }
+        if (!in_array($status, ['ok', 'erro', 'timeout'], true)) {
+            $status = 'erro';
+        }
+        try {
+            $pdo->prepare(
+                'UPDATE cron_execucoes SET fim = :fim, status = :status, codigo_saida = :codigo WHERE id = :id'
+            )->execute([
+                'fim' => self::agora(),
+                'status' => $status,
+                'codigo' => $codigoSaida,
+                'id' => $execucaoId,
+            ]);
+        } catch (\PDOException $e) {
+            error_log('[CronJobService] histórico não finalizado: ' . $e->getMessage());
+        }
+    }
+
+    /** Apaga o que passa do limite de execuções guardadas para este cron. */
+    private static function podarHistorico(int $id): void
+    {
+        $pdo = self::pdo();
+        if (!$pdo) {
+            return;
+        }
+        $st = $pdo->prepare('SELECT id FROM cron_execucoes WHERE cron_job_id = :id ORDER BY id DESC LIMIT 1 OFFSET :manter');
+        $st->bindValue('id', $id, \PDO::PARAM_INT);
+        $st->bindValue('manter', self::HISTORICO_MANTER, \PDO::PARAM_INT);
+        $st->execute();
+        $corte = $st->fetchColumn();
+        if ($corte !== false) {
+            $pdo->prepare('DELETE FROM cron_execucoes WHERE cron_job_id = :id AND id <= :corte')
+                ->execute(['id' => $id, 'corte' => (int) $corte]);
+        }
+    }
+
+    /**
+     * Últimas execuções do cron, da mais recente para a mais antiga.
+     * Retorna null se a tabela de histórico ainda não existe (migration não aplicada).
+     *
+     * @return array<int, array<string, mixed>>|null
+     */
+    public static function historico(int $id, int $limite = 30): ?array
+    {
+        $pdo = self::pdo();
+        if (!$pdo) {
+            return null;
+        }
+        try {
+            $st = $pdo->prepare('SELECT * FROM cron_execucoes WHERE cron_job_id = :id ORDER BY id DESC LIMIT :limite');
+            $st->bindValue('id', $id, \PDO::PARAM_INT);
+            $st->bindValue('limite', $limite, \PDO::PARAM_INT);
+            $st->execute();
+            return $st->fetchAll(\PDO::FETCH_ASSOC) ?: [];
+        } catch (\PDOException $e) {
+            return null;
+        }
+    }
+
+    /** Caminho do log que o dispatcher grava para o script (saída do processo). */
+    public static function caminhoLog(string $script): ?string
+    {
+        if (!preg_match('/^[a-z0-9_]+\.php$/', $script)) {
+            return null;
+        }
+        return dirname(__DIR__, 3) . '/storage/logs/cron_' . basename($script, '.php') . '.log';
+    }
+
+    /**
+     * Últimas linhas do log do script. Lê só o final do arquivo, para não pesar com logs grandes.
+     *
+     * @return array{existe: bool, linhas: array<int, string>, caminho: ?string}
+     */
+    public static function lerLog(string $script, int $linhas = 200): array
+    {
+        $caminho = self::caminhoLog($script);
+        $vazio = ['existe' => false, 'linhas' => [], 'caminho' => $caminho];
+        if ($caminho === null || !is_file($caminho)) {
+            return $vazio;
+        }
+        $tamanho = (int) filesize($caminho);
+        $janela = 256 * 1024;
+        $arquivo = fopen($caminho, 'rb');
+        if ($arquivo === false) {
+            return $vazio;
+        }
+        if ($tamanho > $janela) {
+            fseek($arquivo, -$janela, SEEK_END);
+        }
+        $conteudo = (string) stream_get_contents($arquivo);
+        fclose($arquivo);
+
+        $todas = preg_split('/\r\n|\r|\n/', $conteudo) ?: [];
+        if ($tamanho > $janela) {
+            array_shift($todas); // a primeira linha pode ter ficado cortada
+        }
+        while ($todas !== [] && end($todas) === '') {
+            array_pop($todas);
+        }
+        return ['existe' => true, 'linhas' => array_slice($todas, -$linhas), 'caminho' => $caminho];
+    }
+
     /**
      * Executa uma escrita de estado; se a conexão caiu durante um job longo, reconecta e tenta de novo.
      *

@@ -78,6 +78,7 @@ $router->post('/master/crons/{id}/alternar', 'Master/MasterCronController@altern
 $router->post('/master/crons/{id}/executar', 'Master/MasterCronController@executar');
 $router->post('/master/crons/adicionar', 'Master/MasterCronController@adicionar');
 $router->post('/master/crons/{id}/excluir', 'Master/MasterCronController@excluir');
+$router->get('/master/crons/{id}/logs', 'Master/MasterCronController@logs');
 $router->get('/master/creditos/asaas/checkout', 'Master/MasterCreditosCheckoutController@iniciar');
 $router->post('/master/creditos/asaas/checkout', 'Master/MasterCreditosCheckoutController@iniciar');
 $router->post('/master/webhooks/asaas', 'Master/MasterAsaasWebhookController@handle');

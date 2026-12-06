@@ -267,8 +267,9 @@ $totalRodando = count(array_filter($jobs, static fn ($j) => ($j['ultimo_status']
                                 Executar agora
                             </button>
                         </form>
+                        <a href="<?= URL ?>/master/crons/<?= $id ?>/logs" class="text-xs text-blue-700 hover:underline px-3 py-1.5">Ver logs</a>
                         <form method="post" action="<?= URL ?>/master/crons/<?= $id ?>/excluir"
-                              onsubmit="return confirm(<?= $e(json_encode("Excluir o agendamento de " . $job['nome'] . "?\n\nO arquivo " . $job['script'] . " continua no servidor e pode ser cadastrado de novo.", JSON_UNESCAPED_UNICODE)) ?>);">
+                              onsubmit="return confirm(<?= $e(json_encode("Excluir o agendamento de " . $job['nome'] . "?\n\nO arquivo " . $job['script'] . " continua no servidor e pode ser cadastrado de novo. O histórico de execuções dele também será apagado.", JSON_UNESCAPED_UNICODE)) ?>);">
                             <input type="hidden" name="_token" value="<?= $e($csrf_token) ?>">
                             <button type="submit" class="px-3 py-1.5 rounded-lg text-red-700 text-xs font-medium hover:bg-red-50">Excluir</button>
                         </form>

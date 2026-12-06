@@ -6,12 +6,14 @@
  *   * * * * * /usr/bin/php /caminho/projeto/backend/cron/executar_agendados.php >> /caminho/projeto/backend/storage/logs/executar_agendados.log 2>&1
  *
  * Modos:
- *   php executar_agendados.php            dispara os jobs ligados que casam com o minuto atual
- *                                         ou que foram pedidos em "Executar agora"
- *   php executar_agendados.php --job=ID   roda um job (processo separado, iniciado pelo dispatcher)
+ *   php executar_agendados.php                      dispara os jobs ligados que casam com o minuto atual
+ *                                                   ou que foram pedidos em "Executar agora"
+ *   php executar_agendados.php --job=ID [--motivo=agendado|manual]
+ *                                                   roda um job (processo separado, iniciado pelo dispatcher)
  *
  * Cada job roda em processo próprio, com trava por job (não sobrepõe), timeout e status gravado
- * em cron_jobs. O dispatcher não espera os jobs terminarem, então um job longo não atrasa os outros.
+ * em cron_jobs. Cada disparo também gera uma linha em cron_execucoes (histórico, em Master > Crons > Logs).
+ * O dispatcher não espera os jobs terminarem, então um job longo não atrasa os outros.
  */
 
 if (PHP_SAPI !== 'cli') {
@@ -37,9 +39,9 @@ function cronAgendadosLog(string $mensagem): void
 }
 
 /**
- * Roda um job e grava o resultado. Retorna código de saída do dispatcher.
+ * Roda um job e grava o resultado (cron_jobs e cron_execucoes). Retorna código de saída do dispatcher.
  */
-function cronAgendadosExecutarJob(int $id): int
+function cronAgendadosExecutarJob(int $id, string $motivo = 'agendado'): int
 {
     $job = CronJobService::buscar($id);
     if ($job === null) {
@@ -64,9 +66,14 @@ function cronAgendadosExecutarJob(int $id): int
     $nomeLog = basename($script, '.php');
     $logScript = dirname(__DIR__) . '/storage/logs/cron_' . $nomeLog . '.log';
 
+    $execucaoId = null;
+    $statusFinal = 'erro';
+    $codigoFinal = null;
+
     try {
         CronJobService::marcarInicio($id);
-        cronAgendadosLog("{$script} iniciado.");
+        $execucaoId = CronJobService::iniciarExecucao($id, $motivo);
+        cronAgendadosLog("{$script} iniciado ({$motivo}).");
 
         $descritores = [
             0 => ['file', '/dev/null', 'r'],
@@ -76,6 +83,7 @@ function cronAgendadosExecutarJob(int $id): int
         $processo = proc_open([PHP_BINARY, __DIR__ . '/' . $script], $descritores, $pipes, dirname(__DIR__));
         if (!is_resource($processo)) {
             CronJobService::marcarFim($id, 'erro', null);
+            $statusFinal = 'erro';
             cronAgendadosLog("{$script}: não foi possível iniciar o processo.");
             return 1;
         }
@@ -113,31 +121,40 @@ function cronAgendadosExecutarJob(int $id): int
 
         if ($estourou) {
             CronJobService::marcarFim($id, 'timeout', null);
+            $statusFinal = 'timeout';
             cronAgendadosLog("{$script} passou de {$job['timeout_min']} min e foi encerrado.");
             return 1;
         }
         if ($codigo === 0) {
             CronJobService::marcarFim($id, 'ok', 0);
+            $statusFinal = 'ok';
+            $codigoFinal = 0;
             cronAgendadosLog("{$script} terminou com sucesso.");
             return 0;
         }
         $codigoGravado = $codigo >= 0 ? $codigo : null;
         CronJobService::marcarFim($id, 'erro', $codigoGravado);
+        $statusFinal = 'erro';
+        $codigoFinal = $codigoGravado;
         cronAgendadosLog("{$script} terminou com erro (código " . ($codigoGravado ?? 'desconhecido') . "). Veja storage/logs/cron_{$nomeLog}.log");
         return 1;
     } catch (\Throwable $e) {
         CronJobService::marcarFim($id, 'erro', null);
+        $statusFinal = 'erro';
         cronAgendadosLog("{$script}: falha inesperada: " . $e->getMessage());
         return 1;
     } finally {
+        // Fecha o histórico com o status real, mesmo em falha. Se o histórico não existir, não faz nada.
+        CronJobService::finalizarExecucao($execucaoId, $statusFinal, $codigoFinal);
         CronJobService::liberarTrava($id);
     }
 }
 
-$opcoes = getopt('', ['job:']);
+$opcoes = getopt('', ['job:', 'motivo::']);
 
 if (isset($opcoes['job'])) {
-    exit(cronAgendadosExecutarJob((int) $opcoes['job']));
+    $motivo = (string) ($opcoes['motivo'] ?? 'agendado');
+    exit(cronAgendadosExecutarJob((int) $opcoes['job'], $motivo === 'manual' ? 'manual' : 'agendado'));
 }
 
 if (!CronJobService::disponivel()) {
@@ -163,6 +180,7 @@ foreach ($fila as $job) {
     // Processo separado e em segundo plano: o dispatcher volta logo e os jobs rodam em paralelo.
     $comando = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__FILE__)
         . ' --job=' . (int) $job['id']
+        . ' --motivo=' . ($job['motivo'] === 'manual' ? 'manual' : 'agendado')
         . ' >> ' . escapeshellarg($logDispatcher) . ' 2>&1 &';
     exec($comando);
     cronAgendadosLog("disparado {$job['script']} ({$job['motivo']}).");
