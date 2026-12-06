@@ -94,7 +94,7 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                 </div>
             </div>
         </div>
-        <div class="p-5">
+        <div class="p-5 space-y-6">
             <form method="post" action="<?= URL ?>/admin/educaconnect/configuracao/equipe" class="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <input type="hidden" name="_token" value="<?= htmlspecialchars($csrf_token) ?>">
                 <div>
@@ -114,6 +114,30 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                     </button>
                 </div>
             </form>
+
+            <div class="rounded-lg border border-gray-200 bg-gray-50 p-4">
+                <form method="post" action="<?= URL ?>/admin/educaconnect/configuracao/preferencias" class="space-y-3">
+                    <input type="hidden" name="_token" value="<?= htmlspecialchars($csrf_token) ?>">
+                    <p class="text-sm font-semibold text-gray-900">Assinatura do atendente</p>
+                    <p class="text-xs text-gray-500">
+                        No WhatsApp, a mensagem sai como <code>*Maria:*</code> + texto — padrão de multi-atendimento.
+                    </p>
+                    <label class="inline-flex items-start gap-3 cursor-pointer">
+                        <input type="checkbox" name="prefixo_atendente" value="1" class="mt-1 rounded border-gray-300 text-primary focus:ring-purple-500"
+                               <?= !empty($prefixo_atendente) ? 'checked' : '' ?>>
+                        <span class="text-sm text-gray-700">
+                            Incluir o nome do usuário que envia a mensagem
+                        </span>
+                    </label>
+                    <div class="flex justify-end">
+                        <button type="submit"
+                                class="inline-flex items-center px-4 py-2.5 bg-primary text-primary rounded-lg text-sm font-semibold hover:opacity-90 transition-colors shadow-sm">
+                            <i class="fa-solid fa-floppy-disk mr-2" aria-hidden="true"></i>
+                            Salvar preferência
+                        </button>
+                    </div>
+                </form>
+            </div>
         </div>
     </section>
 
@@ -192,7 +216,7 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                         <p class="text-sm font-semibold text-gray-900">Webhook de recebimento</p>
                         <p class="text-xs text-gray-500 mt-0.5">
                             <?= $zapiWebhookPronto
-                                ? 'Copie esta URL e cole no painel da uazapi (evento messages). Não enviamos webhook pela API.'
+                                ? 'Copie esta URL e cole no painel da uazapi com os eventos messages e messages_update (ticks de entregue/lido).'
                                 : 'Prévia pelo domínio da escola. O token secreto é gerado ao salvar a instância.' ?>
                         </p>
                     </div>

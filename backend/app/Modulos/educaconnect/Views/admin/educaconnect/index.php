@@ -69,12 +69,46 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
 
 $souAtendente = $chatAberto && (int) ($atendimento['atendente_id'] ?? 0) === $usuarioId;
 $canalOficial = $chatAberto && ctype_digit((string) ($atendimento['numero_meta'] ?? ''));
+$ecContatos = is_array($ec_contatos ?? null) ? $ec_contatos : [];
 $nomeContato = $chatAberto
     ? (string) (($atendimento['nome'] ?? '') !== '' ? $atendimento['nome'] : ($atendimento['contato'] ?? 'Contato'))
     : '';
+$fotoContatoAberto = $chatAberto ? trim((string) ($atendimento['foto_url'] ?? '')) : '';
 [$textoEstadoAtend, $classeEstadoAtend] = $chatAberto
     ? $rotuloEstado((string) $atendimento['estado'])
     : ['', ''];
+
+/** Ticks estilo WhatsApp: ✓ enviado · ✓✓ entregue · ✓✓ azul lido. */
+$ticksEstadoMsg = static function (string $estado, bool $entrada): string {
+    if ($entrada) {
+        return '';
+    }
+    return match ($estado) {
+        'queued', 'sending' => '<i class="fa-regular fa-clock ec-ticks ec-ticks-ok" title="Enviando" aria-label="Enviando"></i>',
+        'accepted', 'sent' => '<i class="fa-solid fa-check ec-ticks ec-ticks-ok" title="Enviada" aria-label="Enviada"></i>',
+        'delivered' => '<i class="fa-solid fa-check-double ec-ticks ec-ticks-ok" title="Entregue" aria-label="Entregue"></i>',
+        'read' => '<i class="fa-solid fa-check-double ec-ticks ec-ticks-lidas" title="Lida" aria-label="Lida"></i>',
+        'failed', 'unknown' => '<i class="fa-solid fa-exclamation ec-ticks ec-ticks-erro" title="Falhou" aria-label="Falhou"></i>',
+        default => '',
+    };
+};
+
+$avatarHtml = static function (string $titulo, string $foto, string $tamanho = 'h-11 w-11'): string {
+    $foto = trim($foto);
+    $classe = "flex {$tamanho} shrink-0 items-center justify-center rounded-full bg-slate-200 text-sm font-semibold text-slate-700 overflow-hidden";
+    if ($foto !== '' && preg_match('#^https://#i', $foto)) {
+        return '<span class="' . $classe . '"><img src="' . htmlspecialchars($foto, ENT_QUOTES) . '" alt="" class="h-full w-full object-cover" loading="lazy" referrerpolicy="no-referrer"></span>';
+    }
+    $letras = '';
+    $partes = preg_split('/\s+/u', trim($titulo)) ?: [];
+    foreach (array_slice($partes, 0, 2) as $parte) {
+        $letras .= mb_strtoupper(mb_substr($parte, 0, 1));
+    }
+    if ($letras === '') {
+        $letras = '?';
+    }
+    return '<span class="' . $classe . '">' . htmlspecialchars($letras) . '</span>';
+};
 ?>
 
 <style <?= \App\Core\CspPolitica::attrNonce() ?>>
@@ -110,10 +144,32 @@ $nomeContato = $chatAberto
     background: #d9fdd3;
 }
 .ec-bolha {
-    max-width: min(85%, 28rem);
+    width: fit-content;
+    max-width: min(78%, 26rem);
+    border-radius: 0.75rem;
+}
+.ec-bolha-entrada {
+    border-top-left-radius: 0.25rem;
+}
+.ec-bolha-saida {
+    border-top-right-radius: 0.25rem;
 }
 .ec-meta-hora {
     font-size: 0.65rem;
+    line-height: 1;
+    opacity: 0.85;
+}
+.ec-ticks {
+    font-size: 0.72rem;
+    margin-left: 0.15rem;
+}
+.ec-ticks-ok { color: #667781; }
+.ec-ticks-lidas { color: #53bdeb; }
+.ec-ticks-erro { color: #e53935; }
+#ec-historico {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
 }
 @media (min-width: 768px) {
     #ec-lista {
@@ -226,14 +282,15 @@ $nomeContato = $chatAberto
                         $ativa = $idConversa === $selecionada;
                         [$textoEstado, $classeEstado] = $rotuloEstado((string) $conversa['estado']);
                         $canal = str_starts_with((string) $conversa['numero_meta'], 'qr:') ? 'WhatsApp Web (uazapi)' : 'WhatsApp oficial';
-                        $tituloLista = (string) $conversa['contato'];
+                        $telLista = (string) $conversa['contato'];
+                        $infoContato = $ecContatos[$telLista] ?? [];
+                        $tituloLista = (string) (($infoContato['nome'] ?? '') !== '' ? $infoContato['nome'] : $telLista);
+                        $fotoLista = (string) ($infoContato['foto'] ?? '');
                         ?>
                         <li>
                             <a href="<?= URL ?>/admin/educaconnect?conversa=<?= $idConversa ?>"
                                class="flex items-center gap-3 px-4 py-3 hover:bg-gray-50 transition-colors <?= $ativa ? 'bg-gray-100' : '' ?>">
-                                <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-slate-200 text-sm font-semibold text-slate-700">
-                                    <?= htmlspecialchars($iniciais($tituloLista)) ?>
-                                </span>
+                                <?= $avatarHtml($tituloLista, $fotoLista) ?>
                                 <div class="min-w-0 flex-1">
                                     <div class="flex items-center justify-between gap-2">
                                         <p class="text-sm font-semibold text-gray-900 truncate"><?= htmlspecialchars($tituloLista) ?></p>
@@ -281,9 +338,7 @@ $nomeContato = $chatAberto
                        aria-label="Voltar para conversas">
                         <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
                     </a>
-                    <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-300 text-sm font-semibold text-slate-800">
-                        <?= htmlspecialchars($iniciais($nomeContato)) ?>
-                    </span>
+                    <?= $avatarHtml($nomeContato, $fotoContatoAberto, 'h-10 w-10') ?>
                     <div class="min-w-0">
                         <p class="text-sm font-semibold text-gray-900 truncate"><?= htmlspecialchars($nomeContato) ?></p>
                         <p class="text-xs text-gray-500 truncate">
@@ -366,7 +421,7 @@ $nomeContato = $chatAberto
                     </div>
                 <?php endif; ?>
 
-                <div id="ec-historico" class="space-y-2">
+                <div id="ec-historico">
                     <?php if (!$mensagens): ?>
                         <div class="py-16 text-center text-sm text-gray-600">
                             Nenhuma mensagem nesta conversa ainda.
@@ -378,13 +433,18 @@ $nomeContato = $chatAberto
                                 $dados = [];
                             }
                             $corpo = (string) ($dados['body'] ?? '');
+                            $autorNome = trim((string) ($dados['autor_nome'] ?? ''));
                             $entrada = ($item['direcao'] ?? '') === 'entrada';
                             $tipo = (string) ($item['tipo'] ?? 'text');
                             $urlAnexo = URL . '/admin/educaconnect/anexo?id=' . (int) $item['id'];
                             $hora = $formatarHora($item['criada_em'] ?? null);
+                            $ticksHtml = $ticksEstadoMsg((string) ($item['estado'] ?? ''), $entrada);
                             ?>
                             <div class="flex <?= $entrada ? 'justify-start' : 'justify-end' ?>">
-                                <div class="ec-bolha rounded-lg px-3 py-2 shadow-sm <?= $entrada ? 'bg-white' : 'ec-bolha-saida' ?>">
+                                <div class="ec-bolha px-3 py-1.5 shadow-sm <?= $entrada ? 'bg-white ec-bolha-entrada' : 'ec-bolha-saida' ?>">
+                                    <?php if (!$entrada && $autorNome !== ''): ?>
+                                        <p class="text-xs font-semibold text-teal-700 mb-0.5"><?= htmlspecialchars($autorNome) ?></p>
+                                    <?php endif; ?>
                                     <?php if ($tipo === 'image'): ?>
                                         <a href="<?= htmlspecialchars($urlAnexo) ?>" target="_blank" rel="noopener" class="block">
                                             <img src="<?= htmlspecialchars($urlAnexo) ?>" alt="Imagem enviada"
@@ -414,9 +474,9 @@ $nomeContato = $chatAberto
                                         <p class="text-sm text-gray-900 whitespace-pre-wrap break-words"><?= htmlspecialchars($corpo !== '' ? $corpo : (string) $tipo) ?></p>
                                     <?php endif; ?>
 
-                                    <div class="ec-meta-hora mt-1 flex items-center justify-end gap-2 text-gray-500">
+                                    <div class="ec-meta-hora mt-0.5 flex items-center justify-end gap-1 text-gray-600">
                                         <?php if ($hora !== ''): ?><span><?= htmlspecialchars($hora) ?></span><?php endif; ?>
-                                        <span><?= htmlspecialchars((string) $item['estado']) ?></span>
+                                        <?php if ($ticksHtml !== ''): ?><?= $ticksHtml ?><?php endif; ?>
                                     </div>
                                 </div>
                             </div>
@@ -726,24 +786,43 @@ $nomeContato = $chatAberto
         } catch { /* A próxima reconexão ou consulta recupera a lista. */ }
         finally { ocupado = false; if (repetir) { repetir = false; atualizar(); } }
     }
+    let comWebsocket = false;
     async function conectar() {
         if (encerrado) return;
         try {
             const resposta = await fetch(urlTempoReal, { cache: 'no-store' });
             const acesso = await resposta.json();
-            if (!acesso.ticket) return;
+            if (!acesso.ticket || !acesso.url) return;
             socket = new WebSocket(acesso.url);
-            socket.onopen = () => socket.send(acesso.ticket);
+            socket.onopen = () => {
+                comWebsocket = true;
+                socket.send(acesso.ticket);
+            };
             socket.onmessage = atualizar;
-            socket.onclose = () => { if (!encerrado) timer = setTimeout(conectar, 3000); };
-        } catch { if (!encerrado) timer = setTimeout(conectar, 5000); }
+            socket.onclose = () => {
+                comWebsocket = false;
+                if (!encerrado) timer = setTimeout(conectar, 3000);
+            };
+        } catch {
+            comWebsocket = false;
+            if (!encerrado) timer = setTimeout(conectar, 5000);
+        }
     }
     conectar();
-    const consulta = setInterval(() => { if (!document.hidden) atualizar(); }, 30000);
+    // Sem WS (caso comum): atualiza sozinho a cada 3s. Com WS: só backup a cada 20s.
+    const consulta = setInterval(() => {
+        if (document.hidden) return;
+        if (comWebsocket) return;
+        atualizar();
+    }, 3000);
+    const consultaReserva = setInterval(() => {
+        if (!document.hidden && comWebsocket) atualizar();
+    }, 20000);
     window.addEventListener('pagehide', () => {
         encerrado = true;
         clearTimeout(timer);
         clearInterval(consulta);
+        clearInterval(consultaReserva);
         socket?.close();
         stream?.getTracks().forEach((t) => t.stop());
     });

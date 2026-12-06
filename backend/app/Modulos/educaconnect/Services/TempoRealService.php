@@ -10,7 +10,9 @@ final class TempoRealService
     {
         $segredo = IntegracaoMetaService::variavel('EDUCACONNECT_WS_SEGREDO');
         $url = IntegracaoMetaService::variavel('EDUCACONNECT_WS_URL');
-        if (strlen($segredo)<32 || !str_starts_with($url,'wss://')) return [];
+        if (strlen($segredo) < 32 || (!str_starts_with($url, 'wss://') && !str_starts_with($url, 'ws://'))) {
+            return [];
+        }
         $equipes = $pdo->prepare('SELECT departamento_id FROM ec_equipe WHERE usuario_id=?');
         $equipes->execute([$usuario]);
         $json = json_encode(['escola'=>$escola,'usuario'=>$usuario,'departamentos'=>array_map('intval',$equipes->fetchAll(PDO::FETCH_COLUMN)),

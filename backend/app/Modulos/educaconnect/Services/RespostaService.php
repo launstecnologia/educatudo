@@ -8,8 +8,69 @@ use App\Core\Database;
 
 final class RespostaService
 {
+    public const CONFIG_PREFIXO_ATENDENTE = 'educaconnect_prefixo_atendente';
+
     public function __construct(private PDO $tenant)
     {
+    }
+
+    public static function prefixoAtendenteAtivo(PDO $pdo): bool
+    {
+        $consulta = $pdo->prepare('SELECT config_value FROM config_layout WHERE config_key=:chave LIMIT 1');
+        $consulta->execute(['chave' => self::CONFIG_PREFIXO_ATENDENTE]);
+        return (string) $consulta->fetchColumn() === '1';
+    }
+
+    public static function salvarPrefixoAtendente(PDO $pdo, bool $ativo): void
+    {
+        $pdo->prepare(
+            'INSERT INTO config_layout (config_key, config_value) VALUES (:chave, :valor)
+             ON DUPLICATE KEY UPDATE config_value=VALUES(config_value)'
+        )->execute([
+            'chave' => self::CONFIG_PREFIXO_ATENDENTE,
+            'valor' => $ativo ? '1' : '0',
+        ]);
+    }
+
+    /** Primeiro nome do atendente para assinatura no WhatsApp. */
+    public function nomeAtendente(int $usuarioId): string
+    {
+        if ($usuarioId < 1) {
+            return '';
+        }
+        $consulta = $this->tenant->prepare('SELECT nome FROM usuarios WHERE id=? AND ativo=1 LIMIT 1');
+        $consulta->execute([$usuarioId]);
+        $nome = trim((string) $consulta->fetchColumn());
+        if ($nome === '') {
+            return '';
+        }
+        $partes = preg_split('/\s+/u', $nome) ?: [];
+        $primeiro = trim((string) ($partes[0] ?? ''));
+        if ($primeiro === '' || mb_strlen($primeiro) > 40) {
+            return '';
+        }
+        return $primeiro;
+    }
+
+    /** Texto enviado ao WhatsApp (com prefixo *Nome:* se a opção estiver ativa). */
+    public function textoParaEnvio(array $conteudo): string
+    {
+        $corpo = (string) ($conteudo['body'] ?? '');
+        if ($corpo === '' || !self::prefixoAtendenteAtivo($this->tenant)) {
+            return $corpo;
+        }
+        $nome = trim((string) ($conteudo['autor_nome'] ?? ''));
+        if ($nome === '') {
+            $nome = $this->nomeAtendente((int) ($conteudo['autor'] ?? 0));
+        }
+        if ($nome === '') {
+            return $corpo;
+        }
+        $prefixo = '*' . $nome . ':*';
+        if (str_starts_with($corpo, $prefixo)) {
+            return $corpo;
+        }
+        return $prefixo . "\n" . $corpo;
     }
 
     public function assumir(int $conversa, int $usuario): bool
@@ -99,7 +160,11 @@ final class RespostaService
                 return null;
             }
 
-            $dados = ['body' => $texto, 'autor' => $usuario];
+            $dados = [
+                'body' => $texto,
+                'autor' => $usuario,
+                'autor_nome' => $this->nomeAtendente($usuario),
+            ];
             $this->tenant->prepare(
                 "INSERT INTO ec_mensagens (conversa_id,numero_meta,chave_cliente,direcao,tipo,conteudo,estado,criada_em)
                  VALUES (?,?,?,'saida','text',?,'queued',UTC_TIMESTAMP())
@@ -128,7 +193,11 @@ final class RespostaService
             WHERE c.id=? AND c.atendente_id=?
               AND (c.numero_meta LIKE 'qr:%' OR c.ultima_entrada>UTC_TIMESTAMP()-INTERVAL 24 HOUR)
             ON DUPLICATE KEY UPDATE id=ec_mensagens.id");
-        $dados = ['body'=>$texto,'autor'=>$usuario] + ($anexo ?? []);
+        $dados = [
+            'body' => $texto,
+            'autor' => $usuario,
+            'autor_nome' => $this->nomeAtendente($usuario),
+        ] + ($anexo ?? []);
         $comando->execute([$chave,$anexo['tipo'] ?? 'text',json_encode($dados, JSON_THROW_ON_ERROR),$id,$usuario]);
         if ($comando->rowCount() > 0) {
             return true;
@@ -229,7 +298,13 @@ final class RespostaService
                     ? $meta->enviarMidia($numero,$token,$msg['contato'],$conteudo,(string) $msg['id'])
                     : ['estado'=>'failed','id'=>null];
             } else {
-                $resultado = $meta->enviarTexto($numero, $token, $msg['contato'], $conteudo['body'], (string) $msg['id']);
+                $resultado = $meta->enviarTexto(
+                    $numero,
+                    $token,
+                    $msg['contato'],
+                    $this->textoParaEnvio($conteudo),
+                    (string) $msg['id']
+                );
             }
             $this->tenant->prepare("UPDATE ec_mensagens SET estado=?, id_meta=? WHERE id=? AND estado='sending'")->execute([$resultado['estado'], $resultado['id'], $msg['id']]);
         }

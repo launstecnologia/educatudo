@@ -8,6 +8,7 @@ $router->post('/admin/educaconnect/assumir', 'Modulos/educaconnect/AtendimentoCo
 $router->post('/admin/educaconnect/enviar', 'Modulos/educaconnect/AtendimentoController@enviar');
 $router->post('/admin/educaconnect/iniciar', 'Modulos/educaconnect/AtendimentoController@iniciar');
 $router->post('/admin/educaconnect/configuracao/equipe', 'Modulos/educaconnect/AtendimentoController@equipe');
+$router->post('/admin/educaconnect/configuracao/preferencias', 'Modulos/educaconnect/AtendimentoController@salvarPreferencias');
 $router->post('/admin/educaconnect/configuracao/desconectar', 'Modulos/educaconnect/AtendimentoController@desconectar');
 $router->post('/admin/educaconnect/configuracao/assinar', 'Modulos/educaconnect/AtendimentoController@assinar');
 $router->post('/admin/educaconnect/configuracao/qr', 'Modulos/educaconnect/AtendimentoController@parearTeste');

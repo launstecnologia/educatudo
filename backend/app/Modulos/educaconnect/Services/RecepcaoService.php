@@ -92,6 +92,30 @@ final class RecepcaoService
         }
     }
 
+    /** Atualiza recibo de saída (enviado/entregue/lido) sem exigir a mensagem ainda existir. */
+    public static function atualizarStatusSaida(PDO $pdo, string $numero, string $idMeta, string $estado): bool
+    {
+        if (!in_array($estado, ['sent', 'delivered', 'read', 'failed'], true) || $idMeta === '' || strlen($idMeta) > 255) {
+            return false;
+        }
+        // accepted/sent → delivered → read (não regride).
+        $sql = "UPDATE ec_mensagens SET estado=?
+                WHERE numero_meta=? AND id_meta=? AND direcao='saida'
+                  AND estado <> 'read'
+                  AND (estado <> 'delivered' OR ?='read')
+                  AND (estado <> 'failed' OR ? IN ('delivered','read'))
+                  AND (estado NOT IN ('accepted','sent') OR ? IN ('sent','delivered','read','failed'))";
+        $comando = $pdo->prepare($sql);
+        $comando->execute([$estado, $numero, $idMeta, $estado, $estado, $estado]);
+        if ($comando->rowCount() > 0 && in_array($estado, ['failed', 'delivered', 'read'], true)) {
+            $pdo->prepare(
+                "UPDATE ec_reservas r JOIN ec_mensagens m ON m.id=r.mensagem_id SET r.estado=IF(m.estado='failed','liberado','observado')
+                 WHERE m.numero_meta=? AND m.id_meta=? AND m.estado IN ('failed','delivered','read') AND r.estado<>'conciliado'"
+            )->execute([$numero, $idMeta]);
+        }
+        return $comando->rowCount() > 0;
+    }
+
     private static function receberStatus(PDO $pdo, string $numero, array $evento): void
     {
         $estado = $evento['status'] ?? '';
@@ -103,17 +127,12 @@ final class RecepcaoService
             $reconciliar = $pdo->prepare("UPDATE ec_mensagens SET id_meta=? WHERE id=? AND numero_meta=? AND id_meta IS NULL AND direcao='saida' AND estado IN ('sending','unknown')");
             $reconciliar->execute([$evento['id'], $referencia, $numero]);
         }
-        $sql = "UPDATE ec_mensagens SET estado=? WHERE numero_meta=? AND id_meta=? AND direcao='saida' AND estado <> 'read' AND (estado <> 'delivered' OR ?='read') AND (estado <> 'failed' OR ? IN ('delivered','read'))";
-        $pdo->prepare($sql)->execute([$estado, $numero, $evento['id'], $estado, $estado]);
-        if (in_array($estado,['failed','delivered','read'],true)) {
-            $financeiro = $pdo->prepare("UPDATE ec_reservas r JOIN ec_mensagens m ON m.id=r.mensagem_id SET r.estado=IF(m.estado='failed','liberado','observado')
-                WHERE m.numero_meta=? AND m.id_meta=? AND m.estado IN ('failed','delivered','read') AND r.estado<>'conciliado'");
-            $financeiro->execute([$numero,$evento['id']]);
-        }
-        $consulta = $pdo->prepare('SELECT 1 FROM ec_mensagens WHERE numero_meta=? AND id_meta=?');
-        $consulta->execute([$numero, $evento['id']]);
-        if (!$consulta->fetchColumn()) {
-            throw new \RuntimeException('Status aguarda reconciliação.');
+        if (!self::atualizarStatusSaida($pdo, $numero, (string) $evento['id'], $estado)) {
+            $consulta = $pdo->prepare('SELECT 1 FROM ec_mensagens WHERE numero_meta=? AND id_meta=?');
+            $consulta->execute([$numero, $evento['id']]);
+            if (!$consulta->fetchColumn()) {
+                throw new \RuntimeException('Status aguarda reconciliação.');
+            }
         }
     }
 }

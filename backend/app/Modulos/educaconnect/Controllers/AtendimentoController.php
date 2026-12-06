@@ -35,18 +35,34 @@ final class AtendimentoController extends AdminBaseController
         $mensagens = $this->db->fetchAll('SELECT m.id,m.tipo,m.direcao,m.conteudo,m.estado,m.criada_em FROM ec_mensagens m JOIN ec_conversas c ON c.id=m.conversa_id JOIN ec_equipe e ON e.departamento_id=c.departamento_id WHERE c.id=:conversa AND e.usuario_id=:usuario AND (:primeira=1 OR m.id<:antes) ORDER BY m.id DESC LIMIT 101', ['primeira' => (int) ($antes === 0), 'antes' => $antes, 'conversa' => $selecionada, 'usuario' => $usuarioId]);
         $atendimento = $selecionada ? $this->db->fetch('SELECT c.departamento_id,c.versao,c.estado,c.atendente_id,c.numero_meta,c.contato,d.nome AS departamento,ct.nome,ct.mercado,ct.usuario_vinculado FROM ec_conversas c JOIN ec_departamentos d ON d.id=c.departamento_id LEFT JOIN ec_contatos ct ON ct.telefone=c.contato JOIN ec_equipe e ON e.departamento_id=c.departamento_id WHERE c.id=? AND e.usuario_id=?', [$selecionada, $usuarioId]) : null;
         $destinos = $atendimento ? $this->db->fetchAll('SELECT id,nome FROM ec_departamentos WHERE id<>? ORDER BY nome', [$atendimento['departamento_id']]) : [];
-        $canalOk = CanalQrTesteService::daEscola((int) TENANT_ID) !== null;
+        $canal = CanalQrTesteService::daEscola((int) TENANT_ID);
+        $listaConversas = array_slice($conversas, 0, 100);
+        $telefones = array_column($listaConversas, 'contato');
+        if ($atendimento && !empty($atendimento['contato'])) {
+            $telefones[] = (string) $atendimento['contato'];
+        }
+        $contatosMapa = $this->mapaContatosWhatsapp($telefones, $canal);
+        if ($atendimento) {
+            $tel = (string) ($atendimento['contato'] ?? '');
+            if ($tel !== '' && empty($atendimento['nome']) && !empty($contatosMapa[$tel]['nome'])) {
+                $atendimento['nome'] = $contatosMapa[$tel]['nome'];
+            }
+            if ($tel !== '' && !empty($contatosMapa[$tel]['foto'])) {
+                $atendimento['foto_url'] = $contatosMapa[$tel]['foto'];
+            }
+        }
         $totalConversas = (int) ($this->db->fetch('SELECT COUNT(*) AS total FROM ec_conversas')['total'] ?? 0);
         $this->tela('index', [
             'atendimento' => $atendimento,
             'destinos' => $destinos,
             'maisConversas' => count($conversas) > 100,
-            'conversas' => array_slice($conversas, 0, 100),
+            'conversas' => $listaConversas,
             'selecionada' => $selecionada,
             'maisAntigas' => count($mensagens) > 100,
             'mensagens' => array_reverse(array_slice($mensagens, 0, 100)),
-            'ec_canal_ok' => $canalOk,
+            'ec_canal_ok' => $canal !== null,
             'ec_total_conversas' => $totalConversas,
+            'ec_contatos' => $contatosMapa,
         ]);
     }
 
@@ -107,7 +123,21 @@ final class AtendimentoController extends AdminBaseController
             'zapi_webhook_url' => $webhookUrl,
             'zapi_webhook_https' => $webhookHttps,
             'zapi_webhook_pronto' => $webhookPronto,
+            'prefixo_atendente' => RespostaService::prefixoAtendenteAtivo($this->db->getPdo()),
         ]);
+    }
+
+    public function salvarPreferencias(): void
+    {
+        if (!$this->mutacao('configurar')) {
+            return;
+        }
+        RespostaService::salvarPrefixoAtendente(
+            $this->db->getPdo(),
+            !empty($_POST['prefixo_atendente'])
+        );
+        $this->setFlashMessage('Preferências de atendimento salvas.', 'success');
+        $this->redirect('/admin/educaconnect/configuracao');
     }
 
     public function salvarZapi(): void
@@ -463,6 +493,84 @@ final class AtendimentoController extends AdminBaseController
             throw $e;
         }
         $this->redirect('/admin/educaconnect/configuracao');
+    }
+
+    /**
+     * @param list<string> $telefones
+     * @return array<string, array{nome:?string,foto:?string}>
+     */
+    private function mapaContatosWhatsapp(array $telefones, ?CanalQrTesteService $canal): array
+    {
+        $mapa = [];
+        $limpos = [];
+        foreach ($telefones as $telefone) {
+            $digitos = preg_replace('/\D+/', '', (string) $telefone) ?? '';
+            if (strlen($digitos) >= 10 && strlen($digitos) <= 15) {
+                $limpos[$digitos] = true;
+            }
+        }
+        $limpos = array_keys($limpos);
+        if ($limpos === []) {
+            return [];
+        }
+
+        $temFoto = $this->temColunaFotoContato();
+        $pholders = implode(',', array_fill(0, count($limpos), '?'));
+        $sql = $temFoto
+            ? "SELECT telefone,nome,foto_url,foto_em FROM ec_contatos WHERE telefone IN ($pholders)"
+            : "SELECT telefone,nome FROM ec_contatos WHERE telefone IN ($pholders)";
+        $consulta = $this->db->getPdo()->prepare($sql);
+        $consulta->execute($limpos);
+        $fotoEm = [];
+        foreach ($consulta->fetchAll(\PDO::FETCH_ASSOC) as $row) {
+            $tel = (string) $row['telefone'];
+            $mapa[$tel] = [
+                'nome' => trim((string) ($row['nome'] ?? '')) ?: null,
+                'foto' => $temFoto ? (trim((string) ($row['foto_url'] ?? '')) ?: null) : null,
+            ];
+            $fotoEm[$tel] = $temFoto ? (string) ($row['foto_em'] ?? '') : '';
+        }
+
+        // Sem coluna de cache (migration), não consulta a uazapi a cada polling.
+        if (!$canal || !$temFoto) {
+            return $mapa;
+        }
+
+        $agora = time();
+        foreach ($limpos as $tel) {
+            $atual = $mapa[$tel] ?? ['nome' => null, 'foto' => null];
+            $ts = !empty($fotoEm[$tel]) ? strtotime($fotoEm[$tel] . ' UTC') : false;
+            // Evita bater na uazapi a cada polling: só consulta de novo após 24h.
+            if (is_int($ts) && ($agora - $ts) < 86400) {
+                continue;
+            }
+            $detalhe = $canal->detalhesContato($tel);
+            $nome = $detalhe['nome'] ?? $atual['nome'] ?? $tel;
+            $foto = $detalhe['foto'] ?? $atual['foto'];
+            $mapa[$tel] = ['nome' => $nome, 'foto' => $foto];
+            $this->db->getPdo()->prepare(
+                'INSERT INTO ec_contatos (telefone,nome,mercado,foto_url,foto_em) VALUES (?,?,?,?,UTC_TIMESTAMP())
+                 ON DUPLICATE KEY UPDATE
+                   nome=IF(nome=? OR nome=\'\', VALUES(nome), nome),
+                   foto_url=VALUES(foto_url), foto_em=UTC_TIMESTAMP()'
+            )->execute([$tel, $nome, 'BR', $foto, $tel]);
+        }
+
+        return $mapa;
+    }
+
+    private function temColunaFotoContato(): bool
+    {
+        static $cache = null;
+        if ($cache !== null) {
+            return $cache;
+        }
+        try {
+            $cache = (bool) $this->db->getPdo()->query("SHOW COLUMNS FROM ec_contatos LIKE 'foto_url'")->fetch(\PDO::FETCH_ASSOC);
+        } catch (\Throwable $e) {
+            $cache = false;
+        }
+        return $cache;
     }
 
     /**

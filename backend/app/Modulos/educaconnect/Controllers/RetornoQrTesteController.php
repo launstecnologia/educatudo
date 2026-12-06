@@ -6,6 +6,8 @@ use App\Core\Database;
 use App\Core\DatabaseManager;
 use App\Modulos\EducaConnect\Services\CanalQrTesteService;
 use App\Modulos\EducaConnect\Services\RecepcaoService;
+use App\Modulos\EducaConnect\Services\TempoRealService;
+use PDO;
 
 final class RetornoQrTesteController
 {
@@ -40,24 +42,42 @@ final class RetornoQrTesteController
             return;
         }
 
+        $pdo = $this->pdoTenantAtivo($canal->escolaId());
+        if (!$pdo) {
+            http_response_code(403);
+            return;
+        }
+
         $mensagem = $canal->mensagemRecebida($evento);
         if ($mensagem) {
-            $escola = $canal->escolaId();
-            $master = Database::createMasterPdo();
-            $ativa = $master->prepare('SELECT id FROM escolas WHERE id=:id AND ativo=1');
-            $ativa->execute(['id' => $escola]);
-            if (!$ativa->fetchColumn()) {
-                http_response_code(403);
-                return;
-            }
-            $pdo = (new DatabaseManager($master))->getConnectionForTenant($escola)->getPdo();
-            if ((string) $pdo->query("SELECT config_value FROM config_layout WHERE config_key='module_educaconnect'")->fetchColumn() !== '1') {
-                http_response_code(403);
-                return;
-            }
             RecepcaoService::receberMensagem($pdo, $canal->identificador(), $mensagem);
-            \App\Modulos\EducaConnect\Services\TempoRealService::publicar($pdo, $escola, $canal->identificador(), $mensagem['id']);
+            TempoRealService::publicar($pdo, $canal->escolaId(), $canal->identificador(), $mensagem['id']);
         }
+
+        foreach ($canal->atualizacoesStatus($evento) as $status) {
+            if (RecepcaoService::atualizarStatusSaida($pdo, $canal->identificador(), $status['id'], $status['status'])) {
+                TempoRealService::publicar($pdo, $canal->escolaId(), $canal->identificador(), $status['id']);
+            }
+        }
+
         http_response_code(204);
+    }
+
+    private function pdoTenantAtivo(int $escola): ?PDO
+    {
+        if ($escola < 1) {
+            return null;
+        }
+        $master = Database::createMasterPdo();
+        $ativa = $master->prepare('SELECT id FROM escolas WHERE id=:id AND ativo=1');
+        $ativa->execute(['id' => $escola]);
+        if (!$ativa->fetchColumn()) {
+            return null;
+        }
+        $pdo = (new DatabaseManager($master))->getConnectionForTenant($escola)->getPdo();
+        if ((string) $pdo->query("SELECT config_value FROM config_layout WHERE config_key='module_educaconnect'")->fetchColumn() !== '1') {
+            return null;
+        }
+        return $pdo;
     }
 }

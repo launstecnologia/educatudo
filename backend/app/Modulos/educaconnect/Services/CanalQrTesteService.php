@@ -429,6 +429,68 @@ final class CanalQrTesteService implements EnvioMetaInterface
         return ['id' => $id, 'from' => $telefone, 'timestamp' => $momento, 'type' => 'text', 'text' => ['body' => $texto]];
     }
 
+    /**
+     * Recibos de entrega/leitura (EventType messages_update).
+     *
+     * @return list<array{id:string,status:string}>
+     * @see https://docs.uazapi.com/reference/webhooks/messages_update.md
+     */
+    public function atualizacoesStatus(array $evento): array
+    {
+        if (($evento['EventType'] ?? '') !== 'messages_update') {
+            return [];
+        }
+        $bloco = is_array($evento['event'] ?? null) ? $evento['event'] : [];
+        $ids = $bloco['MessageIDs'] ?? [];
+        if (!is_array($ids) || $ids === []) {
+            return [];
+        }
+
+        $estadoBruto = (string) ($evento['state'] ?? $bloco['Type'] ?? $bloco['state'] ?? '');
+        if (($evento['type'] ?? '') === 'GroupReceipts' || ($bloco['Type'] ?? '') === 'GroupReceipts') {
+            $estadoBruto = '';
+            foreach (($bloco['Receipts'] ?? []) as $recibo) {
+                if (!is_array($recibo)) {
+                    continue;
+                }
+                $candidato = (string) ($recibo['state'] ?? '');
+                if (self::normalizarEstadoRecibo($candidato) === 'read') {
+                    $estadoBruto = 'Read';
+                    break;
+                }
+                if (self::normalizarEstadoRecibo($candidato) === 'delivered' && $estadoBruto !== 'Read') {
+                    $estadoBruto = 'Delivered';
+                }
+            }
+        }
+
+        $estado = self::normalizarEstadoRecibo($estadoBruto);
+        if ($estado === null) {
+            return [];
+        }
+
+        $lista = [];
+        foreach ($ids as $id) {
+            $id = (string) $id;
+            if ($id === '' || strlen($id) > 255) {
+                continue;
+            }
+            $lista[] = ['id' => $id, 'status' => $estado];
+        }
+        return $lista;
+    }
+
+    private static function normalizarEstadoRecibo(string $estado): ?string
+    {
+        return match (strtolower(trim($estado))) {
+            'sent' => 'sent',
+            'delivered' => 'delivered',
+            'read', 'played' => 'read',
+            'failed' => 'failed',
+            default => null,
+        };
+    }
+
     public function enviarTexto(string $numero, string $token, string $destino, string $texto, string $referencia): array
     {
         if ($numero !== $this->identificador()) {
@@ -448,6 +510,37 @@ final class CanalQrTesteService implements EnvioMetaInterface
         }
         $id = $resposta['messageid'] ?? $resposta['id'] ?? $resposta['message']['messageid'] ?? $resposta['message']['id'] ?? null;
         return ['estado' => is_string($id) && $id !== '' ? 'accepted' : 'unknown', 'id' => $id];
+    }
+
+    /**
+     * Nome e foto do contato via uazapi.
+     *
+     * @return array{nome:?string,foto:?string}
+     * @see https://docs.uazapi.com/endpoint/post/chat~details
+     */
+    public function detalhesContato(string $telefone): array
+    {
+        $telefone = preg_replace('/\D+/', '', $telefone) ?? '';
+        if (strlen($telefone) < 10 || strlen($telefone) > 15) {
+            return ['nome' => null, 'foto' => null];
+        }
+        try {
+            $resposta = $this->requisitar('POST', '/chat/details', [
+                'number' => $telefone,
+                'preview' => true,
+            ]);
+        } catch (RuntimeException $erro) {
+            return ['nome' => null, 'foto' => null];
+        }
+        $nome = trim((string) ($resposta['name'] ?? $resposta['wa_name'] ?? $resposta['wa_contactName'] ?? ''));
+        $foto = trim((string) ($resposta['imagePreview'] ?? $resposta['image'] ?? ''));
+        if ($foto !== '' && !preg_match('#^https://#i', $foto)) {
+            $foto = '';
+        }
+        return [
+            'nome' => $nome !== '' ? mb_substr($nome, 0, 160) : null,
+            'foto' => $foto !== '' ? $foto : null,
+        ];
     }
 
     private static function baseUrlValida(string $url): bool
