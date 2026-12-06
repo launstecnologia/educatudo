@@ -43,7 +43,7 @@ final class MensagemService
             'hora' => $hora,
             'data' => $data,
             'anexo' => in_array($tipo, ['image', 'audio', 'video', 'document'], true)
-                ? (URL . '/admin/educaconnect/anexo?id=' . (int) ($item['id'] ?? 0))
+                ? MidiaService::urlAnexo($tipo, (int) ($item['id'] ?? 0), (string) ($dados['mime'] ?? ''))
                 : null,
         ];
     }

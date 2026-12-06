@@ -15,6 +15,9 @@ final class MidiaService
         'audio/mpeg' => 'audio',
         'audio/ogg' => 'audio',
         'audio/webm' => 'audio',
+        'audio/mp4' => 'audio',
+        'audio/aac' => 'audio',
+        'audio/x-m4a' => 'audio',
         // Chrome costuma classificar gravação só de áudio como video/webm
         'video/webm' => 'audio',
         'video/mp4' => 'video',
@@ -25,6 +28,9 @@ final class MidiaService
         $tamanho = is_file($arquivo) ? filesize($arquivo) : 0;
         if (!$tamanho || $tamanho > self::LIMITE) throw new RuntimeException('O anexo deve ter até 5 MiB.');
         $mime = (new \finfo(FILEINFO_MIME_TYPE))->file($arquivo);
+        if ($mime === 'audio/x-m4a') {
+            $mime = 'audio/mp4';
+        }
         if (!isset(self::TIPOS[$mime])) throw new RuntimeException('Formato do anexo não permitido.');
         return [$mime,self::TIPOS[$mime]];
     }
@@ -48,6 +54,20 @@ final class MidiaService
             if (is_file($temporario)) unlink($temporario);
         }
         return ['chave'=>$chave,'mime'=>$mime,'tipo'=>$tipo];
+    }
+
+    public static function urlAnexo(string $tipo, int $id, string $mime = ''): string
+    {
+        if ($tipo !== 'audio') {
+            return URL . '/admin/educaconnect/anexo?id=' . $id;
+        }
+        $extensao = 'm4a';
+        if ($mime === 'audio/mpeg') {
+            $extensao = 'mp3';
+        } elseif ($mime === 'audio/aac') {
+            $extensao = 'aac';
+        }
+        return URL . '/admin/educaconnect/anexo/' . $id . '.' . $extensao;
     }
 
     public static function ler(array $config, string $chave): string

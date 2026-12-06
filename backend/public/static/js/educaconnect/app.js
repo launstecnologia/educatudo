@@ -131,7 +131,7 @@
         if (tipo === 'image' && anexo) {
             midia = `<a href="${escapar(anexo)}" target="_blank" rel="noopener" class="block"><img src="${escapar(anexo)}" alt="Imagem" class="max-h-64 rounded-md object-contain bg-black/5"></a>`;
         } else if (tipo === 'audio' && anexo) {
-            midia = `<audio controls preload="metadata" class="w-56 max-w-full"><source src="${escapar(anexo)}"></audio>`;
+            midia = `<audio controls preload="metadata" class="w-56 max-w-full" src="${escapar(anexo)}"></audio>`;
         } else if (tipo === 'video' && anexo) {
             midia = `<video controls preload="metadata" class="max-h-64 rounded-md bg-black max-w-full"><source src="${escapar(anexo)}"></video>`;
         } else if (tipo === 'document' && anexo) {
@@ -256,6 +256,7 @@
                 if (cfg.conversaId) localStorage.removeItem(chaveRascunho());
                 if (json.mensagem) inserirMensagem(json.mensagem, true);
                 else await atualizar(true);
+                acompanharEnvio();
             }
         } catch (e) {
             statusMidia(e.message || 'Falha no envio.', true);
@@ -324,6 +325,7 @@
             statusMidia('');
             if (json.mensagem) inserirMensagem(json.mensagem, true);
             else await atualizar(true);
+            acompanharEnvio();
         } catch (e) {
             statusMidia(e.message || 'Falha no envio.', true);
         } finally {
@@ -358,7 +360,7 @@
             btnMic.classList.remove('bg-red-100', 'text-red-700');
             btnMic.innerHTML = '<i class="fa-solid fa-microphone text-lg" aria-hidden="true"></i>';
             await pararGravacao();
-            const tipo = recorder?.mimeType || 'audio/webm';
+            const tipo = recorder?.mimeType || 'audio/mp4';
             const blob = new Blob(chunks, { type: tipo });
             chunks = [];
             recorder = null;
@@ -367,8 +369,9 @@
                 statusMidia('Gravação vazia.', true);
                 return;
             }
-            const ext = tipo.includes('ogg') ? 'ogg' : 'webm';
-            await enviarAnexo(new File([blob], 'audio.' + ext, { type: tipo.split(';')[0] }), { ptt: true });
+            const base = tipo.split(';')[0];
+            const ext = base.includes('ogg') ? 'ogg' : (base.includes('webm') ? 'webm' : 'm4a');
+            await enviarAnexo(new File([blob], 'audio.' + ext, { type: base }), { ptt: true });
             return;
         }
         if (!window.isSecureContext && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
@@ -377,7 +380,7 @@
         }
         try {
             stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-            const preferidos = ['audio/ogg;codecs=opus', 'audio/webm;codecs=opus', 'audio/webm'];
+            const preferidos = ['audio/mp4', 'audio/ogg;codecs=opus', 'audio/webm;codecs=opus', 'audio/webm'];
             const mime = preferidos.find((t) => window.MediaRecorder?.isTypeSupported?.(t)) || '';
             chunks = [];
             recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
@@ -451,8 +454,19 @@
         });
     }
 
+    function temStatusAberto() {
+        return !!document.querySelector('#ec-historico .ec-linha-saida:not([data-estado="read"]):not([data-estado="failed"])');
+    }
+
+    function acompanharEnvio() {
+        [400, 1200, 2500, 5000].forEach((ms) => {
+            setTimeout(() => { if (!encerrado) atualizar(false); }, ms);
+        });
+    }
+
     async function atualizar(forcarScroll = false) {
         if (encerrado || enviandoTexto || enviandoAnexo || document.hidden) return;
+        ligarRefs();
         if (ocupado) { repetir = true; return; }
         ocupado = true;
         try {
@@ -464,6 +478,9 @@
                 const ids = idsParaEstado();
                 if (ids) params.set('ids', ids);
             }
+            const cursorEntrada = sessionStorage.getItem('ec-entrada-cursor');
+            if (cursorEntrada === null) params.set('iniciar_entrada', '1');
+            else params.set('desde_entrada', cursorEntrada);
             const resposta = await fetch(cfg.urlSincronizar + '?' + params.toString(), {
                 cache: 'no-store',
                 credentials: 'same-origin',
@@ -476,6 +493,7 @@
             const manterFundo = forcarScroll || pertoDoFundo();
             (dados.mensagens || []).forEach((msg) => inserirMensagem(msg, false));
             (dados.estados || []).forEach((item) => atualizarEstado(item.id, item.estado));
+            window.ecAvisarEntradas?.(dados.entradas || [], cfg.conversaId, Number(dados.cursor_entrada ?? 0));
             if (manterFundo) rolarFundo(true);
         } catch { /* próxima rodada */ }
         finally {
@@ -546,6 +564,7 @@
         if (chat && json.htmlChat) chat.outerHTML = json.htmlChat;
         if (contato && json.htmlContato) contato.outerHTML = json.htmlContato;
         cfg.conversaId = Number(json.conversaId || 0);
+        if (cfg.conversaId > 0) window.ecSilenciarConversa?.(cfg.conversaId);
         cfg.aba = json.aba || cfg.aba || 'todos';
         cfg.podeEnviar = !!json.podeEnviar;
         shell?.setAttribute('data-conversa', String(cfg.conversaId));
@@ -704,9 +723,13 @@
     }
     conectar();
     const consulta = setInterval(() => {
-        if (document.hidden || comWebsocket) return;
+        if (document.hidden) return;
+        if (comWebsocket && !temStatusAberto()) return;
         atualizar();
-    }, 3000);
+    }, 2000);
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) atualizar();
+    });
     const consultaReserva = setInterval(() => {
         if (!document.hidden && comWebsocket) atualizar();
     }, 20000);

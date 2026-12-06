@@ -536,6 +536,8 @@ final class CanalQrTesteService implements EnvioMetaInterface
             'audio/mpeg' => 'audio',
             'audio/ogg' => 'audio',
             'audio/webm' => 'audio',
+            'audio/mp4' => 'audio',
+            'audio/aac' => 'audio',
             'video/webm' => 'audio',
             'video/mp4' => 'video',
         ];
@@ -551,7 +553,7 @@ final class CanalQrTesteService implements EnvioMetaInterface
             return ['estado' => 'failed', 'id' => null];
         }
         $tipoEnvio = $tipo;
-        if (!empty($dados['ptt']) && $tipo === 'audio') {
+        if (!empty($dados['ptt']) && $tipo === 'audio' && in_array($mime, ['audio/ogg', 'audio/webm', 'video/webm'], true)) {
             $tipoEnvio = 'ptt';
         }
         $corpo = [

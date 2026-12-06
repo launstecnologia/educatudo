@@ -202,4 +202,4 @@ window.EC_CFG = {
     usuarioId: <?= (int) $usuarioId ?>
 };
 </script>
-<script src="<?= URL ?>/static/js/educaconnect/app.js?v=4" <?= \App\Core\CspPolitica::attrNonce() ?> defer></script>
+<script src="<?= URL ?>/static/js/educaconnect/app.js?v=7" <?= \App\Core\CspPolitica::attrNonce() ?> defer></script>

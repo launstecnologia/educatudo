@@ -1,0 +1,165 @@
+(() => {
+    const cfg = window.EC_ALERTA || {};
+    if (!cfg.url) return;
+
+    const CHAVE = 'ec-entrada-cursor';
+    const AVISOS = 'ec-avisos';
+    let audio = null;
+    let consultando = false;
+
+    const estilo = document.createElement('style');
+    estilo.textContent = '@keyframes ec-sino{0%{transform:rotate(0)}20%{transform:rotate(16deg)}40%{transform:rotate(-14deg)}60%{transform:rotate(10deg)}80%{transform:rotate(-6deg)}100%{transform:rotate(0)}}.ec-sino-tocando{animation:ec-sino .7s ease;transform-origin:top center}';
+    document.head.appendChild(estilo);
+
+    function escapar(texto) {
+        return String(texto ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
+
+    function lerAvisos() {
+        try {
+            const lista = JSON.parse(sessionStorage.getItem(AVISOS) || '[]');
+            return Array.isArray(lista) ? lista : [];
+        } catch {
+            return [];
+        }
+    }
+
+    function pintar() {
+        const lista = lerAvisos();
+        const caixa = document.getElementById('notification-live-list');
+        const vazio = document.getElementById('notification-empty');
+        if (caixa) {
+            caixa.innerHTML = lista.map((item) => (
+                `<a href="${escapar(cfg.inbox)}?conversa=${Number(item.conversa)}" data-conversa="${Number(item.conversa)}" class="block p-4 border-b hover:bg-gray-50">` +
+                '<p class="text-sm font-medium text-gray-900">Nova mensagem</p>' +
+                `<p class="text-sm text-gray-700 mt-0.5">${escapar(item.nome)}</p>` +
+                `<p class="text-sm text-gray-500 mt-0.5 truncate">${escapar(item.texto)}</p>` +
+                `<p class="text-xs text-gray-400 mt-1">${escapar(item.hora)}</p>` +
+                '</a>'
+            )).join('');
+        }
+        if (vazio) vazio.classList.toggle('hidden', lista.length > 0);
+        const badge = document.getElementById('notification-unread-badge');
+        if (badge) {
+            const total = Number(badge.getAttribute('data-base') || 0) + lista.length;
+            badge.textContent = total > 99 ? '99+' : String(total);
+            badge.classList.toggle('hidden', total < 1);
+        }
+    }
+
+    function gravarAvisos(lista) {
+        const vistos = new Set();
+        const unicos = [];
+        lista.forEach((item) => {
+            const id = Number(item.id);
+            if (!id || vistos.has(id)) return;
+            vistos.add(id);
+            unicos.push(item);
+        });
+        sessionStorage.setItem(AVISOS, JSON.stringify(unicos.slice(0, 8)));
+        pintar();
+    }
+
+    function guardarCursor(cursor) {
+        const n = Number(cursor);
+        if (!Number.isFinite(n) || n < 0) return;
+        const salvo = sessionStorage.getItem(CHAVE);
+        if (salvo === null || n >= Number(salvo)) sessionStorage.setItem(CHAVE, String(n));
+    }
+
+    function contextoAudio() {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return null;
+        if (!audio) audio = new Ctx();
+        return audio;
+    }
+
+    function tocarSino() {
+        const ctx = contextoAudio();
+        if (!ctx) return;
+        if (ctx.state === 'suspended') ctx.resume();
+        const agora = ctx.currentTime;
+        [880, 1175].forEach((freq, i) => {
+            const osc = ctx.createOscillator();
+            const ganho = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.value = freq;
+            ganho.gain.setValueAtTime(0.0001, agora);
+            ganho.gain.exponentialRampToValueAtTime(0.07, agora + 0.02 + i * 0.13);
+            ganho.gain.exponentialRampToValueAtTime(0.0001, agora + 0.42 + i * 0.13);
+            osc.connect(ganho);
+            ganho.connect(ctx.destination);
+            osc.start(agora + i * 0.13);
+            osc.stop(agora + 0.48 + i * 0.13);
+        });
+        const icone = document.getElementById('notification-bell-icon');
+        if (!icone) return;
+        icone.classList.remove('ec-sino-tocando');
+        void icone.offsetWidth;
+        icone.classList.add('ec-sino-tocando');
+    }
+
+    window.ecSilenciarConversa = function (conversaId) {
+        const id = Number(conversaId || 0);
+        if (id < 1) return;
+        gravarAvisos(lerAvisos().filter((item) => Number(item.conversa) !== id));
+    };
+
+    window.ecAvisarEntradas = function (entradas, conversaAberta, cursor) {
+        guardarCursor(cursor);
+        const aberta = Number(conversaAberta || window.EC_CFG?.conversaId || 0);
+        const novas = (Array.isArray(entradas) ? entradas : []).filter((item) => Number(item.conversa) !== aberta);
+        if (novas.length === 0) {
+            pintar();
+            return;
+        }
+        const atuais = lerAvisos();
+        novas.forEach((item) => atuais.unshift(item));
+        gravarAvisos(atuais);
+        tocarSino();
+    };
+
+    document.getElementById('notification-live-list')?.addEventListener('click', (evento) => {
+        const link = evento.target.closest('[data-conversa]');
+        if (!link) return;
+        window.ecSilenciarConversa(link.getAttribute('data-conversa'));
+    });
+
+    document.addEventListener('pointerdown', () => {
+        const ctx = contextoAudio();
+        if (ctx && ctx.state === 'suspended') ctx.resume();
+    }, true);
+
+    async function consultar() {
+        if (document.getElementById('ec-shell') || document.hidden || consultando) return;
+        consultando = true;
+        try {
+            const params = new URLSearchParams();
+            params.set('aba', 'todos');
+            const salvo = sessionStorage.getItem(CHAVE);
+            if (salvo === null) params.set('iniciar_entrada', '1');
+            else params.set('desde_entrada', salvo);
+            const resposta = await fetch(cfg.url + '?' + params.toString(), {
+                cache: 'no-store',
+                credentials: 'same-origin',
+                headers: { Accept: 'application/json' },
+            });
+            if (!resposta.ok) return;
+            const dados = await resposta.json();
+            window.ecAvisarEntradas(dados.entradas || [], 0, dados.cursor_entrada);
+        } catch { /* próxima rodada */ }
+        finally { consultando = false; }
+    }
+
+    window.ecSilenciarConversa(window.EC_CFG?.conversaId || 0);
+    pintar();
+    consultar();
+    setInterval(consultar, 4000);
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) consultar();
+    });
+})();

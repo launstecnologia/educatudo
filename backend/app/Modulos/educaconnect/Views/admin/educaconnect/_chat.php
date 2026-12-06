@@ -122,7 +122,7 @@
                         $tipo = (string) ($item['tipo'] ?? 'text');
                         $direcao = (string) ($item['direcao'] ?? '');
                         $entrada = $direcao === 'entrada';
-                        $urlAnexo = URL . '/admin/educaconnect/anexo?id=' . (int) $item['id'];
+                        $urlAnexo = \App\Modulos\EducaConnect\Services\MidiaService::urlAnexo($tipo, (int) $item['id'], (string) ($dados['mime'] ?? ''));
                         $hora = $ecFormatarHora($item['criada_em'] ?? null);
                         $ticksHtml = $ecTicks((string) ($item['estado'] ?? ''), $entrada || $tipo === 'sistema' || $tipo === 'nota_interna');
                         $dia = '';
@@ -164,7 +164,7 @@
                                             <img src="<?= htmlspecialchars($urlAnexo) ?>" alt="Imagem" class="max-h-64 rounded-md object-contain bg-black/5">
                                         </a>
                                     <?php elseif ($tipo === 'audio'): ?>
-                                        <audio controls preload="metadata" class="w-56 max-w-full"><source src="<?= htmlspecialchars($urlAnexo) ?>"></audio>
+                                        <audio controls preload="metadata" class="w-56 max-w-full" src="<?= htmlspecialchars($urlAnexo) ?>"></audio>
                                     <?php elseif ($tipo === 'video'): ?>
                                         <video controls preload="metadata" class="max-h-64 rounded-md bg-black max-w-full"><source src="<?= htmlspecialchars($urlAnexo) ?>"></video>
                                     <?php elseif ($tipo === 'document'): ?>

@@ -4,6 +4,7 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         $PHPIZE_DEPS \
         chromium \
+        ffmpeg \
         poppler-utils \
         fonts-dejavu-core \
         fonts-liberation \

@@ -215,17 +215,14 @@ if ($usuario && $notificacoesNaoLidas > 0) {
 
 <!-- Ícone de Notificação no Navbar -->
 <div class="relative">
-    <button data-csp-click="toggleNotificationDropdown" class="relative p-2 text-gray-600 hover:text-gray-900 focus:outline-none">
-        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+    <button data-csp-click="toggleNotificationDropdown" class="relative p-2 text-gray-600 hover:text-gray-900 focus:outline-none" aria-label="Notificações">
+        <svg id="notification-bell-icon" class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"></path>
         </svg>
         
-        <!-- Badge de notificações não lidas -->
-        <?php if ($notificacoesNaoLidas > 0): ?>
-            <span class="absolute -top-1 -right-1 bg-red-500 text-white text-xs rounded-full h-5 w-5 flex items-center justify-center">
-                <?= $notificacoesNaoLidas > 99 ? '99+' : $notificacoesNaoLidas ?>
-            </span>
-        <?php endif; ?>
+        <span id="notification-unread-badge" data-base="<?= (int) $notificacoesNaoLidas ?>" class="absolute -top-1 -right-1 bg-red-500 text-white text-xs rounded-full h-5 min-w-5 px-1 flex items-center justify-center <?= $notificacoesNaoLidas > 0 ? '' : 'hidden' ?>">
+            <?= $notificacoesNaoLidas > 99 ? '99+' : (int) $notificacoesNaoLidas ?>
+        </span>
     </button>
 
     <!-- Dropdown de Notificações -->
@@ -237,9 +234,10 @@ if ($usuario && $notificacoesNaoLidas > 0) {
             </div>
         </div>
         
-        <div class="max-h-96 overflow-y-auto">
+        <div class="max-h-96 overflow-y-auto" id="notification-list">
+            <div id="notification-live-list"></div>
             <?php if (empty($notificacoesModal)): ?>
-                <div class="p-4 text-center text-gray-500">
+                <div id="notification-empty" class="p-4 text-center text-gray-500">
                     <svg class="w-12 h-12 mx-auto text-gray-300 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"></path>
                     </svg>

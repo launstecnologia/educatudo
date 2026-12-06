@@ -543,6 +543,15 @@
     });
     </script>
 
+    <?php if (\App\Core\LayoutHelper::isModuleEnabled('educaconnect')): ?>
+    <script <?= \App\Core\CspPolitica::attrNonce() ?>>
+    window.EC_ALERTA = {
+        url: <?= json_encode((defined('URL') ? URL : '') . '/admin/educaconnect/sincronizar') ?>,
+        inbox: <?= json_encode((defined('URL') ? URL : '') . '/admin/educaconnect') ?>
+    };
+    </script>
+    <?= \App\Core\CspPolitica::tagScriptEstatico('js/educaconnect/alertas.js') ?>
+    <?php endif; ?>
     <?= \App\Core\CspPolitica::tagScriptEstatico('js/csp-service-worker-register.js', true, ['data-sw-url' => (defined('URL') ? URL : '') . '/service-worker.js']) ?>
     <?= \App\Core\CspPolitica::tagDelegacaoEventos() ?>
 

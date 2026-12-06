@@ -140,7 +140,7 @@ final class AnexoController extends AdminBaseController
             'corpo' => (string) ($conteudo['body'] ?? 'Anexo'),
             'autor_nome' => trim((string) ($conteudo['autor_nome'] ?? '')),
             'hora' => $hora,
-            'anexo' => URL . '/admin/educaconnect/anexo?id=' . (int) $item['id'],
+            'anexo' => MidiaService::urlAnexo((string) ($item['tipo'] ?? ''), (int) $item['id'], (string) ($conteudo['mime'] ?? '')),
         ];
     }
 
@@ -173,12 +173,15 @@ final class AnexoController extends AdminBaseController
         });
     }
 
-    public function baixar(): void
+    public function baixar(string $arquivo = ''): void
     {
         if (!$this->permitido('visualizar')) {
             return;
         }
         $id = (int) ($_GET['id'] ?? 0);
+        if (preg_match('/^(\d+)\.(m4a|mp3|aac)$/', $arquivo, $encaixe)) {
+            $id = (int) $encaixe[1];
+        }
         $m = $this->db->fetch(
             "SELECT m.numero_meta,m.conteudo,m.direcao FROM ec_mensagens m
              JOIN ec_conversas c ON c.id=m.conversa_id
@@ -220,19 +223,211 @@ final class AnexoController extends AdminBaseController
             'audio/mpeg' => 'audio',
             'audio/ogg' => 'audio',
             'audio/webm' => 'audio',
+            'audio/mp4' => 'audio',
+            'audio/aac' => 'audio',
+            'audio/x-m4a' => 'audio',
             'video/webm' => 'audio',
             'video/mp4' => 'video',
         ];
         $mime = (string) ($dados['mime'] ?? '');
+        if ($mime === 'audio/x-m4a') {
+            $mime = 'audio/mp4';
+        }
         $tipoMidia = $permitidos[$mime] ?? '';
         if ($tipoMidia === '') {
             $mime = 'application/octet-stream';
         }
+        if ($tipoMidia === 'audio') {
+            [$bytes, $mime] = $this->audioParaReproducao($id, is_array($dados) ? $dados : [], $bytes, $mime);
+        }
         $inline = in_array($tipoMidia, ['image', 'audio', 'video'], true);
-        header('Cache-Control: no-store');
+        $nome = match ($mime) {
+            'audio/mp4' => 'audio.m4a',
+            'audio/mpeg' => 'audio.mp3',
+            'audio/aac' => 'audio.aac',
+            'audio/ogg' => 'audio.ogg',
+            'audio/webm' => 'audio.webm',
+            default => 'anexo-' . $id,
+        };
+        $this->responderMidia($bytes, $mime, $inline, $nome);
+    }
+
+    /**
+     * WebM e Ogg não tocam no Safari. A versão em m4a é gravada uma vez e reaproveitada.
+     * @param array<string,mixed> $dados
+     * @return array{0:string,1:string}
+     */
+    private function audioParaReproducao(int $id, array $dados, string $bytes, string $mime): array
+    {
+        if (!in_array($mime, ['audio/webm', 'video/webm', 'audio/ogg'], true)) {
+            return [$bytes, $mime === 'video/webm' ? 'audio/webm' : $mime];
+        }
+        $chave = (string) ($dados['chave_reproducao'] ?? '');
+        if (preg_match('/^[a-f0-9]{48}$/D', $chave)) {
+            try {
+                return [MidiaService::ler(is_array($this->config) ? $this->config : [], $chave), 'audio/mp4'];
+            } catch (\RuntimeException $e) {
+                $chave = '';
+            }
+        }
+        $trava = fopen(sys_get_temp_dir() . '/ec-audio-' . $id . '.lock', 'c');
+        if ($trava === false) {
+            return [$bytes, $mime === 'video/webm' ? 'audio/webm' : $mime];
+        }
+        try {
+            flock($trava, LOCK_EX);
+            $atual = $this->db->fetch('SELECT conteudo FROM ec_mensagens WHERE id=?', [$id]);
+            $gravado = json_decode((string) ($atual['conteudo'] ?? ''), true);
+            if (!is_array($gravado)) {
+                $gravado = $dados;
+            }
+            $chave = (string) ($gravado['chave_reproducao'] ?? '');
+            if (preg_match('/^[a-f0-9]{48}$/D', $chave)) {
+                try {
+                    return [MidiaService::ler(is_array($this->config) ? $this->config : [], $chave), 'audio/mp4'];
+                } catch (\RuntimeException $e) {
+                    unset($gravado['chave_reproducao']);
+                }
+            }
+            $pronto = $this->converterParaM4a($bytes);
+            if ($pronto === null) {
+                return [$bytes, $mime === 'video/webm' ? 'audio/webm' : $mime];
+            }
+            $this->guardarReproducao($id, $gravado, $pronto);
+            return [$pronto, 'audio/mp4'];
+        } finally {
+            flock($trava, LOCK_UN);
+            fclose($trava);
+        }
+    }
+
+    /** @param array<string,mixed> $dados */
+    private function guardarReproducao(int $id, array $dados, string $m4a): void
+    {
+        $tmp = tempnam(sys_get_temp_dir(), 'ecm');
+        if ($tmp === false || file_put_contents($tmp, $m4a) === false) {
+            if (is_string($tmp) && is_file($tmp)) {
+                unlink($tmp);
+            }
+            return;
+        }
+        try {
+            $guardado = MidiaService::armazenar(is_array($this->config) ? $this->config : [], $tmp);
+        } catch (\RuntimeException $e) {
+            return;
+        } finally {
+            if (is_file($tmp)) {
+                unlink($tmp);
+            }
+        }
+        $dados['chave_reproducao'] = $guardado['chave'];
+        $this->db->getPdo()->prepare('UPDATE ec_mensagens SET conteudo=? WHERE id=?')
+            ->execute([json_encode($dados, JSON_UNESCAPED_UNICODE), $id]);
+    }
+
+    private function converterParaM4a(string $bytes): ?string
+    {
+        if (!function_exists('proc_open')) {
+            return null;
+        }
+        $ffmpeg = $this->caminhoFfmpeg();
+        if ($ffmpeg === null) {
+            return null;
+        }
+        $origem = tempnam(sys_get_temp_dir(), 'eca');
+        if ($origem === false) {
+            return null;
+        }
+        $destino = $origem . '.m4a';
+        if (file_put_contents($origem, $bytes) === false) {
+            unlink($origem);
+            return null;
+        }
+        $processo = proc_open(
+            [$ffmpeg, '-y', '-i', $origem, '-vn', '-c:a', 'aac', '-b:a', '64k', '-movflags', '+faststart', $destino],
+            [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'a'], 2 => ['file', '/dev/null', 'a']],
+            $pipes
+        );
+        $pronto = null;
+        if (is_resource($processo)) {
+            $limite = time() + 20;
+            do {
+                $estado = proc_get_status($processo);
+                if (!$estado['running']) {
+                    break;
+                }
+                if (time() >= $limite) {
+                    proc_terminate($processo);
+                    break;
+                }
+                usleep(100000);
+            } while (true);
+            $codigo = proc_close($processo);
+            if ($codigo === 0 && is_file($destino)) {
+                $lido = file_get_contents($destino);
+                $pronto = is_string($lido) && $lido !== '' ? $lido : null;
+            }
+        }
+        if (is_file($origem)) {
+            unlink($origem);
+        }
+        if (is_file($destino)) {
+            unlink($destino);
+        }
+        return $pronto;
+    }
+
+    private function caminhoFfmpeg(): ?string
+    {
+        foreach (['/usr/bin/ffmpeg', '/usr/local/bin/ffmpeg', '/opt/homebrew/bin/ffmpeg'] as $caminho) {
+            if (is_executable($caminho)) {
+                return $caminho;
+            }
+        }
+        if (!function_exists('exec')) {
+            return null;
+        }
+        $saida = [];
+        $codigo = 1;
+        exec('command -v ffmpeg 2>/dev/null', $saida, $codigo);
+        $candidato = trim((string) ($saida[0] ?? ''));
+        return ($codigo === 0 && $candidato !== '' && is_executable($candidato)) ? $candidato : null;
+    }
+
+    private function responderMidia(string $bytes, string $mime, bool $inline, string $nome): void
+    {
+        $tamanho = strlen($bytes);
+        $inicio = 0;
+        $fim = max(0, $tamanho - 1);
+        $parcial = false;
+        $faixa = trim((string) ($_SERVER['HTTP_RANGE'] ?? ''));
+        if (preg_match('/^bytes=(\d*)-(\d*)$/', $faixa, $m) && ($m[1] !== '' || $m[2] !== '')) {
+            $parcial = true;
+            if ($m[1] === '') {
+                $inicio = max(0, $tamanho - (int) $m[2]);
+            } else {
+                $inicio = (int) $m[1];
+                if ($m[2] !== '') {
+                    $fim = min($fim, (int) $m[2]);
+                }
+            }
+            if ($tamanho === 0 || $inicio > $fim || $inicio >= $tamanho) {
+                header('Content-Range: bytes */' . $tamanho);
+                http_response_code(416);
+                return;
+            }
+        }
+        $trecho = substr($bytes, $inicio, $fim - $inicio + 1);
         header('X-Content-Type-Options: nosniff');
+        header('Accept-Ranges: bytes');
+        header('Cache-Control: private, no-cache');
         header('Content-Type: ' . $mime);
-        header('Content-Disposition: ' . ($inline ? 'inline' : 'attachment') . '; filename="anexo-' . $id . '"');
-        echo $bytes;
+        header('Content-Disposition: ' . ($inline ? 'inline' : 'attachment') . '; filename="' . $nome . '"');
+        header('Content-Length: ' . strlen($trecho));
+        if ($parcial) {
+            header('Content-Range: bytes ' . $inicio . '-' . $fim . '/' . $tamanho);
+            http_response_code(206);
+        }
+        echo $trecho;
     }
 }

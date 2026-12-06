@@ -161,29 +161,35 @@ final class AtendimentoController extends AdminBaseController
         $depoisId = max(0, (int) ($_GET['depois'] ?? 0));
         $aba = ConversaListaService::abaValida((string) ($_GET['aba'] ?? ConversaListaService::ABA_TODOS));
         $listaSvc = new ConversaListaService($this->db->getPdo());
-        $rows = $listaSvc->listarSync($usuarioId, $aba, 40, ConversaListaService::filtrosDe($_GET));
-        $mapa = $this->mapaContatosWhatsapp(array_column($rows, 'contato'), null);
         $conversas = [];
-        foreach ($rows as $c) {
-            $tel = (string) $c['contato'];
-            $conversas[] = [
-                'id' => (int) $c['id'],
-                'protocolo' => (string) ($c['protocolo'] ?? ''),
-                'contato' => $tel,
-                'nome' => (string) (($mapa[$tel]['nome'] ?? '') !== '' ? $mapa[$tel]['nome'] : $tel),
-                'foto' => (string) ($mapa[$tel]['foto'] ?? ''),
-                'estado' => (string) $c['estado'],
-                'departamento' => (string) $c['departamento'],
-                'atendente_nome' => trim((string) ($c['atendente_nome'] ?? '')),
-                'resumo' => (string) ($c['ultima_mensagem_resumo'] ?? ''),
-                'hora' => $this->formatarHoraLista($c['ultima_mensagem_em'] ?? null),
-                'nao_lidas' => (int) ($c['nao_lidas'] ?? 0),
-                'numero_meta' => (string) ($c['numero_meta'] ?? ''),
-            ];
+        $contadores = ['meus' => 0, 'fila' => 0, 'todos' => 0];
+        try {
+            $rows = $listaSvc->listarSync($usuarioId, $aba, 40, ConversaListaService::filtrosDe($_GET));
+            $mapa = $this->mapaContatosWhatsapp(array_column($rows, 'contato'), null);
+            foreach ($rows as $c) {
+                $tel = (string) $c['contato'];
+                $conversas[] = [
+                    'id' => (int) $c['id'],
+                    'protocolo' => (string) ($c['protocolo'] ?? ''),
+                    'contato' => $tel,
+                    'nome' => (string) (($mapa[$tel]['nome'] ?? '') !== '' ? $mapa[$tel]['nome'] : $tel),
+                    'foto' => (string) ($mapa[$tel]['foto'] ?? ''),
+                    'estado' => (string) $c['estado'],
+                    'departamento' => (string) $c['departamento'],
+                    'atendente_nome' => trim((string) ($c['atendente_nome'] ?? '')),
+                    'resumo' => (string) ($c['ultima_mensagem_resumo'] ?? ''),
+                    'hora' => $this->formatarHoraLista($c['ultima_mensagem_em'] ?? null),
+                    'nao_lidas' => (int) ($c['nao_lidas'] ?? 0),
+                    'numero_meta' => (string) ($c['numero_meta'] ?? ''),
+                ];
+            }
+            $contadores = $listaSvc->contadores($usuarioId);
+        } catch (\Throwable $e) {
+            $conversas = [];
         }
         $payload = [
             'aba' => $aba,
-            'contadores' => $listaSvc->contadores($usuarioId),
+            'contadores' => $contadores,
             'conversas' => $conversas,
             'mensagens' => [],
             'estados' => [],
@@ -192,7 +198,7 @@ final class AtendimentoController extends AdminBaseController
 
         if ($conversaId > 0) {
             $atendimento = $this->db->fetch(
-                'SELECT c.id,c.versao,c.estado,c.atendente_id,c.contato,c.protocolo,c.nao_lidas
+                'SELECT c.id,c.versao,c.estado,c.atendente_id
                  FROM ec_conversas c
                  JOIN ec_equipe e ON e.departamento_id=c.departamento_id
                  WHERE c.id=? AND e.usuario_id=?',
@@ -204,8 +210,6 @@ final class AtendimentoController extends AdminBaseController
                     'versao' => (int) $atendimento['versao'],
                     'estado' => (string) $atendimento['estado'],
                     'atendente_id' => (int) ($atendimento['atendente_id'] ?? 0),
-                    'protocolo' => (string) ($atendimento['protocolo'] ?? ''),
-                    'nao_lidas' => (int) ($atendimento['nao_lidas'] ?? 0),
                 ];
                 $novas = $this->db->fetchAll(
                     'SELECT m.id,m.tipo,m.direcao,m.conteudo,m.estado,m.criada_em
@@ -219,29 +223,75 @@ final class AtendimentoController extends AdminBaseController
                 foreach ($novas as $m) {
                     $payload['mensagens'][] = MensagemService::serializar($m);
                 }
-                $ids = array_filter(array_map('intval', explode(',', (string) ($_GET['ids'] ?? ''))));
-                $ids = array_slice(array_values(array_unique($ids)), 0, 80);
-                if ($ids !== []) {
-                    $ph = implode(',', array_fill(0, count($ids), '?'));
-                    $params = array_merge([$conversaId, $usuarioId], $ids);
-                    $estados = $this->db->fetchAll(
-                        "SELECT m.id,m.estado FROM ec_mensagens m
-                         JOIN ec_conversas c ON c.id=m.conversa_id
-                         JOIN ec_equipe e ON e.departamento_id=c.departamento_id
-                         WHERE c.id=? AND e.usuario_id=? AND m.id IN ($ph)",
-                        $params
-                    );
-                    foreach ($estados as $e) {
-                        $payload['estados'][] = [
-                            'id' => (int) $e['id'],
-                            'estado' => (string) $e['estado'],
-                        ];
-                    }
+                $estados = $this->db->fetchAll(
+                    "SELECT m.id,m.estado FROM ec_mensagens m
+                     JOIN ec_conversas c ON c.id=m.conversa_id
+                     JOIN ec_equipe e ON e.departamento_id=c.departamento_id
+                     WHERE c.id=? AND e.usuario_id=? AND m.direcao='saida'
+                     ORDER BY m.id DESC LIMIT 40",
+                    [$conversaId, $usuarioId]
+                );
+                foreach ($estados as $e) {
+                    $payload['estados'][] = [
+                        'id' => (int) $e['id'],
+                        'estado' => (string) $e['estado'],
+                    ];
                 }
             }
         }
 
+        $this->anexarEntradas($payload, $usuarioId, max(0, (int) ($_GET['desde_entrada'] ?? 0)), ($_GET['iniciar_entrada'] ?? '') === '1');
         $this->json($payload);
+    }
+
+    /** @param array<string,mixed> $payload */
+    private function anexarEntradas(array &$payload, int $usuarioId, int $desde, bool $iniciar): void
+    {
+        $payload['entradas'] = [];
+        $payload['cursor_entrada'] = $desde;
+        try {
+            if ($iniciar) {
+                $max = $this->db->fetch(
+                    "SELECT COALESCE(MAX(m.id),0) AS id
+                     FROM ec_mensagens m
+                     JOIN ec_conversas c ON c.id=m.conversa_id
+                     JOIN ec_equipe e ON e.departamento_id=c.departamento_id
+                     WHERE e.usuario_id=? AND m.direcao='entrada'",
+                    [$usuarioId]
+                );
+                $payload['cursor_entrada'] = (int) ($max['id'] ?? 0);
+                return;
+            }
+            $linhas = $this->db->fetchAll(
+                "SELECT m.id,m.conversa_id,m.tipo,m.conteudo,m.criada_em,c.contato,
+                        (SELECT ct.nome FROM ec_contatos ct WHERE ct.telefone=c.contato ORDER BY ct.id DESC LIMIT 1) AS nome
+                 FROM ec_mensagens m
+                 JOIN ec_conversas c ON c.id=m.conversa_id
+                 JOIN ec_equipe e ON e.departamento_id=c.departamento_id
+                 WHERE e.usuario_id=? AND m.direcao='entrada' AND m.id>?
+                 ORDER BY m.id ASC LIMIT 15",
+                [$usuarioId, $desde]
+            );
+            $cursor = $desde;
+            foreach ($linhas as $linha) {
+                $cursor = max($cursor, (int) $linha['id']);
+                $dados = json_decode((string) ($linha['conteudo'] ?? ''), true);
+                if (!is_array($dados)) {
+                    $dados = [];
+                }
+                $nome = trim((string) ($linha['nome'] ?? ''));
+                $payload['entradas'][] = [
+                    'id' => (int) $linha['id'],
+                    'conversa' => (int) $linha['conversa_id'],
+                    'nome' => $nome !== '' ? $nome : (string) $linha['contato'],
+                    'texto' => MensagemService::resumoDeMensagem((string) ($linha['tipo'] ?? 'text'), $dados, 'entrada'),
+                    'hora' => $this->formatarHoraLista($linha['criada_em'] ?? null),
+                ];
+            }
+            $payload['cursor_entrada'] = $cursor;
+        } catch (\Throwable $e) {
+            $payload['entradas'] = [];
+        }
     }
 
     public function nota(): void
