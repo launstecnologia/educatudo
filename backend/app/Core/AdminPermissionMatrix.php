@@ -90,6 +90,14 @@ class AdminPermissionMatrix
             'slider_dashboard' => ['label' => 'Slider Dashboard', 'prefixes' => ['/admin/settings']],
             'avatares_alunos' => ['label' => 'Avatares dos Alunos', 'prefixes' => ['/admin/avatares-alunos']],
             'app_educa' => ['label' => 'App Educa', 'prefixes' => ['/admin/configuracoes/aplicativos']],
+            'educaconnect_visualizar' => ['label' => 'EducaConnect — visualizar', 'prefixes' => ['/admin/educaconnect']],
+            'educaconnect_configurar' => ['label' => 'EducaConnect — configurar', 'prefixes' => ['/admin/educaconnect/configuracao']],
+            'educaconnect_assumir' => ['label' => 'EducaConnect — assumir', 'prefixes' => ['/admin/educaconnect/assumir']],
+            'educaconnect_enviar' => ['label' => 'EducaConnect — enviar', 'prefixes' => ['/admin/educaconnect/enviar']],
+            'educaconnect_transferir' => ['label' => 'EducaConnect — transferir', 'prefixes' => ['/admin/educaconnect/transferir']],
+            'educaconnect_exportar' => ['label' => 'EducaConnect — exportar', 'prefixes' => ['/admin/educaconnect/exportar']],
+            'educaconnect_aprovar' => ['label' => 'EducaConnect — aprovar', 'prefixes' => ['/admin/educaconnect/aprovar']],
+            'educaconnect_custos' => ['label' => 'EducaConnect — custos', 'prefixes' => ['/admin/educaconnect/custos']],
             'dev_settings' => ['label' => 'Dev Settings (dev)', 'prefixes' => ['/admin/dev']],
             'tickets_dev' => ['label' => 'Tickets (dev)', 'prefixes' => ['/admin/dev/tickets', '/admin/tickets']],
 
@@ -249,6 +257,10 @@ class AdminPermissionMatrix
             'fechamento' => ['label' => 'Fechamento', 'items' => [
                 'configuracao_boletim', 'grupos_regras_notas', 'regras_academicas',
                 'resultados_finais', 'conselho_classe', 'vida_escolar',
+            ]],
+            'educaconnect' => ['label' => 'EducaConnect', 'items' => [
+                'educaconnect_visualizar', 'educaconnect_configurar', 'educaconnect_assumir', 'educaconnect_enviar',
+                'educaconnect_transferir', 'educaconnect_exportar', 'educaconnect_aprovar', 'educaconnect_custos',
             ]],
             'comunicacao' => ['label' => 'Comunicação', 'items' => [
                 'comunicacao_escolar', 'calendario_escolar', 'forum', 'denuncias_forum', 'mural_recados', 'educaclub', 'reunioes',

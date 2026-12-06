@@ -1,0 +1,115 @@
+<?php
+
+namespace App\Modulos\EducaConnect\Services;
+
+use App\Core\DatabaseManager;
+use PDO;
+
+final class RecepcaoService
+{
+    public function __construct(private PDO $master, private DatabaseManager $conexoes)
+    {
+    }
+
+    public function processarProximo(): bool
+    {
+        $this->master->beginTransaction();
+        try {
+            $evento = $this->master->query("SELECT * FROM ec_eventos_recebidos WHERE estado='pendente' AND disponivel_em<=UTC_TIMESTAMP() ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED")->fetch(PDO::FETCH_ASSOC);
+            if (!$evento) {
+                $this->master->commit();
+                return false;
+            }
+            $lote = json_decode(IntegracaoMetaService::decifrar($evento['conteudo_cifrado']), true, 512, JSON_THROW_ON_ERROR);
+            $estado = 'concluido';
+            foreach ($lote['entry'] as $entrada) {
+                foreach ($entrada['changes'] ?? [] as $mudanca) {
+                    if (($mudanca['field'] ?? '') !== 'messages') {
+                        continue;
+                    }
+                    $valor = $mudanca['value'];
+                    $numero = (string) ($valor['metadata']['phone_number_id'] ?? '');
+                    $busca = $this->master->prepare("SELECT escola_id FROM ec_ativos a JOIN escolas e ON e.id=a.escola_id AND e.ativo=1 WHERE a.tipo='numero' AND a.identificador=? AND a.conta_mensagens=? AND a.ativo=1");
+                    $busca->execute([$numero, $entrada['id']]);
+                    $escola = $busca->fetchColumn();
+                    if (!$escola) {
+                        $estado = 'quarentena';
+                        continue;
+                    }
+                    $tenant = $this->conexoes->getConnectionForTenant((int) $escola)->getPdo();
+                    if ((string) $tenant->query("SELECT config_value FROM config_layout WHERE config_key='module_educaconnect'")->fetchColumn() !== '1') {
+                        $estado = 'quarentena';
+                        continue;
+                    }
+                    foreach ($valor['messages'] ?? [] as $mensagem) {
+                        self::receberMensagem($tenant, $numero, $mensagem);
+                        TempoRealService::publicar($tenant,(int) $escola,$numero,$mensagem['id']);
+                    }
+                    foreach ($valor['statuses'] ?? [] as $status) {
+                        self::receberStatus($tenant, $numero, $status);
+                        TempoRealService::publicar($tenant,(int) $escola,$numero,$status['id']);
+                    }
+                }
+            }
+            $this->master->prepare('UPDATE ec_eventos_recebidos SET estado=? WHERE id=?')->execute([$estado, $evento['id']]);
+            $this->master->commit();
+        } catch (\Throwable $erro) {
+            if ($this->master->inTransaction()) {
+                $this->master->rollBack();
+            }
+            if (empty($evento['id'])) {
+                throw $erro;
+            }
+            $tentar = $this->master->prepare("UPDATE ec_eventos_recebidos SET estado=IF(tentativas>=7,'falha','pendente'), disponivel_em=TIMESTAMPADD(SECOND,?,UTC_TIMESTAMP()),tentativas=tentativas+1 WHERE id=? AND estado='pendente' AND tentativas=?");
+            $tentar->execute([min(3600, 10 * 2 ** (int) $evento['tentativas']) + random_int(1, 10), $evento['id'], $evento['tentativas']]);
+        }
+        return true;
+    }
+
+    public static function receberMensagem(PDO $pdo, string $numero, array $mensagem): void
+    {
+        $pdo->beginTransaction();
+        try {
+            $data = gmdate('Y-m-d H:i:s', (int) $mensagem['timestamp']);
+            $departamento = $pdo->query('SELECT MIN(id) FROM ec_departamentos')->fetchColumn() ?: null;
+            $conversa = $pdo->prepare('INSERT INTO ec_conversas (numero_meta,contato,ultima_entrada,departamento_id) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id),ultima_entrada=GREATEST(COALESCE(ultima_entrada,?),?)');
+            $conversa->execute([$numero, $mensagem['from'], $data, $departamento, $data, $data]);
+            $id = $pdo->lastInsertId();
+            $gravar = $pdo->prepare("INSERT INTO ec_mensagens (conversa_id,numero_meta,id_meta,direcao,tipo,conteudo,estado,criada_em) VALUES (?,?,?,'entrada',?,?,'recebida',?) ON DUPLICATE KEY UPDATE id=id");
+            $gravar->execute([$id, $numero, $mensagem['id'], $mensagem['type'], json_encode($mensagem[$mensagem['type']] ?? [], JSON_THROW_ON_ERROR), $data]);
+            if ($gravar->rowCount() === 1) {
+                $reabrir = $pdo->prepare("UPDATE ec_conversas SET estado='aguardando',versao=versao+1 WHERE id=? AND estado='resolvida' AND ultima_entrada=?");
+                $reabrir->execute([$id, $data]);
+            }
+            $pdo->commit();
+        } catch (\Throwable $erro) {
+            $pdo->rollBack();
+            throw $erro;
+        }
+    }
+
+    private static function receberStatus(PDO $pdo, string $numero, array $evento): void
+    {
+        $estado = $evento['status'] ?? '';
+        if (!in_array($estado, ['sent','delivered','read','failed'], true)) {
+            return;
+        }
+        $referencia = (string) ($evento['biz_opaque_callback_data'] ?? '');
+        if (ctype_digit($referencia)) {
+            $reconciliar = $pdo->prepare("UPDATE ec_mensagens SET id_meta=? WHERE id=? AND numero_meta=? AND id_meta IS NULL AND direcao='saida' AND estado IN ('sending','unknown')");
+            $reconciliar->execute([$evento['id'], $referencia, $numero]);
+        }
+        $sql = "UPDATE ec_mensagens SET estado=? WHERE numero_meta=? AND id_meta=? AND direcao='saida' AND estado <> 'read' AND (estado <> 'delivered' OR ?='read') AND (estado <> 'failed' OR ? IN ('delivered','read'))";
+        $pdo->prepare($sql)->execute([$estado, $numero, $evento['id'], $estado, $estado]);
+        if (in_array($estado,['failed','delivered','read'],true)) {
+            $financeiro = $pdo->prepare("UPDATE ec_reservas r JOIN ec_mensagens m ON m.id=r.mensagem_id SET r.estado=IF(m.estado='failed','liberado','observado')
+                WHERE m.numero_meta=? AND m.id_meta=? AND m.estado IN ('failed','delivered','read') AND r.estado<>'conciliado'");
+            $financeiro->execute([$numero,$evento['id']]);
+        }
+        $consulta = $pdo->prepare('SELECT 1 FROM ec_mensagens WHERE numero_meta=? AND id_meta=?');
+        $consulta->execute([$numero, $evento['id']]);
+        if (!$consulta->fetchColumn()) {
+            throw new \RuntimeException('Status aguarda reconciliação.');
+        }
+    }
+}

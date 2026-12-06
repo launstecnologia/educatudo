@@ -1,0 +1,178 @@
+<?php
+
+namespace App\Modulos\EducaConnect\Services;
+
+use PDO;
+use App\Core\AdminPermissionMatrix;
+use App\Core\Database;
+
+final class RespostaService
+{
+    public function __construct(private PDO $tenant)
+    {
+    }
+
+    public function assumir(int $conversa, int $usuario): bool
+    {
+        $comando = $this->tenant->prepare("UPDATE ec_conversas c JOIN ec_equipe e ON e.departamento_id=c.departamento_id SET c.atendente_id=?,c.estado='atribuida',c.versao=c.versao+1 WHERE c.id=? AND e.usuario_id=? AND c.atendente_id IS NULL AND c.estado='aguardando'");
+        $comando->execute([$usuario, $conversa, $usuario]);
+        return $comando->rowCount() === 1;
+    }
+
+    public function concluir(int $id, int $usuario, int $versao): bool
+    {
+        $comando = $this->tenant->prepare("UPDATE ec_conversas c JOIN ec_equipe e ON e.departamento_id=c.departamento_id
+            SET c.estado='resolvida',c.atendente_id=NULL,c.versao=c.versao+1
+            WHERE c.id=? AND c.versao=? AND e.usuario_id=? AND c.atendente_id=? AND c.estado='atribuida'
+            AND NOT EXISTS (SELECT 1 FROM ec_mensagens m WHERE m.conversa_id=c.id AND m.estado IN ('queued','sending'))");
+        $comando->execute([$id, $versao, $usuario, $usuario]);
+        return $comando->rowCount() === 1;
+    }
+
+    public function transferir(int $id, int $usuario, int $destino, int $versao, string $motivo): bool
+    {
+        if ($destino < 1 || $motivo === '' || mb_strlen($motivo) > 255) {
+            return false;
+        }
+        $this->tenant->beginTransaction();
+        try {
+            $busca = $this->tenant->prepare('SELECT c.departamento_id FROM ec_conversas c
+                JOIN ec_equipe e ON e.departamento_id=c.departamento_id AND e.usuario_id=?
+                JOIN ec_departamentos d ON d.id=? AND d.id<>c.departamento_id
+                WHERE c.id=? AND c.versao=? FOR UPDATE');
+            $busca->execute([$usuario, $destino, $id, $versao]);
+            $origem = $busca->fetchColumn();
+            if (!$origem) {
+                $this->tenant->rollBack();
+                return false;
+            }
+            $this->tenant->prepare("UPDATE ec_conversas SET departamento_id=?,atendente_id=NULL,estado='aguardando',versao=versao+1 WHERE id=?")->execute([$destino, $id]);
+            $this->tenant->prepare('INSERT INTO ec_transferencias (conversa_id,origem_id,destino_id,usuario_id,motivo,versao,criada_em) VALUES (?,?,?,?,?,?,UTC_TIMESTAMP())')->execute([$id,$origem,$destino,$usuario,$motivo,$versao+1]);
+            $this->tenant->commit();
+            return true;
+        } catch (\Throwable $erro) {
+            $this->tenant->rollBack();
+            throw $erro;
+        }
+    }
+
+    public function enfileirar(int $id, int $usuario, string $texto, string $chave, ?array $anexo = null): bool
+    {
+        if (trim($texto) === '' || mb_strlen($texto) > 4096 || !preg_match('/^[a-f0-9]{32}$/D', $chave)) {
+            return false;
+        }
+        $comando = $this->tenant->prepare("INSERT INTO ec_mensagens (conversa_id,numero_meta,chave_cliente,direcao,tipo,conteudo,estado,criada_em)
+            SELECT c.id,c.numero_meta,?,'saida',?,?,'queued',UTC_TIMESTAMP() FROM ec_conversas c
+            JOIN ec_equipe e ON e.departamento_id=c.departamento_id AND e.usuario_id=c.atendente_id
+            WHERE c.id=? AND c.atendente_id=? AND c.ultima_entrada>UTC_TIMESTAMP()-INTERVAL 24 HOUR
+            ON DUPLICATE KEY UPDATE id=ec_mensagens.id");
+        $dados = ['body'=>$texto,'autor'=>$usuario] + ($anexo ?? []);
+        $comando->execute([$chave,$anexo['tipo'] ?? 'text',json_encode($dados, JSON_THROW_ON_ERROR),$id,$usuario]);
+        if ($comando->rowCount() > 0) {
+            return true;
+        }
+        $anterior = $this->tenant->prepare("SELECT conteudo FROM ec_mensagens WHERE conversa_id=? AND chave_cliente=?");
+        $anterior->execute([$id, $chave]);
+        $conteudo = json_decode((string) $anterior->fetchColumn(), true);
+        return ($conteudo['autor'] ?? null) === $usuario && ($conteudo['body'] ?? null) === $texto;
+    }
+
+    public function enfileirarModelo(int $id, int $usuario, array $modelo, array $parametros, string $chave, string $conta): bool
+    {
+        if (!preg_match('/^[a-f0-9]{32}$/D',$chave) || count($parametros) !== $modelo['quantidade']) return false;
+        foreach ($parametros as $valor) {
+            if (!is_string($valor) || trim($valor) === '' || mb_strlen($valor)>1024) return false;
+        }
+        $pdo = $this->tenant;
+        $pdo->beginTransaction();
+        try {
+            $consulta = $pdo->prepare('SELECT c.numero_meta,c.contato FROM ec_conversas c JOIN ec_equipe e ON e.departamento_id=c.departamento_id AND e.usuario_id=c.atendente_id WHERE c.id=? AND c.atendente_id=? FOR UPDATE');
+            $consulta->execute([$id,$usuario]);
+            $c = $consulta->fetch(PDO::FETCH_ASSOC);
+            if (!$c || !ctype_digit($c['numero_meta'])) {
+                $pdo->rollBack();
+                return false;
+            }
+            $conteudo = ['autor'=>$usuario,'nome'=>$modelo['nome'],'idioma'=>$modelo['idioma'],'categoria'=>$modelo['categoria'],
+                'parametros'=>$parametros,'conta'=>$conta,'body'=>$modelo['texto']];
+            $anterior = $pdo->prepare('SELECT conteudo FROM ec_mensagens WHERE conversa_id=? AND chave_cliente=? FOR UPDATE');
+            $anterior->execute([$id,$chave]);
+            $existente = $anterior->fetchColumn();
+            if ($existente !== false) {
+                $pdo->rollBack();
+                return json_decode($existente,true) == $conteudo;
+            }
+            $pdo->prepare("INSERT INTO ec_mensagens (conversa_id,numero_meta,chave_cliente,direcao,tipo,conteudo,estado,criada_em) VALUES (?,?,?,'saida','template',?,'queued',UTC_TIMESTAMP())")
+                ->execute([$id,$c['numero_meta'],$chave,json_encode($conteudo,JSON_THROW_ON_ERROR)]);
+            (new OrcamentoService($pdo))->reservar((int) $pdo->lastInsertId(),$c['contato'],$modelo['categoria']);
+            $pdo->commit();
+            return true;
+        } catch (\Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $e;
+        }
+    }
+
+    public function despachar(string $numero, string $token, EnvioMetaInterface $meta): bool
+    {
+        $expirar = $this->tenant->prepare("UPDATE ec_mensagens SET estado='unknown' WHERE numero_meta=? AND estado='sending' AND tentativa_em<UTC_TIMESTAMP()-INTERVAL 5 MINUTE");
+        $expirar->execute([$numero]);
+        $this->tenant->beginTransaction();
+        try {
+            $selecao = $this->tenant->prepare("SELECT m.id,m.tipo,m.conteudo,c.contato,c.ultima_entrada,
+                ((m.tipo='template' OR c.ultima_entrada>UTC_TIMESTAMP()-INTERVAL 24 HOUR) AND e.usuario_id IS NOT NULL AND c.atendente_id=JSON_EXTRACT(m.conteudo,'$.autor')) AS permitido
+                FROM ec_mensagens m JOIN ec_conversas c ON c.id=m.conversa_id
+                LEFT JOIN ec_equipe e ON e.departamento_id=c.departamento_id AND e.usuario_id=c.atendente_id
+                WHERE m.estado='queued' AND m.numero_meta=? ORDER BY m.id LIMIT 1 FOR UPDATE SKIP LOCKED");
+            $selecao->execute([$numero]);
+            $msg = $selecao->fetch(PDO::FETCH_ASSOC);
+            if (!$msg) {
+                $this->tenant->commit();
+                return false;
+            }
+            $conteudo = json_decode($msg['conteudo'], true, 512, JSON_THROW_ON_ERROR);
+            $ator = $this->tenant->prepare("SELECT id,perfil_admin FROM usuarios WHERE id=? AND ativo=1 AND tipo='admin_escola'");
+            $ator->execute([$conteudo['autor']]);
+            $usuario = $ator->fetch(PDO::FETCH_ASSOC);
+            $permissoes = $usuario ? AdminPermissionMatrix::effectivePermissionsForUser(Database::createFromPdo($this->tenant), $usuario) : [];
+            $msg['permitido'] = $msg['permitido'] && AdminPermissionMatrix::can($permissoes, 'educaconnect_enviar', 'alterar');
+            $this->tenant->prepare('UPDATE ec_mensagens SET estado=?,tentativa_em=UTC_TIMESTAMP() WHERE id=?')->execute([$msg['permitido'] ? 'sending' : 'failed', $msg['id']]);
+            $this->tenant->commit();
+        } catch (\Throwable $erro) {
+            $this->tenant->rollBack();
+            throw $erro;
+        }
+        if ($msg['permitido']) {
+            if ($msg['tipo'] === 'template') {
+                $resultado = ['estado'=>'failed','id'=>null];
+                if ($meta instanceof ModeloMetaInterface) {
+                    try {
+                        $modelos = $meta->modelos($conteudo['conta'],$token);
+                    } catch (\RuntimeException $erro) {
+                        // Nenhuma chamada de envio ocorreu; a reserva acompanha a mensagem.
+                        $this->tenant->prepare("UPDATE ec_mensagens SET estado='queued' WHERE id=? AND estado='sending'")->execute([$msg['id']]);
+                        throw $erro;
+                    }
+                    foreach ($modelos as $modelo) {
+                        if ($modelo['nome'] === $conteudo['nome'] && $modelo['idioma'] === $conteudo['idioma']
+                            && $modelo['categoria'] === $conteudo['categoria'] && $modelo['quantidade'] === count($conteudo['parametros'])) {
+                            $resultado = $meta->enviarModelo($numero,$token,$msg['contato'],$conteudo,(string) $msg['id']);
+                            break;
+                        }
+                    }
+                }
+            } elseif ($msg['tipo'] !== 'text') {
+                $resultado = $meta instanceof IntegracaoMetaService
+                    ? $meta->enviarMidia($numero,$token,$msg['contato'],$conteudo,(string) $msg['id'])
+                    : ['estado'=>'failed','id'=>null];
+            } else {
+                $resultado = $meta->enviarTexto($numero, $token, $msg['contato'], $conteudo['body'], (string) $msg['id']);
+            }
+            $this->tenant->prepare("UPDATE ec_mensagens SET estado=?, id_meta=? WHERE id=? AND estado='sending'")->execute([$resultado['estado'], $resultado['id'], $msg['id']]);
+        }
+        if ($msg['tipo'] === 'template' && (!$msg['permitido'] || $resultado['estado'] === 'failed')) {
+            $this->tenant->prepare("UPDATE ec_reservas r JOIN ec_mensagens m ON m.id=r.mensagem_id SET r.estado='liberado' WHERE m.id=? AND m.estado='failed' AND r.estado='reservado'")->execute([$msg['id']]);
+        }
+        return true;
+    }
+}

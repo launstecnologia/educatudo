@@ -168,3 +168,6 @@ $router->post('/master/app-educa', 'Master/MasterAppEducaController@salvarGlobal
 $router->post('/master/app-educa/escolas/{id}/autorizar', 'Master/MasterAppEducaController@autorizarEscola');
 $router->get('/master/escolas/{id}/aplicativos', 'Master/MasterAppEducaController@escolaDetalhe');
 $router->post('/master/escolas/{id}/aplicativos', 'Master/MasterAppEducaController@escolaSalvar');
+
+$router->get('/master/educaconnect', 'Master/MasterEducaConnectController@index');
+$router->post('/master/educaconnect/quota', 'Master/MasterEducaConnectController@quota');

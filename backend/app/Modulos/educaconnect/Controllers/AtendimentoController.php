@@ -1,0 +1,422 @@
+<?php
+
+namespace App\Modulos\EducaConnect\Controllers;
+
+use App\Painel\Admin\Controllers\AdminBaseController;
+use App\Core\Database;
+use App\Modulos\EducaConnect\Services\CanalQrTesteService;
+use App\Modulos\EducaConnect\Services\VinculoService;
+use App\Modulos\EducaConnect\Services\RespostaService;
+use App\Core\FeatureGate;
+use App\Modulos\EducaConnect\Services\IntegracaoMetaService as Meta;
+
+final class AtendimentoController extends AdminBaseController
+{
+    private function autorizado(string $permissao): bool
+    {
+        if (!defined('TENANT_ID') || (int) TENANT_ID < 1 || !FeatureGate::isModuleEnabled('educaconnect')) {
+            http_response_code(403);
+            return false;
+        }
+        return $this->enforceAdminPermissionKey('educaconnect_' . $permissao);
+    }
+
+    public function index(): void
+    {
+        if (!$this->autorizado('visualizar')) {
+            return;
+        }
+        $antesConversa = max(0, (int) ($_GET['antes_conversa'] ?? 0));
+        $conversas = $this->db->fetchAll('SELECT c.id,c.numero_meta,c.contato,c.estado,d.nome AS departamento FROM ec_conversas c JOIN ec_departamentos d ON d.id=c.departamento_id JOIN ec_equipe e ON e.departamento_id=d.id WHERE e.usuario_id=:usuario AND (:primeira=1 OR c.id<:antes) ORDER BY c.id DESC LIMIT 101', ['primeira' => (int) ($antesConversa === 0), 'antes' => $antesConversa, 'usuario' => $this->auth->getUser()['id']]);
+        $selecionada = (int) ($_GET['conversa'] ?? 0);
+        $antes = max(0, (int) ($_GET['antes'] ?? 0));
+        $mensagens = $this->db->fetchAll('SELECT m.id,m.tipo,m.direcao,m.conteudo,m.estado,m.criada_em FROM ec_mensagens m JOIN ec_conversas c ON c.id=m.conversa_id JOIN ec_equipe e ON e.departamento_id=c.departamento_id WHERE c.id=:conversa AND e.usuario_id=:usuario AND (:primeira=1 OR m.id<:antes) ORDER BY m.id DESC LIMIT 101', ['primeira' => (int) ($antes === 0), 'antes' => $antes, 'conversa' => $selecionada, 'usuario' => $this->auth->getUser()['id']]);
+        $atendimento = $selecionada ? $this->db->fetch('SELECT c.departamento_id,c.versao,c.estado,c.atendente_id,c.numero_meta,c.contato,d.nome AS departamento,ct.nome,ct.mercado,ct.usuario_vinculado FROM ec_conversas c JOIN ec_departamentos d ON d.id=c.departamento_id LEFT JOIN ec_contatos ct ON ct.telefone=c.contato JOIN ec_equipe e ON e.departamento_id=c.departamento_id WHERE c.id=? AND e.usuario_id=?', [$selecionada,$this->auth->getUser()['id']]) : null;
+        $destinos = $atendimento ? $this->db->fetchAll('SELECT id,nome FROM ec_departamentos WHERE id<>? ORDER BY nome', [$atendimento['departamento_id']]) : [];
+        $this->tela('index', ['atendimento' => $atendimento, 'destinos' => $destinos, 'maisConversas' => count($conversas) > 100, 'conversas' => array_slice($conversas, 0, 100), 'selecionada' => $selecionada, 'maisAntigas' => count($mensagens) > 100, 'mensagens' => array_reverse(array_slice($mensagens, 0, 100))]);
+    }
+
+    public function tempoReal(): void
+    {
+        if (!$this->autorizado('visualizar')) return;
+        header('Cache-Control: no-store');
+        $this->json(\App\Modulos\EducaConnect\Services\TempoRealService::acesso($this->db->getPdo(),(int) TENANT_ID,(int) $this->auth->getUser()['id']));
+    }
+
+    public function configuracao(): void
+    {
+        $this->exibirConfiguracao();
+    }
+
+    private function exibirConfiguracao(?array $pareamento = null): void
+    {
+        if (!$this->autorizado('configurar')) {
+            return;
+        }
+        $consulta = Database::createMasterPdo()->prepare("SELECT identificador,conta_mensagens FROM ec_ativos WHERE escola_id=:escola AND tipo='numero' AND ativo=1");
+        $consulta->execute(['escola' => TENANT_ID]);
+        $cadastro = [];
+        $app = Meta::variavel('EDUCACONNECT_APP_ID');
+        $config = Meta::variavel('EDUCACONNECT_SIGNUP_CONFIG_ID');
+        if (ctype_digit($app) && ctype_digit($config) && Meta::variavel('EDUCACONNECT_APP_SECRET') !== '') {
+            $estado = bin2hex(random_bytes(32));
+            $_SESSION['educaconnect_cadastro'] = ['estado' => $estado, 'escola' => (int) TENANT_ID,
+                'usuario' => (int) $this->auth->getUser()['id'], 'expira' => time()+600];
+            $cadastro = ['app' => $app, 'config' => $config, 'estado' => $estado,
+                'versao' => Meta::variavel('EDUCACONNECT_GRAPH_VERSAO') ?: 'v27.0'];
+        }
+        $escolaId = (int) TENANT_ID;
+        $canalQr = CanalQrTesteService::daEscola($escolaId);
+        $webhookUrl = '';
+        $webhookHttps = false;
+        $webhookPronto = false;
+        try {
+            if ($canalQr) {
+                $webhookUrl = $canalQr->webhookUrl();
+                $webhookHttps = $canalQr->webhookEhHttps();
+                $webhookPronto = true;
+            } else {
+                $webhookUrl = CanalQrTesteService::webhookBaseDaEscola($escolaId) . '?token=(gerado ao salvar)';
+                $webhookHttps = str_starts_with(CanalQrTesteService::basePublicaDaEscola($escolaId), 'https://');
+            }
+        } catch (\RuntimeException $e) {
+            $webhookUrl = $e->getMessage();
+        }
+        $this->tela('configuracao', [
+            'cadastro' => $cadastro,
+            'numeros' => $consulta->fetchAll(\PDO::FETCH_ASSOC),
+            'qrDisponivel' => $canalQr !== null,
+            'pareamento' => $pareamento,
+            'zapi_instancia' => $canalQr?->instanciaId() ?? '',
+            'zapi_webhook_url' => $webhookUrl,
+            'zapi_webhook_https' => $webhookHttps,
+            'zapi_webhook_pronto' => $webhookPronto,
+        ]);
+    }
+
+    public function salvarZapi(): void
+    {
+        if (!$this->mutacao('configurar')) {
+            return;
+        }
+        try {
+            CanalQrTesteService::salvar(
+                (int) TENANT_ID,
+                (string) ($_POST['instancia'] ?? ''),
+                (string) ($_POST['token'] ?? ''),
+                (string) ($_POST['client_token'] ?? '')
+            );
+            $this->setFlashMessage('Instância Z-API vinculada a esta escola.', 'success');
+        } catch (\RuntimeException $erro) {
+            $this->setFlashMessage($erro->getMessage(), 'error');
+        }
+        $this->redirect('/admin/educaconnect/configuracao');
+    }
+
+    public function desativarZapi(): void
+    {
+        if (!$this->mutacao('configurar')) {
+            return;
+        }
+        CanalQrTesteService::desativar((int) TENANT_ID);
+        $this->setFlashMessage('Instância Z-API desvinculada desta escola.', 'success');
+        $this->redirect('/admin/educaconnect/configuracao');
+    }
+
+    public function registrarWebhookZapi(): void
+    {
+        if (!$this->mutacao('configurar')) {
+            return;
+        }
+        $canal = CanalQrTesteService::daEscola((int) TENANT_ID);
+        if (!$canal) {
+            $this->setFlashMessage('Cadastre a instância Z-API desta escola antes de enviar o webhook.', 'error');
+            $this->redirect('/admin/educaconnect/configuracao');
+            return;
+        }
+        try {
+            $resultado = $canal->configurarWebhook();
+            $this->setFlashMessage($resultado['mensagem'], $resultado['ok'] ? 'success' : 'error');
+        } catch (\RuntimeException $erro) {
+            $this->setFlashMessage($erro->getMessage(), 'error');
+        }
+        $this->redirect('/admin/educaconnect/configuracao');
+    }
+
+    public function concluirCadastro(): void
+    {
+        if (!$this->mutacao('configurar')) {
+            return;
+        }
+        $sessao = $_SESSION['educaconnect_cadastro'] ?? [];
+        unset($_SESSION['educaconnect_cadastro']);
+        if (empty($sessao['estado']) || $sessao['escola'] !== (int) TENANT_ID ||
+            $sessao['usuario'] !== (int) $this->auth->getUser()['id'] || $sessao['expira'] < time() ||
+            !hash_equals($sessao['estado'], (string) ($_POST['estado'] ?? ''))) {
+            $this->json(['erro' => 'Cadastro expirado. Reabra a configuração.'], 403);
+            return;
+        }
+        $conta = (string) ($_POST['conta'] ?? '');
+        $numero = (string) ($_POST['numero'] ?? '');
+        $meta = new Meta();
+        try {
+            $token = $meta->trocarCodigo((string) ($_POST['codigo'] ?? ''));
+            if (!ctype_digit($numero) || !in_array($numero, $meta->consultarNumeros($conta, $token), true)) {
+                throw new \RuntimeException('Número não confirmado pela Meta.');
+            }
+            if (!(new VinculoService(Database::createMasterPdo()))->vincular((int) TENANT_ID, $conta, $numero, $token)) {
+                throw new \RuntimeException('Ativo já vinculado a outra escola.');
+            }
+            $meta->assinarConta($conta, $token);
+        } catch (\PDOException $e) {
+            $this->json(['erro' => 'Não foi possível gravar a integração.'], 503);
+            return;
+        } catch (\RuntimeException $e) {
+            $this->json(['erro' => $e->getMessage()], 422);
+            return;
+        }
+        $this->json(['conectado' => true]);
+    }
+
+    public function parearTeste(): void
+    {
+        if (!$this->mutacao('configurar')) {
+            return;
+        }
+        $canal = CanalQrTesteService::daEscola((int) TENANT_ID);
+        if (!$canal) {
+            http_response_code(404);
+            return;
+        }
+        header('Cache-Control: private, no-store');
+        try {
+            $this->exibirConfiguracao($canal->parear());
+        } catch (\RuntimeException $erro) {
+            $this->setFlashMessage($erro->getMessage(), 'error');
+            $this->redirect('/admin/educaconnect/configuracao');
+        }
+    }
+
+    public function vincular(): void
+    {
+        if (!$this->autorizado('configurar')) {
+            return;
+        }
+        if (!$this->verifyCsrfToken($_POST['_token'] ?? '')) {
+            http_response_code(403);
+            return;
+        }
+        $conta = trim((string) ($_POST['conta'] ?? ''));
+        $numero = trim((string) ($_POST['numero'] ?? ''));
+        $token = trim((string) ($_POST['access_token'] ?? ''));
+        try {
+            $numeros = (new Meta())->consultarNumeros($conta, $token);
+        } catch (\RuntimeException $e) {
+            $this->json(['erro' => $e->getMessage()], 422);
+            return;
+        }
+        if (!ctype_digit($numero) || !in_array($numero, $numeros, true)) {
+            $this->json(['erro' => 'Número não confirmado na conta informada.'], 422);
+            return;
+        }
+        $vinculos = new VinculoService(Database::createMasterPdo());
+        if (!$vinculos->vincular((int) TENANT_ID, $conta, $numero, $token)) {
+            $this->json(['erro' => 'Ativo já vinculado.'], 409);
+            return;
+        }
+        $this->redirect('/admin/educaconnect/configuracao');
+    }
+
+    private function mutacao(string $permissao): bool
+    {
+        if (!$this->autorizado($permissao)) {
+            return false;
+        }
+        if (!$this->verifyCsrfToken($_POST['_token'] ?? '')) {
+            http_response_code(403);
+            return false;
+        }
+        return true;
+    }
+
+    public function assumir(): void
+    {
+        if (!$this->mutacao('assumir')) {
+            return;
+        }
+        $id = (int) ($_POST['conversa'] ?? 0);
+        $servico = new RespostaService($this->db->getPdo());
+        if (!$servico->assumir($id, (int) $this->auth->getUser()['id'])) {
+            $this->json(['erro' => 'Atendimento indisponível para atribuição.'], 409);
+            return;
+        }
+        $this->redirect('/admin/educaconnect?conversa=' . $id);
+    }
+
+    public function concluir(): void
+    {
+        if (!$this->mutacao('assumir')) {
+            return;
+        }
+        $servico = new RespostaService($this->db->getPdo());
+        $id = (int) ($_POST['conversa'] ?? 0);
+        if (!$servico->concluir($id, (int) $this->auth->getUser()['id'], (int) ($_POST['versao'] ?? -1))) {
+            $this->json(['erro' => 'O atendimento mudou. Atualize a conversa.'], 409);
+            return;
+        }
+        $this->redirect('/admin/educaconnect?conversa=' . $id);
+    }
+
+    public function transferir(): void
+    {
+        if (!$this->mutacao('transferir')) {
+            return;
+        }
+        $servico = new RespostaService($this->db->getPdo());
+        if (!$servico->transferir((int) ($_POST['conversa'] ?? 0), (int) $this->auth->getUser()['id'],
+            (int) ($_POST['destino'] ?? 0), (int) ($_POST['versao'] ?? -1), trim((string) ($_POST['motivo'] ?? '')))) {
+            $this->json(['erro' => 'Transferência indisponível. Atualize o atendimento e confira o departamento.'], 409);
+            return;
+        }
+        $this->redirect('/admin/educaconnect');
+    }
+
+    public function enviar(): void
+    {
+        if (!$this->mutacao('enviar')) {
+            return;
+        }
+        $id = (int) ($_POST['conversa'] ?? 0);
+        $servico = new RespostaService($this->db->getPdo());
+        if (!$servico->enfileirar($id, (int) $this->auth->getUser()['id'], trim($_POST['texto'] ?? ''), $_POST['chave'] ?? '')) {
+            $this->json(['erro' => 'Confira o atendimento atribuído, o texto e a janela de 24 horas.'], 422);
+            return;
+        }
+        $this->redirect('/admin/educaconnect?conversa=' . $id);
+    }
+
+    public function assinar(): void
+    {
+        if (!$this->mutacao('configurar')) {
+            return;
+        }
+        $buscar = Database::createMasterPdo()->prepare("SELECT conta_mensagens,credencial_cifrada FROM ec_ativos WHERE escola_id=? AND tipo='numero' AND identificador=? AND ativo=1");
+        $buscar->execute([TENANT_ID, (string) ($_POST['numero'] ?? '')]);
+        $ativo = $buscar->fetch(\PDO::FETCH_ASSOC);
+        if (!$ativo) {
+            $this->json(['erro' => 'Número indisponível.'], 404);
+            return;
+        }
+        try {
+            (new Meta())->assinarConta($ativo['conta_mensagens'], Meta::decifrar($ativo['credencial_cifrada']));
+            $this->setFlashMessage('A Meta confirmou a assinatura do aplicativo nesta conta.', 'success');
+        } catch (\RuntimeException $e) {
+            $this->setFlashMessage($e->getMessage(), 'error');
+        }
+        $this->redirect('/admin/educaconnect/configuracao');
+    }
+
+    public function desconectar(): void
+    {
+        if (!$this->mutacao('configurar')) {
+            return;
+        }
+        $numero = (string) ($_POST['numero'] ?? '');
+        $desativar = Database::createMasterPdo()->prepare("UPDATE ec_ativos SET ativo=0, credencial_cifrada=NULL WHERE tipo='numero' AND identificador=:numero AND escola_id=:escola");
+        $desativar->execute(['numero' => $numero, 'escola' => TENANT_ID]);
+        $this->redirect('/admin/educaconnect/configuracao');
+    }
+
+    private function conversaAutorizada(int $id): ?array
+    {
+        $dados = $this->db->fetch('SELECT c.id,c.numero_meta,c.contato FROM ec_conversas c JOIN ec_equipe e ON e.departamento_id=c.departamento_id WHERE c.id=? AND e.usuario_id=?',[$id,$this->auth->getUser()['id']]);
+        return $dados ?: null;
+    }
+
+    public function contato(): void
+    {
+        if (!$this->mutacao('configurar')) return;
+        $id = (int) ($_POST['conversa'] ?? 0);
+        $c = $this->conversaAutorizada($id);
+        $mercado = strtoupper(trim((string) ($_POST['mercado'] ?? '')));
+        $nome = trim((string) ($_POST['nome'] ?? ''));
+        $vinculo = (int) ($_POST['usuario_vinculado'] ?? 0);
+        if (!$c || !$nome || mb_strlen($nome)>160 || !preg_match('/^[A-Z]{2}$/D',$mercado) ||
+            ($vinculo && !$this->db->fetch('SELECT id FROM usuarios WHERE id=? AND ativo=1',[$vinculo]))) {
+            $this->json(['erro'=>'Confira o contato e o vínculo escolar.'],422);
+            return;
+        }
+        $this->db->getPdo()->prepare('INSERT INTO ec_contatos (telefone,nome,mercado,usuario_vinculado) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE nome=VALUES(nome),mercado=VALUES(mercado),usuario_vinculado=VALUES(usuario_vinculado)')->execute([$c['contato'],$nome,$mercado,$vinculo ?: null]);
+        $this->redirect('/admin/educaconnect?conversa='.$id);
+    }
+
+    public function modelos(): void
+    {
+        if (!$this->autorizado('enviar')) return;
+        $gravar = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST';
+        if ($gravar && !$this->mutacao('enviar')) return;
+        $id = (int) (($gravar ? $_POST : $_GET)['conversa'] ?? 0);
+        $c = $this->conversaAutorizada($id);
+        if (!$c) { http_response_code(404); return; }
+        $busca = Database::createMasterPdo()->prepare("SELECT conta_mensagens,credencial_cifrada FROM ec_ativos WHERE escola_id=? AND identificador=? AND tipo='numero' AND ativo=1");
+        $busca->execute([TENANT_ID,$c['numero_meta']]);
+        $ativo = $busca->fetch(\PDO::FETCH_ASSOC);
+        if (!$ativo) { $this->json(['erro'=>'Número oficial desconectado.'],409); return; }
+        try {
+            $modelos = (new Meta())->modelos($ativo['conta_mensagens'],Meta::decifrar($ativo['credencial_cifrada']));
+            if (!$gravar) {
+                $this->tela('modelos',['modelos'=>$modelos,'conversa'=>$id]);
+                return;
+            }
+            foreach ($modelos as $modelo) {
+                if ($modelo['nome'] !== ($_POST['nome'] ?? '') || $modelo['idioma'] !== ($_POST['idioma'] ?? '')) continue;
+                $resposta = new RespostaService($this->db->getPdo());
+                if ($resposta->enfileirarModelo($id,(int) $this->auth->getUser()['id'],$modelo,(array) ($_POST['parametros'] ?? []),
+                    (string) ($_POST['chave'] ?? ''),$ativo['conta_mensagens'])) {
+                    $this->redirect('/admin/educaconnect?conversa='.$id);
+                    return;
+                }
+            }
+            $this->json(['erro'=>'Template, parâmetros ou atribuição indisponíveis.'],422);
+        } catch (\DomainException $e) {
+            $this->json(['erro'=>$e->getMessage()],422);
+        } catch (\RuntimeException $e) {
+            $this->json(['erro'=>'Não foi possível processar o template. Confira a integração e tente novamente.'],503);
+        }
+    }
+
+    public function equipe(): void
+    {
+        if (!$this->mutacao('configurar')) {
+            return;
+        }
+        $nome = trim($_POST['departamento'] ?? '');
+        $usuario = (int) ($_POST['usuario'] ?? 0);
+        if ($nome === '' || mb_strlen($nome) > 120 || !$this->db->fetch("SELECT id FROM usuarios WHERE id=:id AND tipo='admin_escola' AND ativo=1", ['id' => $usuario])) {
+            $this->json(['erro' => 'Informe um departamento e administrador ativo da escola.'], 422);
+            return;
+        }
+        $pdo = $this->db->getPdo();
+        $pdo->beginTransaction();
+        try {
+            $pdo->prepare('INSERT INTO ec_departamentos (nome) VALUES (?) ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id)')->execute([$nome]);
+            $id = $pdo->lastInsertId();
+            $pdo->prepare('INSERT INTO ec_equipe (departamento_id,usuario_id) VALUES (?,?) ON DUPLICATE KEY UPDATE usuario_id=usuario_id')->execute([$id, $usuario]);
+            $pdo->exec('UPDATE ec_conversas SET departamento_id=(SELECT MIN(id) FROM ec_departamentos) WHERE departamento_id IS NULL');
+            $pdo->commit();
+        } catch (\Throwable $e) {
+            $pdo->rollBack();
+            throw $e;
+        }
+        $this->redirect('/admin/educaconnect/configuracao');
+    }
+
+    private function tela(string $nome, array $dados): void
+    {
+        $this->viewWithLayout('admin', 'admin/educaconnect/' . $nome, $dados + [
+            'title' => 'EducaConnect', 'page_title' => 'EducaConnect',
+            'current_page' => 'educaconnect', 'user' => $this->auth->getUser(),
+            'csrf_token' => $this->generateCsrfToken(), 'flash' => $this->getFlashMessage(),
+        ]);
+    }
+}

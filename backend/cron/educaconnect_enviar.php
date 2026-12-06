@@ -1,0 +1,55 @@
+<?php
+
+use App\Core\Database;
+use App\Core\DatabaseManager;
+use App\Modulos\EducaConnect\Services\CanalQrTesteService;
+use App\Modulos\EducaConnect\Services\IntegracaoMetaService as Meta;
+use App\Modulos\EducaConnect\Services\RespostaService;
+
+if (PHP_SAPI !== 'cli') {
+    http_response_code(404);
+    exit;
+}
+require dirname(__DIR__) . '/vendor/autoload.php';
+require dirname(__DIR__) . '/config/app.php';
+
+$master = Database::createMasterPdo();
+$conexoes = new DatabaseManager($master);
+$ativos = $master->query("SELECT a.escola_id,a.identificador FROM ec_ativos a JOIN escolas e ON e.id=a.escola_id AND e.ativo=1 WHERE a.tipo='numero' AND a.ativo=1");
+foreach ($ativos as $ativo) {
+    try {
+        $tenant = $conexoes->getConnectionForTenant((int) $ativo['escola_id'])->getPdo();
+        $servico = new RespostaService($tenant);
+        $credencial = $master->prepare("SELECT a.credencial_cifrada FROM ec_ativos a JOIN escolas e ON e.id=a.escola_id AND e.ativo=1 WHERE a.identificador=? AND a.tipo='numero' AND a.escola_id=? AND a.ativo=1");
+        for ($i = 0; $i < 50; ++$i) {
+            if ((string) $tenant->query("SELECT config_value FROM config_layout WHERE config_key='module_educaconnect'")->fetchColumn() !== '1') {
+                break;
+            }
+            $credencial->execute([$ativo['identificador'], $ativo['escola_id']]);
+            $valor = $credencial->fetchColumn();
+            if (!$valor || !$servico->despachar($ativo['identificador'], Meta::decifrar($valor), new Meta())) {
+                break;
+            }
+        }
+    } catch (\Throwable $erro) {
+        error_log('EducaConnect: falha no processamento do número para escola ' . (int) $ativo['escola_id']);
+    }
+}
+
+foreach (CanalQrTesteService::todosAtivos() as $canal) {
+    try {
+        $escola = $canal->escolaId();
+        $tenant = $conexoes->getConnectionForTenant($escola)->getPdo();
+        $respostas = new RespostaService($tenant);
+        for ($i = 0; $i < 50; ++$i) {
+            if ((string) $tenant->query("SELECT config_value FROM config_layout WHERE config_key='module_educaconnect'")->fetchColumn() !== '1') {
+                break;
+            }
+            if (!$respostas->despachar($canal->identificador(), '', $canal)) {
+                break;
+            }
+        }
+    } catch (\Throwable $erro) {
+        error_log('EducaConnect: falha no canal Z-API da escola ' . $canal->escolaId());
+    }
+}

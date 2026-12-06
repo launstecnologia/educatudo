@@ -11,7 +11,10 @@ const PORT = process.env.PORT || 3001;
 // escolas[escola] = { alunos: { [usuario_id]: { client, nome } }, professores: { ... } }
 const escolas = {};
 
-const wss = new WebSocket.Server({ port: PORT });
+const servidor = require('node:http').createServer();
+const conectarAtendimento = require('./educaconnect').instalarCanal(servidor, process.env.EDUCACONNECT_WS_SEGREDO);
+const wss = new WebSocket.Server({ server: servidor });
+servidor.listen(PORT);
 
 function getDashboardPayload() {
   const resumo = {};
@@ -27,7 +30,7 @@ function getDashboardPayload() {
 function broadcastMaster() {
   const payload = getDashboardPayload();
   wss.clients.forEach((client) => {
-    if (client.readyState === 1) {
+    if (!client._educaconnect && client.readyState === 1) {
       client.send(payload);
     }
   });
@@ -50,7 +53,12 @@ function removeClient(client) {
   broadcastMaster();
 }
 
-wss.on('connection', (ws) => {
+wss.on('connection', (ws, req) => {
+  if (req.url === '/educaconnect') {
+    ws._educaconnect = true;
+    conectarAtendimento(ws);
+    return;
+  }
   // Enviar estado atual só para este cliente (evita race: ao dar F5 o master recebe o resumo)
   setImmediate(() => {
     if (ws.readyState === 1) {
@@ -95,6 +103,6 @@ wss.on('connection', (ws) => {
   });
 });
 
-wss.on('listening', () => {
+servidor.on('listening', () => {
   console.log('EducaTudo WS presence server listening on port', PORT);
 });

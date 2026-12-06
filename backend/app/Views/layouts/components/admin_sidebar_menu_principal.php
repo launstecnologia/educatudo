@@ -358,6 +358,11 @@ if ($nomeMenuEscola === '') {
             <span class="sidebar-text text-sm">Mural de Recados</span>
         </a>
         <?php endif; ?>
+        <?php if (\App\Core\LayoutHelper::isModuleEnabled('educaconnect')): ?>
+        <a href="<?= URL ?>/admin/educaconnect" class="<?= $linkCls($cp === 'educaconnect') ?>">
+            <i class="fa-solid fa-comments w-4 h-4 mr-3"></i><span class="sidebar-text text-sm">EducaConnect</span>
+        </a>
+        <?php endif; ?>
         <?php if (!class_exists('LayoutHelper') || \App\Core\LayoutHelper::isModuleEnabled('educaclub')): ?>
         <a href="<?= URL ?>/admin/educaclub" class="<?= $linkCls($cp === 'educaclub') ?>">
             <i class="fa-solid fa-images w-4 h-4 mr-3"></i>
