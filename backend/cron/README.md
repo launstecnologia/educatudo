@@ -277,3 +277,15 @@ Para evitar consultas pesadas a cada acesso do dashboard admin, o resumo de jorn
 0 0,12 * * * /usr/bin/php /caminho/para/projeto/src/cron/dashboard_jornadas_resumo.php >> /caminho/para/projeto/src/storage/logs/cron_dashboard_jornadas_resumo.log 2>&1
 ```
 
+
+---
+
+## finance_regua.php — régua de cobrança do financeiro
+
+Envia lembrete, boleto e cobrança (WhatsApp pelo EducaConnect, SMS pela KingSMS e e-mail) conforme Financeiro > Configurações > Régua de cobrança. Só age nas escolas com a régua ligada. Rodar 1x por dia em horário comercial: o responsável recebe a mensagem na hora do cron.
+
+```
+0 9 * * * /usr/bin/php /caminho/projeto/backend/cron/finance_regua.php >> /caminho/projeto/backend/storage/logs/finance_regua.log 2>&1
+```
+
+O `finance_daily.php` (00:05) continua cuidando de parcelas vencidas e débito automático, sem enviar mensagens.

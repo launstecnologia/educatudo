@@ -8,6 +8,8 @@ class FinanceConfig
 {
     private $db;
     private static ?array $cache = null;
+    /** Conexão a que o cache pertence: crons multi-tenant trocam de escola no mesmo processo. */
+    private static ?\WeakReference $cacheConexao = null;
 
     public function __construct(?Database $db = null)
     {
@@ -16,8 +18,11 @@ class FinanceConfig
 
     public function get(): array
     {
-        if (self::$cache !== null) return self::$cache;
+        if (self::$cache !== null && self::$cacheConexao?->get() === $this->db) {
+            return self::$cache;
+        }
         $row = $this->db->fetch("SELECT * FROM finance_config WHERE id = 1");
+        self::$cacheConexao = \WeakReference::create($this->db);
         self::$cache = $row ?: [
             'juros_mensal'                => 1.00,
             'multa_atraso'                => 2.00,
@@ -28,41 +33,64 @@ class FinanceConfig
             'nome_escola_boleto'          => null,
             'desconto_pontualidade_pct'   => 0.00,
             'desconto_pontualidade_dia'   => 5,
+            'regua_ativa'                 => 0,
         ];
         return self::$cache;
     }
 
-    public function save(array $data): void
+    /** Colunas que cada aba pode gravar, com o tipo de cada uma. Só estas entram no UPDATE. */
+    private const COLUNAS = [
+        'juros_mensal'              => 'decimal',
+        'multa_atraso'              => 'decimal',
+        'dias_carencia'             => 'int',
+        'dia_vencimento_padrao'     => 'int',
+        'gerar_debito_auto'         => 'bool',
+        'email_remetente'           => 'texto',
+        'nome_escola_boleto'        => 'texto',
+        'desconto_pontualidade_pct' => 'decimal',
+        'desconto_pontualidade_dia' => 'int',
+        'regua_ativa'               => 'bool',
+    ];
+
+    /**
+     * Grava só os campos recebidos, sem tocar nas outras colunas (cada aba da tela salva a sua parte).
+     * Valores já chegam validados; aqui só o tipo é forçado.
+     *
+     * @param array<string,mixed> $campos
+     */
+    public function salvarParcial(array $campos): void
     {
+        $campos = array_intersect_key($campos, self::COLUNAS);
+        if ($campos === []) {
+            return;
+        }
+        if (array_key_exists('regua_ativa', $campos) && !$this->temColuna('regua_ativa')) {
+            throw new \RuntimeException('Rode a migration 2026_12_06_financeiro_regua_mensagens para ligar a régua.');
+        }
+        $atribuicoes = [];
+        $parametros = [];
+        foreach ($campos as $coluna => $valor) {
+            $atribuicoes[] = $coluna . ' = :' . $coluna;
+            $parametros[$coluna] = match (self::COLUNAS[$coluna]) {
+                'decimal' => (float) $valor,
+                'int'     => (int) $valor,
+                'bool'    => !empty($valor) ? 1 : 0,
+                default   => ($valor === null || trim((string) $valor) === '') ? null : trim((string) $valor),
+            };
+        }
         self::$cache = null;
-        $this->db->insert(
-            "INSERT INTO finance_config
-               (id, juros_mensal, multa_atraso, dias_carencia, dia_vencimento_padrao,
-                gerar_debito_auto, email_remetente, nome_escola_boleto,
-                desconto_pontualidade_pct, desconto_pontualidade_dia)
-             VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-             ON DUPLICATE KEY UPDATE
-               juros_mensal = VALUES(juros_mensal),
-               multa_atraso = VALUES(multa_atraso),
-               dias_carencia = VALUES(dias_carencia),
-               dia_vencimento_padrao = VALUES(dia_vencimento_padrao),
-               gerar_debito_auto = VALUES(gerar_debito_auto),
-               email_remetente = VALUES(email_remetente),
-               nome_escola_boleto = VALUES(nome_escola_boleto),
-               desconto_pontualidade_pct = VALUES(desconto_pontualidade_pct),
-               desconto_pontualidade_dia = VALUES(desconto_pontualidade_dia)",
-            [
-                (float)($data['juros_mensal'] ?? 1.00),
-                (float)($data['multa_atraso'] ?? 2.00),
-                (int)($data['dias_carencia'] ?? 0),
-                (int)($data['dia_vencimento_padrao'] ?? 10),
-                !empty($data['gerar_debito_auto']) ? 1 : 0,
-                trim($data['email_remetente'] ?? '') ?: null,
-                trim($data['nome_escola_boleto'] ?? '') ?: null,
-                (float)($data['desconto_pontualidade_pct'] ?? 0.00),
-                (int)($data['desconto_pontualidade_dia'] ?? 5),
-            ]
+        $this->db->query('INSERT IGNORE INTO finance_config (id) VALUES (1)');
+        $this->db->update('UPDATE finance_config SET ' . implode(', ', $atribuicoes) . ' WHERE id = 1', $parametros);
+    }
+
+    private function temColuna(string $coluna): bool
+    {
+        $linha = $this->db->fetch(
+            'SELECT COUNT(*) AS total FROM information_schema.COLUMNS
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :tabela AND COLUMN_NAME = :coluna',
+            ['tabela' => 'finance_config', 'coluna' => $coluna]
         );
+        return (int) ($linha['total'] ?? 0) > 0;
     }
 
     public function schemaReady(): bool

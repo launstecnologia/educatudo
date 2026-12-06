@@ -64,7 +64,7 @@ $router->get('/admin/finance/reports/dfc',                           'Modulos/fi
 $router->get('/admin/finance/reports/balanco',                       'Modulos/financeiro/FinanceReportController@balanco');
 $router->get('/admin/finance/reports/dmpl',                          'Modulos/financeiro/FinanceReportController@dmpl');
 $router->get('/admin/finance/reports/dlpa',                          'Modulos/financeiro/FinanceReportController@dlpa');
-$router->get('/admin/finance/settings',                              'Modulos/financeiro/FinanceController@settings');
-$router->post('/admin/finance/settings',                             'Modulos/financeiro/FinanceController@settingsSave');
+$router->get('/admin/finance/settings',                              'Modulos/financeiro/ConfiguracaoFinanceiraController@index');
+$router->post('/admin/finance/settings',                             'Modulos/financeiro/ConfiguracaoFinanceiraController@salvar');
 $router->get('/admin/finance/contracts/{contractId}/renegotiation',  'Modulos/financeiro/FinanceController@renegotiationCreate');
 $router->post('/admin/finance/contracts/{contractId}/renegotiation', 'Modulos/financeiro/FinanceController@renegotiationStore');

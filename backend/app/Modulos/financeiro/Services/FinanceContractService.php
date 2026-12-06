@@ -249,12 +249,12 @@ class FinanceContractService
 
     // ── Calcular encargos de atraso ──────────────────────────────────────────
 
-    public function calcularEncargos(array $installment, float $pctMulta = 2.0, float $pctJurosMes = 1.0): array
+    public function calcularEncargos(array $installment, float $pctMulta = 2.0, float $pctJurosMes = 1.0, ?\DateTimeInterface $hoje = null): array
     {
         if ($installment['status'] === 'pago') return ['juros' => 0, 'multa' => 0, 'total' => (float)$installment['valor_cobrado']];
 
         $venc = new \DateTime($installment['data_vencimento']);
-        $hoje = new \DateTime('today');
+        $hoje = $hoje !== null ? \DateTime::createFromInterface($hoje)->setTime(0, 0) : new \DateTime('today');
         if ($hoje <= $venc) return ['juros' => 0, 'multa' => 0, 'total' => (float)$installment['valor_cobrado']];
 
         $dias         = (int)$hoje->diff($venc)->days;

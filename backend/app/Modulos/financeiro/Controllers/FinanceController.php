@@ -979,9 +979,29 @@ class FinanceController extends \App\Controllers\Admin\AdminBaseController
     public function dispararRegua(): void
     {
         if (!$this->verifyCsrfToken($_POST['_token'] ?? '')) { $this->redirect('/admin/finance'); return; }
+        $usuario = $this->auth->getUser();
+        if (!in_array($usuario['perfil_admin'] ?? '', ['coordenacao', 'direcao', 'dev'], true)) {
+            $this->setFlashMessage('Sem permissão para disparar a régua de cobrança.', 'error');
+            $this->redirect('/admin/finance');
+            return;
+        }
+        // Envio real (WhatsApp Web, SMS, e-mail) dentro da request: limita o lote e deixa terminar mesmo se a aba fechar.
+        ignore_user_abort(true);
+        @set_time_limit(240);
         $this->billing->marcarVencidas();
-        $enviados = $this->billing->dispararRegua();
-        $this->setFlashMessage('Régua disparada: ' . count($enviados) . ' mensagem(ns) enviada(s).', 'success');
+        $resultado = $this->billing->dispararRegua(rtrim((string) URL, '/'), defined('TENANT_ID') ? (int) TENANT_ID : 0, 25);
+        if (!$resultado['pronta']) {
+            $this->setFlashMessage('A régua ainda não está disponível nesta escola: há uma migration pendente (2026_12_06_financeiro_regua_mensagens).', 'error');
+        } elseif ($resultado['ocupada']) {
+            $this->setFlashMessage('A régua já está sendo disparada agora (cron ou outra pessoa). Aguarde alguns minutos e confira o histórico.', 'warning');
+        } elseif (!$resultado['ligada']) {
+            $this->setFlashMessage('A régua de cobrança está desligada. Ative em Financeiro > Configurações > Régua de cobrança.', 'warning');
+        } else {
+            $partes = [$resultado['enviados'] . ' enviada(s)'];
+            if ($resultado['falhas'] > 0)    { $partes[] = $resultado['falhas'] . ' com falha'; }
+            if ($resultado['limitado']) { $partes[] = 'ainda há mensagens pendentes: clique em disparar de novo'; }
+            $this->setFlashMessage('Régua disparada: ' . implode(', ', $partes) . '.', ($resultado['falhas'] > 0 || $resultado['limitado']) ? 'warning' : 'success');
+        }
         $this->redirect('/admin/finance');
     }
 
@@ -1741,33 +1761,6 @@ class FinanceController extends \App\Controllers\Admin\AdminBaseController
 
         echo json_encode($rows);
         exit;
-    }
-
-    // ── Configurações financeiras ─────────────────────────────────────────────
-
-    public function settings(): void
-    {
-        $config = $this->configModel->get();
-        $this->viewWithLayout('admin', 'admin/finance/settings', [
-            'title'        => 'Configurações Financeiras',
-            'page_title'   => 'Configurações',
-            'user'         => $this->auth->getUser(),
-            'current_page' => 'finance_settings',
-            'config'       => $config,
-            'csrf_token'   => $this->generateCsrfToken(),
-        ]);
-    }
-
-    public function settingsSave(): void
-    {
-        if (!$this->verifyCsrfToken($_POST['_token'] ?? '')) { $this->redirect('/admin/finance/settings'); return; }
-        $user = $this->auth->getUser();
-        if (!in_array($user['perfil_admin'] ?? '', ['coordenacao','direcao','dev'], true)) {
-            $this->setFlashMessage('Sem permissão.', 'error'); $this->redirect('/admin/finance/settings'); return;
-        }
-        $this->configModel->save($_POST);
-        $this->setFlashMessage('Configurações salvas.', 'success');
-        $this->redirect('/admin/finance/settings');
     }
 
     // ── Renegociação ─────────────────────────────────────────────────────────

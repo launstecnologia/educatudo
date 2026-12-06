@@ -1,4 +1,36 @@
-<?php /** @var array $config @var string $csrf_token */ ?>
+<?php
+/**
+ * Financeiro > Configurações, em abas. Cada aba tem o seu formulário e salva só a sua parte.
+ *
+ * @var array  $config
+ * @var string $csrf_token
+ * @var string $aba
+ * @var array  $abas
+ * @var string $canal
+ * @var string $tipo
+ * @var array  $tipos
+ * @var array  $canais
+ * @var array  $variaveis
+ * @var array  $exemplos
+ * @var array  $modelos
+ * @var array  $modelo_atual
+ * @var bool   $mensagens_ok
+ * @var bool   $regua_ok
+ * @var array  $etapas
+ */
+
+$h = static fn ($valor): string => htmlspecialchars((string) $valor, ENT_QUOTES, 'UTF-8');
+$nonceAttr = $csp_nonce_attr ?? \App\Core\CspPolitica::attrNonce();
+
+$rotulosAbas = [
+    'juros'     => ['Juros', 'fa-solid fa-percent'],
+    'multa'     => ['Multa', 'fa-solid fa-gavel'],
+    'descontos' => ['Descontos', 'fa-solid fa-tags'],
+    'mensagens' => ['Mensagens', 'fa-solid fa-comment-dots'],
+    'regua'     => ['Régua de cobrança', 'fa-solid fa-bell'],
+    'geral'     => ['Geral', 'fa-solid fa-sliders'],
+];
+?>
 
 <div class="mb-6">
     <div class="flex items-center gap-4">
@@ -8,130 +40,104 @@
             <i class="fa-solid fa-arrow-left"></i>
         </a>
         <div>
-            <h2 class="text-2xl font-bold text-gray-900 mb-1">Configurações Financeiras</h2>
-            <p class="text-sm text-gray-600">Regras de cobrança, encargos e comunicação.</p>
+            <h2 class="text-2xl font-bold text-gray-900 mb-1">Régua e cobrança</h2>
+            <p class="text-sm text-gray-600">Regras de cobrança, encargos, pontualidade e comunicação.</p>
         </div>
     </div>
 </div>
 
-<div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden w-full">
-    <form method="POST" action="<?= URL ?>/admin/finance/settings" class="divide-y divide-gray-200">
-        <input type="hidden" name="_token" value="<?= htmlspecialchars($csrf_token) ?>">
+<nav class="mb-6 flex flex-wrap gap-2" aria-label="Abas de configuração">
+    <?php foreach ($abas as $chave): ?>
+        <?php $ativa = $chave === $aba; ?>
+        <a href="<?= URL ?>/admin/finance/settings?aba=<?= $h($chave) ?>"
+           class="fin-aba inline-flex items-center gap-2 rounded-lg border px-4 py-2.5 text-sm font-medium transition-colors <?= $ativa ? 'fin-aba-ativa bg-primary text-primary border-transparent shadow-sm' : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50' ?>"
+           <?= $ativa ? 'aria-current="page"' : '' ?>>
+            <i class="<?= $h($rotulosAbas[$chave][1]) ?>"></i>
+            <?= $h($rotulosAbas[$chave][0]) ?>
+        </a>
+    <?php endforeach; ?>
+</nav>
 
-        <section class="p-6 space-y-6">
-            <div>
-                <h3 class="text-lg font-semibold text-gray-900">Encargos por Atraso</h3>
-                <p class="mt-1 text-sm text-gray-500">Valores aplicados quando o pagamento não ocorre até o vencimento.</p>
-            </div>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div>
-                    <label for="multa_atraso" class="block text-sm font-medium text-gray-700 mb-2">Multa por Atraso (%)</label>
-                    <input type="number" id="multa_atraso" name="multa_atraso" step="0.01" min="0" max="100"
-                           value="<?= $config['multa_atraso'] ?? 2.00 ?>"
-                           class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500">
-                    <p class="mt-1 text-xs text-gray-500">Aplicada uma vez quando vencer</p>
-                </div>
-                <div>
-                    <label for="juros_mensal" class="block text-sm font-medium text-gray-700 mb-2">Juros Mensal (%)</label>
-                    <input type="number" id="juros_mensal" name="juros_mensal" step="0.01" min="0" max="100"
-                           value="<?= $config['juros_mensal'] ?? 1.00 ?>"
-                           class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500">
-                    <p class="mt-1 text-xs text-gray-500">Aplicado por mês de atraso</p>
-                </div>
-            </div>
-        </section>
+<?php
+$parciais = [
+    'juros'     => 'configuracoes/_juros.php',
+    'multa'     => 'configuracoes/_multa.php',
+    'descontos' => 'configuracoes/_descontos.php',
+    'mensagens' => 'configuracoes/_mensagens.php',
+    'regua'     => 'configuracoes/_regua.php',
+    'geral'     => 'configuracoes/_geral.php',
+];
+require __DIR__ . '/' . $parciais[$aba];
+?>
 
-        <section class="p-6 space-y-6">
-            <div>
-                <h3 class="text-lg font-semibold text-gray-900">Desconto Pontualidade</h3>
-                <p class="mt-1 text-sm text-gray-500">Desconto concedido a quem pagar antes do prazo.</p>
-            </div>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div>
-                    <label for="desconto_pontualidade_pct" class="block text-sm font-medium text-gray-700 mb-2">% de Desconto por Pontualidade</label>
-                    <input type="number" id="desconto_pontualidade_pct" name="desconto_pontualidade_pct" step="0.01" min="0" max="100"
-                           value="<?= $config['desconto_pontualidade_pct'] ?? 0.00 ?>"
-                           class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500">
-                    <p class="mt-1 text-xs text-gray-500">% de desconto para quem pagar até o dia configurado</p>
-                </div>
-                <div>
-                    <label for="desconto_pontualidade_dia" class="block text-sm font-medium text-gray-700 mb-2">Pagar até o dia X do mês</label>
-                    <input type="number" id="desconto_pontualidade_dia" name="desconto_pontualidade_dia" min="1" max="31"
-                           value="<?= $config['desconto_pontualidade_dia'] ?? 5 ?>"
-                           class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500">
-                    <p class="mt-1 text-xs text-gray-500">Pagar até este dia do mês para obter o desconto</p>
-                </div>
-            </div>
-        </section>
+<style>
+.lx-flag { display: inline-flex; align-items: center; gap: 0.55rem; color: #4b5563; font-size: 0.8125rem; font-weight: 500; cursor: pointer; user-select: none; }
+.lx-flag input { position: absolute; opacity: 0; pointer-events: none; width: 0; height: 0; }
+.lx-flag .lx-switch { position: relative; width: 2.25rem; height: 1.25rem; border-radius: 9999px; background: #d1d5db; flex-shrink: 0; transition: background 0.15s ease; }
+.lx-flag .lx-switch::after { content: ''; position: absolute; top: 0.125rem; left: 0.125rem; width: 1rem; height: 1rem; border-radius: 9999px; background: #fff; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.2); transition: transform 0.15s ease; }
+.lx-flag.is-on { color: var(--primary-color); }
+.lx-flag.is-on .lx-switch { background: var(--primary-color); }
+.lx-flag.is-on .lx-switch::after { transform: translateX(1rem); }
 
-        <section class="p-6 space-y-6">
-            <div>
-                <h3 class="text-lg font-semibold text-gray-900">Vencimento Padrão</h3>
-                <p class="mt-1 text-sm text-gray-500">Configurações de prazo e carência para novos contratos.</p>
-            </div>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div>
-                    <label for="dia_vencimento_padrao" class="block text-sm font-medium text-gray-700 mb-2">Dia de Vencimento Padrão</label>
-                    <input type="number" id="dia_vencimento_padrao" name="dia_vencimento_padrao" min="1" max="31"
-                           value="<?= $config['dia_vencimento_padrao'] ?? 10 ?>"
-                           class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500">
-                </div>
-                <div>
-                    <label for="dias_carencia" class="block text-sm font-medium text-gray-700 mb-2">Dias de Carência</label>
-                    <input type="number" id="dias_carencia" name="dias_carencia" min="0" max="30"
-                           value="<?= $config['dias_carencia'] ?? 0 ?>"
-                           class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500">
-                    <p class="mt-1 text-xs text-gray-500">Dias após vencimento antes de cobrar encargos</p>
-                </div>
-            </div>
-        </section>
+.fin-campo { width: 100%; border: 1px solid #d1d5db; border-radius: 0.5rem; padding: 0.5rem 0.75rem; font-size: 0.875rem; color: #111827; background: #fff; }
+.fin-campo:focus { outline: none; border-color: var(--primary-color); box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.06); }
+.fin-rotulo { display: block; font-size: 0.875rem; font-weight: 500; color: #374151; margin-bottom: 0.5rem; }
+.fin-ajuda { margin-top: 0.25rem; font-size: 0.75rem; color: #6b7280; }
 
-        <section class="p-6 space-y-6">
-            <div>
-                <h3 class="text-lg font-semibold text-gray-900">Boleto e E-mail</h3>
-                <p class="mt-1 text-sm text-gray-500">Informações exibidas em documentos e comunicações enviadas ao responsável.</p>
-            </div>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div>
-                    <label for="nome_escola_boleto" class="block text-sm font-medium text-gray-700 mb-2">Nome da Escola no Boleto</label>
-                    <input type="text" id="nome_escola_boleto" name="nome_escola_boleto"
-                           placeholder="Nome exibido no boleto simulado"
-                           value="<?= htmlspecialchars((string)($config['nome_escola_boleto'] ?? '')) ?>"
-                           class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500">
-                </div>
-                <div>
-                    <label for="email_remetente" class="block text-sm font-medium text-gray-700 mb-2">E-mail Remetente</label>
-                    <input type="email" id="email_remetente" name="email_remetente"
-                           placeholder="financeiro@escola.com"
-                           value="<?= htmlspecialchars((string)($config['email_remetente'] ?? '')) ?>"
-                           class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500">
-                </div>
-                <div class="md:col-span-2">
-                    <label class="flex items-start gap-3">
-                        <input type="checkbox" name="gerar_debito_auto" id="gerar_debito_auto" value="1"
-                               <?= !empty($config['gerar_debito_auto']) ? 'checked' : '' ?>
-                               class="mt-0.5 rounded border-gray-300 text-green-600 shadow-sm focus:border-green-300 focus:ring focus:ring-green-200 focus:ring-opacity-50">
-                        <span>
-                            <span class="block text-sm font-medium text-gray-700">Gerar débito automático</span>
-                            <span class="block text-xs text-gray-500 mt-0.5">Gerar débito no extrato na data de vencimento automaticamente.</span>
-                        </span>
-                    </label>
-                </div>
-            </div>
-        </section>
+.fin-canal input { position: absolute; opacity: 0; pointer-events: none; width: 0; height: 0; }
+.fin-canal-corpo { display: inline-flex; align-items: center; gap: 0.4rem; border: 1px solid #d1d5db; border-radius: 9999px; padding: 0.3rem 0.75rem; font-size: 0.8125rem; font-weight: 500; color: #6b7280; background: #fff; cursor: pointer; user-select: none; transition: all 0.15s ease; }
+.fin-canal input:checked + .fin-canal-corpo { color: #fff; border-color: transparent; }
+.fin-canal-whatsapp input:checked + .fin-canal-corpo { background: #16a34a; }
+.fin-canal-sms input:checked + .fin-canal-corpo { background: #7c3aed; }
+.fin-canal-email input:checked + .fin-canal-corpo { background: #2563eb; }
+.fin-canal input:focus-visible + .fin-canal-corpo { outline: 2px solid #111827; outline-offset: 2px; }
 
-        <div class="px-6 py-4 bg-gray-50/70 border-t border-gray-200">
-            <div class="flex flex-col-reverse sm:flex-row sm:justify-end gap-3">
-                <a href="<?= URL ?>/admin/finance"
-                   class="inline-flex items-center justify-center px-4 py-2.5 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 transition-colors">
-                    Cancelar
-                </a>
-                <button type="submit"
-                        class="inline-flex items-center justify-center px-4 py-2.5 bg-primary text-primary rounded-lg text-sm font-semibold hover:opacity-90 transition-colors shadow-sm">
-                    <i class="fa-solid fa-check mr-2"></i>
-                    Salvar Configurações
-                </button>
-            </div>
-        </div>
-    </form>
-</div>
+.fin-chip { display: inline-flex; flex-direction: column; align-items: flex-start; width: 100%; text-align: left; border: 1px solid #e5e7eb; border-radius: 0.5rem; padding: 0.4rem 0.65rem; background: #fff; cursor: pointer; transition: all 0.15s ease; }
+.fin-chip:hover { border-color: var(--primary-color); background: #f9fafb; }
+.fin-chip code { font-size: 0.8125rem; font-weight: 600; color: #111827; }
+.fin-chip span { font-size: 0.75rem; color: #6b7280; }
+
+.fin-bolha { border-radius: 0.75rem; padding: 0.75rem 0.9rem; font-size: 0.875rem; line-height: 1.45; word-break: break-word; white-space: normal; }
+.fin-bolha-whatsapp { background: #dcf8c6; color: #111827; border-top-left-radius: 0.125rem; }
+.fin-bolha-sms { background: #e5e7eb; color: #111827; border-top-left-radius: 0.125rem; }
+.fin-previa-email { background: #fff; border: 1px solid #e5e7eb; border-radius: 0.5rem; font-size: 0.875rem; color: #111827; line-height: 1.5; }
+.fin-previa-email p { margin: 0 0 0.75rem; }
+.fin-previa-email h2 { font-size: 1.15rem; font-weight: 700; margin: 0 0 0.5rem; }
+.fin-previa-email h3 { font-size: 1.05rem; font-weight: 700; margin: 0 0 0.5rem; }
+.fin-previa-email h4 { font-size: 0.95rem; font-weight: 700; margin: 0 0 0.5rem; }
+.fin-previa-email a { color: #2563eb; text-decoration: underline; }
+.fin-previa-email ul { list-style: disc; padding-left: 1.25rem; margin: 0 0 0.75rem; }
+.fin-previa-email ol { list-style: decimal; padding-left: 1.25rem; margin: 0 0 0.75rem; }
+.fin-previa-email blockquote { border-left: 3px solid #d1d5db; padding-left: 0.75rem; color: #4b5563; margin: 0 0 0.75rem; }
+.fin-mensagem-ck .ck-editor__editable { min-height: 260px; }
+.fin-mensagem-ck .ck-content p { margin: 0 0 0.75rem; }
+.fin-mensagem-ck .ck-content h2 { font-size: 1.15rem; font-weight: 700; margin: 0 0 0.5rem; }
+.fin-mensagem-ck .ck-content h3 { font-size: 1.05rem; font-weight: 700; margin: 0 0 0.5rem; }
+.fin-mensagem-ck .ck-content a { color: #2563eb; text-decoration: underline; }
+.fin-mensagem-ck .ck-content ul { list-style: disc; padding-left: 1.25rem; margin: 0 0 0.75rem; }
+.fin-mensagem-ck .ck-content ol { list-style: decimal; padding-left: 1.25rem; margin: 0 0 0.75rem; }
+.fin-mensagem-ck .ck-content blockquote { border-left: 3px solid #d1d5db; padding-left: 0.75rem; color: #4b5563; margin: 0 0 0.75rem; }
+.fin-barra button { display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; border: 1px solid #e5e7eb; border-radius: 0.375rem; background: #fff; color: #374151; cursor: pointer; }
+.fin-barra button:hover { background: #f3f4f6; }
+.fin-etapa-linha input[type="number"] { width: 5rem; }
+</style>
+
+<script type="application/json" id="fin-cfg-dados"><?= json_encode([
+    'exemplos'   => $exemplos,
+    'variaveis'  => array_map(static fn (array $v): array => ['link' => $v['link']], $variaveis),
+    'canais'     => array_map(static fn (array $c): array => ['rotulo' => $c['rotulo'], 'limite' => $c['limite']], $canais),
+    'tipos'      => array_map(static fn (array $t): array => ['rotulo' => $t['rotulo'], 'sentido' => $t['sentido']], $tipos),
+    'canal'      => $canal,
+    'tipo'       => $tipo,
+    'aba'        => $aba,
+], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?></script>
+
+<?php if ($aba === 'mensagens' && $canal === 'email'): ?>
+    <script src="https://cdn.ckeditor.com/ckeditor5/41.2.1/classic/ckeditor.js" <?= $nonceAttr ?>></script>
+    <script src="https://cdn.ckeditor.com/ckeditor5/41.2.1/classic/translations/pt-br.js" <?= $nonceAttr ?>></script>
+<?php endif; ?>
+<?php
+$arquivoJs = dirname(__DIR__, 5) . '/public/static/js/financeiro-configuracoes.js';
+$versaoJs = is_file($arquivoJs) ? (string) filemtime($arquivoJs) : '1';
+?>
+<script src="<?= URL ?>/static/js/financeiro-configuracoes.js?v=<?= $h($versaoJs) ?>" <?= $nonceAttr ?>></script>

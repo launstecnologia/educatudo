@@ -39,11 +39,5 @@ CronMultiTenantHelper::run(function (?int $escolaId) {
         }
     }
 
-    // 3) Régua de cobrança
-    try {
-        $billing = new \App\Services\FinanceBillingService($db);
-        $billing->dispararRegua();
-    } catch (\Throwable $e) {
-        // silent — continua
-    }
+    // A régua de cobrança (WhatsApp, SMS e e-mail) roda em cron/finance_regua.php, em horário comercial.
 });
