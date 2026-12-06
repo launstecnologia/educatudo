@@ -233,6 +233,11 @@ $totalRodando = count(array_filter($jobs, static fn ($j) => ($j['ultimo_status']
                     <?php endif; ?>
                     <?php if (!empty($job['solicitado_em'])): ?>
                     <p class="text-xs text-blue-700 mt-1">execução pedida às <?= $e($fmtDt($job['solicitado_em'])) ?></p>
+                    <?php if (($job['pedido_pendente_min'] ?? 0) >= 3): ?>
+                    <p class="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1.5 mt-2">
+                        Pendente há <?= (int) $job['pedido_pendente_min'] ?> min e ainda não rodou. Confira se o <code class="bg-amber-100 px-1 rounded">executar_agendados.php</code> está no crontab do servidor (roda a cada minuto).
+                    </p>
+                    <?php endif; ?>
                     <?php endif; ?>
                 </td>
 

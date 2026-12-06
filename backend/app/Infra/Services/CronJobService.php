@@ -110,6 +110,13 @@ final class CronJobService
                 }
             }
 
+            // Minutos desde o pedido de "Executar agora" que ainda não foi consumido pelo dispatcher.
+            $linha['pedido_pendente_min'] = null;
+            if (!empty($linha['solicitado_em'])) {
+                $pedido = new \DateTimeImmutable((string) $linha['solicitado_em'], $fuso);
+                $linha['pedido_pendente_min'] = max(0, intdiv($agora->getTimestamp() - $pedido->getTimestamp(), 60));
+            }
+
             $linha['rodando_ha_muito'] = ($linha['ultimo_status'] ?? null) === 'rodando'
                 && !empty($linha['ultimo_inicio'])
                 && (new \DateTimeImmutable((string) $linha['ultimo_inicio'], $fuso))->getTimestamp()
