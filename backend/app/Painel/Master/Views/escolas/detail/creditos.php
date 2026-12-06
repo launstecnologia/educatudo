@@ -473,23 +473,43 @@ $urlBase = URL . '/master/escolas/' . $escola_id;
                     </div>
                 </div>
 
-                <div data-so-tipo="modulo_gratis" class="hidden">
-                    <p class="text-sm font-medium text-slate-700 mb-1">Quais itens ficam grátis</p>
-                    <p class="text-xs text-slate-500 mb-2">Nenhum marcado = todos os itens que cobram TudiCoins.</p>
-                    <div class="space-y-2 max-h-80 overflow-y-auto pr-1">
-                        <?php foreach ($modulosPorGrupo as $grupo => $itens): ?>
-                        <details class="rounded-lg border border-slate-200">
-                            <summary class="px-3 py-2 text-sm font-medium text-slate-800 cursor-pointer select-none"><?= htmlspecialchars((string) $grupo) ?> <span class="text-xs text-slate-400 font-normal">(<?= count($itens) ?>)</span></summary>
-                            <div class="px-3 pb-3 grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                <div data-so-tipo="modulo_gratis" class="hidden" data-cm-root>
+                    <div class="flex flex-wrap items-end justify-between gap-2 mb-2">
+                        <div>
+                            <p class="text-sm font-medium text-slate-700">Quais itens ficam grátis</p>
+                            <p class="text-xs text-slate-500">Ligue o item para ele não cobrar TudiCoins durante o período. Nenhum ligado = todos os itens que cobram.</p>
+                        </div>
+                        <p class="text-xs text-slate-500" data-cm-total>Nenhum selecionado: vale para todos os itens que cobram</p>
+                    </div>
+                    <div class="rounded-lg border border-slate-200 bg-white overflow-hidden">
+                        <div role="tablist" aria-label="Grupos de itens" class="flex overflow-x-auto bg-slate-50 border-b border-slate-200">
+                            <?php $gIdx = 0; foreach ($modulosPorGrupo as $grupo => $itens): ?>
+                            <button type="button" role="tab" id="cm-tab-<?= $gIdx ?>" aria-controls="cm-panel-<?= $gIdx ?>" aria-selected="false" data-cm-tab="<?= $gIdx ?>"
+                                    class="flex items-center gap-2 px-4 py-2.5 text-sm font-medium whitespace-nowrap border-b-2 border-transparent text-slate-600 hover:text-slate-900 transition-colors">
+                                <?= htmlspecialchars((string) $grupo) ?>
+                                <span class="text-xs text-slate-400 font-normal">(<?= count($itens) ?>)</span>
+                                <span data-cm-badge="<?= $gIdx ?>" class="hidden min-w-[1.25rem] px-1.5 text-xs font-semibold rounded-full bg-blue-600 text-white text-center">0</span>
+                            </button>
+                            <?php $gIdx++; endforeach; ?>
+                        </div>
+                        <?php $gIdx = 0; foreach ($modulosPorGrupo as $grupo => $itens): ?>
+                        <div role="tabpanel" id="cm-panel-<?= $gIdx ?>" aria-labelledby="cm-tab-<?= $gIdx ?>" data-cm-panel="<?= $gIdx ?>" class="hidden p-4">
+                            <div class="flex justify-end mb-3">
+                                <button type="button" data-cm-marcar="<?= $gIdx ?>" class="text-xs font-medium text-blue-600 hover:text-blue-700 hover:underline">Marcar todos desta aba</button>
+                            </div>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3">
                                 <?php foreach ($itens as $chave => $rotulo): ?>
-                                <label class="flex items-start gap-2 text-sm text-slate-700">
-                                    <input type="checkbox" name="modulos[]" value="<?= htmlspecialchars((string) $chave) ?>" class="rounded border-slate-300 mt-0.5 shrink-0">
-                                    <span><?= htmlspecialchars((string) $rotulo) ?></span>
-                                </label>
+                                <div class="flex items-center justify-between gap-3">
+                                    <span class="text-sm text-slate-700"><?= htmlspecialchars((string) $rotulo) ?></span>
+                                    <label class="lx-flag shrink-0" data-lx-flag>
+                                        <input type="checkbox" name="modulos[]" value="<?= htmlspecialchars((string) $chave) ?>">
+                                        <span class="lx-switch" aria-hidden="true"></span>
+                                    </label>
+                                </div>
                                 <?php endforeach; ?>
                             </div>
-                        </details>
-                        <?php endforeach; ?>
+                        </div>
+                        <?php $gIdx++; endforeach; ?>
                     </div>
                 </div>
 
@@ -638,8 +658,7 @@ $urlBase = URL . '/master/escolas/' . $escola_id;
                             $marcadoPk = in_array($cpkId, $vinculoPacoteIds, true);
                             $ativoPk = !empty($cpk['ativo']);
                             ?>
-                            <label class="flex items-start gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm <?= $ativoPk ? '' : 'opacity-60' ?>">
-                                <input type="checkbox" name="pacotes_catalogo[]" value="<?= $cpkId ?>" <?= $marcadoPk ? 'checked' : '' ?> class="rounded border-slate-300 mt-0.5 js-vinculo-pacote shrink-0" <?= (!$ativoPk && !$marcadoPk) ? 'disabled' : '' ?>>
+                            <div class="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm <?= $ativoPk ? '' : 'opacity-60' ?>">
                                 <span class="min-w-0">
                                     <span class="font-medium text-slate-800"><?= htmlspecialchars($cpk['nome'] ?? '') ?></span>
                                     <span class="block text-xs text-slate-500">
@@ -648,7 +667,11 @@ $urlBase = URL . '/master/escolas/' . $escola_id;
                                         <?= $ativoPk ? '' : ' · inativo' ?>
                                     </span>
                                 </span>
-                            </label>
+                                <label class="lx-flag shrink-0 <?= $marcadoPk ? 'is-on' : '' ?>" data-lx-flag <?= (!$ativoPk && !$marcadoPk) ? 'data-locked="1"' : '' ?>>
+                                    <input type="checkbox" name="pacotes_catalogo[]" value="<?= $cpkId ?>" <?= $marcadoPk ? 'checked' : '' ?> class="js-vinculo-pacote" <?= (!$ativoPk && !$marcadoPk) ? 'disabled' : '' ?>>
+                                    <span class="lx-switch" aria-hidden="true"></span>
+                                </label>
+                            </div>
                         <?php endforeach; ?>
                     </div>
                 <?php endif; ?>
@@ -910,6 +933,80 @@ $urlBase = URL . '/master/escolas/' . $escola_id;
                 document.getElementById('cortesia_fim').value = paraInputLocal(base);
             });
         });
+    }
+
+    // ---------- itens grátis da cortesia: abas + flags ----------
+    var cmRoot = document.querySelector('[data-cm-root]');
+    if (cmRoot) {
+        var cmTabs = cmRoot.querySelectorAll('[data-cm-tab]');
+        var cmPanels = cmRoot.querySelectorAll('[data-cm-panel]');
+        var cmTotal = cmRoot.querySelector('[data-cm-total]');
+        function cmAtivarAba(idx) {
+            cmTabs.forEach(function(t) {
+                var on = t.getAttribute('data-cm-tab') === String(idx);
+                t.setAttribute('aria-selected', on ? 'true' : 'false');
+                t.classList.toggle('border-blue-600', on);
+                t.classList.toggle('text-blue-700', on);
+                t.classList.toggle('border-transparent', !on);
+                t.classList.toggle('text-slate-600', !on);
+            });
+            cmPanels.forEach(function(p) {
+                p.classList.toggle('hidden', p.getAttribute('data-cm-panel') !== String(idx));
+            });
+        }
+        function cmAtualizar() {
+            var total = 0;
+            cmPanels.forEach(function(p) {
+                var idx = p.getAttribute('data-cm-panel');
+                var inputs = p.querySelectorAll('input[type="checkbox"]');
+                var marcados = 0;
+                inputs.forEach(function(i) { if (i.checked) marcados++; });
+                total += marcados;
+                var badge = cmRoot.querySelector('[data-cm-badge="' + idx + '"]');
+                if (badge) {
+                    badge.textContent = String(marcados);
+                    badge.classList.toggle('hidden', marcados === 0);
+                }
+                var btn = cmRoot.querySelector('[data-cm-marcar="' + idx + '"]');
+                if (btn) {
+                    var todos = inputs.length > 0 && marcados === inputs.length;
+                    btn.textContent = todos ? 'Desmarcar todos desta aba' : 'Marcar todos desta aba';
+                }
+            });
+            if (cmTotal) {
+                cmTotal.textContent = total === 0
+                    ? 'Nenhum selecionado: vale para todos os itens que cobram'
+                    : total + (total === 1 ? ' item grátis selecionado' : ' itens grátis selecionados');
+            }
+        }
+        cmTabs.forEach(function(t) {
+            t.addEventListener('click', function() { cmAtivarAba(t.getAttribute('data-cm-tab')); });
+        });
+        cmRoot.querySelectorAll('[data-cm-marcar]').forEach(function(b) {
+            b.addEventListener('click', function() {
+                var panel = cmRoot.querySelector('[data-cm-panel="' + b.getAttribute('data-cm-marcar') + '"]');
+                if (!panel) return;
+                var inputs = panel.querySelectorAll('input[type="checkbox"]');
+                var todos = Array.prototype.every.call(inputs, function(i) { return i.checked; });
+                inputs.forEach(function(i) { i.checked = !todos; });
+                sincronizarFlags();
+                cmAtualizar();
+            });
+        });
+        cmRoot.querySelectorAll('input[type="checkbox"]').forEach(function(i) {
+            i.addEventListener('change', cmAtualizar);
+        });
+        // Abre a primeira aba que já tem item marcado; senão, a primeira.
+        var abaInicial = 0;
+        var achou = false;
+        cmPanels.forEach(function(p) {
+            if (!achou && p.querySelector('input:checked')) {
+                abaInicial = parseInt(p.getAttribute('data-cm-panel'), 10);
+                achou = true;
+            }
+        });
+        cmAtivarAba(abaInicial);
+        cmAtualizar();
     }
 
     // ---------- modal de ajuda ----------
