@@ -44,6 +44,13 @@ class CreditosModuleRegistry
             'feature_modules' => ['exercicios_ia', 'exercicios'],
             'pagador' => 'usuario',
         ],
+        'questao_ler_imagem_professor' => [
+            'label' => 'Questão — ler imagem/arquivo (OCR + IA)',
+            'grupo' => 'Exercícios',
+            'escopo_ui' => 'acao',
+            'feature_modules' => ['professor_provas', 'professor_jornadas'],
+            'pagador' => 'usuario',
+        ],
         // Legado — consolidados acima em 2026-07-12. Mantidos só pra
         // isValid()/getLabel() continuarem resolvendo o nome bonito no
         // extrato de créditos (carteira_movimentacoes) de consumos antigos;
@@ -81,12 +88,14 @@ class CreditosModuleRegistry
             'pagador' => 'usuario',
             'legado' => true,
         ],
+        // Legado — Chat Tudinha descontinuado (rotas /chat* respondem 410).
         'tudinha_mensagem' => [
             'label' => 'Chat',
             'grupo' => 'Chat',
             'escopo_ui' => 'modulo_inteiro',
             'feature_modules' => ['chat'],
             'pagador' => 'usuario',
+            'legado' => true,
         ],
         'tudinha_chat_imagem' => [
             'label' => 'Chat com imagem',
@@ -94,6 +103,7 @@ class CreditosModuleRegistry
             'escopo_ui' => 'modulo_inteiro',
             'feature_modules' => ['chat'],
             'pagador' => 'usuario',
+            'legado' => true,
         ],
         'tudinha_voz_realtime' => [
             'label' => 'Chat por voz (IA)',
@@ -101,13 +111,16 @@ class CreditosModuleRegistry
             'escopo_ui' => 'modulo_inteiro',
             'feature_modules' => ['chat'],
             'pagador' => 'usuario',
+            'legado' => true,
         ],
+        // Legado — módulo FlashCard removido; mantido para o extrato de consumos antigos.
         'flashcard' => [
             'label' => 'FlashCard',
             'grupo' => 'Flashcards',
             'escopo_ui' => 'modulo_inteiro',
             'feature_modules' => ['aluno_flashcards'],
             'pagador' => 'usuario',
+            'legado' => true,
         ],
         'flashcard_nao_entendi' => [
             'label' => 'FlashCard (explicação)',
@@ -115,6 +128,7 @@ class CreditosModuleRegistry
             'escopo_ui' => 'modulo_inteiro',
             'feature_modules' => ['aluno_flashcards'],
             'pagador' => 'usuario',
+            'legado' => true,
         ],
         'redacao_correcao_ia' => [
             'label' => 'Correção de redação',
@@ -128,6 +142,48 @@ class CreditosModuleRegistry
             'grupo' => 'Redação',
             'escopo_ui' => 'acao',
             'feature_modules' => ['redacoes'],
+            'pagador' => 'usuario',
+        ],
+        'redacao_transcrever_imagem' => [
+            'label' => 'Redação — transcrever foto (OCR)',
+            'grupo' => 'Redação',
+            'escopo_ui' => 'acao',
+            'feature_modules' => ['redacoes', 'redacao_configuravel'],
+            'pagador' => 'usuario',
+        ],
+        'redacao_gerar_repertorio' => [
+            'label' => 'Redação — gerar repertório',
+            'grupo' => 'Redação',
+            'escopo_ui' => 'acao',
+            'feature_modules' => ['redacoes', 'redacao_configuravel'],
+            'pagador' => 'usuario',
+        ],
+        'redacao_gerar_descricao' => [
+            'label' => 'Redação — gerar descrição da proposta (jornada)',
+            'grupo' => 'Redação',
+            'escopo_ui' => 'acao',
+            'feature_modules' => ['jornadas', 'professor_jornadas'],
+            'pagador' => 'usuario',
+        ],
+        'jornada_explicacao_tudinha' => [
+            'label' => 'Jornada — explicação do exercício (Tudinha)',
+            'grupo' => 'Jornadas',
+            'escopo_ui' => 'acao',
+            'feature_modules' => ['jornadas'],
+            'pagador' => 'usuario',
+        ],
+        'jornada_comparar_resumo' => [
+            'label' => 'Jornada — análise do resumo do aluno',
+            'grupo' => 'Jornadas',
+            'escopo_ui' => 'acao',
+            'feature_modules' => ['jornadas'],
+            'pagador' => 'usuario',
+        ],
+        'jornada_explicacao_complementar' => [
+            'label' => 'Jornada — explicação complementar (professor)',
+            'grupo' => 'Jornadas',
+            'escopo_ui' => 'acao',
+            'feature_modules' => ['professor_jornadas'],
             'pagador' => 'usuario',
         ],
         'gerar_slides' => [
@@ -149,6 +205,27 @@ class CreditosModuleRegistry
             'grupo' => 'Professor',
             'escopo_ui' => 'modulo_inteiro',
             'feature_modules' => ['professor_ai_agents'],
+            'pagador' => 'usuario',
+        ],
+        'apostila_ia_chat' => [
+            'label' => 'Apostila IA — mensagem no chat',
+            'grupo' => 'Apostilas IA',
+            'escopo_ui' => 'acao',
+            'feature_modules' => [],
+            'pagador' => 'usuario',
+        ],
+        'apostila_ia_gerar_prova' => [
+            'label' => 'Apostila IA — gerar prova',
+            'grupo' => 'Apostilas IA',
+            'escopo_ui' => 'acao',
+            'feature_modules' => [],
+            'pagador' => 'usuario',
+        ],
+        'apostila_ia_preparar_slides' => [
+            'label' => 'Apostila IA — roteiro de slides',
+            'grupo' => 'Apostilas IA',
+            'escopo_ui' => 'acao',
+            'feature_modules' => [],
             'pagador' => 'usuario',
         ],
         'app_externo_tudinha2' => [
@@ -207,6 +284,13 @@ class CreditosModuleRegistry
             'feature_modules' => ['inclusao'],
             'pagador' => 'escola',
         ],
+        'educainclui_gerar_prova' => [
+            'label' => 'EducaInclui — gerar prova adaptada',
+            'grupo' => 'EducaInclui',
+            'escopo_ui' => 'acao',
+            'feature_modules' => ['inclusao'],
+            'pagador' => 'escola',
+        ],
         'vida_escolar_ler_historico' => [
             'label' => 'Vida Escolar — ler histórico (OCR + IA)',
             'grupo' => 'Secretaria',
@@ -214,11 +298,39 @@ class CreditosModuleRegistry
             'feature_modules' => ['vida_escolar'],
             'pagador' => 'escola',
         ],
-        'educainclui_gerar_prova' => [
-            'label' => 'EducaInclui — gerar prova adaptada',
-            'grupo' => 'EducaInclui',
+        'grade_horaria_importar_imagem' => [
+            'label' => 'Grade horária — importar por imagem',
+            'grupo' => 'Secretaria',
             'escopo_ui' => 'acao',
-            'feature_modules' => ['inclusao'],
+            'feature_modules' => [],
+            'pagador' => 'escola',
+        ],
+        'aluno_analise_tudinha' => [
+            'label' => 'Aluno — análise de desempenho (Tudinha)',
+            'grupo' => 'Secretaria',
+            'escopo_ui' => 'acao',
+            'feature_modules' => [],
+            'pagador' => 'escola',
+        ],
+        'ocorrencia_transcrever_audio' => [
+            'label' => 'Ocorrências — transcrever áudio',
+            'grupo' => 'Secretaria',
+            'escopo_ui' => 'acao',
+            'feature_modules' => [],
+            'pagador' => 'escola',
+        ],
+        'ocorrencia_preencher_ia' => [
+            'label' => 'Ocorrências — preencher com IA',
+            'grupo' => 'Secretaria',
+            'escopo_ui' => 'acao',
+            'feature_modules' => [],
+            'pagador' => 'escola',
+        ],
+        'biblioteca_identificar_livro' => [
+            'label' => 'Biblioteca — identificar livro pela foto',
+            'grupo' => 'Secretaria',
+            'escopo_ui' => 'acao',
+            'feature_modules' => [],
             'pagador' => 'escola',
         ],
         'boletim_assistente_mensagem' => [
@@ -249,6 +361,13 @@ class CreditosModuleRegistry
             'feature_modules' => [],
             'pagador' => 'escola',
         ],
+        'educa_site_assistente' => [
+            'label' => 'EducaSites — criar ou editar página',
+            'grupo' => 'EducaSites',
+            'escopo_ui' => 'acao',
+            'feature_modules' => ['educa_site'],
+            'pagador' => 'escola',
+        ],
         'educasync_otimizar' => [
             'label' => 'EducaSync — otimizar grade horária',
             'grupo' => 'EducaSync',
@@ -269,6 +388,13 @@ class CreditosModuleRegistry
             'escopo_ui' => 'acao',
             'feature_modules' => [],
             'pagador' => 'escola',
+        ],
+        'prova_voz_para_texto' => [
+            'label' => 'Prova — ditado por voz (aluno)',
+            'grupo' => 'Avaliações',
+            'escopo_ui' => 'acao',
+            'feature_modules' => ['aluno_provas'],
+            'pagador' => 'usuario',
         ],
     ];
 
