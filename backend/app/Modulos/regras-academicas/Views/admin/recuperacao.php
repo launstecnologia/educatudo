@@ -272,13 +272,14 @@ function atualizarRecCampos() {
     var efeito = document.getElementById('rec-efeito').value;
     var aplica = document.getElementById('rec-aplica');
     var formula = document.getElementById('rec-formula');
-    var mostraAplica = quando === 'par';
+    var permitePar = !!document.querySelector('#rec-quando option[value="par"]');
+    var mostraAplica = permitePar && quando === 'par';
     var mostraFormula = efeito === 'formula';
     document.getElementById('rec-aplica-box').classList.toggle('hidden', !mostraAplica);
     document.getElementById('rec-formula-box').classList.toggle('hidden', !mostraFormula);
     aplica.required = mostraAplica;
     formula.required = mostraFormula;
-    if (!mostraAplica) aplica.value = 'par';
+    if (!mostraAplica) aplica.value = '';
     if (!mostraFormula && window.recFormulaDefinir) window.recFormulaDefinir('');
 }
 document.getElementById('rec-quando').addEventListener('change', atualizarRecCampos);

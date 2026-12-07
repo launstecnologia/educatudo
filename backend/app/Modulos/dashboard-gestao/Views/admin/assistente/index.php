@@ -1406,8 +1406,7 @@ $assistenteNome = htmlspecialchars((string) ($assistente_nome ?? 'Tudinha'), ENT
                 + '<th class="px-3 py-2 text-left">Turma</th><th class="px-3 py-2"></th></tr></thead><tbody>';
             (painel.candidatos || []).forEach(function (t) {
                 var ask = 'Turma ' + (t.nome || '')
-                    + (t.ano_letivo || t.ano ? ' ' + (t.ano_letivo || t.ano) : '')
-                    + (t.id ? ' turma_id=' + t.id : '');
+                    + (t.ano_letivo || t.ano ? ' ' + (t.ano_letivo || t.ano) : '');
                 ht += '<tr class="border-t"><td class="px-3 py-2 font-medium">' + esc(t.nome || '—')
                     + '</td><td class="px-3 py-2 text-right"><button type="button" class="pa-btn-confirmar" data-ask="' + esc(ask) + '">Confirmar</button></td></tr>';
             });

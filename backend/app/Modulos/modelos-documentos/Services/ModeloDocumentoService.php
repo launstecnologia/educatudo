@@ -2545,6 +2545,11 @@ class ModeloDocumentoService
             return $rodape;
         }
 
+        return $this->htmlFechoDeclaracao();
+    }
+
+    private function htmlFechoDeclaracao(): string
+    {
         return '<div class="fecho">{{cidade_data}}.</div>'
             . '<table class="assinaturas" width="100%" style="width:100%;border-collapse:collapse;margin-top:28px;">'
             . '<tr>'
@@ -2555,6 +2560,33 @@ class ModeloDocumentoService
             . '<p style="border-top:1px solid #111;width:85%;margin:0 auto 4px;padding-top:4px;">{{diretor_nome}}</p>'
             . '<p style="margin:0;font-size:11px;">Direção</p></td>'
             . '</tr></table>';
+    }
+
+    /**
+     * Declaração sem cidade, data e assinaturas do papel timbrado recebe o fecho padrão.
+     *
+     * @param array<string,mixed> $modelo
+     */
+    private function completarRodapeDeclaracao(array $modelo, string $cab, string $corpo, string $rodape): string
+    {
+        $codigo = mb_strtolower((string) ($modelo['codigo'] ?? ''));
+        $nome = mb_strtolower((string) ($modelo['nome'] ?? ''));
+        $categoria = mb_strtolower((string) ($modelo['categoria'] ?? ''));
+        $pareceDeclaracao = str_starts_with($codigo, 'declaracao')
+            || str_contains($nome, 'declara')
+            || str_contains($categoria, 'declara');
+        if (!$pareceDeclaracao) {
+            return $rodape;
+        }
+        $junto = mb_strtolower($cab . $corpo . $rodape);
+        if (str_contains($junto, 'cidade_data')
+            || str_contains($junto, '{{secretario')
+            || str_contains($junto, '{{diretor')
+            || str_contains($junto, 'assinaturas')) {
+            return $rodape;
+        }
+
+        return $rodape . $this->htmlFechoDeclaracao();
     }
 
     public function salvar(array $data, ?int $id = null, ?array $user = null): int
@@ -2835,7 +2867,8 @@ class ModeloDocumentoService
             unset($vars['_pdf_teste']);
             $cab = $this->aplicarPlaceholders($partes['cabecalho'], $vars);
             $corpo = $this->aplicarPlaceholders($partes['corpo'], $vars);
-            $rodape = $this->aplicarPlaceholders($partes['rodape'], $vars);
+            $rodapeBruto = $this->completarRodapeDeclaracao($modelo, $partes['cabecalho'], $partes['corpo'], (string) ($partes['rodape'] ?? ''));
+            $rodape = $this->aplicarPlaceholders($rodapeBruto, $vars);
             $largurasAta = $this->largurasAtaDaEstrutura($estruturaVisual);
             if ($largurasAta !== []) {
                 $cab = DocumentoRenderer::aplicarLargurasAta($cab, $largurasAta);
@@ -2847,7 +2880,8 @@ class ModeloDocumentoService
             $htmlBrutoCorpo = (string) ($modelo['corpo_html'] ?? '');
             $cab = $this->aplicarPlaceholders($htmlBrutoCab, $vars);
             $corpo = $this->aplicarPlaceholders($htmlBrutoCorpo, $vars);
-            $rodape = $this->aplicarPlaceholders((string) ($modelo['rodape_html'] ?? ''), $vars);
+            $rodapeBruto = $this->completarRodapeDeclaracao($modelo, $htmlBrutoCab, $htmlBrutoCorpo, (string) ($modelo['rodape_html'] ?? ''));
+            $rodape = $this->aplicarPlaceholders($rodapeBruto, $vars);
         }
 
         if ($estruturaVisual !== null) {
@@ -2941,11 +2975,31 @@ class ModeloDocumentoService
             $rodape = '<div class="doc-rodape-fim" data-doc-rodape-fim="1">' . $rodape . '</div>';
         }
 
+        $tituloDoc = trim(strip_tags((string) ($modelo['nome'] ?? 'Documento')));
+        if ($tituloDoc === '') {
+            $tituloDoc = 'Documento';
+        }
+        $turmaTitulo = trim(html_entity_decode(strip_tags((string) ($vars['turma_nome'] ?? '')), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        $anoTitulo = trim(html_entity_decode(strip_tags((string) ($vars['ano_letivo'] ?? '')), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        if ($turmaTitulo !== '' && $turmaTitulo !== '—') {
+            $sufixoTitulo = $turmaTitulo;
+            if ($anoTitulo !== '' && $anoTitulo !== '—' && !str_contains($sufixoTitulo, $anoTitulo)) {
+                $sufixoTitulo .= ' ' . $anoTitulo;
+            }
+            if (!str_contains($tituloDoc, $turmaTitulo)) {
+                $tituloDoc .= ' — ' . $sufixoTitulo;
+            }
+        } elseif ($anoTitulo !== '' && $anoTitulo !== '—' && !str_contains($tituloDoc, $anoTitulo)) {
+            $tituloDoc .= ' — ' . $anoTitulo;
+        }
+        $tituloDocEsc = htmlspecialchars($tituloDoc, ENT_QUOTES, 'UTF-8');
+
         return <<<HTML
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
+<title>{$tituloDocEsc}</title>
 <style>
 {$css}
 </style>
@@ -3989,6 +4043,8 @@ HTML;
         ) ?? $html;
         $html = preg_replace('/CPF\/CIN:\s*(?:—|-|–|&mdash;|&#8212;|&ndash;)(?=\s|<)/iu', '', $html) ?? $html;
         $html = preg_replace('/CPF\/CIN:\s*(?=<)/iu', '', $html) ?? $html;
+        $html = preg_replace('/\s+e\s+CPF\s*,/iu', '', $html) ?? $html;
+        $html = preg_replace('/\s+e\s+CPF(?=\s*[.,]|\s*<|\s*$)/iu', '', $html) ?? $html;
 
         return $html;
     }
@@ -4062,6 +4118,19 @@ HTML;
             '/\{\{\s*#se:([a-z0-9_]+)\s*\}\}(.*?)\{\{\s*\/se:\1\s*\}\}/is',
             function (array $m) use ($vars): string {
                 $campo = strtolower($m[1]);
+                return $this->valorPreenchido($vars[$campo] ?? '') ? $m[2] : '';
+            },
+            $html
+        );
+
+        // Atalho {{#cpf}}...{{/cpf}} (e qualquer campo já preenchido nas variáveis)
+        $html = (string) preg_replace_callback(
+            '/\{\{\s*#([a-z0-9_]+)\s*\}\}(.*?)\{\{\s*\/\1\s*\}\}/is',
+            function (array $m) use ($vars): string {
+                $campo = strtolower($m[1]);
+                if ($campo === 'se' || str_starts_with($campo, 'se_')) {
+                    return $m[0];
+                }
                 return $this->valorPreenchido($vars[$campo] ?? '') ? $m[2] : '';
             },
             $html

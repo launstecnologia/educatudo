@@ -17,6 +17,11 @@ class TurmaLabelHelper
             return 'Sem turma';
         }
 
+        // Nome completo da turma (ex.: "1ª Série A") prevalece sobre "1ª do Ensino Médio".
+        if (preg_match('/s[eé]rie/iu', $turmaNome) || preg_match('/\d+\s*[ºª°]?\s*ano\b/iu', $turmaNome)) {
+            return $turmaNome;
+        }
+
         $serieNome = trim((string) ($row['serie_nome'] ?? ''));
         $turmaSerie = trim((string) ($row['turma_serie'] ?? ''));
 

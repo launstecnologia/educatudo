@@ -50,6 +50,13 @@ class ClassController extends BaseController
         $offset = ($page - 1) * $perPage;
 
         $anoInformado = array_key_exists('ano_letivo_id', $_GET);
+        if (!$anoInformado && (int) ($_GET['ano'] ?? 0) > 0) {
+            $idPeloAno = (int) ($this->turmaModel->getAnoLetivoIdByAno((int) $_GET['ano']) ?? 0);
+            if ($idPeloAno > 0) {
+                $_GET['ano_letivo_id'] = $idPeloAno;
+                $anoInformado = true;
+            }
+        }
         $anosFiltro = $this->turmaModel->getAnosLetivoNovo();
         try {
             $todosAnos = $this->db->fetchAll('SELECT id, ano, ativo FROM ano_letivo ORDER BY ano DESC') ?: [];

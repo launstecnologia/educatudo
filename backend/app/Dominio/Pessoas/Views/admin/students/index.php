@@ -37,6 +37,12 @@ $trilhaItens = \App\Helpers\TrilhaAdmin::montar('/admin/students', 'Alunos');
             include \App\Core\ViewPaths::adminPartial('ui/btn.php');
             ?>
             <?php endif; ?>
+            <a href="<?= URL ?>/admin/turmas"
+               class="inline-flex items-center px-4 py-2.5 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 transition-colors"
+               title="Importar alunos pela ficha da turma">
+                <i class="fa-solid fa-file-import mr-2 text-gray-500"></i>
+                Importar pela ficha da turma
+            </a>
             <a href="<?= URL ?>/admin/students/create"
                class="btn-primary-custom inline-flex items-center px-4 py-2.5 rounded-lg text-sm font-semibold transition-colors shadow-sm hover:opacity-90">
                 <i class="fa-solid fa-plus mr-2"></i>

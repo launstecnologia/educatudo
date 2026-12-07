@@ -45,10 +45,11 @@ $fmtData = static function ($v) use ($esc): string {
     $ts = strtotime($s);
     return $ts ? $esc(date('d/m/Y', $ts)) : $esc($s);
 };
-$freqGeral = isset($freq['percentual']) && is_numeric($freq['percentual'])
+$temAulasFreq = (int) ($freq['total_aulas'] ?? 0) > 0;
+$freqGeral = $temAulasFreq && isset($freq['percentual']) && is_numeric($freq['percentual'])
     ? number_format((float) $freq['percentual'], 1, ',', '.') . '%'
     : '—';
-$faltasGerais = isset($freq['faltas']) ? (int) $freq['faltas'] : null;
+$faltasGerais = $temAulasFreq && isset($freq['faltas']) ? (int) $freq['faltas'] : null;
 $escolaNome = (string) ($unidade['razao_social'] ?? $unidade['nome'] ?? '');
 $escolaDocs = trim(implode(' · ', array_filter([
     !empty($unidade['cnpj']) ? 'CNPJ ' . $unidade['cnpj'] : '',

@@ -475,6 +475,7 @@ $page_header_actions = ob_get_clean();
         <div id="tu-legacy-hidden-fields"></div>
 
         <div class="flex-1 overflow-y-auto px-6 sm:px-8 py-6 space-y-8">
+            <div id="turma-aviso" class="hidden rounded-lg border px-4 py-3 text-sm"></div>
             <section>
                 <h3 class="text-lg font-semibold text-gray-900 border-b border-gray-200 pb-2 mb-4">Dados Acadêmicos</h3>
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-5">
@@ -587,7 +588,7 @@ $page_header_actions = ob_get_clean();
                                 class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500">
                             <option value="">Nenhuma</option>
                             <?php foreach ($salas as $sala): ?>
-                            <option value="<?= (int) $sala['id'] ?>"><?= htmlspecialchars($sala['nome']) ?></option>
+                            <option value="<?= (int) $sala['id'] ?>"><?= htmlspecialchars((string) ($sala['nome'] ?? '')) ?></option>
                             <?php endforeach; ?>
                         </select>
                         <p class="mt-1 text-xs text-gray-500">
@@ -653,6 +654,23 @@ var turmaMatrizesPorSerie = <?= json_encode($matrizesPorSerie, JSON_UNESCAPED_UN
 var turmaAnoLetivoIdPadrao = <?= (int) $ano_letivo_id ?>;
 var turmaSerieIdAlvo = 0;
 var turmaMatrizIdAlvo = 0;
+
+function turmaAvisar(texto, tipo) {
+    var aviso = document.getElementById('turma-aviso');
+    if (!aviso) return;
+    aviso.textContent = texto || '';
+    aviso.className = 'rounded-lg border px-4 py-3 text-sm';
+    aviso.classList.add(
+        tipo === 'success' ? 'bg-green-50' : 'bg-red-50',
+        tipo === 'success' ? 'border-green-200' : 'border-red-200',
+        tipo === 'success' ? 'text-green-800' : 'text-red-800'
+    );
+    aviso.classList.toggle('hidden', !texto);
+}
+
+function turmaLimparAviso() {
+    turmaAvisar('', 'error');
+}
 
 function turmaAtualizarMatriz() {
     var wrapMatriz = document.getElementById('tu-wrap-matriz');
@@ -728,6 +746,7 @@ function turmaSetLegacyHiddenFields(cursoId, serie) {
 function openTurmaDrawer(id) {
     var form = document.getElementById('turma-form');
     form.reset();
+    turmaLimparAviso();
     document.getElementById('tu_id').value = '';
     document.getElementById('tu_ativo').checked = true;
     turmaSerieIdAlvo = 0;
@@ -757,7 +776,10 @@ function openTurmaDrawer(id) {
     fetch('<?= URL ?>/admin/turmas/' + id + '/dados')
         .then(function (r) { return r.json(); })
         .then(function (data) {
-            if (!data.success) { alert('Erro: ' + (data.error || '')); closeTurmaDrawer(); return; }
+            if (!data.success) {
+                turmaAvisar('Erro: ' + (data.error || 'Não foi possível carregar a turma.'), 'error');
+                return;
+            }
             var item = data.item;
             document.getElementById('tu_id').value = item.id;
             document.getElementById('tu_nome').value = item.nome;
@@ -789,7 +811,7 @@ function openTurmaDrawer(id) {
                 if (serieSel && item.serie) { serieSel.value = item.serie; }
             }
         })
-        .catch(function () { alert('Erro de conexão.'); closeTurmaDrawer(); });
+        .catch(function () { turmaAvisar('Erro de conexão. Tente novamente.', 'error'); });
 }
 
 function showTurmaDrawer() {
@@ -808,6 +830,7 @@ function closeTurmaDrawer() {
 
 document.getElementById('turma-form').addEventListener('submit', function (e) {
     e.preventDefault();
+    turmaLimparAviso();
     var mode = this.dataset.mode;
     var id = document.getElementById('tu_id').value;
     var url = mode === 'create' ? '<?= URL ?>/admin/turmas' : '<?= URL ?>/admin/turmas/' + id;
@@ -815,9 +838,9 @@ document.getElementById('turma-form').addEventListener('submit', function (e) {
         .then(function (r) { return r.json(); })
         .then(function (result) {
             if (result.success) { window.location.reload(); }
-            else { alert('Erro: ' + result.error); }
+            else { turmaAvisar('Erro: ' + (result.error || 'Não foi possível salvar a turma.'), 'error'); }
         })
-        .catch(function () { alert('Erro de conexão. Tente novamente.'); });
+        .catch(function () { turmaAvisar('Erro de conexão. Tente novamente.', 'error'); });
 });
 
 document.addEventListener('keydown', function (e) {

@@ -32,6 +32,29 @@ class ArquivoEmissaoDocumentoService
     }
 
     /**
+     * Modelo em branco ou chamado "Novo modelo" não entra na emissão.
+     *
+     * @param array<string,mixed> $row
+     */
+    private function modeloEmitivel(array $row): bool
+    {
+        if (array_key_exists('ativo', $row) && (int) $row['ativo'] !== 1) {
+            return false;
+        }
+        $nome = trim((string) ($row['nome'] ?? ''));
+        if ($nome === '' || strcasecmp($nome, 'Novo modelo') === 0) {
+            return false;
+        }
+        $html = (string) ($row['cabecalho_html'] ?? '')
+            . (string) ($row['corpo_html'] ?? '')
+            . (string) ($row['rodape_html'] ?? '');
+        $texto = trim(html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        $texto = preg_replace('/\s+/u', '', $texto) ?? '';
+
+        return $texto !== '';
+    }
+
+    /**
      * @return list<array{id:int,nome:string,codigo:string,categoria:string,campos:list<array<string,mixed>>}>
      */
     public function catalogo(): array
@@ -52,6 +75,9 @@ class ArquivoEmissaoDocumentoService
         $out = [];
         foreach ($rows as $row) {
             if (!is_array($row)) {
+                continue;
+            }
+            if (!$this->modeloEmitivel($row)) {
                 continue;
             }
             $codigo = (string) ($row['codigo'] ?? '');
@@ -169,7 +195,10 @@ class ArquivoEmissaoDocumentoService
             throw new \RuntimeException('Execute a migration 2026_10_02_documentos_emissoes.sql no painel Master.');
         }
         $modeloEscolhido = $this->modelos->findById($modeloId);
-        if (is_array($modeloEscolhido) && ModeloDocumentoService::modeloEhDocumentoOficial($modeloEscolhido)) {
+        if (!is_array($modeloEscolhido) || !$this->modeloEmitivel($modeloEscolhido)) {
+            throw new \InvalidArgumentException('Este modelo está inativo ou sem conteúdo. Escolha um documento ativo.');
+        }
+        if (ModeloDocumentoService::modeloEhDocumentoOficial($modeloEscolhido)) {
             throw new \InvalidArgumentException('Documentos oficiais devem ser emitidos na área própria. Na Secretaria, escolha uma declaração ou autorização.');
         }
         $ano = (int) ($escopo['ano'] ?? 0);
@@ -413,8 +442,8 @@ class ArquivoEmissaoDocumentoService
             $temSerie = false;
         }
         $sql = $temSerie
-            ? 'SELECT id, nome, serie_id FROM turmas WHERE ativo = 1 ORDER BY nome ASC LIMIT 300'
-            : 'SELECT id, nome, 0 AS serie_id FROM turmas WHERE ativo = 1 ORDER BY nome ASC LIMIT 300';
+            ? 'SELECT id, nome, serie_id, ano_letivo FROM turmas WHERE ativo = 1 ORDER BY ano_letivo DESC, nome ASC LIMIT 2000'
+            : 'SELECT id, nome, 0 AS serie_id, ano_letivo FROM turmas WHERE ativo = 1 ORDER BY ano_letivo DESC, nome ASC LIMIT 2000';
         try {
             $rows = $this->db->fetchAll($sql) ?: [];
         } catch (\Throwable $e) {
@@ -425,10 +454,16 @@ class ArquivoEmissaoDocumentoService
             if (!is_array($row) || (int) ($row['id'] ?? 0) <= 0) {
                 continue;
             }
+            $nome = (string) ($row['nome'] ?? '');
+            $ano = (int) ($row['ano_letivo'] ?? 0);
+            if ($ano > 0 && !str_contains($nome, (string) $ano)) {
+                $nome .= ' · ' . $ano;
+            }
             $out[] = [
                 'id' => (int) $row['id'],
-                'nome' => (string) ($row['nome'] ?? ''),
+                'nome' => $nome,
                 'serie_id' => (int) ($row['serie_id'] ?? 0),
+                'ano_letivo' => $ano,
             ];
         }
         return $out;

@@ -209,10 +209,17 @@ class AtaCompletaTurmaService
      * @param array<int, array{tipo?:string,pai_id?:int,nome?:string}> $cadastro
      * @return list<array<string,mixed>>
      */
-    public static function linhasDoAnoRegular(array $linhas, array $cadastro): array
+    public static function linhasDoAnoRegular(array $linhas, array $cadastro, array $idsDaMatriz = []): array
     {
         if ($cadastro === []) {
             return $linhas;
+        }
+        $manter = [];
+        foreach ($idsDaMatriz as $idMatriz) {
+            $idMatriz = (int) $idMatriz;
+            if ($idMatriz > 0) {
+                $manter[$idMatriz] = true;
+            }
         }
         $out = [];
         foreach ($linhas as $linha) {
@@ -233,7 +240,8 @@ class AtaCompletaTurmaService
                 $meta = $cadastro[$id] ?? null;
                 $notaDaMae = self::notaVisivel($comp, $minima)
                     || (!empty($comp['linha_boletim']) && self::textoNota($comp) !== '');
-                if ($id > 0 && is_array($meta) && (int) ($meta['pai_id'] ?? 0) === 0 && !self::tipoForaDaAta((string) ($meta['tipo'] ?? '')) && $notaDaMae) {
+                $naMatriz = $id > 0 && isset($manter[$id]);
+                if ($id > 0 && is_array($meta) && (int) ($meta['pai_id'] ?? 0) === 0 && ($naMatriz || !self::tipoForaDaAta((string) ($meta['tipo'] ?? ''))) && $notaDaMae) {
                     $paisPresentes[$id] = true;
                 }
             }
@@ -245,13 +253,15 @@ class AtaCompletaTurmaService
                 }
                 $id = (int) ($comp['materia_id'] ?? 0);
                 $meta = $id > 0 && isset($cadastro[$id]) && is_array($cadastro[$id]) ? $cadastro[$id] : null;
-                if ($meta !== null && self::tipoForaDaAta((string) ($meta['tipo'] ?? ''))) {
+                $naMatriz = $id > 0 && isset($manter[$id]);
+                if ($meta !== null && !$naMatriz && self::tipoForaDaAta((string) ($meta['tipo'] ?? ''))) {
                     continue;
                 }
                 $paiId = $meta !== null ? (int) ($meta['pai_id'] ?? 0) : 0;
                 if ($paiId > 0) {
                     $pai = isset($cadastro[$paiId]) && is_array($cadastro[$paiId]) ? $cadastro[$paiId] : null;
-                    if ($pai === null || self::tipoForaDaAta((string) ($pai['tipo'] ?? ''))) {
+                    $paiNaMatriz = isset($manter[$paiId]);
+                    if ($pai === null || (!$paiNaMatriz && self::tipoForaDaAta((string) ($pai['tipo'] ?? '')))) {
                         continue;
                     }
                     if (!empty($paisPresentes[$paiId])) {
@@ -269,6 +279,10 @@ class AtaCompletaTurmaService
                 if (isset($vistos[$chave])) {
                     $idx = $vistos[$chave];
                     $atual = $mantidos[$idx];
+                    if ($paiId > 0 && is_array($atual)) {
+                        $mantidos[$idx] = self::mediaDasFrentes($atual, $comp);
+                        continue;
+                    }
                     $boletim = !empty($comp['linha_boletim']) && self::textoNota($comp) !== '';
                     $atualBoletim = is_array($atual) && !empty($atual['linha_boletim']) && self::textoNota($atual) !== '';
                     if ($boletim && !$atualBoletim) {
@@ -486,6 +500,42 @@ class AtaCompletaTurmaService
     /**
      * @param array<string,mixed> $comp
      */
+    /**
+     * Várias frentes da mesma área viram a média, não a nota da primeira.
+     *
+     * @param array<string,mixed> $atual
+     * @param array<string,mixed> $novo
+     * @return array<string,mixed>
+     */
+    private static function mediaDasFrentes(array $atual, array $novo): array
+    {
+        $valores = [];
+        foreach ([$atual, $novo] as $item) {
+            if (isset($item['_frentes']) && is_array($item['_frentes'])) {
+                foreach ($item['_frentes'] as $valor) {
+                    if (is_numeric($valor)) {
+                        $valores[] = (float) $valor;
+                    }
+                }
+                continue;
+            }
+            $media = $item['media_final'] ?? $item['media'] ?? null;
+            if (is_numeric($media)) {
+                $valores[] = (float) $media;
+            }
+        }
+        if (count($valores) < 2) {
+            return $atual;
+        }
+        $media = array_sum($valores) / count($valores);
+        $atual['media_final'] = $media;
+        $atual['media'] = $media;
+        $atual['_frentes'] = $valores;
+        unset($atual['conceito'], $atual['nota_texto'], $atual['media_texto']);
+
+        return $atual;
+    }
+
     public static function textoNota(array $comp): string
     {
         foreach (['conceito', 'nota_texto', 'media_texto'] as $campo) {
@@ -1352,7 +1402,10 @@ class AtaCompletaTurmaService
     {
         $titulo = trim((string) ($contexto['titulo_ata'] ?? ''));
         if ($titulo === '') {
-            $titulo = 'ATA CONSELHO FINAL - RENDIMENTO ESCOLAR';
+            $organizacao = trim((string) ($contexto['organizacao'] ?? ''));
+            $titulo = ($organizacao !== '' && !preg_match('/ano letivo|final/i', $organizacao))
+                ? ('Ata do conselho — ' . $organizacao)
+                : 'ATA CONSELHO FINAL - RENDIMENTO ESCOLAR';
         }
         if (!empty($contexto['marca_previa']) && !str_contains(mb_strtoupper($titulo), 'PRÉVIA') && !str_contains(mb_strtoupper($titulo), 'PREVIA')) {
             $titulo .= ' — PRÉVIA';
@@ -1420,9 +1473,7 @@ class AtaCompletaTurmaService
         }
         $notas = $this->notasPorChave($linha);
         $celula = $notas[(string) ($comp['chave'] ?? '')] ?? null;
-        $minima = is_array($linha['regra'] ?? null) ? ($linha['regra']['media_minima'] ?? null) : null;
-        $definitiva = ($linha['status'] ?? '') === 'homologado' || !empty($linha['_persistido_homologado']);
-        if (!is_array($celula) || (!$definitiva && self::notaAbaixoDaMedia($celula, $minima))) {
+        if (!is_array($celula)) {
             return '';
         }
 

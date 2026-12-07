@@ -150,6 +150,14 @@ $statusBadge = static function (string $status): string {
     Chamadas pendentes: <span class="font-medium text-gray-900"><?= isset($resumo['chamadas_pendentes']) ? (int) $resumo['chamadas_pendentes'] : 'Indisponível' ?></span>
     · Recuperação: <span id="recuperacao" class="font-medium text-gray-900"><?= (int) ($resumo['recuperacao'] ?? 0) ?></span>
 </p>
+<?php
+$avisoRecBoletim = trim((string) ($preview['aviso_recuperacao_boletim'] ?? ''));
+if ($avisoRecBoletim !== ''):
+?>
+<div class="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+    <?= htmlspecialchars($avisoRecBoletim, ENT_QUOTES, 'UTF-8') ?>
+</div>
+<?php endif; ?>
 <?php else: ?>
 <span id="recuperacao" class="hidden"></span>
 <?php endif; ?>

@@ -57,6 +57,7 @@ $router->post('/admin/students/{id}/excluir', 'Admin/StudentAdminController@excl
 $router->post('/admin/students/{id}/matricula', 'Admin/StudentAdminController@adicionarMatricula');
 $router->post('/admin/students/{id}/matricula-sincronizar-cadastro', 'Admin/StudentAdminController@sincronizarMatriculaComTurmaCadastro');
 $router->post('/admin/students/{id}/matricula/{matricula_id}/encerrar', 'Admin/StudentAdminController@encerrarMatricula');
+$router->post('/admin/students/{id}/matricula/{matricula_id}/data-entrada', 'Admin/StudentAdminController@atualizarDataEntradaMatricula');
 $router->post('/admin/students/{id}/inactivate', 'Admin/StudentAdminController@inactivateAluno');
 $router->post('/admin/students/{id}/activate', 'Admin/StudentAdminController@activateAluno');
 $router->post('/admin/students/{id}/toggle-pagante', 'Admin/StudentAdminController@togglePaganteAluno');
@@ -417,6 +418,7 @@ $router->get('/admin/matrizes-curriculares', 'Admin/MatrizCurricularAdminControl
 $router->get('/admin/matrizes-curriculares/logs', 'Admin/MatrizCurricularAdminController@logs');
 $router->get('/admin/matrizes-curriculares/{id}/dados', 'Admin/MatrizCurricularAdminController@dados');
 $router->post('/admin/matrizes-curriculares', 'Admin/MatrizCurricularAdminController@store');
+$router->post('/admin/matrizes-curriculares/{id}/duplicar', 'Admin/MatrizCurricularAdminController@duplicar');
 $router->post('/admin/matrizes-curriculares/{id}/update', 'Admin/MatrizCurricularAdminController@update');
 $router->post('/admin/matrizes-curriculares/{id}/delete', 'Admin/MatrizCurricularAdminController@delete');
 

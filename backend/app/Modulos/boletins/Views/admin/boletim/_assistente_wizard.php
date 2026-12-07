@@ -2605,6 +2605,45 @@ $boletimWizardSteps = [
         return siglaPeloCodigoColuna(value) || siglaPeloTexto(label) || siglaPeloTexto(pecaLabel(value));
     }
 
+    function numeroRomanoFormula(n) {
+        var mapa = ['', 'I', 'II', 'III', 'IV', 'V', 'VI'];
+        n = Number(n) || 0;
+        return mapa[n] || String(n || '');
+    }
+
+    function numeroPeriodoTokenFormula(tok) {
+        if (!tok || tok.type !== 'peca') return 0;
+        var codigo = String(tok.value || '').toLowerCase();
+        var m = codigo.match(/^b(\d+)_/) || codigo.match(/^rec(\d+)$/) || codigo.match(/^s(\d+)_/);
+        if (!m && typeof chaveCicloPalette === 'function') {
+            m = String(chaveCicloPalette(codigo) || '').match(/^p-(\d+)$/);
+        }
+        return m ? (parseInt(m[1], 10) || 0) : 0;
+    }
+
+    function ehRotuloMediaPeriodoFormula(rotulo) {
+        var base = String(rotulo || '').trim();
+        if (!base) return false;
+        base = base.toLocaleLowerCase('pt-BR');
+        if (base.normalize) base = base.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        base = base.replace(/\s+/g, ' ').trim();
+        return base === 'mt'
+            || base === 'media do trimestre'
+            || base === 'media do bimestre'
+            || base === 'media do periodo';
+    }
+
+    function labelTokenFormulaLegivel(tok, repetidos) {
+        var rotulo = labelToken(tok);
+        if (!tok || tok.type !== 'peca' || !ehRotuloMediaPeriodoFormula(rotulo)) return rotulo;
+        if (/\b(?:I|II|III|IV|V|VI)\b/.test(rotulo)) return rotulo;
+        var periodo = numeroPeriodoTokenFormula(tok);
+        if (periodo <= 0) return rotulo;
+        var chave = 'media_periodo:' + String(rotulo || '').toLocaleLowerCase('pt-BR');
+        if (!repetidos || repetidos[chave] <= 1) return rotulo;
+        return rotulo + ' ' + numeroRomanoFormula(periodo);
+    }
+
     function labelToken(tok) {
         if (!tok) return '';
         if (tok.type === 'fn') {
@@ -2636,10 +2675,18 @@ $boletimWizardSteps = [
     }
 
     function formulaTextoLegivel(tokens) {
+        var repetidos = {};
+        (tokens || []).forEach(function (t) {
+            var rotulo = labelToken(t);
+            if (!rotulo || !ehRotuloMediaPeriodoFormula(rotulo)) return;
+            if (!numeroPeriodoTokenFormula(t)) return;
+            var chave = 'media_periodo:' + String(rotulo).toLocaleLowerCase('pt-BR');
+            repetidos[chave] = (repetidos[chave] || 0) + 1;
+        });
         var parts = [];
         (tokens || []).forEach(function (t) {
             if (!t) return;
-            parts.push(labelToken(t));
+            parts.push(labelTokenFormulaLegivel(t, repetidos));
         });
         return parts.join(' ').replace(/\( /g, '(').replace(/ \)/g, ')').replace(/ ,/g, ',').trim();
     }
@@ -6087,12 +6134,23 @@ $boletimWizardSteps = [
         return label;
     }
 
+    function alunosDoAnoDoBoletim() {
+        var alunos = (catalogo && catalogo.alunos) || [];
+        var ano = Number((estado && estado.ano_letivo) || 0);
+        if (!ano) return alunos;
+        var turmasAno = {};
+        ((catalogo && catalogo.turmas) || []).forEach(function (t) {
+            if (Number(t.ano_letivo) === ano) turmasAno[Number(t.id)] = true;
+        });
+        return alunos.filter(function (a) { return !!turmasAno[Number(a.turma_id)]; });
+    }
+
     function abrirListaAlunosPreview(mostrarTodos) {
         var box = document.getElementById('bw-preview-aluno-lista');
         var input = document.getElementById('bw-preview-aluno-busca');
         if (!box || !input) return;
         var q = mostrarTodos ? '' : textoNormalizadoBusca(input.value || '');
-        var alunos = (catalogo && catalogo.alunos) || [];
+        var alunos = alunosDoAnoDoBoletim();
         var html = '';
         var n = 0;
         alunos.forEach(function (a) {
@@ -6114,7 +6172,7 @@ $boletimWizardSteps = [
     }
 
     function htmlAlunoPreviewSelect() {
-        var alunos = (catalogo && catalogo.alunos) || [];
+        var alunos = alunosDoAnoDoBoletim();
         if (!alunos.length) return '';
         var atual = Number((estado && estado.aluno_preview_id) || 0);
         var atualObj = alunoPreviewSelecionado();
@@ -11967,6 +12025,71 @@ $boletimWizardSteps = [
         return ids.map(Number).filter(function (id) { return id > 0; });
     }
 
+    /** Destino da Média do Ciclo (b1/s1/final) → código de bimestre do evento de REC. */
+    function bimestreCodigoRecDoDestino(dest) {
+        dest = String(dest || '').toLowerCase();
+        var m = dest.match(/^b([1-4])$/);
+        if (m) return 60 + Number(m[1]);
+        if (dest === 's1') return 81;
+        if (dest === 's2') return 82;
+        if (dest === 'final') return 90;
+        return 0;
+    }
+
+    /**
+     * Se a MT (Média do Ciclo) aponta para a REC do período, marca o evento de recuperação
+     * automaticamente no passo de peças/eventos (P1-6 / B8).
+     */
+    function sugerirRecuperacoesDaMediaCiclo() {
+        if (!estado || !catalogo) return;
+        garantirMapaMediaCicloDestinos();
+        if (!Array.isArray(estado.eventos_avaliativos_ids)) estado.eventos_avaliativos_ids = [];
+        if (!estado.eventos_rec_recusados || typeof estado.eventos_rec_recusados !== 'object') {
+            estado.eventos_rec_recusados = {};
+        }
+        var destinos = {};
+        Object.keys(estado.media_ciclo_destinos || {}).forEach(function (cod) {
+            if (!estado.media_ciclo_blocos || !(estado.media_ciclo_blocos[cod] || estado.media_ciclo_blocos[String(cod).toLowerCase()])) {
+                return;
+            }
+            var d = String(estado.media_ciclo_destinos[cod] || '').toLowerCase();
+            if (d) destinos[d] = true;
+        });
+        // Sem flag explícita no mapa de blocos, ainda assim respeita destinos gravados.
+        if (!Object.keys(destinos).length) {
+            Object.keys(estado.media_ciclo_destinos || {}).forEach(function (cod) {
+                var d = String(estado.media_ciclo_destinos[cod] || '').toLowerCase();
+                if (d) destinos[d] = true;
+            });
+        }
+        if (!Object.keys(destinos).length) return;
+        var marcados = {};
+        estado.eventos_avaliativos_ids.forEach(function (id) { marcados[Number(id)] = true; });
+        var ano = Number(estado.ano_letivo || 0);
+        ((catalogo.eventos_avaliativos || [])).forEach(function (ev) {
+            var id = Number(ev && ev.id || 0);
+            if (id <= 0 || marcados[id] || estado.eventos_rec_recusados[id]) return;
+            if (ano > 0 && Number(ev.ano_letivo || 0) !== ano) return;
+            var bim = Number(ev.bimestre || 0);
+            var bate = false;
+            Object.keys(destinos).forEach(function (d) {
+                if (bimestreCodigoRecDoDestino(d) === bim) bate = true;
+            });
+            if (!bate) return;
+            estado.eventos_avaliativos_ids.push(id);
+            marcados[id] = true;
+        });
+        // Fluxo clássico de peças: inclui a peça recuperação quando a MT aponta para REC.
+        if (!Array.isArray(estado.pecas)) estado.pecas = [];
+        if (estado.pecas.indexOf('recuperacao') < 0 && !estado.rec_peca_recusada) {
+            estado.pecas.push('recuperacao');
+            if (!estado.pecas_opcoes) estado.pecas_opcoes = {};
+            if (!estado.pecas_opcoes.recuperacao) {
+                estado.pecas_opcoes.recuperacao = pecasOpcoesPadraoJs('recuperacao');
+            }
+        }
+    }
+
     function chavePeriodoItem(item) {
         var bim = Number((item && item.bimestre) || 0);
         if (bim >= 60 && bim <= 71) return 'rec-bim-' + (bim - 60);
@@ -12167,10 +12290,28 @@ $boletimWizardSteps = [
             sincronizarEventosIdsDoQuadro();
             return;
         }
+        if (!estado.eventos_rec_recusados || typeof estado.eventos_rec_recusados !== 'object') {
+            estado.eventos_rec_recusados = {};
+        }
+        var antes = {};
+        (estado.eventos_avaliativos_ids || []).forEach(function (id) { antes[Number(id)] = true; });
         estado.eventos_avaliativos_ids = [];
         bodyEl.querySelectorAll('.bw-evento-avulso:checked').forEach(function (c) {
             var id = parseInt(c.value, 10) || 0;
-            if (id > 0) estado.eventos_avaliativos_ids.push(id);
+            if (id > 0) {
+                estado.eventos_avaliativos_ids.push(id);
+                if (estado.eventos_rec_recusados[id]) delete estado.eventos_rec_recusados[id];
+            }
+        });
+        // REC sugerida pela Média do Ciclo e desmarcada à mão fica de fora até remarcarem.
+        Object.keys(antes).forEach(function (idStr) {
+            var id = Number(idStr);
+            if (id <= 0 || estado.eventos_avaliativos_ids.indexOf(id) >= 0) return;
+            var ev = ((catalogo && catalogo.eventos_avaliativos) || []).filter(function (x) {
+                return Number(x.id) === id;
+            })[0];
+            var bim = Number(ev && ev.bimestre || 0);
+            if (bim >= 60) estado.eventos_rec_recusados[id] = 1;
         });
         sincronizarEventosIdsDoQuadro();
         var novoSubs = {};
@@ -12204,6 +12345,7 @@ $boletimWizardSteps = [
             return '<p class="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">Módulo de <strong>Eventos Avaliativos</strong> desativado nesta escola.</p>';
         }
         garantirMapaSubsEventosAvulsos();
+        sugerirRecuperacoesDaMediaCiclo();
         var eventos = eventosAvaliativosDoAnoQuadro();
         var marcados = {};
         eventosAvaliativosMarcados().forEach(function (id) { marcados[id] = true; });
@@ -12730,7 +12872,8 @@ $boletimWizardSteps = [
                 }
             }
             html += '<div class="grid gap-3">';
-            html += '<div><label class="text-sm font-medium text-gray-700">Nome do evento</label>'
+            var rotuloNomeIdentidade = (ehBoletimComposto() || ehQuadroImpressaoLivre() || ehModeloSantaMaria()) ? 'Nome do boletim' : 'Nome do evento';
+            html += '<div><label class="text-sm font-medium text-gray-700">' + rotuloNomeIdentidade + '</label>'
                 + '<input id="bw-nome" type="text" class="mt-1 w-full h-10 border rounded-lg px-3 text-sm" value="' + esc(estado.nome) + '"></div>';
             html += '<div class="grid grid-cols-2 gap-3"><div><label class="text-sm font-medium text-gray-700">Ano letivo</label>'
                 + '<input id="bw-ano" type="number" class="mt-1 w-full h-10 border rounded-lg px-3 text-sm" value="' + (estado.ano_letivo || '') + '"></div>';
@@ -12782,6 +12925,7 @@ $boletimWizardSteps = [
             html += '<p class="text-sm text-gray-700">Quais notas entram neste boletim?</p>';
             html += '<p class="text-xs text-gray-500 mt-1">Marque o que entra e o ' + esc(rotuloCampoPeriodo().toLocaleLowerCase('pt-BR')) + ' de cada tipo. Ordem das colunas e o cálculo ficam no passo <strong>Fórmula</strong>.</p>';
             html += '<div class="grid gap-3 mt-3">';
+            sugerirRecuperacoesDaMediaCiclo();
             (catalogo.pecas || []).forEach(function (p) {
                 if (p.key === 'jornada' && !catalogo.modulo_jornadas) return;
                 var on = (estado.pecas || []).indexOf(p.key) >= 0;
@@ -13309,9 +13453,15 @@ $boletimWizardSteps = [
             el.addEventListener('change', function () {
                 var tinhaSemanal = (estado.pecas || []).indexOf('semanal') >= 0;
                 var tinhaJornada = (estado.pecas || []).indexOf('jornada') >= 0;
+                var tinhaRec = (estado.pecas || []).indexOf('recuperacao') >= 0;
                 var cardJornada = bodyEl.querySelector('.bw-peca[value="jornada"]');
                 estado.pecas = [];
                 bodyEl.querySelectorAll('.bw-peca:checked').forEach(function (c) { estado.pecas.push(c.value); });
+                if (tinhaRec && estado.pecas.indexOf('recuperacao') < 0) {
+                    estado.rec_peca_recusada = 1;
+                } else if (estado.pecas.indexOf('recuperacao') >= 0) {
+                    estado.rec_peca_recusada = 0;
+                }
                 if (tinhaJornada && !cardJornada && estado.pecas.indexOf('jornada') < 0) {
                     estado.pecas.push('jornada');
                 }
@@ -13790,7 +13940,7 @@ $boletimWizardSteps = [
                 break;
             }
         }
-        var periodo = 'Período não informado';
+        var periodo = (ehBoletimComposto() || ehQuadroImpressaoLivre() || ehModeloSantaMaria()) ? 'Ano todo' : 'Período não informado';
         if (bim > 0) {
             var info = periodoInfo(ano);
             var rotulos = info.rotulos || {};

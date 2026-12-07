@@ -90,6 +90,8 @@ class EventoAvaliativoService
         ) ?: [];
         $cc = new ComponenteCurricular();
         $materias = $cc->getAvaliaveis(true);
+        $temCodigoMateria = $this->materiasTemColuna('codigo');
+        $temSiglaMateria = $this->materiasTemColuna('sigla');
         $nomesPai = [];
         foreach ($cc->getAll(true) ?: [] as $row) {
             if (!is_array($row)) {
@@ -107,6 +109,8 @@ class EventoAvaliativoService
             $paiId = (int) ($mat['pai_id'] ?? 0);
             $materias[$i]['pai_id'] = $paiId;
             $materias[$i]['pai_nome'] = $paiId > 0 ? (string) ($nomesPai[$paiId] ?? '') : '';
+            $materias[$i]['codigo'] = $temCodigoMateria ? trim((string) ($mat['codigo'] ?? '')) : '';
+            $materias[$i]['sigla'] = $temSiglaMateria ? trim((string) ($mat['sigla'] ?? '')) : '';
         }
         [$filtroEscopo, $paramsEscopo] = $this->filtroTurmasDaRegra($regraId, $manterTurmaIds);
         $paramsTurmas = array_merge(['ano_turma' => $ano > 0 ? $ano : (int) date('Y')], $paramsEscopo);
@@ -132,12 +136,14 @@ class EventoAvaliativoService
             $paramsTurmas
         ) ?: [];
 
+        $paresSugeridos = $this->paresSugeridosDaGrade($turmas, $materias, $professores);
+
         return [
             'professores' => $professores,
             'materias' => $materias,
             'turmas' => $turmas,
             'periodo' => PeriodoLetivo::doAno($ano > 0 ? $ano : (int) date('Y')),
-            'pares_sugeridos' => $this->paresSugeridosDaGrade($turmas, $materias, $professores),
+            'pares_sugeridos' => $paresSugeridos,
         ];
     }
 
@@ -248,6 +254,117 @@ class EventoAvaliativoService
         }
 
         return $saida;
+    }
+
+    /**
+     * Recuperações antigas podiam ficar sem professor no par salvo.
+     * Quando a grade já resolve a matéria para um único docente no recorte das
+     * turmas, reaproveita esse vínculo para poupar preenchimento manual.
+     *
+     * @param list<array<string,mixed>> $pares
+     * @param list<array{materia_id:int,professor_id:int,turmas:list<string>}> $paresSugeridos
+     * @return list<array<string,mixed>>
+     */
+    private function preencherProfessoresDaGradeNosPares(array $pares, array $paresSugeridos): array
+    {
+        if ($pares === [] || $paresSugeridos === []) {
+            return $pares;
+        }
+
+        foreach ($pares as $indice => $par) {
+            if (!is_array($par) || (int) ($par['professor_id'] ?? 0) > 0) {
+                continue;
+            }
+
+            $materiaId = (int) ($par['materia_id'] ?? 0);
+            if ($materiaId <= 0) {
+                continue;
+            }
+
+            $turmasPar = $this->idsPositivos($par['turmas'] ?? []);
+            $candidatos = [];
+            $cobreTudo = null;
+
+            foreach ($paresSugeridos as $sugestao) {
+                $materiaSugestao = (int) ($sugestao['materia_id'] ?? 0);
+                $professorSugestao = (int) ($sugestao['professor_id'] ?? 0);
+                if ($materiaSugestao !== $materiaId || $professorSugestao <= 0) {
+                    continue;
+                }
+
+                $turmasSugestao = $this->idsPositivos($sugestao['turmas'] ?? []);
+                if ($turmasPar !== [] && array_intersect($turmasPar, $turmasSugestao) === []) {
+                    continue;
+                }
+
+                $candidatos[$professorSugestao] = true;
+                if ($turmasPar !== [] && $this->turmasContidas($turmasPar, $turmasSugestao)) {
+                    if ($cobreTudo === null) {
+                        $cobreTudo = $professorSugestao;
+                    } elseif ($cobreTudo !== $professorSugestao) {
+                        $cobreTudo = 0;
+                    }
+                }
+            }
+
+            $professorId = ($cobreTudo !== null && $cobreTudo > 0)
+                ? $cobreTudo
+                : (count($candidatos) === 1 ? (int) array_key_first($candidatos) : 0);
+            if ($professorId > 0) {
+                $pares[$indice]['professor_id'] = $professorId;
+            }
+        }
+
+        return $pares;
+    }
+
+    /**
+     * @param list<int> $turmasMenores
+     * @param list<int> $turmasMaiores
+     */
+    private function turmasContidas(array $turmasMenores, array $turmasMaiores): bool
+    {
+        if ($turmasMenores === []) {
+            return false;
+        }
+
+        $mapa = array_fill_keys($turmasMaiores, true);
+        foreach ($turmasMenores as $turmaId) {
+            if (!isset($mapa[$turmaId])) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * @param array<string,mixed> $post
+     * @param list<array{materia_id:int,professor_id:int,turmas:list<string>}> $paresSugeridos
+     * @return array<string,mixed>
+     */
+    private function preencherProfessoresDaGradeNoPost(array $post, array $paresSugeridos): array
+    {
+        if ($paresSugeridos === []) {
+            return $post;
+        }
+
+        if (is_array($post['pares_padrao'] ?? null)) {
+            $post['pares_padrao'] = $this->preencherProfessoresDaGradeNosPares($post['pares_padrao'], $paresSugeridos);
+        }
+
+        if (!is_array($post['subeventos'] ?? null)) {
+            return $post;
+        }
+
+        foreach ($post['subeventos'] as $indice => $subevento) {
+            if (!is_array($subevento) || !is_array($subevento['pares'] ?? null)) {
+                continue;
+            }
+            $post['subeventos'][$indice]['pares'] = $this->preencherProfessoresDaGradeNosPares($subevento['pares'], $paresSugeridos);
+        }
+
+        return $post;
     }
 
     /**
@@ -545,6 +662,10 @@ class EventoAvaliativoService
         foreach ($catalogo['materias'] as $materia) {
             $materiasValidas[(int) ($materia['id'] ?? 0)] = true;
         }
+        $post = $this->preencherProfessoresDaGradeNoPost(
+            $post,
+            is_array($catalogo['pares_sugeridos'] ?? null) ? $catalogo['pares_sugeridos'] : []
+        );
         $subeventos = $this->normalizarSubeventos(
             $post['subeventos'] ?? [],
             $post['pares_padrao'] ?? [],
@@ -719,8 +840,14 @@ class EventoAvaliativoService
         if ($vinculos['calendario'] > 0) {
             $resumo[] = $vinculos['calendario'] . ($vinculos['calendario'] === 1 ? ' compromisso no calendário' : ' compromissos no calendário');
         }
-        if ($vinculos['alunos_recuperacao'] > 0) {
-            $resumo[] = $vinculos['alunos_recuperacao'] . ($vinculos['alunos_recuperacao'] === 1 ? ' aluno convocado' : ' alunos convocados');
+        if (($vinculos['alunos_recuperacao'] ?? 0) > 0) {
+            $totalConvocacoes = (int) ($vinculos['alunos_recuperacao'] ?? 0);
+            $totalAlunosConvocados = (int) ($vinculos['alunos_recuperacao_alunos'] ?? $totalConvocacoes);
+            if ($totalConvocacoes !== $totalAlunosConvocados) {
+                $resumo[] = $totalConvocacoes . ($totalConvocacoes === 1 ? ' convocação de recuperação' : ' convocações de recuperação');
+            } else {
+                $resumo[] = $totalAlunosConvocados . ($totalAlunosConvocados === 1 ? ' aluno convocado' : ' alunos convocados');
+            }
         }
 
         return [
@@ -1202,6 +1329,8 @@ class EventoAvaliativoService
             ['id' => $id]
         ) ?: [];
         $paresPorBloco = $this->paresPorBloco($parRows, $turmaIds);
+        $catalogo = $this->catalogoFormulario((int) ($evento['ano_letivo'] ?? 0), $regraId, $turmaIds);
+        $paresSugeridos = is_array($catalogo['pares_sugeridos'] ?? null) ? $catalogo['pares_sugeridos'] : [];
 
         $agendasPorBloco = $this->agendasPorBloco(array_map(static function (array $bloco): int {
             return (int) ($bloco['id'] ?? 0);
@@ -1214,7 +1343,7 @@ class EventoAvaliativoService
         $subeventos = [];
         foreach ($blocos as $bloco) {
             $blocoId = (int) ($bloco['id'] ?? 0);
-            $pares = $paresPorBloco[$blocoId] ?? [];
+            $pares = $this->preencherProfessoresDaGradeNosPares($paresPorBloco[$blocoId] ?? [], $paresSugeridos);
             $assinatura = $this->assinaturaPares($pares);
             if ($assinaturaPadrao === null) {
                 $assinaturaPadrao = $assinatura;
@@ -1236,6 +1365,14 @@ class EventoAvaliativoService
         }
 
         $escala = $this->escalaParaEdicao($tipo, (int) ($evento['ano_letivo'] ?? 0), $regraId);
+        $alunosRecuperacao = $this->model->alunosDoEvento((int) $evento['id']);
+        $alunosRecuperacaoDistintos = [];
+        foreach ($alunosRecuperacao as $itemRecuperacao) {
+            $alunoId = (int) ($itemRecuperacao['aluno_id'] ?? 0);
+            if ($alunoId > 0) {
+                $alunosRecuperacaoDistintos[$alunoId] = true;
+            }
+        }
 
         return [
             'id' => (int) $evento['id'],
@@ -1257,7 +1394,9 @@ class EventoAvaliativoService
             'hora_inicio' => $this->horaCurta($primeiro['hora_inicio'] ?? ''),
             'hora_fim' => $this->horaCurta($primeiro['hora_fim'] ?? ''),
             'turmas' => $turmaIds,
-            'alunos_recuperacao' => $this->model->alunosDoEvento((int) $evento['id']),
+            'alunos_recuperacao' => $alunosRecuperacao,
+            'alunos_recuperacao_total' => count($alunosRecuperacao),
+            'alunos_recuperacao_alunos' => count($alunosRecuperacaoDistintos),
             'pares' => $padrao,
             'subeventos' => $subeventos,
             'no_calendario' => $this->estaNoCalendario((int) $evento['id']) ? 1 : 0,
@@ -1309,6 +1448,18 @@ class EventoAvaliativoService
             return ['success' => false, 'error' => PeriodoLetivo::mensagemNumeroInvalido($ano)];
         }
 
+        $subsExistentes = $this->model->listarSubeventos($id);
+        $jaEraImpressa = false;
+        foreach ($subsExistentes as $subExistente) {
+            if ((string) ($subExistente['formato_evento'] ?? '') === 'prova_impressa') {
+                $jaEraImpressa = true;
+                break;
+            }
+        }
+        if ($jaEraImpressa) {
+            $post['_permitir_prova_impressa_existente'] = 1;
+        }
+
         $config = $this->normalizarConfig($post);
         if (isset($config['error'])) {
             return ['success' => false, 'error' => $config['error']];
@@ -1357,6 +1508,10 @@ class EventoAvaliativoService
         foreach ($catalogo['materias'] as $materia) {
             $materiasValidas[(int) ($materia['id'] ?? 0)] = true;
         }
+        $post = $this->preencherProfessoresDaGradeNoPost(
+            $post,
+            is_array($catalogo['pares_sugeridos'] ?? null) ? $catalogo['pares_sugeridos'] : []
+        );
         $subeventos = $this->normalizarSubeventos(
             $post['subeventos'] ?? [],
             $post['pares_padrao'] ?? [],
@@ -2293,6 +2448,13 @@ class EventoAvaliativoService
                 $formato = 'lancamento_nota';
             }
         }
+        if (
+            $formato === 'prova_impressa'
+            && empty($post['_permitir_prova_impressa_existente'])
+            && !\App\Core\LayoutHelper::isModuleEnabled('prova_impressa')
+        ) {
+            return ['error' => 'O módulo Prova Impressa está desativado para esta escola.'];
+        }
         $configuracao = (string) ($post['configuracao_nota'] ?? 'professor_por_questao');
         if (!in_array($configuracao, ['professor_por_questao', 'coordenacao_calcula'], true)) {
             $configuracao = 'professor_por_questao';
@@ -2682,6 +2844,19 @@ class EventoAvaliativoService
             // Sem a coluna, a família vê o nome completo do componente.
         }
         return 'NULL';
+    }
+
+    private function materiasTemColuna(string $coluna): bool
+    {
+        $coluna = preg_replace('/[^a-z_]/', '', strtolower($coluna)) ?? '';
+        if ($coluna === '') {
+            return false;
+        }
+        try {
+            return $this->db->fetch("SHOW COLUMNS FROM materias LIKE :coluna", ['coluna' => $coluna]) !== false;
+        } catch (Throwable $e) {
+            return false;
+        }
     }
 
     private function sqlSemRascunho(string $alias): string

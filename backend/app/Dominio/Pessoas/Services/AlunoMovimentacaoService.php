@@ -172,12 +172,12 @@ class AlunoMovimentacaoService
             throw new \Exception('Turma inválida ou inativa.');
         }
 
-        $anoRow = $this->db->fetch('SELECT ano FROM ano_letivo WHERE id = :id', ['id' => $anoLetivoId]);
+        $anoRow = $this->db->fetch('SELECT ano, data_inicio, data_fim FROM ano_letivo WHERE id = :id', ['id' => $anoLetivoId]);
         if (!$anoRow) {
             throw new \Exception('Ano letivo inválido.');
         }
 
-        $dataEntrada = ($dataEntrada !== null && trim($dataEntrada) !== '') ? trim($dataEntrada) : date('Y-m-d');
+        $dataEntrada = $this->normalizarDataEntrada($dataEntrada, $anoLetivoId, $turmaId, $anoRow);
         $turmaAtualId = (int) ($aluno['turma_id'] ?? 0);
         if ($turmaAtualId <= 0) {
             $definirPrincipal = true;
@@ -260,6 +260,102 @@ class AlunoMovimentacaoService
         $this->garantirFichaVidaEscolar($alunoId, $turmaId, (int) $anoLetivoAno);
     }
 
+    /**
+     * Entrada dentro do ano letivo. Fora do período (importação de ano passado com a data de hoje)
+     * usa o início do ano, ou o início do diário da turma quando este for posterior.
+     *
+     * @param array<string,mixed> $anoRow
+     */
+    public function normalizarDataEntrada(?string $informada, int $anoLetivoId, int $turmaId, ?array $anoRow = null): string
+    {
+        if ($anoRow === null) {
+            $anoRow = $this->db->fetch(
+                'SELECT ano, data_inicio, data_fim FROM ano_letivo WHERE id = :id',
+                ['id' => $anoLetivoId]
+            ) ?: [];
+        }
+        $ano = (int) ($anoRow['ano'] ?? date('Y'));
+        $inicio = $this->dataYmd($anoRow['data_inicio'] ?? null) ?? sprintf('%04d-01-01', $ano);
+        $fim = $this->dataYmd($anoRow['data_fim'] ?? null) ?? sprintf('%04d-12-31', $ano);
+        if ($fim < $inicio) {
+            $fim = $inicio;
+        }
+        $sugerida = $inicio;
+        if ($turmaId > 0) {
+            try {
+                $col = $this->db->fetch("SHOW COLUMNS FROM turmas LIKE 'inicio_diario'");
+                if ($col) {
+                    $turma = $this->db->fetch('SELECT inicio_diario FROM turmas WHERE id = :id', ['id' => $turmaId]);
+                    $inicioDiario = $this->dataYmd($turma['inicio_diario'] ?? null);
+                    if ($inicioDiario !== null && $inicioDiario > $sugerida) {
+                        $sugerida = $inicioDiario;
+                    }
+                }
+            } catch (\Throwable $e) {
+                error_log('data entrada inicio_diario: ' . $e->getMessage());
+            }
+        }
+        if ($sugerida > $fim) {
+            $sugerida = $fim;
+        }
+        $escolhida = $this->dataYmd($informada);
+        if ($escolhida !== null && $escolhida >= $inicio && $escolhida <= $fim) {
+            return $escolhida;
+        }
+
+        return $sugerida;
+    }
+
+    public function atualizarDataEntrada(int $alunoId, int $matriculaId, string $data): string
+    {
+        $matricula = $this->db->fetch(
+            'SELECT m.id, m.turma_id, m.ano_letivo_id, m.data_entrada, al.ano, al.data_inicio, al.data_fim
+             FROM matricula m
+             INNER JOIN ano_letivo al ON al.id = m.ano_letivo_id
+             WHERE m.id = :id AND m.aluno_id = :aluno',
+            ['id' => $matriculaId, 'aluno' => $alunoId]
+        );
+        if (!$matricula) {
+            throw new \Exception('Matrícula não encontrada.');
+        }
+        $nova = $this->normalizarDataEntrada($data, (int) $matricula['ano_letivo_id'], (int) $matricula['turma_id'], $matricula);
+        $informada = $this->dataYmd($data);
+        if ($informada !== null && $informada !== $nova) {
+            throw new \Exception('A data de entrada precisa ficar dentro do ano letivo.');
+        }
+        $this->db->query(
+            'UPDATE matricula SET data_entrada = :data, updated_at = NOW() WHERE id = :id AND aluno_id = :aluno',
+            ['data' => $nova, 'id' => $matriculaId, 'aluno' => $alunoId]
+        );
+        try {
+            $this->db->query(
+                'UPDATE alunos_turmas_historico SET data_inicio = :data
+                 WHERE aluno_id = :aluno AND turma_id = :turma AND ano_letivo = :ano',
+                [
+                    'data' => $nova,
+                    'aluno' => $alunoId,
+                    'turma' => (int) $matricula['turma_id'],
+                    'ano' => (string) ($matricula['ano'] ?? ''),
+                ]
+            );
+        } catch (\Throwable $e) {
+            error_log('atualizarDataEntrada historico: ' . $e->getMessage());
+        }
+
+        return $nova;
+    }
+
+    private function dataYmd(mixed $valor): ?string
+    {
+        $texto = substr(trim((string) $valor), 0, 10);
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $texto)) {
+            return null;
+        }
+        $dt = \DateTime::createFromFormat('Y-m-d', $texto);
+
+        return ($dt && $dt->format('Y-m-d') === $texto) ? $texto : null;
+    }
+
     private function garantirFichaVidaEscolar(int $alunoId, int $turmaId, int $anoLetivo): void
     {
         try {
@@ -313,14 +409,21 @@ class AlunoMovimentacaoService
                         ['a' => $alunoId, 't' => $turmaNovaId, 'y' => $anoParaNova]
                     );
                     if ($ex) {
+                        $atual = $this->db->fetch('SELECT data_entrada FROM matricula WHERE id = :id', ['id' => $ex['id']]);
+                        $entrada = $this->normalizarDataEntrada(
+                            is_array($atual) ? (string) ($atual['data_entrada'] ?? '') : null,
+                            $anoParaNova,
+                            $turmaNovaId
+                        );
                         $this->db->query(
-                            "UPDATE matricula SET status = 'ativa', data_entrada = CURDATE(), data_saida = NULL, updated_at = NOW() WHERE id = :id",
-                            ['id' => $ex['id']]
+                            "UPDATE matricula SET status = 'ativa', data_entrada = :entrada, data_saida = NULL, updated_at = NOW() WHERE id = :id AND aluno_id = :aluno",
+                            ['entrada' => $entrada, 'id' => $ex['id'], 'aluno' => $alunoId]
                         );
                     } else {
+                        $entradaNova = $this->normalizarDataEntrada(null, $anoParaNova, $turmaNovaId);
                         $this->db->insert(
-                            "INSERT INTO matricula (aluno_id, turma_id, ano_letivo_id, data_entrada, status) VALUES (:a, :t, :y, CURDATE(), 'ativa')",
-                            ['a' => $alunoId, 't' => $turmaNovaId, 'y' => $anoParaNova]
+                            "INSERT INTO matricula (aluno_id, turma_id, ano_letivo_id, data_entrada, status) VALUES (:a, :t, :y, :entrada, 'ativa')",
+                            ['a' => $alunoId, 't' => $turmaNovaId, 'y' => $anoParaNova, 'entrada' => $entradaNova]
                         );
                     }
                 }

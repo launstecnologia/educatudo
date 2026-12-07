@@ -7,7 +7,11 @@ $podeAlterar = !empty($pode_alterar);
 $podeExcluir = !empty($pode_excluir);
 $podeDev = !empty($pode_dev);
 $csrf_token = (string) ($csrf_token ?? '');
-$anoNovo = $ano > 0 ? $ano : ((int) ($anos[0] ?? date('Y')));
+$anoCurso = \App\Core\PeriodoLetivo::anoEmCurso();
+$anosInteiros = array_map('intval', $anos);
+$anoNovo = $ano > 0
+    ? $ano
+    : (in_array($anoCurso, $anosInteiros, true) ? $anoCurso : (int) ($anos[0] ?? date('Y')));
 
 include \App\Core\ViewPaths::adminPartial('flash_message.php');
 ?>
@@ -16,7 +20,7 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
 
 <?php if (!$schemaPronto): ?>
 <div class="mb-6 p-4 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-sm">
-    Rode a migration <code class="text-sm">2026_10_28_boletim_layouts_varios.sql</code> no painel Master para criar mais de um boletim no ano.
+    Recurso em atualização. Fale com o suporte.
 </div>
 <?php endif; ?>
 

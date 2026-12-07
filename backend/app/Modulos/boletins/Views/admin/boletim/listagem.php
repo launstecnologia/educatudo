@@ -299,6 +299,7 @@ $rotuloModeloFiltro = $filtroBoletimNome !== '' ? $filtroBoletimNome : ('Modelo 
                 $erroGeracao = trim((string) ($evento['geracao_erro'] ?? ''));
                 $geracaoEmAndamento = in_array($stGeracao, ['pending', 'processing'], true);
                 $nomeBol = trim((string) ($evento['boletim_cadastro_nome'] ?? ''));
+                $nomeEventoLista = trim((string) ($evento['nome_identidade'] ?? $evento['nome_exibicao'] ?? $evento['nome'] ?? $evento['regra_nome'] ?? ''));
                 $ehExtra = (($evento['finalidade'] ?? 'oficial') === 'complementar');
                 $liberadoAlunoPais = ((int) ($evento['vis_aluno'] ?? 1) === 1) && ((int) ($evento['vis_pais'] ?? 1) === 1);
                 $exibicaoBloqueada = (int) ($evento['vis_coordenacao'] ?? 1) !== 1;
@@ -306,7 +307,7 @@ $rotuloModeloFiltro = $filtroBoletimNome !== '' ? $filtroBoletimNome : ('Modelo 
                 <tr class="hover:bg-gray-50">
                     <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900"><?= $eventoId > 0 ? $eventoId : '—' ?></td>
                     <td class="px-6 py-4">
-                        <div class="text-sm font-medium text-gray-900"><?= htmlspecialchars((string) ($evento['nome'] ?? '')) ?></div>
+                        <div class="text-sm font-medium text-gray-900"><?= htmlspecialchars($nomeEventoLista) ?></div>
                         <?php if ($nomeBol !== ''): ?>
                         <div class="text-xs text-gray-500 mt-1">Vida do estudante · <?= htmlspecialchars($nomeBol) ?></div>
                         <?php else: ?>

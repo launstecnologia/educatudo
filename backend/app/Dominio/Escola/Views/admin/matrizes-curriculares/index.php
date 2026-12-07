@@ -66,6 +66,22 @@ $flash_message = $message;
 include \App\Core\ViewPaths::adminPartial('flash_message.php');
 ?>
 
+<div id="matriz-confirmacao" class="hidden mt-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <p id="matriz-confirmacao-texto" class="font-medium">Confirme a ação.</p>
+        <div class="flex items-center gap-2">
+            <button type="button" id="matriz-confirmacao-cancelar"
+                    class="inline-flex items-center rounded-lg border border-amber-200 bg-white px-3 py-2 text-sm font-medium text-amber-900 hover:bg-amber-100">
+                Cancelar
+            </button>
+            <button type="button" id="matriz-confirmacao-ok"
+                    class="inline-flex items-center rounded-lg bg-amber-600 px-3 py-2 text-sm font-semibold text-white hover:bg-amber-700">
+                Confirmar
+            </button>
+        </div>
+    </div>
+</div>
+
 <?php if (empty($itens)): ?>
 <div class="bg-white rounded-xl shadow-sm border border-gray-200 px-6 py-12 text-center text-gray-500">
     <i class="fa-solid fa-sitemap text-4xl text-gray-300 mb-4"></i>
@@ -125,6 +141,10 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                     </td>
                     <td class="px-6 py-4 whitespace-nowrap">
                         <?php ob_start(); ?>
+                        <button type="button" data-csp-click="duplicarMatriz" data-csp-arg="<?= (int) $row['id'] ?>"
+                           class="flex items-center gap-2 w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
+                            <i class="fa-solid fa-copy text-gray-400 w-4 text-center"></i> Duplicar
+                        </button>
                         <button type="button" data-csp-click="openMatrizDrawer" data-csp-arg="<?= (int) $row['id'] ?>"
                            class="flex items-center gap-2 w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
                             <i class="fa-solid fa-pen text-gray-400 w-4 text-center"></i> Editar
@@ -246,6 +266,11 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                     <div>
                         <label for="mz_turno" class="block text-sm font-medium text-gray-700 mb-1">Turno</label>
                         <input type="text" id="mz_turno" name="turno" placeholder="Ex.: Manhã, Todos"
+                               class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500">
+                    </div>
+                    <div>
+                        <label for="mz_ano_letivo" class="block text-sm font-medium text-gray-700 mb-1">Ano letivo</label>
+                        <input type="number" id="mz_ano_letivo" name="ano_letivo" min="2000" max="2100"
                                class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500">
                     </div>
                     <div>
@@ -460,11 +485,15 @@ var MATRIZ_NOMES_OFICIAIS = <?= json_encode(
     array_column($componentes_disponiveis ?? [], 'nome', 'id'),
     JSON_UNESCAPED_UNICODE
 ) ?>;
+var URL_BASE = <?= json_encode(URL, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
 var matrizSerieAlvo = 0;
 
 function matrizAtualizarSeries() {
-    var cursoId = document.getElementById('mz_curso_id').value;
+    var cursoSelect = document.getElementById('mz_curso_id');
     var serieSelect = document.getElementById('mz_serie_id');
+    if (!cursoSelect || !serieSelect) return;
+    var selecionadaAtual = String(serieSelect.value || matrizSerieAlvo || '');
+    var cursoId = cursoSelect.value;
     var seriesDoCurso = MATRIZ_SERIES_POR_CURSO[cursoId] || [];
 
     serieSelect.innerHTML = '<option value="">Selecione a série</option>';
@@ -472,9 +501,12 @@ function matrizAtualizarSeries() {
         var opt = document.createElement('option');
         opt.value = s.id;
         opt.textContent = s.nome;
-        if (matrizSerieAlvo && parseInt(s.id, 10) === matrizSerieAlvo) opt.selected = true;
+        if (selecionadaAtual !== '' && String(s.id) === selecionadaAtual) {
+            opt.selected = true;
+        }
         serieSelect.appendChild(opt);
     });
+    matrizSerieAlvo = parseInt(serieSelect.value, 10) || 0;
 }
 
 function matrizFilhosDoPai(paiId) {
@@ -548,6 +580,29 @@ function matrizAvisar(texto) {
     if (!avisoMatriz) return;
     avisoMatriz.textContent = texto || '';
     avisoMatriz.classList.toggle('hidden', !texto);
+}
+
+var matrizConfirmacaoAcao = null;
+function matrizPedirConfirmacao(texto, acao) {
+    var box = document.getElementById('matriz-confirmacao');
+    var textoEl = document.getElementById('matriz-confirmacao-texto');
+    if (!box || !textoEl || typeof acao !== 'function') {
+        if (typeof acao === 'function') acao();
+        return;
+    }
+    matrizConfirmacaoAcao = acao;
+    textoEl.textContent = texto || 'Confirme a ação.';
+    box.classList.remove('hidden');
+}
+function matrizCancelarConfirmacao() {
+    matrizConfirmacaoAcao = null;
+    var box = document.getElementById('matriz-confirmacao');
+    if (box) box.classList.add('hidden');
+}
+function matrizExecutarConfirmacao() {
+    var acao = matrizConfirmacaoAcao;
+    matrizCancelarConfirmacao();
+    if (typeof acao === 'function') acao();
 }
 
 function matrizAdicionarGrupo(dados, inserirAntes) {
@@ -792,6 +847,7 @@ function matrizLimparComponentes() {
 function openMatrizDrawer(id) {
     var form = document.getElementById('matriz-form');
     form.reset();
+    matrizAvisar('');
     document.getElementById('mz_id').value = '';
     document.getElementById('mz_ativo').checked = true;
     document.getElementById('mz_duracao_padrao_aula_minutos').value = 50;
@@ -823,6 +879,7 @@ function openMatrizDrawer(id) {
             document.getElementById('mz_curso_id').value = item.curso_id;
             document.getElementById('mz_modalidade').value = item.modalidade || '';
             document.getElementById('mz_turno').value = item.turno || '';
+            document.getElementById('mz_ano_letivo').value = item.ano_letivo || '';
             document.getElementById('mz_duracao_padrao_aula_minutos').value = item.duracao_padrao_aula_minutos || 50;
             document.getElementById('mz_dias_letivos_previstos').value = item.dias_letivos_previstos ?? '';
             document.getElementById('mz_carga_horaria_anual_prevista').value = item.carga_horaria_anual_prevista ?? '';
@@ -838,6 +895,15 @@ function openMatrizDrawer(id) {
         })
         .catch(function () { matrizAvisar('Erro de conexão.'); closeMatrizDrawer(); });
 }
+
+(function () {
+    var cursoSelect = document.getElementById('mz_curso_id');
+    if (!cursoSelect) return;
+    cursoSelect.addEventListener('change', function () {
+        matrizSerieAlvo = parseInt(document.getElementById('mz_serie_id').value, 10) || 0;
+        matrizAtualizarSeries();
+    });
+})();
 
 function showMatrizDrawer() {
     document.getElementById('matrizDrawerBackdrop').classList.remove('hidden');
@@ -1093,24 +1159,54 @@ document.addEventListener('keydown', function (e) {
 
 <script>
 function excluirMatriz(id) {
-    if (!confirm('Tem certeza que deseja excluir esta Matriz Curricular? Esta ação não pode ser desfeita.')) return;
-    const formData = new FormData();
-    formData.append('_token', <?= json_encode($csrf_token) ?>);
-    fetch(URL_BASE + '/admin/matrizes-curriculares/' + id + '/delete', {
-        method: 'POST',
-        body: formData,
-        headers: { 'X-Requested-With': 'XMLHttpRequest' },
-    })
-        .then((r) => r.json())
-        .then((data) => {
-            if (data.success) {
-                location.reload();
-            } else {
-                matrizAvisar('Erro ao excluir: ' + (data.error || 'tente novamente'));
-            }
+    matrizPedirConfirmacao('Excluir esta matriz curricular? Esta ação não pode ser desfeita.', function () {
+        const formData = new FormData();
+        formData.append('_token', <?= json_encode($csrf_token) ?>);
+        fetch(URL_BASE + '/admin/matrizes-curriculares/' + id + '/delete', {
+            method: 'POST',
+            body: formData,
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
         })
-        .catch(() => matrizAvisar('Erro de conexão'));
+            .then((r) => r.json())
+            .then((data) => {
+                if (data.success) {
+                    location.reload();
+                } else {
+                    matrizAvisar('Erro ao excluir: ' + (data.error || 'tente novamente'));
+                }
+            })
+            .catch(() => matrizAvisar('Erro de conexão'));
+    });
 }
+
+function duplicarMatriz(id) {
+    matrizPedirConfirmacao('Duplicar esta matriz curricular? Uma nova cópia será criada com os mesmos componentes.', function () {
+        const formData = new FormData();
+        formData.append('_token', <?= json_encode($csrf_token) ?>);
+        fetch('<?= URL ?>/admin/matrizes-curriculares/' + id + '/duplicar', {
+            method: 'POST',
+            body: formData,
+            headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' },
+        })
+            .then(async (response) => {
+                if (response.status === 404) {
+                    matrizAvisar('A interface de duplicação está pronta, mas a rota ainda não está disponível nesta instalação.');
+                    return null;
+                }
+                const data = await response.json();
+                if (data && data.success) {
+                    location.reload();
+                    return null;
+                }
+                matrizAvisar('Erro ao duplicar: ' + ((data && data.error) || 'tente novamente'));
+                return null;
+            })
+            .catch(() => matrizAvisar('Erro de conexão ao duplicar a matriz.'));
+    });
+}
+
+document.getElementById('matriz-confirmacao-cancelar').addEventListener('click', matrizCancelarConfirmacao);
+document.getElementById('matriz-confirmacao-ok').addEventListener('click', matrizExecutarConfirmacao);
 </script>
 <?php if (($user['perfil_admin'] ?? '') === 'dev'): ?>
 <?php

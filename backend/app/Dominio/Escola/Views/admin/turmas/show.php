@@ -34,6 +34,9 @@ $page_header_title = 'Detalhes da Turma';
 $page_header_subtitle = (string) ($turma['nome'] ?? '');
 $nomeTrilhaTurma = trim($page_header_subtitle) !== '' ? trim($page_header_subtitle) : 'Detalhes da Turma';
 $trilhaItens = \App\Helpers\TrilhaAdmin::montar('/admin/turmas/' . $turmaId, $nomeTrilhaTurma);
+$matrizTurmaNome = trim((string) ($turma['matriz_curricular_nome'] ?? $turma['matriz_nome'] ?? ''));
+$salaTurmaNome = trim((string) ($turma['sala_padrao_nome'] ?? $turma['sala_nome'] ?? ''));
+$inicioDiarioTurma = trim((string) ($turma['inicio_diario'] ?? ''));
 ob_start();
 ?>
 <a href="<?= URL ?>/admin/turmas"
@@ -131,6 +134,41 @@ $page_header_actions = ob_get_clean();
                                 <label class="block text-sm font-medium text-gray-500 mb-1">Série</label>
                                 <p class="text-lg font-semibold text-gray-900"><?= htmlspecialchars($turma['serie'] ?? '—') ?></p>
                             </div>
+
+                            <?php if (!empty($turma['ano_letivo'])): ?>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-500 mb-1">Ano letivo</label>
+                                <p class="text-lg font-semibold text-gray-900"><?= (int) $turma['ano_letivo'] ?></p>
+                            </div>
+                            <?php endif; ?>
+
+                            <?php if ($matrizTurmaNome !== ''): ?>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-500 mb-1">Matriz curricular</label>
+                                <p class="text-lg text-gray-900"><?= htmlspecialchars($matrizTurmaNome) ?></p>
+                            </div>
+                            <?php endif; ?>
+
+                            <?php if (!empty($turma['turno'])): ?>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-500 mb-1">Turno</label>
+                                <p class="text-lg text-gray-900"><?= htmlspecialchars((string) $turma['turno']) ?></p>
+                            </div>
+                            <?php endif; ?>
+
+                            <?php if ($salaTurmaNome !== ''): ?>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-500 mb-1">Sala</label>
+                                <p class="text-lg text-gray-900"><?= htmlspecialchars($salaTurmaNome) ?></p>
+                            </div>
+                            <?php endif; ?>
+
+                            <?php if ($inicioDiarioTurma !== ''): ?>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-500 mb-1">Início do diário</label>
+                                <p class="text-lg text-gray-900"><?= date('d/m/Y', strtotime($inicioDiarioTurma)) ?></p>
+                            </div>
+                            <?php endif; ?>
                             
                             <div>
                                 <label class="block text-sm font-medium text-gray-500 mb-1">Status</label>
@@ -270,7 +308,7 @@ $page_header_actions = ob_get_clean();
                                                 <?= htmlspecialchars($aluno['ra'] ?? '') ?>
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap text-sm <?= $corTexto ?>">
-                                                <?= htmlspecialchars($aluno['email'] ?? '') ?>
+                                                <!--email_off--><?= htmlspecialchars($aluno['email'] ?? '') ?><!--/email_off-->
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap">
                                                 <?php $vinculo = $aluno['vinculo_tipo'] ?? 'principal'; ?>

@@ -72,7 +72,13 @@
                                             <?php else: ?>—<?php endif; ?>
                                         </td>
                                         <td class="py-2 pr-4 text-gray-700"><?= (int)($mat['ano_letivo_ano'] ?? 0) ?></td>
-                                        <td class="py-2 pr-4 text-gray-700"><?= format_data_br($mat['data_entrada'] ?? null) ?></td>
+                                        <td class="py-2 pr-4 text-gray-700">
+                                            <form action="<?= URL ?>/admin/students/<?= (int)$student['id'] ?>/matricula/<?= (int)$mat['id'] ?>/data-entrada" method="POST" class="flex items-center gap-2">
+                                                <input type="hidden" name="_token" value="<?= htmlspecialchars($csrf_token) ?>">
+                                                <input type="date" name="data_entrada" value="<?= htmlspecialchars(substr((string) ($mat['data_entrada'] ?? ''), 0, 10)) ?>" class="h-8 border border-gray-300 rounded-md px-2 text-sm" aria-label="Data de entrada">
+                                                <button type="submit" class="text-xs font-semibold text-indigo-700 hover:underline">Salvar</button>
+                                            </form>
+                                        </td>
                                         <td class="py-2 pr-4 text-gray-700"><?= format_data_br($mat['data_saida'] ?? null) ?></td>
                                         <td class="py-2 pr-4">
                                             <?php
@@ -94,11 +100,28 @@
                                             <span class="px-2 py-0.5 text-xs font-semibold rounded-full <?= $stClass ?>"><?= safe_htmlspecialchars($stLabel) ?></span>
                                         </td>
                                         <td class="py-2 pr-4">
-                                            <?php if (($mat['status'] ?? '') === 'ativa'): ?>
-                                            <form action="<?= URL ?>/admin/students/<?= (int)$student['id'] ?>/matricula/<?= (int)$mat['id'] ?>/encerrar" method="POST" class="inline" data-csp-confirm="Encerrar esta matrícula?">
+                                            <?php if (($mat['status'] ?? '') === 'ativa'):
+                                                $entradaMat = substr((string) ($mat['data_entrada'] ?? ''), 0, 10);
+                                                $fimAnoMat = substr((string) ($mat['ano_data_fim'] ?? ''), 0, 10);
+                                                $hojeMat = date('Y-m-d');
+                                                $saidaSugerida = ($fimAnoMat !== '' && $hojeMat > $fimAnoMat) ? $fimAnoMat : $hojeMat;
+                                                if ($entradaMat !== '' && $saidaSugerida < $entradaMat) {
+                                                    $saidaSugerida = $entradaMat;
+                                                }
+                                                if ($fimAnoMat !== '' && $saidaSugerida > $fimAnoMat) {
+                                                    $saidaSugerida = $fimAnoMat;
+                                                }
+                                            ?>
+                                            <form id="form-encerrar-<?= (int) $mat['id'] ?>" action="<?= URL ?>/admin/students/<?= (int)$student['id'] ?>/matricula/<?= (int)$mat['id'] ?>/encerrar" method="POST" class="inline">
                                                 <input type="hidden" name="_token" value="<?= htmlspecialchars($csrf_token) ?>">
-                                                <input type="hidden" name="data_saida" value="<?= date('Y-m-d') ?>">
-                                                <button type="submit" class="text-red-600 hover:text-red-800 text-xs font-semibold">Encerrar</button>
+                                                <input type="hidden" name="data_saida" value="">
+                                                <input type="hidden" name="motivo" value="">
+                                                <button type="button" class="text-red-600 hover:text-red-800 text-xs font-semibold"
+                                                    data-csp-action="encerrar-matricula"
+                                                    data-form="form-encerrar-<?= (int) $mat['id'] ?>"
+                                                    data-entrada="<?= htmlspecialchars($entradaMat) ?>"
+                                                    data-fim="<?= htmlspecialchars($fimAnoMat) ?>"
+                                                    data-sugerida="<?= htmlspecialchars($saidaSugerida) ?>">Encerrar</button>
                                             </form>
                                             <?php else: ?>—<?php endif; ?>
                                         </td>

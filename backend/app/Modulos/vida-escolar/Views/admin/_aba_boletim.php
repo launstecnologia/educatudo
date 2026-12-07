@@ -302,8 +302,12 @@ $rotuloAbaFicha = static function (array $f): array {
         $rotulo = preg_replace('/^itiner[aá]rio(\s*\/\s*extra)?\s*[·\-–:]?\s*/iu', '', $rotulo) ?? $rotulo;
     }
     $rotulo = trim((string) $rotulo);
-    $tipo = $ehExtra ? 'Itinerário' : 'Oficial';
-    $label = $rotulo !== '' ? ($tipo . ' · ' . $rotulo) : $tipo;
+    // Cabeçalho: "1ª Série A · 2020" (sem prefixo Oficial/Itinerário).
+    $label = $rotulo !== '' ? $rotulo : ($ehExtra ? 'Itinerário' : 'Boletim');
+    $anoAba = (int) ($f['ano_letivo'] ?? 0);
+    if ($anoAba > 0 && !str_contains($label, (string) $anoAba)) {
+        $label .= ' · ' . $anoAba;
+    }
     return ['extra' => $ehExtra, 'label' => $label];
 };
 ?>
@@ -354,7 +358,7 @@ $rotuloAbaFicha = static function (array $f): array {
                 $modeloNome = $layoutNome;
                 if ($modeloNome !== '') {
                     echo 'Modelo: <span class="font-medium text-gray-700">' . $esc($modeloNome) . '</span>. ';
-                } else {
+                } elseif (!$usarQuadroImpressao && $grid === []) {
                     echo 'Nenhum modelo de boletim ativo para esta turma. Cadastre em Acadêmico → Boletim → Modelos. ';
                 }
                 if ($usarQuadroImpressao) {

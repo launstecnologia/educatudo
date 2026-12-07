@@ -432,7 +432,10 @@ class EventoAvaliativo
     /**
      * Contagens de vínculos do evento, sem dados de aluno.
      *
-     * @return array{subeventos:int,notas_lancadas:int,provas:int,calendario:int,alunos_recuperacao:int}
+     * `alunos_recuperacao` conta as marcações aluno×matéria da recuperação.
+     * `alunos_recuperacao_alunos` guarda a quantidade distinta de alunos.
+     *
+     * @return array{subeventos:int,notas_lancadas:int,provas:int,calendario:int,alunos_recuperacao:int,alunos_recuperacao_alunos:int}
      */
     public function contarVinculos(int $eventoId): array
     {
@@ -442,6 +445,7 @@ class EventoAvaliativo
             'provas' => 0,
             'calendario' => 0,
             'alunos_recuperacao' => 0,
+            'alunos_recuperacao_alunos' => 0,
         ];
         $eventoId = (int) $eventoId;
         if ($eventoId <= 0) {
@@ -492,12 +496,17 @@ class EventoAvaliativo
         if ($this->tabelaAlunosPronta()) {
             try {
                 $row = $this->db->fetch(
-                    'SELECT COUNT(DISTINCT aluno_id) AS total FROM eventos_avaliativos_alunos WHERE evento_id = :id',
+                    'SELECT COUNT(*) AS total,
+                            COUNT(DISTINCT aluno_id) AS total_alunos
+                       FROM eventos_avaliativos_alunos
+                      WHERE evento_id = :id',
                     ['id' => $eventoId]
                 );
                 $saida['alunos_recuperacao'] = (int) ($row['total'] ?? 0);
+                $saida['alunos_recuperacao_alunos'] = (int) ($row['total_alunos'] ?? 0);
             } catch (\Throwable $e) {
                 $saida['alunos_recuperacao'] = 0;
+                $saida['alunos_recuperacao_alunos'] = 0;
             }
         }
 
@@ -573,12 +582,12 @@ class EventoAvaliativo
      * Sem linhas no evento, a turma inteira vale.
      * Com linhas, só os alunos daquela matéria. Lista vazia com restringe=true não libera ninguém.
      *
-     * @return array{restringe:bool,alunos:list<int>}
+     * @return array{restringe:bool,alunos:list<int>,total:int,alunos_distintos:int}
      */
     public function convocadosDoBloco(int $blocoId, int $materiaId = 0): array
     {
         if ($blocoId <= 0 || !$this->tabelaAlunosPronta()) {
-            return ['restringe' => false, 'alunos' => []];
+            return ['restringe' => false, 'alunos' => [], 'total' => 0, 'alunos_distintos' => 0];
         }
         $temMateria = $this->colunaMateriaPronta();
         $rows = $this->db->fetchAll(
@@ -589,9 +598,10 @@ class EventoAvaliativo
             ['id' => $blocoId]
         );
         if (!$rows) {
-            return ['restringe' => false, 'alunos' => []];
+            return ['restringe' => false, 'alunos' => [], 'total' => 0, 'alunos_distintos' => 0];
         }
         $ids = [];
+        $total = 0;
         foreach ($rows as $row) {
             $alunoId = (int) ($row['aluno_id'] ?? 0);
             $mat = (int) ($row['materia_id'] ?? 0);
@@ -599,10 +609,16 @@ class EventoAvaliativo
                 continue;
             }
             if (!$temMateria || $mat <= 0 || $materiaId <= 0 || $mat === $materiaId) {
+                $total++;
                 $ids[$alunoId] = $alunoId;
             }
         }
-        return ['restringe' => true, 'alunos' => array_values($ids)];
+        return [
+            'restringe' => true,
+            'alunos' => array_values($ids),
+            'total' => $total,
+            'alunos_distintos' => count($ids),
+        ];
     }
 
     /**

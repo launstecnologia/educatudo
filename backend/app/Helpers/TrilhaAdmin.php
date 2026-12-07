@@ -365,6 +365,7 @@ class TrilhaAdmin
             ['/admin/rotina', null, 'Rotina'],
             ['/admin/diario', 'Rotina', 'Diário de Classe'],
             ['/admin/frequencia', 'Rotina', 'Frequência'],
+            ['/admin/faltas', 'Rotina', 'Faltas'],
             ['/admin/ocorrencias', 'Rotina', 'Ocorrências'],
             ['/admin/fechamento', null, 'Fechamento'],
             ['/admin/resultados-finais', 'Fechamento', 'Resultados Finais'],

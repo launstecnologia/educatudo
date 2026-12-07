@@ -140,7 +140,10 @@ class FechamentoAdminController extends \App\Controllers\Admin\AdminBaseControll
         $especiais = $model->listarEspeciaisTurma($turmaId, $anoLetivo);
         $componentes = [];
         try {
-            $componentes = (new \App\Models\Education\ComponenteCurricular())->getAll(false) ?: [];
+            $componentes = $this->componentesDaMatrizDaTurma((int) ($preview['turma']['matriz_curricular_id'] ?? 0));
+            if ($componentes === []) {
+                $componentes = (new \App\Models\Education\ComponenteCurricular())->getAll(false) ?: [];
+            }
         } catch (\Throwable $e) {
             $componentes = [];
         }
@@ -164,6 +167,33 @@ class FechamentoAdminController extends \App\Controllers\Admin\AdminBaseControll
             'flash_status' => $flash['type'] === 'success' ? 'success' : ($flash['message'] ? 'error' : ''),
             'flash_message' => $flash['message'] ?? '',
         ]);
+    }
+
+    /**
+     * @return list<array{id:int,nome:string}>
+     */
+    private function componentesDaMatrizDaTurma(int $matrizId): array
+    {
+        if ($matrizId <= 0) {
+            return [];
+        }
+        try {
+            $componentes = (new \App\Models\Education\MatrizCurricular())->getComponentes($matrizId);
+        } catch (\Throwable $e) {
+            return [];
+        }
+
+        $saida = [];
+        foreach ($componentes as $item) {
+            $id = (int) ($item['materia_id'] ?? 0);
+            $nome = trim((string) ($item['materia_nome'] ?? ''));
+            if ($id <= 0 || $nome === '' || isset($saida[$id])) {
+                continue;
+            }
+            $saida[$id] = ['id' => $id, 'nome' => $nome];
+        }
+
+        return array_values($saida);
     }
 
     public function iniciar($turmaId): void

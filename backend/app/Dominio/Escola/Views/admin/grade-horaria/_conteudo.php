@@ -1,5 +1,15 @@
 <?php
 include __DIR__ . '/_preparar.php';
+$filtroAnoTurma = (int) (($filtros['ano_letivo'] ?? $filtros['ano'] ?? $_GET['ano_letivo'] ?? $_GET['ano'] ?? 0));
+$rotuloTurmaComAno = static function (array $turma): string {
+    $nome = trim((string) ($turma['nome'] ?? ''));
+    $ano = (int) ($turma['ano_letivo'] ?? $turma['ano'] ?? 0);
+    if ($ano > 0) {
+        return trim($nome !== '' ? ($nome . ' · ' . $ano) : (string) $ano);
+    }
+
+    return $nome;
+};
 ?>
 
 <style>
@@ -95,8 +105,14 @@ include __DIR__ . '/_preparar.php';
                 <select id="filtro_turma" name="turma_id"
                         class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
                     <?php foreach ($turmas_filtro as $turma): ?>
+                        <?php
+                        $anoTurma = (int) ($turma['ano_letivo'] ?? $turma['ano'] ?? 0);
+                        if ($filtroAnoTurma > 0 && $anoTurma > 0 && $anoTurma !== $filtroAnoTurma) {
+                            continue;
+                        }
+                        ?>
                         <option value="<?= (int) $turma['id'] ?>" <?= ((int) ($filtros['turma_id'] ?? 0) === (int) $turma['id']) ? 'selected' : '' ?>>
-                            <?= htmlspecialchars((string) $turma['nome']) ?>
+                            <?= htmlspecialchars($rotuloTurmaComAno($turma)) ?>
                         </option>
                     <?php endforeach; ?>
                 </select>

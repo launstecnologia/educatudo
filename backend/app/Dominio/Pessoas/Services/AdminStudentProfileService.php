@@ -463,6 +463,7 @@ class AdminStudentProfileService
                 $matriculas_schema_ready = true;
                 $matriculas = $this->db->fetchAll(
                     "SELECT m.*, t.nome AS turma_nome, al.ano AS ano_letivo_ano,
+                            al.data_inicio AS ano_data_inicio, al.data_fim AS ano_data_fim,
                             COALESCE(c.tipo, 'regular') AS curso_tipo
                      FROM matricula m
                      LEFT JOIN turmas t ON t.id = m.turma_id
@@ -472,14 +473,17 @@ class AdminStudentProfileService
                      ORDER BY m.data_entrada DESC, m.id DESC",
                     ['aluno_id' => $id]
                 );
+                $inicioDiarioSql = $this->temColuna('turmas', 'inicio_diario') ? 't.inicio_diario' : 'NULL AS inicio_diario';
                 $turmas_para_matricula = $this->db->fetchAll(
-                    "SELECT t.id, t.nome, COALESCE(c.tipo, 'regular') AS curso_tipo
+                    "SELECT t.id, t.nome, t.ano_letivo, {$inicioDiarioSql}, COALESCE(c.tipo, 'regular') AS curso_tipo
                      FROM turmas t
                      LEFT JOIN curso c ON c.id = t.curso_novo_id
                      WHERE t.ativo = 1
-                     ORDER BY t.nome ASC"
+                     ORDER BY t.ano_letivo DESC, t.nome ASC"
                 );
-                $anos_letivo_para_matricula = $this->db->fetchAll("SELECT id, ano FROM ano_letivo WHERE ativo = 1 ORDER BY ano DESC");
+                $anos_letivo_para_matricula = $this->db->fetchAll(
+                    "SELECT id, ano, data_inicio, data_fim FROM ano_letivo WHERE ativo = 1 ORDER BY ano DESC"
+                );
             }
         } catch (\Exception $e) {
             $matriculas = [];
@@ -530,6 +534,7 @@ class AdminStudentProfileService
             $seriesAlunoIds = [];
             $seriesAlunoOrdinais = [];
             $turmasAlunoIds = [];
+            $anosAluno = [];
             $turmaPrincipalId = (int) ($aluno['turma_id'] ?? 0);
             if ($turmaPrincipalId > 0) {
                 $turmasAlunoIds[$turmaPrincipalId] = true;
@@ -541,7 +546,7 @@ class AdminStudentProfileService
             try {
                 if ($matriculas_schema_ready) {
                     $rowsSeriesAtivas = $this->db->fetchAll(
-                        "SELECT DISTINCT t.id AS turma_id, t.serie_id, s.nome AS serie_nome
+                        "SELECT DISTINCT t.id AS turma_id, t.serie_id, t.ano_letivo, s.nome AS serie_nome
                          FROM matricula m
                          INNER JOIN turmas t ON t.id = m.turma_id
                          LEFT JOIN serie s ON s.id = t.serie_id
@@ -560,6 +565,10 @@ class AdminStudentProfileService
                         if ($sid > 0) {
                             $seriesAlunoIds[$sid] = true;
                         }
+                        $anoMat = (int) ($rs['ano_letivo'] ?? 0);
+                        if ($anoMat > 0) {
+                            $anosAluno[$anoMat] = true;
+                        }
                         $sNome = trim((string) ($rs['serie_nome'] ?? ''));
                         if ($sNome !== '' && preg_match('/\d+/', $sNome, $mOrd)) {
                             $ord = (int) ($mOrd[0] ?? 0);
@@ -575,6 +584,7 @@ class AdminStudentProfileService
             $seriesAlunoIds = array_values(array_keys($seriesAlunoIds));
             $seriesAlunoOrdinais = array_values(array_keys($seriesAlunoOrdinais));
             $turmasAlunoIds = array_values(array_keys($turmasAlunoIds));
+            $anosAluno = array_values(array_keys($anosAluno));
             // Regra solicitada: mostrar eventos apenas quando existir tabela gerada para este aluno_id.
             // Ou seja, fonte única = boletim_resultados_gerados desse aluno.
             $geradosCoordenacao = $boletimCfg->getGeneratedBoletinsByAluno((int) $id, 'coordenacao', null);
@@ -604,6 +614,9 @@ class AdminStudentProfileService
                 ];
                 $exibir = strtolower(trim((string) ($ev['exibir_em'] ?? 'boletim')));
                 if ($exibir === 'notas') {
+                    if (!$this->regraCabeNoAnoDoAluno((int) ($ev['ano_letivo'] ?? 0), $anosAluno)) {
+                        continue;
+                    }
                     $chaveNotas = $rid . ':' . (int) ($ev['ano_letivo'] ?? 0) . ':' . (int) ($ev['bimestre'] ?? 0);
                     if (isset($seenNotas[$chaveNotas])) {
                         continue;
@@ -680,6 +693,9 @@ class AdminStudentProfileService
                 foreach ($rowsCatalogo as $full) {
                     $rid = (int) ($full['id'] ?? 0);
                     $anoCat = isset($full['ano_letivo']) && $full['ano_letivo'] !== null ? (int) $full['ano_letivo'] : 0;
+                    if (!$this->regraCabeNoAnoDoAluno($anoCat, $anosAluno)) {
+                        continue;
+                    }
                     $bimCat = isset($full['bimestre']) && $full['bimestre'] !== null ? (int) $full['bimestre'] : 0;
                     $chaveCat = $rid . ':' . $anoCat . ':' . $bimCat;
                     if ($rid <= 0 || isset($seenNotas[$chaveCat]) || isset($seenNotas[$rid])) {
@@ -748,6 +764,10 @@ class AdminStudentProfileService
                 foreach ($rowsNotas as $rn) {
                     $rid = (int) ($rn['id'] ?? 0);
                     if ($rid <= 0 || isset($seenNotas[$rid])) {
+                        continue;
+                    }
+                    $anoFb = isset($rn['ano_letivo']) && $rn['ano_letivo'] !== null ? (int) $rn['ano_letivo'] : 0;
+                    if (!$this->regraCabeNoAnoDoAluno($anoFb, $anosAluno)) {
                         continue;
                     }
                     $turmasRegra = $this->controller->parseSeriesIdsRaw($rn['turmas_ids'] ?? null);
@@ -1194,29 +1214,30 @@ class AdminStudentProfileService
             return $historico;
         }
 
-        $temMatriculaAtiva = false;
-        $saidaPorTurma = [];
-        $ultimaSaida = '';
+        $ativaPorTurmaAno = [];
+        $saidaPorTurmaAno = [];
         foreach ($matriculas as $matricula) {
             $saida = substr(trim((string) ($matricula['data_saida'] ?? '')), 0, 10);
             $status = (string) ($matricula['status'] ?? '');
+            $turmaId = (int) ($matricula['turma_id'] ?? 0);
+            $ano = (int) ($matricula['ano_letivo_ano'] ?? 0);
+            if ($turmaId <= 0 || $ano <= 0) {
+                continue;
+            }
+            $chave = $turmaId . ':' . $ano;
             if ($status === 'ativa' && $saida === '') {
-                $temMatriculaAtiva = true;
+                $ativaPorTurmaAno[$chave] = true;
                 continue;
             }
             if ($saida === '') {
                 continue;
             }
-            $turmaId = (int) ($matricula['turma_id'] ?? 0);
-            if ($turmaId > 0 && ($saidaPorTurma[$turmaId] ?? '') < $saida) {
-                $saidaPorTurma[$turmaId] = $saida;
-            }
-            if ($ultimaSaida < $saida) {
-                $ultimaSaida = $saida;
+            if (($saidaPorTurmaAno[$chave] ?? '') < $saida) {
+                $saidaPorTurmaAno[$chave] = $saida;
             }
         }
 
-        if ($ultimaSaida === '') {
+        if ($saidaPorTurmaAno === []) {
             return $historico;
         }
 
@@ -1225,10 +1246,12 @@ class AdminStudentProfileService
                 continue;
             }
             $turmaId = (int) ($linha['turma_id'] ?? 0);
-            $fim = $saidaPorTurma[$turmaId] ?? '';
-            if ($fim === '' && !$temMatriculaAtiva) {
-                $fim = $ultimaSaida;
+            $ano = (int) ($linha['ano_letivo'] ?? 0);
+            $chave = $turmaId . ':' . $ano;
+            if ($turmaId <= 0 || $ano <= 0 || !empty($ativaPorTurmaAno[$chave])) {
+                continue;
             }
+            $fim = $saidaPorTurmaAno[$chave] ?? '';
             if ($fim === '') {
                 continue;
             }
@@ -1300,6 +1323,23 @@ class AdminStudentProfileService
         }
         $cache[$chave] = $cols;
         return $cols;
+    }
+
+    /**
+     * Demonstrativo do quadro ao vivo só do ano da matrícula do aluno.
+     *
+     * @param list<int> $anosAluno
+     */
+    private function regraCabeNoAnoDoAluno(int $anoRegra, array $anosAluno): bool
+    {
+        if ($anosAluno === []) {
+            return true;
+        }
+        if ($anoRegra <= 0) {
+            return false;
+        }
+
+        return in_array($anoRegra, $anosAluno, true);
     }
 
     private function temColuna(string $tabela, string $coluna): bool

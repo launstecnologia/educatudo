@@ -914,6 +914,13 @@ if (!class_exists(__NAMESPACE__ . '\\AuthController', false)) {
             return;
         }
 
+        if (!empty($_SESSION['impersonated_by_master'])) {
+            $this->json([
+                'error' => 'No acesso assistido não é possível aceitar os termos em nome do usuário.',
+            ], 403);
+            return;
+        }
+
         try {
             $user = $this->authManager->getUser();
             $this->storeUserConsents($user);

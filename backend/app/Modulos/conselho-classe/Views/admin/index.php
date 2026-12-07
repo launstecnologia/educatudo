@@ -161,7 +161,7 @@ document.addEventListener('keydown', function (e) {
                         <div class="font-medium"><?= htmlspecialchars((string) $linha['turma_nome']) ?></div>
                         <div class="text-xs text-gray-500"><?= htmlspecialchars((string) ($linha['turma_serie'] ?? '')) ?></div>
                     </td>
-                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-700"><?= htmlspecialchars(class_exists('PeriodoLetivo') ? \App\Core\PeriodoLetivo::rotulo($anoLetivo, $bimestre) : ($bimestre . 'º Bimestre')) ?> / <?= (int) $anoLetivo ?></td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-700"><?= htmlspecialchars(class_exists('PeriodoLetivo') ? \App\Core\PeriodoLetivo::rotulo($anoLetivo, $bimestre) : ($bimestre . 'º período')) ?> / <?= (int) $anoLetivo ?></td>
                     <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-700"><?= (int) ($linha['total_alunos'] ?? 0) ?></td>
                     <td class="px-6 py-4 whitespace-nowrap text-sm <?= $pend > 0 ? 'text-amber-700 font-medium' : 'text-gray-700' ?>"><?= $pend ?></td>
                     <td class="px-6 py-4 whitespace-nowrap">

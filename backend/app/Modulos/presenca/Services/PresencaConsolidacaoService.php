@@ -139,7 +139,7 @@ class PresencaConsolidacaoService
                 INNER JOIN diario_aulas da ON da.id = df.diario_aula_id
                 WHERE df.aluno_id = :aluno_id
                   AND df.situacao = 'falta'
-                  AND da.status <> 'cancelada'
+                  AND da.status = 'finalizada'
                   AND da.data_aula BETWEEN :inicio AND :fim";
         if ($turmas !== []) {
             $ph = [];

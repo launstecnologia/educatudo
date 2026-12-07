@@ -318,7 +318,12 @@ class ParentController extends BaseController
             if (!isset($grupos[$gk])) {
                 $tituloSecao = $grupo['label'];
                 if ($bimestreCol > 0) {
-                    $tituloSecao .= ' — ' . $bimestreCol . 'º Bimestre';
+                    $anoCol = (int) ($col['bloco_ano_letivo'] ?? 0);
+                    $rotuloPer = \App\Core\PeriodoLetivo::rotulo(
+                        $anoCol > 0 ? $anoCol : (int) date('Y'),
+                        $bimestreCol
+                    );
+                    $tituloSecao .= ' — ' . ($rotuloPer !== '' ? $rotuloPer : ($bimestreCol . 'º período'));
                 }
                 $grupos[$gk] = [
                     'key' => $gk,

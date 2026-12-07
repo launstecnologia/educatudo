@@ -1317,7 +1317,7 @@ class BoletimConfigController extends BaseController
             (string) ($evento['regra_nome'] ?? '')
         );
         $cabecalho = sprintf(
-            '<div class="mb-3 text-sm text-gray-700"><strong>Aluno:</strong> %s%s &middot; <strong>Regra:</strong> %s &middot; <strong>Bimestre:</strong> %s%s%s</div>',
+            '<div class="mb-3 text-sm text-gray-700"><strong>Aluno:</strong> %s%s &middot; <strong>Regra:</strong> %s &middot; <strong>Período:</strong> %s%s%s</div>',
             htmlspecialchars((string) ($evento['aluno_nome'] ?? ''), ENT_QUOTES, 'UTF-8'),
             $evento['aluno_ra'] ? ' (RA ' . htmlspecialchars((string) $evento['aluno_ra'], ENT_QUOTES, 'UTF-8') . ')' : '',
             htmlspecialchars((string) ($evento['regra_nome'] ?? ''), ENT_QUOTES, 'UTF-8'),
@@ -9692,14 +9692,9 @@ class BoletimConfigController extends BaseController
             $ehFaltas = stripos($cod, 'falta') !== false;
             $ehJornada = stripos($cod, 'jornada') !== false;
             $pecaCol = $this->pecaGrupoDoCodigoColuna((string) $cod);
-            if ($pecaCol !== '' && isset($modoPorPeca[$pecaCol])) {
-                $modoCol = $modoPorPeca[$pecaCol];
-            } else {
-                $modoCol = strtolower((string) ($modoPorCodigo[$cod] ?? $mode));
-            }
-            if ($modoCol !== 'soma') {
-                $modoCol = 'media';
-            }
+            // Uma escolha só na área (média ou soma). Modo por peça antigo não pode
+            // somar Gramática + Literatura + Produção quando a área está em média.
+            $modoCol = $mode;
             if ($pecaCol === 'bimestral' && $this->colagSomaProvaDasFrentes()) {
                 $modoCol = 'soma';
             }
@@ -16289,17 +16284,20 @@ class BoletimConfigController extends BaseController
 
     private function resolveAlunosVinculadosRegra(array $regra): array
     {
+        $ano = (int) ($regra['ano_letivo'] ?? 0);
         $turmasIds = $this->parseTurmasIdsFromRegra($regra);
         if ($turmasIds !== []) {
-            return $this->boletimConfig->getStudentsListByClasses($turmasIds, 5000);
+            return $this->boletimConfig->getStudentsListByClasses($turmasIds, 5000, $ano);
         }
 
         $seriesIds = $this->parseSeriesIdsFromRegra($regra);
         if ($seriesIds === []) {
-            return $this->boletimConfig->getStudentsList(5000);
+            return $ano > 0
+                ? $this->boletimConfig->getStudentsListByYear($ano, 5000)
+                : $this->boletimConfig->getStudentsList(5000);
         }
 
-        return $this->boletimConfig->getStudentsListBySeries($seriesIds, 5000);
+        return $this->boletimConfig->getStudentsListBySeries($seriesIds, 5000, $ano);
     }
 
     private function boletimAssistenteDisponivel(): bool

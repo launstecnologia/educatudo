@@ -34,9 +34,9 @@ class ConselhoProfessorController extends \App\Core\BaseController
             $professor = $this->professor();
             $svc = new ConselhoService();
             $anos = $svc->model()->anosLetivosTurmas();
-            $anoLetivo = (int) ($_GET['ano_letivo'] ?? ($anos[0] ?? date('Y')));
+            $anoLetivo = isset($_GET['ano_letivo']) ? (int) $_GET['ano_letivo'] : $svc->model()->anoPadrao($anos);
             if (!in_array($anoLetivo, $anos, true)) {
-                $anoLetivo = (int) ($anos[0] ?? date('Y'));
+                $anoLetivo = $svc->model()->anoPadrao($anos);
             }
             $quantidade = max(1, (int) \App\Core\PeriodoLetivo::doAno($anoLetivo)['quantidade']);
             $bimestre = (int) ($_GET['bimestre'] ?? \App\Core\PeriodoLetivo::numeroPadrao($anoLetivo));

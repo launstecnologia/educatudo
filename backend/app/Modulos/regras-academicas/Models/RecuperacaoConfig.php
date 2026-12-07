@@ -78,6 +78,24 @@ class RecuperacaoConfig
         }
         $frases[] = 'Rec Final: uma prova só, no fim do ano, com card próprio em Eventos Avaliativos.';
 
+        $aplica = [
+            'cada' => 'Cada ' . $um,
+            'primeiro' => 'Só o primeiro ' . $um,
+            'ultimo' => 'Só o último ' . $um,
+        ];
+        $aplicaAjuda = 'Cada ' . $um . ': entra separado em cada um. Só o primeiro: substitui o período que abre o par. Só o último: substitui o que fecha.';
+        $erroAplica = 'Escolha se a nota substitui cada ' . $um . ', só o primeiro ou só o último.';
+        if ($bimestral) {
+            $aplica = [
+                'par' => 'Os dois ' . $varios,
+                'cada' => 'Cada ' . $um,
+                'primeiro' => 'Só o primeiro ' . $um,
+                'ultimo' => 'Só o último ' . $um,
+            ];
+            $aplicaAjuda = 'Os dois ' . $varios . ': a mesma nota vale para o par. Cada ' . $um . ': entra separado em cada um. Só o primeiro: substitui o período que abre o par. Só o último: substitui o que fecha.';
+            $erroAplica = 'Escolha se a nota substitui os dois ' . $varios . ', cada ' . $um . ', só o primeiro ou só o último.';
+        }
+
         return [
             'quandos' => $quandos,
             'rotulos' => $rotulos,
@@ -86,15 +104,10 @@ class RecuperacaoConfig
                 'par' => 'Um card a cada dois períodos',
                 'final' => 'Card da Rec Final',
             ],
-            'aplica' => [
-                'par' => 'Os dois ' . $varios,
-                'cada' => 'Cada ' . $um,
-                'primeiro' => 'Só o primeiro ' . $um,
-                'ultimo' => 'Só o último ' . $um,
-            ],
-            'aplica_ajuda' => 'Os dois ' . $varios . ': a mesma nota vale para o par. Cada ' . $um . ': entra separado em cada um. Só o primeiro: substitui o período que abre o par. Só o último: substitui o que fecha.',
+            'aplica' => $aplica,
+            'aplica_ajuda' => $aplicaAjuda,
             'ajuda' => implode(' ', $frases),
-            'erro_aplica' => 'Escolha se a nota substitui os dois ' . $varios . ', cada ' . $um . ', só o primeiro ou só o último.',
+            'erro_aplica' => $erroAplica,
         ];
     }
 
@@ -572,7 +585,10 @@ class RecuperacaoConfig
     private function completar(array $row): array
     {
         $aplica = (string) ($row['aplica_em'] ?? '');
-        $row['aplica_em'] = isset(self::APLICA_EM[$aplica]) ? $aplica : null;
+        $ano = (int) ($row['ano_letivo'] ?? 0);
+        $textos = self::textosDoAno($ano);
+        $quando = (string) ($row['quando'] ?? '');
+        $row['aplica_em'] = $quando === 'par' && isset($textos['aplica'][$aplica]) ? $aplica : null;
         $formula = trim((string) ($row['formula'] ?? ''));
         $row['formula'] = $formula !== '' ? $formula : null;
         $row['permite_aumentar'] = (int) ($row['permite_aumentar'] ?? 0) === 1 ? 1 : 0;

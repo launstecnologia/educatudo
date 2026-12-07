@@ -169,12 +169,19 @@ if ($periodo === '') {
             <?php foreach ($componentes as $comp):
                 $chave = mb_strtolower((string) $comp['nome']);
                 $cel = $linha['componentes'][$chave] ?? null;
-                $media = is_array($cel) ? ($cel['media'] ?? null) : null;
-                $isAbaixo = $media !== null && in_array((string) $comp['nome'], $abaixo, true);
+                $media = is_array($cel) && is_numeric($cel['media'] ?? null) ? (float) $cel['media'] : null;
+                $recChip = is_array($cel) && is_numeric($cel['recuperacao'] ?? null) ? (float) $cel['recuperacao'] : null;
+                $notaChip = $media;
+                $textoChip = $media !== null ? number_format($media, 1, ',', '.') : '—';
+                if ($media !== null && $recChip !== null && abs($recChip - $media) >= 0.05) {
+                    $notaChip = $recChip;
+                    $textoChip = number_format($media, 1, ',', '.') . ' → ' . number_format($recChip, 1, ',', '.');
+                }
+                $isAbaixo = $notaChip !== null && $notaChip < $notaMinima && in_array((string) $comp['nome'], $abaixo, true);
             ?>
             <div class="rounded-lg border <?= $isAbaixo ? 'border-amber-200 bg-amber-50' : 'border-gray-200 bg-gray-50' ?> px-3 py-2">
                 <div class="text-xs text-gray-500"><?= htmlspecialchars((string) ($comp['sigla'] ?? $comp['nome'])) ?></div>
-                <div class="text-base font-semibold <?= $isAbaixo ? 'text-amber-800' : 'text-gray-900' ?>"><?= $media !== null ? number_format((float) $media, 1, ',', '.') : '—' ?></div>
+                <div class="text-base font-semibold <?= $isAbaixo ? 'text-amber-800' : 'text-gray-900' ?>"><?= $textoChip ?></div>
             </div>
             <?php endforeach; ?>
             <div class="rounded-lg border <?= $baixaFreq ? 'border-amber-200 bg-amber-50' : 'border-gray-200 bg-gray-50' ?> px-3 py-2">

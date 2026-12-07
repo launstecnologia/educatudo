@@ -1021,7 +1021,7 @@ class StudentAdminController extends AdminBaseController
         $nomeTrilha = trim((string) ($alunoTrilha['nome'] ?? ''));
         $data['title'] = ($nomeTrilha !== '' ? $nomeTrilha : 'Detalhes do Aluno') . ' - EducaTudo';
         $data['page_title'] = 'Detalhes do Aluno';
-        $data['page_subtitle'] = 'Início > Alunos > Detalhes do Aluno';
+        $data['page_subtitle'] = '';
         $data['flash_message'] = $flash['message'] ?? '';
         $data['flash_type'] = $flash['type'] ?? '';
         $data['current_page'] = 'students';
@@ -2007,16 +2007,51 @@ class StudentAdminController extends AdminBaseController
             if (!$hasMatricula) {
                 throw new \Exception('Estrutura de matrículas não disponível.');
             }
-            $m = $this->db->fetch("SELECT id FROM matricula WHERE id = :id AND aluno_id = :aluno_id", ['id' => $matricula_id, 'aluno_id' => $aluno_id]);
+            $m = $this->db->fetch(
+                "SELECT m.id, m.data_entrada, al.data_inicio, al.data_fim
+                 FROM matricula m
+                 LEFT JOIN ano_letivo al ON al.id = m.ano_letivo_id
+                 WHERE m.id = :id AND m.aluno_id = :aluno_id",
+                ['id' => $matricula_id, 'aluno_id' => $aluno_id]
+            );
             if (!$m) {
                 throw new \Exception('Matrícula não encontrada.');
             }
-            $data_saida = trim($_POST['data_saida'] ?? '') ?: date('Y-m-d');
+            $data_saida = trim((string) ($_POST['data_saida'] ?? ''));
+            $motivo = trim((string) ($_POST['motivo'] ?? ''));
+            if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $data_saida)) {
+                throw new \Exception('Informe a data de saída.');
+            }
+            if ($motivo === '') {
+                throw new \Exception('Informe o motivo do encerramento.');
+            }
+            $entrada = substr((string) ($m['data_entrada'] ?? ''), 0, 10);
+            $inicioAno = substr((string) ($m['data_inicio'] ?? ''), 0, 10);
+            $fimAno = substr((string) ($m['data_fim'] ?? ''), 0, 10);
+            $dataValida = static function (string $bruto): bool {
+                $dt = \DateTime::createFromFormat('!Y-m-d', $bruto);
+                return $dt instanceof \DateTime && $dt->format('Y-m-d') === $bruto;
+            };
+            if (!$dataValida($data_saida) || !$dataValida($inicioAno) || !$dataValida($fimAno)) {
+                throw new \Exception('A data de saída deve ficar entre a entrada e o fim do ano letivo.');
+            }
+            $piso = $inicioAno;
+            if ($dataValida($entrada) && $entrada > $piso) {
+                $piso = $entrada;
+            }
+            if ($data_saida < $piso || $data_saida > $fimAno) {
+                throw new \Exception('A data de saída deve ficar entre a entrada e o fim do ano letivo.');
+            }
             $statusEncerramento = MatriculaSchemaHelper::statusEncerramentoManual();
             $this->db->update(
-                "UPDATE matricula SET data_saida = :data_saida, status = :status, updated_at = NOW() WHERE id = :id",
-                ['data_saida' => $data_saida, 'status' => $statusEncerramento, 'id' => $matricula_id]
+                "UPDATE matricula SET data_saida = :data_saida, status = :status, updated_at = NOW() WHERE id = :id AND aluno_id = :aluno_id",
+                ['data_saida' => $data_saida, 'status' => $statusEncerramento, 'id' => $matricula_id, 'aluno_id' => $alunoId]
             );
+            $this->auditarAluno('ENCERRAR_MATRICULA', $alunoId, [
+                'matricula_id' => (int) $matricula_id,
+                'data_saida' => $data_saida,
+                'motivo' => $motivo,
+            ]);
             $this->syncAlunoStatusMatricula($alunoId, true);
             if ($ajax) {
                 $this->json(['success' => true, 'message' => 'Matrícula encerrada.']);
@@ -2025,13 +2060,59 @@ class StudentAdminController extends AdminBaseController
             $this->setFlashMessage('Matrícula encerrada.', 'success');
             $this->redirect($redirectUrl);
         } catch (\Exception $e) {
+            $mensagem = $e->getMessage();
+            $permitidas = [
+                'Matrícula não encontrada.',
+                'Informe a data de saída.',
+                'Informe o motivo do encerramento.',
+                'A data de saída deve ficar entre a entrada e o fim do ano letivo.',
+                'Estrutura de matrículas não disponível.',
+            ];
+            if (!in_array($mensagem, $permitidas, true)) {
+                $mensagem = 'Não foi possível encerrar a matrícula.';
+            }
             if ($ajax) {
-                $this->json(['error' => $e->getMessage()], 400);
+                $this->json(['error' => $mensagem], 400);
                 return;
             }
-            $this->setFlashMessage($e->getMessage(), 'error');
+            $this->setFlashMessage($mensagem, 'error');
             $this->redirect($redirectUrl);
         }
+    }
+
+    public function atualizarDataEntradaMatricula($aluno_id, $matricula_id)
+    {
+        $alunoId = (int) $aluno_id;
+        $redirectUrl = '/admin/students/' . $alunoId . '#section-matriculas-aluno';
+        if (!$this->enforceAdminPermissionKey('matriculas_aluno', 'alterar', false)) {
+            return;
+        }
+        if (!$this->verifyCsrfToken($_POST['_token'] ?? '')) {
+            $this->setFlashMessage('Token inválido.', 'error');
+            $this->redirect($redirectUrl);
+            return;
+        }
+        try {
+            $anterior = $this->db->fetch(
+                'SELECT data_entrada FROM matricula WHERE id = :id AND aluno_id = :aluno',
+                ['id' => (int) $matricula_id, 'aluno' => $alunoId]
+            );
+            $movimentacao = new \App\Services\AlunoMovimentacaoService();
+            $nova = $movimentacao->atualizarDataEntrada($alunoId, (int) $matricula_id, trim((string) ($_POST['data_entrada'] ?? '')));
+            $this->auditarAluno('ALTERAR_DATA_ENTRADA_MATRICULA', $alunoId, [
+                'matricula_id' => (int) $matricula_id,
+                'de' => (string) ($anterior['data_entrada'] ?? ''),
+                'para' => $nova,
+            ]);
+            $this->setFlashMessage('Data de entrada atualizada.', 'success');
+        } catch (\Throwable $e) {
+            $mensagem = $e->getMessage();
+            if (!str_starts_with($mensagem, 'A data de entrada') && !str_starts_with($mensagem, 'Matrícula não encontrada')) {
+                $mensagem = 'Não foi possível atualizar a data de entrada.';
+            }
+            $this->setFlashMessage($mensagem, 'error');
+        }
+        $this->redirect($redirectUrl);
     }
 
     public function sincronizarMatriculaComTurmaCadastro($aluno_id)

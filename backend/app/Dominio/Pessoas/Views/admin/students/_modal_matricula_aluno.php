@@ -19,7 +19,7 @@
                         <select id="mat_turma_id" name="turma_id" required class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500">
                             <option value="">Selecione</option>
                             <?php foreach ($turmas_para_matricula as $t): ?>
-                            <option value="<?= (int)$t['id'] ?>" data-curso-tipo="<?= safe_htmlspecialchars($t['curso_tipo'] ?? 'regular') ?>"><?= safe_htmlspecialchars($t['nome']) ?></option>
+                            <option value="<?= (int)$t['id'] ?>" data-curso-tipo="<?= safe_htmlspecialchars($t['curso_tipo'] ?? 'regular') ?>" data-ano="<?= (int) ($t['ano_letivo'] ?? 0) ?>" data-inicio-diario="<?= htmlspecialchars(substr((string) ($t['inicio_diario'] ?? ''), 0, 10)) ?>"><?= safe_htmlspecialchars($t['nome']) ?><?= !empty($t['ano_letivo']) ? ' · ' . (int) $t['ano_letivo'] : '' ?></option>
                             <?php endforeach; ?>
                         </select>
                     </div>
@@ -29,7 +29,7 @@
                             <select id="mat_ano_letivo_id" name="ano_letivo_id" required class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500">
                                 <option value="">Selecione</option>
                                 <?php foreach ($anos_letivo_para_matricula as $al): ?>
-                                <option value="<?= (int)$al['id'] ?>"><?= (int)$al['ano'] ?></option>
+                                <option value="<?= (int)$al['id'] ?>" data-ano="<?= (int) $al['ano'] ?>" data-inicio="<?= htmlspecialchars(substr((string) ($al['data_inicio'] ?? ''), 0, 10)) ?>" data-fim="<?= htmlspecialchars(substr((string) ($al['data_fim'] ?? ''), 0, 10)) ?>"><?= (int)$al['ano'] ?></option>
                                 <?php endforeach; ?>
                             </select>
                         </div>
@@ -96,7 +96,41 @@
                 cb.checked = true;
             }
         }
-        document.getElementById('mat_turma_id')?.addEventListener('change', atualizarCheckboxTurmaPrincipalMatricula);
+        function dataEntradaSugeridaMatricula() {
+            var anoSel = document.getElementById('mat_ano_letivo_id');
+            var turmaSel = document.getElementById('mat_turma_id');
+            var campo = document.getElementById('mat_data_entrada');
+            if (!anoSel || !campo) return;
+            var anoOpt = anoSel.options[anoSel.selectedIndex];
+            var inicio = anoOpt ? (anoOpt.getAttribute('data-inicio') || '') : '';
+            var fim = anoOpt ? (anoOpt.getAttribute('data-fim') || '') : '';
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(inicio)) return;
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(fim)) fim = inicio.slice(0, 4) + '-12-31';
+            var sugerida = inicio;
+            var turmaOpt = turmaSel ? turmaSel.options[turmaSel.selectedIndex] : null;
+            var inicioDiario = turmaOpt ? (turmaOpt.getAttribute('data-inicio-diario') || '') : '';
+            if (/^\d{4}-\d{2}-\d{2}$/.test(inicioDiario) && inicioDiario > sugerida) sugerida = inicioDiario;
+            if (sugerida > fim) sugerida = fim;
+            var hoje = new Date();
+            var hojeIso = hoje.getFullYear() + '-' + String(hoje.getMonth() + 1).padStart(2, '0') + '-' + String(hoje.getDate()).padStart(2, '0');
+            campo.value = (hojeIso >= inicio && hojeIso <= fim) ? hojeIso : sugerida;
+        }
+        document.getElementById('mat_turma_id')?.addEventListener('change', function () {
+            atualizarCheckboxTurmaPrincipalMatricula();
+            var turmaOpt = this.options[this.selectedIndex];
+            var anoTurma = turmaOpt ? parseInt(turmaOpt.getAttribute('data-ano') || '0', 10) : 0;
+            var anoSel = document.getElementById('mat_ano_letivo_id');
+            if (anoSel && anoTurma > 0) {
+                for (var i = 0; i < anoSel.options.length; i++) {
+                    if (parseInt(anoSel.options[i].getAttribute('data-ano') || '0', 10) === anoTurma) {
+                        anoSel.selectedIndex = i;
+                        break;
+                    }
+                }
+            }
+            dataEntradaSugeridaMatricula();
+        });
+        document.getElementById('mat_ano_letivo_id')?.addEventListener('change', dataEntradaSugeridaMatricula);
         document.getElementById('formAddMatricula')?.addEventListener('submit', async function(e) {
             e.preventDefault();
             var msg = document.getElementById('matriculaMsg');
@@ -113,7 +147,7 @@
                     msg.className = 'mt-2 text-sm text-green-700';
                     msg.classList.remove('hidden');
                     this.reset();
-                    document.getElementById('mat_data_entrada').value = '<?= date('Y-m-d') ?>';
+                    dataEntradaSugeridaMatricula();
                     atualizarCheckboxTurmaPrincipalMatricula();
                     fecharModalMatricula();
                     setTimeout(function(){ location.reload(); }, 800);

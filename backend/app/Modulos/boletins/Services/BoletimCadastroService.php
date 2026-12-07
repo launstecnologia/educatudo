@@ -271,6 +271,8 @@ class BoletimCadastroService
             $out[] = [
                 'id' => (int) $row['id'],
                 'nome' => (string) $row['nome'],
+                'identidade_nome' => trim((string) ($row['nome'] ?? '')),
+                'nome_identidade' => trim((string) ($row['nome'] ?? '')),
                 'finalidade' => (string) $row['finalidade'],
                 'ano_letivo' => $row['ano_letivo'] ? (int) $row['ano_letivo'] : null,
                 'materias_ids' => $ids,
@@ -862,8 +864,69 @@ class BoletimCadastroService
                 $melhor = $row;
             }
         }
+        if ($melhor !== null) {
+            return $melhor;
+        }
 
-        return $melhor;
+        return $this->modeloGeradoParaTurma($turmaId, $anoLetivo, $finalidade);
+    }
+
+    /**
+     * O cadastro pode não listar a série, mas o boletim vigente da turma já foi gerado.
+     *
+     * @param 'oficial'|'complementar'|null $finalidade
+     * @return array<string,mixed>|null
+     */
+    private function modeloGeradoParaTurma(int $turmaId, int $anoLetivo, ?string $finalidade): ?array
+    {
+        if ($turmaId <= 0 || $anoLetivo <= 0) {
+            return null;
+        }
+        try {
+            $rows = Database::getInstance()->fetchAll(
+                'SELECT r.boletim_id, MAX(g.updated_at) AS atualizado
+                 FROM boletim_resultados_gerados g
+                 INNER JOIN boletim_regras r ON r.id = g.regra_id
+                 INNER JOIN matricula m ON m.aluno_id = g.aluno_id AND m.turma_id = :turma
+                 INNER JOIN ano_letivo al ON al.id = m.ano_letivo_id AND al.ano = :ano
+                 WHERE g.preview = 0 AND g.vigente = 1
+                   AND r.ano_letivo = :ano_regra
+                   AND r.boletim_id > 0
+                 GROUP BY r.boletim_id
+                 ORDER BY atualizado DESC
+                 LIMIT 15',
+                ['turma' => $turmaId, 'ano' => $anoLetivo, 'ano_regra' => $anoLetivo]
+            ) ?: [];
+        } catch (Throwable $e) {
+            return null;
+        }
+        foreach ($rows as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $id = (int) ($row['boletim_id'] ?? 0);
+            if ($id <= 0) {
+                continue;
+            }
+            $modelo = $this->model->findById($id);
+            if (!is_array($modelo)) {
+                continue;
+            }
+            if ($finalidade !== null) {
+                $finRow = (($modelo['finalidade'] ?? 'oficial') === 'complementar') ? 'complementar' : 'oficial';
+                if ($finRow !== $finalidade) {
+                    continue;
+                }
+            }
+            $anoModelo = (int) ($modelo['ano_letivo'] ?? 0);
+            if ($anoModelo > 0 && $anoModelo !== $anoLetivo) {
+                continue;
+            }
+
+            return $modelo;
+        }
+
+        return null;
     }
 
     /**

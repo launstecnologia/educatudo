@@ -346,6 +346,7 @@ var csrfTokenIA = '<?= htmlspecialchars($csrf_token) ?>';
 var urlBase = '<?= URL ?>';
 var pollingGradeIA = null;
 var origemImportacao = 'imagem';
+var turmaFiltroAtualGrade = <?= (int) ($filtros['turma_id'] ?? 0) ?>;
 var professoresAula = <?= json_encode(array_map(static function ($professor) {
     return [
         'id' => (int) ($professor['id'] ?? 0),
@@ -584,6 +585,10 @@ function abrirImportacaoImagem() {
     document.getElementById('painel-preview-ia').classList.add('hidden');
     document.getElementById('painel-upload-ia').classList.remove('hidden');
     document.getElementById('modal-imagem-ia').classList.remove('hidden');
+    var turmaSelect = document.getElementById('turma-imagem-ia');
+    if (turmaSelect && turmaFiltroAtualGrade > 0) {
+        turmaSelect.value = String(turmaFiltroAtualGrade);
+    }
 }
 function abrirImportacaoExcel() {
     origemImportacao = 'excel';

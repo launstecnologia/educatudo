@@ -457,13 +457,28 @@ function confirmarMapaPeriodos() {
     if (salvar) { enviarAnoLetivo(); }
 }
 
+function tipoPeriodoPadraoNovoAno() {
+    var anoRef = parseInt(anoLetivoSugerido, 10) || 0;
+    if (!anoRef && window.PeriodoLetivoUI && typeof window.PeriodoLetivoUI.padrao === 'object') {
+        anoRef = parseInt(window.PeriodoLetivoUI.padrao.ano, 10) || 0;
+    }
+    if (window.PeriodoLetivoUI && typeof window.PeriodoLetivoUI.doAno === 'function' && anoRef > 0) {
+        var info = window.PeriodoLetivoUI.doAno(anoRef - 1) || window.PeriodoLetivoUI.doAno(anoRef);
+        var tipo = info && info.tipo ? String(info.tipo) : '';
+        if (tipo === 'trimestre' || tipo === 'semestre' || tipo === 'etapa_unica' || tipo === 'bimestre') {
+            return tipo;
+        }
+    }
+    return 'bimestre';
+}
+
 function openAnoLetivoDrawer(id) {
     var form = document.getElementById('ano-letivo-form');
     form.reset();
     document.getElementById('al_id').value = '';
     document.getElementById('al_ativo').checked = true;
     anoLetivoEdicao.usados = [];
-    prepararDivisao('bimestre', false, []);
+    prepararDivisao(tipoPeriodoPadraoNovoAno(), false, []);
 
     if (!id) {
         form.dataset.mode = 'create';

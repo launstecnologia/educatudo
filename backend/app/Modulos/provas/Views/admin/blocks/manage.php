@@ -442,7 +442,7 @@ $lnAbaixo = (int) ($contagem['ln_abaixo_seis'] ?? 0);
                 <dd class="font-medium text-gray-900 text-right"><?= $anoTxt > 0 ? (int) $anoTxt : '—' ?></dd>
             </div>
             <div class="flex justify-between gap-4 py-2 border-b border-gray-100">
-                <dt class="text-gray-500 shrink-0">Período / bimestre</dt>
+                <dt class="text-gray-500 shrink-0">Período</dt>
                 <dd class="font-medium text-gray-900 text-right"><?= $periodoTxt !== '' ? htmlspecialchars($periodoTxt) : '—' ?></dd>
             </div>
             <div class="flex justify-between gap-4 py-2 border-b border-gray-100">
@@ -464,8 +464,13 @@ $lnAbaixo = (int) ($contagem['ln_abaixo_seis'] ?? 0);
                             <?php if (trim((string) ($destino['bloco'] ?? '')) !== ''): ?>
                                 <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-indigo-100 text-indigo-800"><?= htmlspecialchars((string) $destino['bloco']) ?></span>
                             <?php endif; ?>
-                            <?php if (trim((string) ($destino['semana'] ?? '')) !== ''): ?>
-                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-sky-100 text-sky-800"><?= htmlspecialchars((string) $destino['semana']) ?></span>
+                            <?php if (trim((string) ($destino['semana'] ?? '')) !== ''):
+                                $rotuloSemana = trim((string) $destino['semana']);
+                                if (preg_match('/^s(\d+)$/i', $rotuloSemana, $mSemana) === 1) {
+                                    $rotuloSemana = $mSemana[1] . 'ª semana';
+                                }
+                            ?>
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-sky-100 text-sky-800"><?= htmlspecialchars($rotuloSemana) ?></span>
                             <?php endif; ?>
                         <?php endforeach; ?>
                     <?php endif; ?>
@@ -578,7 +583,7 @@ $statusMapLancamento = [
     <div class="px-6 py-4 border-b border-gray-200">
         <h3 class="text-base font-semibold text-gray-900">Notas por professor e matéria</h3>
         <p class="text-sm text-gray-500 mt-0.5">
-            Clique em Lançar na linha do professor e da matéria desejados.
+            <?= $lancamentoPorCoordenacao ? 'Clique em Lançar notas na linha do professor e da matéria desejados.' : 'Clique em Ver notas na linha do professor e da matéria desejados.' ?>
         </p>
     </div>
     <?php if ($linhasLancamento === []): ?>

@@ -2474,7 +2474,8 @@ class TeacherExamController extends BaseController
         }
 
         $notaUnica = !empty($bloco['nota_unica_todas_materias']);
-        $elegiveis = $this->alunosPorComboLancamento($bloco, 0);
+        $materiaIdContexto = $this->materiaIdDoContexto($_GET);
+        $elegiveis = $this->alunosPorComboLancamento($bloco, $materiaIdContexto);
         $vistos = [];
         $linhas = [];
         foreach ($elegiveis as $row) {
@@ -2527,6 +2528,28 @@ class TeacherExamController extends BaseController
         header('Cache-Control: no-store, no-cache, must-revalidate');
         echo "\xEF\xBB\xBF" . implode("\n", $saida);
         exit;
+    }
+
+    /**
+     * @param array<string,mixed> $origem
+     */
+    private function materiaIdDoContexto(array $origem): int
+    {
+        foreach ([
+            'materia_id',
+            'materia_id_filtro',
+            'fonte_materia_id',
+            'destino_materia_id',
+            'materia_destino_id',
+            'target_materia_id',
+        ] as $chave) {
+            $materiaId = (int) ($origem[$chave] ?? 0);
+            if ($materiaId > 0) {
+                return $materiaId;
+            }
+        }
+
+        return 0;
     }
 
     /**

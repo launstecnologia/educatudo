@@ -725,9 +725,14 @@ class HistoricoEscolarService
             $anoInt = (int) $ano;
             $fallbackEv = $motor->regraFallbackDoBoletim(['nota_minima_aprovacao' => $notaMin]);
 
+            $matrizAno = $this->matrizDoAlunoNoAno($alunoId, $anoInt);
             foreach ($linhas as $lin) {
                 $materia = trim((string) ($lin['materia_nome'] ?? ''));
                 if ($materia === '') {
+                    continue;
+                }
+                $materiaIdLinha = isset($lin['materia_id']) ? (int) $lin['materia_id'] : 0;
+                if ($matrizAno['ids'] !== [] && !$this->materiaCabeNaMatriz($materiaIdLinha, $materia, $matrizAno)) {
                     continue;
                 }
                 $materiaKey = function_exists('mb_strtolower')
@@ -740,16 +745,7 @@ class HistoricoEscolarService
                 $seen[$key] = true;
 
                 $notas = is_array($lin['notas'] ?? null) ? $lin['notas'] : [];
-                $valor = null;
-                foreach ($finalCodes as $code) {
-                    if (isset($notas[$code]) && $notas[$code] !== '' && $notas[$code] !== null) {
-                        $valor = $notas[$code];
-                        break;
-                    }
-                }
-                if ($valor === null && isset($lin['media_final']) && $lin['media_final'] !== '' && $lin['media_final'] !== null) {
-                    $valor = $lin['media_final'];
-                }
+                $valor = $this->notaAnualDaLinha($notas, $finalCodes, $lin);
 
                 $resultadoAno = 'Cursando';
                 $regraLinha = $fallbackEv;
@@ -773,10 +769,12 @@ class HistoricoEscolarService
                 $publicado = $this->cargaEFrequenciaPublicada($alunoId, $anoInt);
                 $extra = $publicado[$materiaId] ?? null;
                 $ch = null;
-                if ($extra && !empty($extra['carga'])) {
+                if (isset($matrizAno['ch'][$materiaId])) {
+                    $ch = (int) $matrizAno['ch'][$materiaId];
+                } elseif ($extra && !empty($extra['carga'])) {
                     $ch = (int) $extra['carga'];
                 } elseif ($materiaId > 0) {
-                    $ch = $this->cargaHorariaMateria($materiaId);
+                    $ch = $this->cargaHorariaDaMatriz($materiaId, (int) ($matrizAno['matriz_id'] ?? 0));
                 }
                 $freq = null;
                 if (isset($lin['frequencia_percentual']) && is_numeric($lin['frequencia_percentual'])) {
@@ -927,6 +925,182 @@ class HistoricoEscolarService
     }
 
     /**
+     * Média anual (MA), já com recuperação. Não usa a nota do 1º trimestre.
+     *
+     * @param array<string,mixed> $notas
+     * @param list<string> $finalCodes
+     * @param array<string,mixed> $lin
+     */
+    private function notaAnualDaLinha(array $notas, array $finalCodes, array $lin): mixed
+    {
+        $anuais = ['ma', 'media_final', 'media_anual', 'mf', 'resultado_final'];
+        $porCodigo = [];
+        foreach ($notas as $codigo => $valor) {
+            if (!is_numeric($valor)) {
+                continue;
+            }
+            $porCodigo[strtolower(trim((string) $codigo))] = $valor;
+        }
+        foreach ($anuais as $codigo) {
+            if (isset($porCodigo[$codigo])) {
+                return $porCodigo[$codigo];
+            }
+        }
+        if (isset($lin['media_final']) && is_numeric($lin['media_final'])) {
+            return $lin['media_final'];
+        }
+        foreach ($notas as $codigo => $valor) {
+            if (!is_numeric($valor)) {
+                continue;
+            }
+            $cod = strtolower(trim((string) $codigo));
+            if (preg_match('/^(rec\d*|recuperacao)/', $cod) === 1) {
+                return $valor;
+            }
+        }
+        foreach ($finalCodes as $code) {
+            if ($this->codigoEhDePeriodo((string) $code)) {
+                continue;
+            }
+            if (isset($notas[$code]) && is_numeric($notas[$code])) {
+                return $notas[$code];
+            }
+        }
+
+        return null;
+    }
+
+    private function codigoEhDePeriodo(string $code): bool
+    {
+        $cod = strtolower(trim($code));
+
+        return preg_match('/^(b|t|s)\d|bimestre|trimestre|semestre|_mu$|_pp$|_pu$/', $cod) === 1;
+    }
+
+    /**
+     * @return array{matriz_id:int,ids:array<int,bool>,nomes:array<string,int>,ch:array<int,int>}
+     */
+    private function matrizDoAlunoNoAno(int $alunoId, int $ano): array
+    {
+        static $cache = [];
+        $chave = $alunoId . ':' . $ano;
+        if (isset($cache[$chave])) {
+            return $cache[$chave];
+        }
+        $vazio = ['matriz_id' => 0, 'ids' => [], 'nomes' => [], 'ch' => []];
+        try {
+            $turma = $this->db->fetch(
+                "SELECT t.matriz_curricular_id
+                 FROM matricula m
+                 INNER JOIN ano_letivo al ON al.id = m.ano_letivo_id AND al.ano = :ano
+                 INNER JOIN turmas t ON t.id = m.turma_id
+                 WHERE m.aluno_id = :aluno AND m.status IN ('ativa', 'concluido')
+                 ORDER BY (m.status = 'ativa') DESC, m.id DESC
+                 LIMIT 1",
+                ['ano' => $ano, 'aluno' => $alunoId]
+            );
+            $matrizId = (int) ($turma['matriz_curricular_id'] ?? 0);
+            if ($matrizId <= 0) {
+                $cache[$chave] = $vazio;
+
+                return $vazio;
+            }
+            $cabeca = $this->db->fetch(
+                'SELECT dias_letivos_previstos FROM matrizes_curriculares WHERE id = :id',
+                ['id' => $matrizId]
+            );
+            $dias = (int) ($cabeca['dias_letivos_previstos'] ?? 0);
+            $semanas = $dias > 0 ? (int) max(1, round($dias / 5)) : 0;
+            $rows = $this->db->fetchAll(
+                'SELECT c.materia_id, c.aulas_semana, m.nome
+                 FROM matrizes_curriculares_componentes c
+                 INNER JOIN materias m ON m.id = c.materia_id
+                 WHERE c.matriz_id = :id',
+                ['id' => $matrizId]
+            ) ?: [];
+            $ids = [];
+            $nomes = [];
+            $ch = [];
+            foreach ($rows as $row) {
+                if (!is_array($row)) {
+                    continue;
+                }
+                $mid = (int) ($row['materia_id'] ?? 0);
+                if ($mid <= 0) {
+                    continue;
+                }
+                $ids[$mid] = true;
+                $nome = $this->normalizarNomeMateria((string) ($row['nome'] ?? ''));
+                if ($nome !== '') {
+                    $nomes[$nome] = $mid;
+                }
+                $aulas = (int) ($row['aulas_semana'] ?? 0);
+                if ($aulas > 0 && $semanas > 0) {
+                    $ch[$mid] = $aulas * $semanas;
+                }
+            }
+            $cache[$chave] = [
+                'matriz_id' => $matrizId,
+                'ids' => $ids,
+                'nomes' => $nomes,
+                'ch' => $ch,
+            ];
+        } catch (\Throwable $e) {
+            $cache[$chave] = $vazio;
+        }
+
+        return $cache[$chave];
+    }
+
+    /**
+     * @param array{matriz_id:int,ids:array<int,bool>,nomes:array<string,int>,ch:array<int,int>} $matriz
+     */
+    private function materiaCabeNaMatriz(int $materiaId, string $nome, array $matriz): bool
+    {
+        if ($materiaId > 0 && isset($matriz['ids'][$materiaId])) {
+            return true;
+        }
+        $chave = $this->normalizarNomeMateria($nome);
+
+        return $chave !== '' && isset($matriz['nomes'][$chave]);
+    }
+
+    private function normalizarNomeMateria(string $nome): string
+    {
+        $nome = function_exists('mb_strtolower') ? mb_strtolower(trim($nome), 'UTF-8') : strtolower(trim($nome));
+
+        return preg_replace('/\s+/u', ' ', $nome) ?? '';
+    }
+
+    private function cargaHorariaDaMatriz(int $materiaId, int $matrizId): ?int
+    {
+        if ($materiaId <= 0) {
+            return null;
+        }
+        if ($matrizId > 0) {
+            try {
+                $row = $this->db->fetch(
+                    'SELECT c.aulas_semana, z.dias_letivos_previstos
+                     FROM matrizes_curriculares_componentes c
+                     INNER JOIN matrizes_curriculares z ON z.id = c.matriz_id
+                     WHERE c.matriz_id = :matriz AND c.materia_id = :materia
+                     LIMIT 1',
+                    ['matriz' => $matrizId, 'materia' => $materiaId]
+                );
+                $aulas = (int) ($row['aulas_semana'] ?? 0);
+                $dias = (int) ($row['dias_letivos_previstos'] ?? 0);
+                if ($aulas > 0 && $dias > 0) {
+                    return $aulas * (int) max(1, round($dias / 5));
+                }
+            } catch (\Throwable $e) {
+                error_log('cargaHorariaDaMatriz: ' . $e->getMessage());
+            }
+        }
+
+        return $this->cargaHorariaMateria($materiaId);
+    }
+
+    /**
      * @param list<array<string, mixed>> $cols
      * @return list<string>
      */
@@ -1050,9 +1224,10 @@ class HistoricoEscolarService
             }
             $aulas = (int) ($matriz['aulas_semana'] ?? 0);
             $dias = (int) ($matriz['dias_letivos_previstos'] ?? 0);
-            $duracao = (int) ($matriz['duracao_padrao_aula_minutos'] ?? 50);
-            if ($aulas > 0 && $dias > 0 && $duracao > 0) {
-                return (int) round($aulas * ($duracao / 60) * ($dias / 5));
+            if ($aulas > 0 && $dias > 0) {
+                $semanas = (int) max(1, round($dias / 5));
+
+                return $aulas * $semanas;
             }
         } catch (\Throwable $e) {
             // opcional

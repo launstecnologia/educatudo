@@ -94,7 +94,7 @@ $senhasDownloadUrl = (string) ($senhas_download_url ?? '');
                         </option>
                         <?php endforeach; ?>
                     </select>
-                    <p id="ano-matricula-aviso" class="text-xs text-gray-600 mt-1">A matrícula entra no ano letivo da turma escolhida.</p>
+                    <p id="ano-matricula-aviso" class="text-xs text-gray-600 mt-1">A matrícula entra no ano letivo da turma escolhida. A data de entrada fica no início desse ano (ou no início do diário, se for depois), não na data de hoje.</p>
                     <?php if (empty($turmas)): ?>
                     <p class="text-xs text-amber-700 mt-1">Nenhuma turma ativa vinculada a este curso. Cadastre em Turmas primeiro.</p>
                     <?php endif; ?>

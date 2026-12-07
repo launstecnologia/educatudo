@@ -547,11 +547,17 @@ class CursoController extends BaseController
             $this->redirect('/admin/curso/' . $id . '/importar-alunos?status=error&message=' . rawurlencode('Selecione a turma.'));
             return;
         }
-        $turma = $this->db->fetch("SELECT id, nome, serie, ano_letivo, ano_letivo_id FROM turmas WHERE id = :id AND ativo = 1", ['id' => $turma_id]);
+        $turma = $this->db->fetch(
+            "SELECT id, nome, serie, ano_letivo, ano_letivo_id, tipo_ensino
+               FROM turmas
+              WHERE id = :id AND ativo = 1",
+            ['id' => $turma_id]
+        );
         if (!$turma) {
             $this->redirect('/admin/curso/' . $id . '/importar-alunos?status=error&message=' . rawurlencode('Turma inválida.'));
             return;
         }
+        $turmaEhEnsinoMedio = $this->turmaEhEnsinoMedio($curso, $turma);
 
         $file = $_FILES['arquivo'] ?? null;
         if (!$file || $file['error'] !== UPLOAD_ERR_OK || empty($file['tmp_name'])) {
@@ -650,12 +656,16 @@ class CursoController extends BaseController
                 }
             }
             $serie = isset($cols[3]) && trim($cols[3]) !== '' ? trim($cols[3]) : $serieTurma;
+            if ($turmaEhEnsinoMedio && $this->seriePareceFundamental($serie)) {
+                $erros[] = "Linha {$rowNum} ({$nome}): a série \"{$serie}\" parece do Ensino Fundamental e foi rejeitada para uma turma de Ensino Médio.";
+                continue;
+            }
 
             $alunos = $studentModel->findAllByNome($nome);
 
             if (count($alunos) === 0) {
                 $nickname = $this->gerarNicknameUnico($nome, $studentModel);
-                $raGerado = $this->gerarRaImportacao($studentModel, $rowNum);
+                $raGerado = $this->gerarRaImportacao($studentModel, $rowNum, (int) $anoLetivo);
                 $senhaTemporaria = \App\Helpers\SenhaTemporaria::gerar();
                 try {
                     $alunoId = $studentModel->create([
@@ -671,7 +681,7 @@ class CursoController extends BaseController
                         'pagante' => 1,
                     ]);
                     $this->db->update(
-                        "UPDATE alunos SET primeiro_acesso = 0 WHERE id = :id",
+                        "UPDATE alunos SET primeiro_acesso = 1 WHERE id = :id",
                         ['id' => (int) $alunoId]
                     );
                     $senhasGeradas[] = [
@@ -743,9 +753,10 @@ class CursoController extends BaseController
         return $this->db->fetchAll('SELECT id, nome, ano_letivo FROM turmas WHERE ativo = 1 ORDER BY ano_letivo DESC, nome ASC') ?: [];
     }
 
-    private function gerarRaImportacao(Student $studentModel, int $linha): string
+    private function gerarRaImportacao(Student $studentModel, int $linha, int $anoLetivo = 0): string
     {
-        $base = 'IMP' . date('ymd') . str_pad((string) max(1, $linha), 3, '0', STR_PAD_LEFT);
+        $ano = $anoLetivo > 0 ? $anoLetivo : (int) date('Y');
+        $base = 'IMP' . substr((string) $ano, -2) . str_pad((string) max(1, $linha), 3, '0', STR_PAD_LEFT);
         $ra = $base;
         $n = 0;
         while ($studentModel->raExists($ra)) {
@@ -773,6 +784,58 @@ class CursoController extends BaseController
             }
         }
         return $nick;
+    }
+
+    /**
+     * @param array<string,mixed> $curso
+     * @param array<string,mixed> $turma
+     */
+    private function turmaEhEnsinoMedio(array $curso, array $turma): bool
+    {
+        $blocos = [
+            (string) ($curso['nome'] ?? ''),
+            (string) ($curso['descricao'] ?? ''),
+            (string) ($turma['tipo_ensino'] ?? ''),
+            (string) ($turma['serie'] ?? ''),
+        ];
+        $texto = $this->normalizarTextoTurma(implode(' ', $blocos));
+
+        return str_contains($texto, 'ensino medio')
+            || preg_match('/\b[123](a|ª)?\s*(serie|ano)\b/u', $texto) === 1;
+    }
+
+    private function seriePareceFundamental(string $serie): bool
+    {
+        $texto = $this->normalizarTextoTurma($serie);
+        if ($texto === '') {
+            return false;
+        }
+
+        return preg_match('/\b(6|7|8|9)\s*(o|º|a|ª)?\s*ano\b/u', $texto) === 1
+            || str_contains($texto, 'fundamental');
+    }
+
+    private function normalizarTextoTurma(string $texto): string
+    {
+        $texto = mb_strtolower(trim($texto));
+        if ($texto === '') {
+            return '';
+        }
+
+        return strtr($texto, [
+            'á' => 'a',
+            'à' => 'a',
+            'â' => 'a',
+            'ã' => 'a',
+            'é' => 'e',
+            'ê' => 'e',
+            'í' => 'i',
+            'ó' => 'o',
+            'ô' => 'o',
+            'õ' => 'o',
+            'ú' => 'u',
+            'ç' => 'c',
+        ]);
     }
 
     /**

@@ -334,8 +334,8 @@ class ConselhoSessao
         if (!$this->tabelaExiste('grade_horaria')) {
             return [];
         }
-        return $this->db->fetchAll(
-            "SELECT DISTINCT p.id, p.nome, m.nome AS materia_nome, m.id AS materia_id
+        $rows = $this->db->fetchAll(
+            "SELECT p.id, p.nome, m.nome AS materia_nome, m.id AS materia_id
              FROM grade_horaria g
              INNER JOIN professores p ON p.id = g.professor_id
              LEFT JOIN materias m ON m.id = g.materia_id
@@ -343,6 +343,32 @@ class ConselhoSessao
              ORDER BY p.nome ASC, m.nome ASC",
             ['turma_id' => $turmaId]
         ) ?: [];
+        $porId = [];
+        foreach ($rows as $row) {
+            $id = (int) ($row['id'] ?? 0);
+            if ($id <= 0) {
+                continue;
+            }
+            if (!isset($porId[$id])) {
+                $porId[$id] = $row;
+                $porId[$id]['materias'] = [];
+            }
+            $materia = trim((string) ($row['materia_nome'] ?? ''));
+            if ($materia !== '') {
+                $porId[$id]['materias'][$materia] = $materia;
+            }
+        }
+        $saida = [];
+        foreach ($porId as $row) {
+            $materias = array_values($row['materias']);
+            unset($row['materias']);
+            if ($materias !== []) {
+                $row['nome'] = trim((string) $row['nome']) . ' — ' . implode(', ', $materias);
+            }
+            $saida[] = $row;
+        }
+
+        return $saida;
     }
 
     /**
@@ -639,6 +665,21 @@ class ConselhoSessao
             $anos[] = (int) date('Y');
         }
         return $anos;
+    }
+
+    /**
+     * Sem ano na URL, abre o ano em curso (o mesmo do Fechamento).
+     *
+     * @param list<int> $anos
+     */
+    public function anoPadrao(array $anos): int
+    {
+        $curso = \App\Core\PeriodoLetivo::anoEmCurso();
+        if (in_array($curso, $anos, true)) {
+            return $curso;
+        }
+
+        return (int) ($anos[0] ?? date('Y'));
     }
 
     public function contarDiariosEsperados(int $turmaId): int

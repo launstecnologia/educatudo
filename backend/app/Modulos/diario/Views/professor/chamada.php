@@ -53,6 +53,7 @@ $moduloOcorrencias = !class_exists('LayoutHelper') || \App\Core\LayoutHelper::is
             <?= htmlspecialchars((string) $flashDiario) ?>
         </div>
     <?php endif; ?>
+    <div id="chamada-aviso" class="hidden rounded-lg border px-4 py-3 text-sm"></div>
     <div class="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
         <div>
             <a href="<?= htmlspecialchars($voltarUrl) ?>" class="text-purple-700 hover:underline text-sm"><?= htmlspecialchars($voltarLabel) ?></a>
@@ -245,8 +246,22 @@ var quillObservacoes = new Quill('#editorObservacoes', {
     placeholder: 'Observações gerais sobre a aula...'
 });
 
+function mostrarAvisoChamada(texto, tipo) {
+    var aviso = document.getElementById('chamada-aviso');
+    if (!aviso) return;
+    aviso.textContent = texto || '';
+    aviso.className = 'rounded-lg border px-4 py-3 text-sm';
+    aviso.classList.add(
+        tipo === 'success' ? 'bg-green-50' : 'bg-red-50',
+        tipo === 'success' ? 'border-green-200' : 'border-red-200',
+        tipo === 'success' ? 'text-green-800' : 'text-red-800'
+    );
+    aviso.classList.toggle('hidden', !texto);
+}
+
 document.getElementById('formChamada').addEventListener('submit', function (e) {
     e.preventDefault();
+    mostrarAvisoChamada('', 'error');
     document.getElementById('hiddenConteudo').value    = quillConteudo.root.innerHTML;
     document.getElementById('hiddenObservacoes').value = quillObservacoes.root.innerHTML;
     sincronizarTodasObs();
@@ -281,10 +296,10 @@ document.getElementById('formChamada').addEventListener('submit', function (e) {
         })
     }).then(function (resposta) { return resposta.json(); }).then(function (data) {
         if (data.success && data.redirect) { window.location.href = data.redirect; return; }
-        window.alert(data.error || 'Não foi possível salvar a chamada.');
+        mostrarAvisoChamada(data.error || 'Não foi possível salvar a chamada.', 'error');
         if (botao) botao.disabled = false;
     }).catch(function () {
-        window.alert('Erro de conexão. A chamada não foi salva.');
+        mostrarAvisoChamada('Erro de conexão. A chamada não foi salva.', 'error');
         if (botao) botao.disabled = false;
     });
 });

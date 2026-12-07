@@ -81,6 +81,8 @@ $catalogoJs = [
         return [
             'id' => (int) ($materia['id'] ?? 0),
             'nome' => (string) ($materia['nome'] ?? ''),
+            'codigo' => (string) ($materia['codigo'] ?? ''),
+            'sigla' => (string) ($materia['sigla'] ?? ''),
             'pai_id' => (int) ($materia['pai_id'] ?? 0),
             'pai_nome' => (string) ($materia['pai_nome'] ?? ''),
         ];
@@ -897,7 +899,10 @@ foreach ($familiasTituloJs as $paiTitulo => $cfgTitulo) {
     function opcoes(itens, valor, vazio) {
         var html = '<option value="">' + esc(vazio) + '</option>';
         (itens || []).forEach(function (item) {
-            html += '<option value="' + esc(item.id) + '"' + (String(item.id) === String(valor || '') ? ' selected' : '') + '>' + esc(item.nome) + '</option>';
+            var rotulo = item && (item.codigo || item.sigla)
+                ? String(item.nome || '') + ' (' + String(item.codigo || item.sigla || '') + ')'
+                : String((item && item.nome) || '');
+            html += '<option value="' + esc(item.id) + '"' + (String(item.id) === String(valor || '') ? ' selected' : '') + '>' + esc(rotulo) + '</option>';
         });
         return html;
     }
@@ -932,6 +937,31 @@ foreach ($familiasTituloJs as $paiTitulo => $cfgTitulo) {
         var mat = (catalogo.materias || []).filter(function (m) { return String(m.id) === String(materiaId); })[0];
         if (!mat) return [];
         return (catalogo.professores || []).filter(function (p) { return professorEnsina(p, mat); });
+    }
+    function professorSugeridoDaGrade(materiaId, turmasIds) {
+        var alvoMateria = String(materiaId || '');
+        if (!alvoMateria) return '';
+        var alvoTurmas = (turmasIds || []).map(String).filter(Boolean);
+        var sugestoes = Array.isArray(catalogo.pares_sugeridos) ? catalogo.pares_sugeridos : [];
+        var parcial = '';
+        for (var i = 0; i < sugestoes.length; i++) {
+            var sug = sugestoes[i];
+            if (!sug || String(sug.materia_id || '') !== alvoMateria || !sug.professor_id) continue;
+            var turmasSug = (sug.turmas || []).map(String).filter(Boolean);
+            if (!alvoTurmas.length || alvoTurmas.every(function (id) { return turmasSug.indexOf(id) !== -1; })) {
+                return String(sug.professor_id);
+            }
+            if (!parcial && alvoTurmas.some(function (id) { return turmasSug.indexOf(id) !== -1; })) {
+                parcial = String(sug.professor_id);
+            }
+        }
+        return parcial;
+    }
+    function professorPadraoDaMateria(materiaId, turmasIds) {
+        var daGrade = professorSugeridoDaGrade(materiaId, turmasIds);
+        if (daGrade) return daGrade;
+        var profsDaMat = professoresDaDisciplina(materiaId);
+        return (profsDaMat && profsDaMat.length) ? String(profsDaMat[0].id) : '';
     }
     function preencherMaterias(sel, profId, materiaId) {
         if (!sel) return;
@@ -1018,6 +1048,11 @@ foreach ($familiasTituloJs as $paiTitulo => $cfgTitulo) {
         id = parseInt(id, 10) || 0;
         if (id <= 0) return null;
         return (catalogo.materias || []).filter(function (m) { return Number(m.id) === id; })[0] || null;
+    }
+    function rotuloMateriaCatalogo(materia) {
+        if (!materia) return '';
+        var sufixo = String(materia.codigo || materia.sigla || '').trim();
+        return sufixo ? String(materia.nome || '') + ' (' + sufixo + ')' : String(materia.nome || '');
     }
     function familiasCatalogo() {
         if ((catalogo.familias || []).length) return catalogo.familias;
@@ -2644,10 +2679,9 @@ foreach ($familiasTituloJs as $paiTitulo => $cfgTitulo) {
                 if (!materiasOk.length) return;
                 limparParesBox(box);
                 materiasOk.forEach(function (mat) {
-                    var profsDaMat = professoresDaDisciplina(mat.id);
                     adicionarPar(box, {
                         materia_id: mat.id,
-                        professor_id: (profsDaMat && profsDaMat.length) ? profsDaMat[0].id : '',
+                        professor_id: professorPadraoDaMateria(mat.id, turmasIds),
                         turmas: turmasIds
                     }, false);
                 });
@@ -2711,7 +2745,10 @@ foreach ($familiasTituloJs as $paiTitulo => $cfgTitulo) {
         var listaPares = box.querySelector('.js-pares');
         if (listaPares) listaPares.innerHTML = '';
         box.setAttribute('data-par', '0');
-        novas.forEach(function (par) { adicionarPar(box, par); });
+        novas.forEach(function (par) {
+            par.professor_id = professorPadraoDaMateria(par.materia_id, par.turmas);
+            adicionarPar(box, par);
+        });
         disciplinasAutoChave = chaveDisciplinas(lerPares(box));
     }
     document.addEventListener('recuperacao-lista-pronta', function () {
@@ -3135,9 +3172,7 @@ foreach ($familiasTituloJs as $paiTitulo => $cfgTitulo) {
         }
         var cod = String((dados && dados.media_ciclo_codigo) || '').trim();
         avisoMedia.className = 'mt-3 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-950';
-        avisoMedia.textContent = 'Pronto: usando a Média do Ciclo do boletim'
-            + (cod ? (' (“' + cod + '”)') : '')
-            + ' para indicar quem ficou abaixo.';
+        avisoMedia.textContent = 'Pronto: usando a Média do Ciclo do boletim para indicar quem ficou abaixo.';
         avisoMedia.classList.remove('hidden');
     }
 
@@ -3193,8 +3228,8 @@ foreach ($familiasTituloJs as $paiTitulo => $cfgTitulo) {
         if (!alunos.length) return;
         resumo.textContent = 'Média ' + notaTexto(media)
             + ' · ' + abaixo + ' abaixo na matéria'
+            + ' · ' + escolhidos + (escolhidos === 1 ? ' aluno convocado' : ' alunos convocados')
             + (pendentes ? ' · ' + pendentes + ' abaixo sem convocação. Use “Puxar alunos abaixo da média” para incluir.' : '')
-            + ' · ' + escolhidos + (escolhidos === 1 ? ' marcado' : ' marcados')
             + (tabelaPronta ? '' : '. Para gravar por matéria, rode a migration 2026_10_29_eventos_avaliativos_alunos_materia.sql no painel Master.');
     }
 

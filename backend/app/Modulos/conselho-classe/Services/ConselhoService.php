@@ -541,6 +541,9 @@ class ConselhoService
         $esperados = $this->model->contarDiariosEsperados($turmaId);
         $fechados = $this->model->contarDiariosFechados($turmaId, $anoLetivo, $bimestre);
         $diarios = max(0, $esperados - $fechados);
+        if ($this->periodoAntesDoDiario($turmaId, $anoLetivo, $bimestre)) {
+            $diarios = 0;
+        }
 
         $alunos = $this->model->alunosDaTurma($turmaId);
         $notas = $this->notasDoBoletim($turmaId, $anoLetivo, $bimestre);
@@ -567,6 +570,32 @@ class ConselhoService
             'notas' => $semNota,
             'frequencia' => $baixaFreq,
         ];
+    }
+
+    /**
+     * Período encerrado antes do início do diário da turma não gera chamada pendente.
+     */
+    private function periodoAntesDoDiario(int $turmaId, int $anoLetivo, int $bimestre): bool
+    {
+        if ($turmaId <= 0) {
+            return false;
+        }
+        try {
+            $periodo = $this->diario->periodoDoBimestre($anoLetivo, $bimestre);
+            $fim = (string) ($periodo['fim'] ?? '');
+            $row = $this->db->fetch(
+                'SELECT inicio_diario FROM turmas WHERE id = :id LIMIT 1',
+                ['id' => $turmaId]
+            );
+        } catch (Throwable $e) {
+            return false;
+        }
+        $inicioDiario = is_array($row) ? trim((string) ($row['inicio_diario'] ?? '')) : '';
+        if ($fim === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $inicioDiario)) {
+            return false;
+        }
+
+        return $fim < $inicioDiario;
     }
 
     /**

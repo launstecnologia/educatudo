@@ -16,6 +16,7 @@ use App\Core\Database;
 class MatrizCurricular
 {
     private $db;
+    private ?bool $temAnoLetivo = null;
 
     public function __construct()
     {
@@ -83,34 +84,56 @@ class MatrizCurricular
 
     public function create(array $data)
     {
-        $sql = "INSERT INTO matrizes_curriculares
-                    (nome, codigo, curso_id, serie_id, modalidade, turno,
-                     carga_horaria_anual_prevista, dias_letivos_previstos,
-                     duracao_padrao_aula_minutos, base_legal, observacoes, ativo)
-                VALUES
-                    (:nome, :codigo, :curso_id, :serie_id, :modalidade, :turno,
-                     :carga_horaria_anual_prevista, :dias_letivos_previstos,
-                     :duracao_padrao_aula_minutos, :base_legal, :observacoes, :ativo)";
+        $colunas = [
+            'nome',
+            'codigo',
+            'curso_id',
+            'serie_id',
+        ];
+        if ($this->hasAnoLetivoColumn()) {
+            $colunas[] = 'ano_letivo';
+        }
+        $colunas = array_merge($colunas, [
+            'modalidade',
+            'turno',
+            'carga_horaria_anual_prevista',
+            'dias_letivos_previstos',
+            'duracao_padrao_aula_minutos',
+            'base_legal',
+            'observacoes',
+            'ativo',
+        ]);
+        $placeholders = array_map(static fn (string $coluna): string => ':' . $coluna, $colunas);
+        $sql = 'INSERT INTO matrizes_curriculares (' . implode(', ', $colunas) . ')
+                VALUES (' . implode(', ', $placeholders) . ')';
 
         return $this->db->insert($sql, $this->paramsFromData($data));
     }
 
     public function update($id, array $data)
     {
-        $sql = "UPDATE matrizes_curriculares SET
-                    nome = :nome,
-                    codigo = :codigo,
-                    curso_id = :curso_id,
-                    serie_id = :serie_id,
-                    modalidade = :modalidade,
-                    turno = :turno,
-                    carga_horaria_anual_prevista = :carga_horaria_anual_prevista,
-                    dias_letivos_previstos = :dias_letivos_previstos,
-                    duracao_padrao_aula_minutos = :duracao_padrao_aula_minutos,
-                    base_legal = :base_legal,
-                    observacoes = :observacoes,
-                    ativo = :ativo
-                WHERE id = :id";
+        $sets = [
+            'nome = :nome',
+            'codigo = :codigo',
+            'curso_id = :curso_id',
+            'serie_id = :serie_id',
+        ];
+        if ($this->hasAnoLetivoColumn()) {
+            $sets[] = 'ano_letivo = :ano_letivo';
+        }
+        $sets = array_merge($sets, [
+            'modalidade = :modalidade',
+            'turno = :turno',
+            'carga_horaria_anual_prevista = :carga_horaria_anual_prevista',
+            'dias_letivos_previstos = :dias_letivos_previstos',
+            'duracao_padrao_aula_minutos = :duracao_padrao_aula_minutos',
+            'base_legal = :base_legal',
+            'observacoes = :observacoes',
+            'ativo = :ativo',
+        ]);
+        $sql = 'UPDATE matrizes_curriculares SET
+                    ' . implode(",\n                    ", $sets) . '
+                WHERE id = :id';
 
         $params = $this->paramsFromData($data);
         $params['id'] = (int) $id;
@@ -489,7 +512,10 @@ class MatrizCurricular
      */
     public function salvarComponentes(int $matrizId, array $componentes): void
     {
-        $this->db->beginTransaction();
+        $iniciouTransacao = !$this->db->inTransaction();
+        if ($iniciouTransacao) {
+            $this->db->beginTransaction();
+        }
         try {
             $this->db->delete(
                 "DELETE FROM matrizes_curriculares_componentes WHERE matriz_id = :matriz_id",
@@ -513,16 +539,20 @@ class MatrizCurricular
                 );
             }
 
-            $this->db->commit();
+            if ($iniciouTransacao) {
+                $this->db->commit();
+            }
         } catch (\Throwable $e) {
-            $this->db->rollback();
+            if ($iniciouTransacao && $this->db->inTransaction()) {
+                $this->db->rollback();
+            }
             throw $e;
         }
     }
 
     private function paramsFromData(array $data): array
     {
-        return [
+        $params = [
             'nome' => $data['nome'],
             'codigo' => $data['codigo'],
             'curso_id' => (int) $data['curso_id'],
@@ -536,6 +566,25 @@ class MatrizCurricular
             'observacoes' => $data['observacoes'] !== '' ? $data['observacoes'] : null,
             'ativo' => (int) $data['ativo'],
         ];
+        if ($this->hasAnoLetivoColumn()) {
+            $params['ano_letivo'] = !empty($data['ano_letivo']) ? (int) $data['ano_letivo'] : null;
+        }
+
+        return $params;
+    }
+
+    private function hasAnoLetivoColumn(): bool
+    {
+        if ($this->temAnoLetivo !== null) {
+            return $this->temAnoLetivo;
+        }
+        try {
+            $this->temAnoLetivo = $this->db->fetch("SHOW COLUMNS FROM matrizes_curriculares LIKE 'ano_letivo'") !== false;
+        } catch (\Throwable $e) {
+            $this->temAnoLetivo = false;
+        }
+
+        return $this->temAnoLetivo;
     }
 }
 

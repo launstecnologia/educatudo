@@ -26,9 +26,9 @@ class ConselhoAdminController extends \App\Controllers\Admin\AdminBaseController
 
         $svc = $this->service();
         $anos = $svc->model()->anosLetivosTurmas();
-        $anoLetivo = (int) ($_GET['ano_letivo'] ?? ($anos[0] ?? date('Y')));
+        $anoLetivo = isset($_GET['ano_letivo']) ? (int) $_GET['ano_letivo'] : $svc->model()->anoPadrao($anos);
         if (!in_array($anoLetivo, $anos, true)) {
-            $anoLetivo = (int) ($anos[0] ?? date('Y'));
+            $anoLetivo = $svc->model()->anoPadrao($anos);
         }
         $bimestre = $this->periodoSelecionado($anoLetivo);
         $turmaId = (int) ($_GET['turma_id'] ?? 0);
@@ -64,7 +64,10 @@ class ConselhoAdminController extends \App\Controllers\Admin\AdminBaseController
 
         $svc = $this->service();
         $anos = $svc->model()->anosLetivosTurmas();
-        $anoLetivo = (int) ($_GET['ano_letivo'] ?? ($anos[0] ?? date('Y')));
+        $anoLetivo = isset($_GET['ano_letivo']) ? (int) $_GET['ano_letivo'] : $svc->model()->anoPadrao($anos);
+        if (!in_array($anoLetivo, $anos, true)) {
+            $anoLetivo = $svc->model()->anoPadrao($anos);
+        }
         $bimestre = $this->periodoSelecionado($anoLetivo);
         $turmaId = (int) ($_GET['turma_id'] ?? 0);
 

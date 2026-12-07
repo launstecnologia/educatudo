@@ -862,7 +862,13 @@ class GradeHorariaController extends BaseController
                AND g.id <> :ignorar
                AND TIME(g.horario_de) < TIME(:ate)
                AND TIME(g.horario_ate) > TIME(:de)
-               AND (g.turma_id = :turma OR g.professor_id = :prof)
+               AND (
+                    g.turma_id = :turma
+                    OR (
+                        g.professor_id = :prof
+                        AND t.ano_letivo <=> (SELECT ano_letivo FROM turmas WHERE id = :turma_ano)
+                    )
+               )
              LIMIT 1",
             [
                 'dia' => $dia,
@@ -870,6 +876,7 @@ class GradeHorariaController extends BaseController
                 'ate' => $ate,
                 'de' => $de,
                 'turma' => $turmaId,
+                'turma_ano' => $turmaId,
                 'prof' => $professorId,
             ]
         );

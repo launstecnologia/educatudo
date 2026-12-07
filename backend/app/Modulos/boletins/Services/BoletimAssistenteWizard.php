@@ -419,6 +419,9 @@ class BoletimAssistenteWizard
                 if (!is_array($boletim)) {
                     continue;
                 }
+                $identidadeNome = trim((string) ($boletim['identidade_nome'] ?? $boletim['nome_identidade'] ?? $boletim['nome'] ?? ''));
+                $boletim['identidade_nome'] = $identidadeNome;
+                $boletim['nome_identidade'] = $identidadeNome;
                 $boletim['escala_max'] = $this->normalizarEscalaMaxima($boletim['escala_max'] ?? null, 10.0);
             }
             unset($boletim);

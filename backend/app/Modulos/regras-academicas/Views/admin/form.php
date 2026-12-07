@@ -361,8 +361,8 @@ include __DIR__ . '/../../../../Views/admin/_partials/flash_message.php';
         <div class="p-5">
             <p id="rec-sem-ano" class="hidden text-sm text-gray-600">Escolha o ano letivo da regra para cadastrar as recuperações.</p>
             <p id="rec-sem-regra" class="<?= $isEdit ? 'hidden ' : '' ?>text-sm text-gray-600">Salve a regra para cadastrar as recuperações dela.</p>
-            <p id="rec-schema" class="hidden text-sm text-amber-800">Rode a migration 2026_10_27_recuperacoes.sql no painel Master antes de cadastrar.</p>
-            <p id="rec-isolado" class="hidden text-sm text-amber-800 mb-3">Rode a migration 2026_10_28_recuperacao_por_regra.sql no painel Master. Enquanto isso, um ano com mais de uma regra não mostra recuperação aqui.</p>
+            <p id="rec-schema" class="hidden text-sm text-amber-800">Recurso em atualização. Fale com o suporte.</p>
+            <p id="rec-isolado" class="hidden text-sm text-amber-800 mb-3">Recurso em atualização. Fale com o suporte.</p>
             <div id="rec-tabela" class="overflow-x-auto bg-white border border-gray-200 rounded-lg">
                 <table class="min-w-full text-sm">
                     <thead class="bg-gray-50">
@@ -536,7 +536,15 @@ include __DIR__ . '/../../../../Views/admin/_partials/flash_message.php';
         onde = textos.onde || onde;
         var quando = document.getElementById('rec-quando');
         var aplica = document.getElementById('rec-aplica');
-        preencherSelect(quando, textos.quandos, quando ? quando.value : '');
+        var periodoTipo = String((document.querySelector('input[name="periodo_tipo"]') || {}).value || '').toLowerCase();
+        var quandos = textos.quandos || {};
+        if (periodoTipo && periodoTipo !== 'bimestre') {
+            quandos = Object.keys(quandos).reduce(function (acc, chave) {
+                if (chave !== 'par') acc[chave] = quandos[chave];
+                return acc;
+            }, {});
+        }
+        preencherSelect(quando, quandos, quando ? quando.value : '');
         preencherSelect(aplica, textos.aplica, aplica ? aplica.value : '');
         var ajuda = document.getElementById('rec-ajuda');
         var aplicaAjuda = document.getElementById('rec-aplica-ajuda');
@@ -745,13 +753,25 @@ include __DIR__ . '/../../../../Views/admin/_partials/flash_message.php';
         var efeito = document.getElementById('rec-efeito').value;
         var aplica = document.getElementById('rec-aplica');
         var formula = document.getElementById('rec-formula');
-        var mostraAplica = quando === 'par';
+        var periodoTipo = String((document.querySelector('input[name="periodo_tipo"]') || {}).value || '').toLowerCase();
+        var anoBimestral = !periodoTipo || periodoTipo === 'bimestre';
+        var mostraAplica = anoBimestral && quando === 'par';
         var mostraFormula = efeito === 'formula';
+        if (!anoBimestral && quando === 'par') {
+            var fallback = Array.from(document.getElementById('rec-quando').options || []).filter(function (opcao) {
+                return String(opcao.value || '') !== 'par';
+            })[0];
+            if (fallback) {
+                document.getElementById('rec-quando').value = String(fallback.value || '');
+                quando = document.getElementById('rec-quando').value;
+                mostraAplica = false;
+            }
+        }
         document.getElementById('rec-aplica-box').classList.toggle('hidden', !mostraAplica);
         document.getElementById('rec-formula-box').classList.toggle('hidden', !mostraFormula);
         aplica.required = mostraAplica;
         formula.required = mostraFormula;
-        if (!mostraAplica) aplica.value = 'par';
+        if (!mostraAplica) aplica.value = '';
         if (!mostraFormula && window.recFormulaDefinir) window.recFormulaDefinir('');
     }
 

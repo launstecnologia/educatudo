@@ -10,6 +10,25 @@ $urlCriarFaltas = URL . '/admin/faltas/criar';
 $urlExportarExcel = URL . '/admin/faltas/exportar-excel';
 $urlAtualizarFaltas = URL . '/admin/faltas/atualizar';
 $urlLancarFaltas = URL . '/admin/faltas/lancar';
+$rotuloTurmaComAno = static function (array $turma): string {
+    $serieNome = trim((string) ($turma['serie_nome'] ?? ''));
+    $turmaNome = trim((string) ($turma['nome'] ?? ''));
+    $ano = (int) ($turma['ano_letivo'] ?? $turma['ano'] ?? 0);
+
+    $partes = [];
+    if ($serieNome !== '') {
+        $partes[] = $serieNome;
+    }
+    if ($turmaNome !== '') {
+        $partes[] = $turmaNome;
+    }
+    $rotulo = implode(' — ', $partes);
+    if ($ano > 0) {
+        $rotulo .= ($rotulo !== '' ? ' · ' : '') . $ano;
+    }
+
+    return $rotulo !== '' ? $rotulo : ('Turma #' . (int) ($turma['id'] ?? 0));
+};
 ?>
 
 <div class="space-y-6">
@@ -49,7 +68,7 @@ $urlLancarFaltas = URL . '/admin/faltas/lancar';
                     <thead class="bg-slate-50">
                         <tr>
                             <th class="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wide">Evento</th>
-                            <th class="px-3 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wide whitespace-nowrap">Bimestre</th>
+                            <th class="px-3 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wide whitespace-nowrap">Período</th>
                             <th class="px-3 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wide whitespace-nowrap">Ano</th>
                             <th class="px-3 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wide whitespace-nowrap">Turmas</th>
                             <th class="px-4 py-3 text-right text-xs font-semibold text-slate-600 uppercase tracking-wide whitespace-nowrap">Ação</th>
@@ -195,12 +214,11 @@ $urlLancarFaltas = URL . '/admin/faltas/lancar';
                                     if ($tid <= 0) {
                                         continue;
                                     }
-                                    $serieNome = trim((string) ($t['serie_nome'] ?? ''));
-                                    $turmaNome = trim((string) ($t['nome'] ?? ('Turma #' . $tid)));
-                                    $lbl = ($serieNome !== '' ? ($serieNome . ' — ') : '') . $turmaNome;
+                                    $anoTurma = (int) ($t['ano_letivo'] ?? $t['ano'] ?? 0);
+                                    $lbl = $rotuloTurmaComAno($t);
                                     ?>
-                                    <label class="inline-flex items-center gap-2 text-sm text-gray-800 cursor-pointer select-none min-w-[12rem]">
-                                        <input type="checkbox" name="turmas_ids[]" value="<?= $tid ?>" class="faltas-modal-cb-turma rounded border-gray-300 text-indigo-600 focus:ring-indigo-500 shrink-0">
+                                    <label class="faltas-modal-turma-item inline-flex items-center gap-2 text-sm text-gray-800 cursor-pointer select-none min-w-[12rem]" data-ano-letivo="<?= $anoTurma > 0 ? $anoTurma : '' ?>">
+                                        <input type="checkbox" name="turmas_ids[]" value="<?= $tid ?>" class="faltas-modal-cb-turma rounded border-gray-300 text-indigo-600 focus:ring-indigo-500 shrink-0" data-ano-letivo="<?= $anoTurma > 0 ? $anoTurma : '' ?>">
                                         <span><?= htmlspecialchars($lbl, ENT_QUOTES, 'UTF-8') ?></span>
                                     </label>
                                 <?php endforeach; ?>
@@ -313,6 +331,16 @@ $urlLancarFaltas = URL . '/admin/faltas/lancar';
             });
         }
 
+        function filtrarTurmasPorAnoModalFaltas() {
+            var anoSelecionado = String((inpAno && inpAno.value) ? inpAno.value : '').trim();
+            formEvento.querySelectorAll('.faltas-modal-turma-item').forEach(function (item) {
+                var checkbox = item.querySelector('.faltas-modal-cb-turma');
+                var anoItem = String((item.getAttribute('data-ano-letivo') || (checkbox && checkbox.getAttribute('data-ano-letivo')) || '')).trim();
+                var manterVisivel = anoSelecionado === '' || anoItem === '' || anoItem === anoSelecionado || (checkbox && checkbox.checked);
+                item.classList.toggle('hidden', !manterVisivel);
+            });
+        }
+
         function abrirModalNovoEvento() {
             formEvento.action = urlCriar;
             inpEventoId.value = '';
@@ -326,6 +354,7 @@ $urlLancarFaltas = URL . '/admin/faltas/lancar';
             if (selOrigem) selOrigem.value = 'manual';
             resetCheckboxes(formEvento, '.faltas-modal-cb-turma');
             resetCheckboxes(formEvento, '.faltas-modal-cb-materia');
+            filtrarTurmasPorAnoModalFaltas();
             openModal(modalEvento);
             setTimeout(function () { inpNome.focus(); }, 100);
         }
@@ -350,11 +379,13 @@ $urlLancarFaltas = URL . '/admin/faltas/lancar';
             if (selOrigem) selOrigem.value = data.origem || 'manual';
             setCheckboxesByIds(formEvento, '.faltas-modal-cb-turma', data.turmas_ids || []);
             setCheckboxesByIds(formEvento, '.faltas-modal-cb-materia', data.materias_ids || []);
+            filtrarTurmasPorAnoModalFaltas();
             openModal(modalEvento);
         }
 
         var btnNovo = document.getElementById('btn-abrir-modal-novo-evento-faltas');
         if (btnNovo) btnNovo.addEventListener('click', abrirModalNovoEvento);
+        if (inpAno) inpAno.addEventListener('input', filtrarTurmasPorAnoModalFaltas);
 
         document.querySelectorAll('.btn-faltas-editar-evento').forEach(function (btn) {
             btn.addEventListener('click', function () {

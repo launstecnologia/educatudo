@@ -58,6 +58,9 @@ include __DIR__ . '/../../../../Views/admin/_partials/flash_message.php';
             <select id="turma_id" name="turma_id" class="w-full px-4 py-2 border border-gray-300 rounded-lg bg-white" onchange="this.form.submit()">
                 <option value="0">Todas</option>
                 <?php foreach (($opcoes['turmas'] ?? []) as $turma):
+                    if ((int) ($turma['ano_letivo'] ?? 0) > 0 && (int) $turma['ano_letivo'] !== $ano) {
+                        continue;
+                    }
                     if ($serieId > 0 && (int) ($turma['serie_id'] ?? 0) > 0 && (int) $turma['serie_id'] !== $serieId) {
                         continue;
                     }

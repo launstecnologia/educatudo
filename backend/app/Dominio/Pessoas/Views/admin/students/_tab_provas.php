@@ -60,7 +60,16 @@ $pmTem = !empty($pm['tem_dados']) && $pmTabelas !== [];
                     <div>
                         <div class="text-base font-semibold text-gray-900"><?= safe_htmlspecialchars($pmTituloTab, 'Provas') ?></div>
                         <div class="text-sm text-gray-600">
-                            Bimestre: <?= $pmBimestreTab > 0 ? ($pmBimestreTab . 'º') : 'N/A' ?>
+                            <?php
+                            $pmAnoTab = (int) ($tab['ano_letivo'] ?? 0);
+                            $pmRotulo = $pmBimestreTab > 0
+                                ? \App\Core\PeriodoLetivo::rotulo($pmAnoTab > 0 ? $pmAnoTab : (int) date('Y'), $pmBimestreTab)
+                                : '';
+                            $pmCampo = \App\Core\PeriodoLetivo::rotuloCampo(
+                                (string) (\App\Core\PeriodoLetivo::doAno($pmAnoTab > 0 ? $pmAnoTab : (int) date('Y'))['tipo'] ?? 'bimestre')
+                            );
+                            ?>
+                            <?= htmlspecialchars($pmCampo, ENT_QUOTES, 'UTF-8') ?>: <?= $pmRotulo !== '' ? htmlspecialchars($pmRotulo, ENT_QUOTES, 'UTF-8') : ($pmBimestreTab > 0 ? ($pmBimestreTab . 'º') : 'N/A') ?>
                             | Ano: <?= $pmAnoTab > 0 ? $pmAnoTab : 'N/A' ?>
                             | Matérias: <?= $pmTotalMaterias ?>
                         </div>

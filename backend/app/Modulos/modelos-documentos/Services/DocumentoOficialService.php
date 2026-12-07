@@ -207,8 +207,17 @@ class DocumentoOficialService
             !empty($unidade['inep']) ? 'Código INEP ' . $unidade['inep'] : '',
         ]);
         $cadastroMaterias = $this->cadastroDasMaterias();
-        $linhas = AtaCompletaTurmaService::linhasDoAnoRegular($linhas, $cadastroMaterias);
+        $idsMatriz = $this->idsDaMatrizDaTurma((int) ($turma['matriz_curricular_id'] ?? 0));
+        $linhas = AtaCompletaTurmaService::linhasDoAnoRegular($linhas, $cadastroMaterias, $idsMatriz);
         $recorte = $this->recorteMateriasDaAta($turmaId, (int) ($turma['serie_id'] ?? 0), (int) ($turma['ano_letivo'] ?? $anoLetivo));
+        if ($idsMatriz !== []) {
+            $bloqueadas = array_fill_keys($recorte['bloqueadas'], true);
+            foreach ($idsMatriz as $idMatriz) {
+                if (!isset($bloqueadas[$idMatriz]) && !in_array($idMatriz, $recorte['permitidas'], true)) {
+                    $recorte['permitidas'][] = $idMatriz;
+                }
+            }
+        }
         $linhas = AtaCompletaTurmaService::linhasSomenteMaterias($linhas, $recorte['permitidas'], $recorte['bloqueadas'], $cadastroMaterias);
         $componentes = AtaCompletaTurmaService::componentesDasLinhas($linhas);
 
@@ -765,7 +774,18 @@ class DocumentoOficialService
                 $nomes[$mid] = (string) ($cargas[$mid]['nome'] ?? $c['materia_nome'] ?? 'Componente');
             }
         }
+        $temMatriz = false;
+        foreach ($cargas as $midCarga => $infoCarga) {
+            if (is_int($midCarga) || (is_string($midCarga) && ctype_digit((string) $midCarga))) {
+                $temMatriz = true;
+                break;
+            }
+        }
         foreach ($notas as $mid => $info) {
+            $mid = (int) $mid;
+            if ($temMatriz && !isset($cargas[$mid])) {
+                continue;
+            }
             if (!isset($nomes[$mid])) {
                 $nomes[$mid] = (string) ($info['nome'] ?? 'Componente');
             }
@@ -794,8 +814,18 @@ class DocumentoOficialService
                 }
             }
             $mediaAnual = $mediasBim !== [] ? round(array_sum($mediasBim) / count($mediasBim), 2) : null;
+            if (isset($notas[$mid]['media_anual']) && is_numeric($notas[$mid]['media_anual'])) {
+                $mediaAnual = (float) $notas[$mid]['media_anual'];
+            }
             $recAno = ($mediaAnual !== null && $mediaAnual < 6.0) ? $rec : null;
+            if ($recAno === null && isset($notas[$mid]['recuperacao_anual']) && is_numeric($notas[$mid]['recuperacao_anual'])) {
+                $recAno = (float) $notas[$mid]['recuperacao_anual'];
+            }
             $freq = $freqs[$mid] ?? null;
+            $temAulaFreq = is_array($freq) && (int) ($freq['total_aulas'] ?? 0) > 0;
+            if (!$temAulaFreq) {
+                $freq = null;
+            }
             $aulasSemana = (int) ($cargas[$mid]['aulas_semana'] ?? 0);
             $semanas = $diasLetivos > 0 ? (int) max(1, round($diasLetivos / 5)) : 40;
             $chPrevista = $aulasSemana > 0 ? $aulasSemana * $semanas : null;
@@ -823,11 +853,16 @@ class DocumentoOficialService
                 'b2' => $bims[2]['media'] ?? null,
                 'b3' => $bims[3]['media'] ?? null,
                 'b4' => $bims[4]['media'] ?? null,
+                't1' => $bims[1]['media'] ?? null,
+                't2' => $bims[2]['media'] ?? null,
+                't3' => $bims[3]['media'] ?? null,
+                's1' => $bims[1]['media'] ?? null,
+                's2' => $bims[2]['media'] ?? null,
                 'recuperacao' => $recAno,
                 'media' => $mediaAnual,
                 'media_final' => $avaliadoComp['media_final'] ?? $mediaAnual,
-                'faltas' => is_array($freq) ? (int) $freq['faltas'] : ($snap['faltas'] ?? null),
-                'frequencia_percentual' => is_array($freq) ? $freq['percentual'] : ($snap['frequencia_percentual'] ?? null),
+                'faltas' => is_array($freq) ? (int) $freq['faltas'] : null,
+                'frequencia_percentual' => is_array($freq) ? $freq['percentual'] : null,
                 'situacao' => $avaliadoComp['situacao'] ?? ($snap['situacao'] ?? null),
                 'rotulo' => $avaliadoComp['rotulo'] ?? ($snap['rotulo'] ?? '—'),
             ];
@@ -853,7 +888,7 @@ class DocumentoOficialService
                  FROM boletim_resultados_gerados g
                  INNER JOIN boletim_regras r ON r.id = g.regra_id
                  WHERE g.preview = 0 AND g.vigente = 1 AND g.aluno_id = :aluno AND r.ano_letivo = :ano_regra
-                   AND r.bimestre BETWEEN 1 AND 4
+                   AND (r.bimestre BETWEEN 1 AND 4 OR r.bimestre IS NULL OR r.bimestre = 0)
                    AND EXISTS (
                         SELECT 1
                         FROM matricula m
@@ -878,25 +913,101 @@ class DocumentoOficialService
         foreach ($rows as $row) {
             $mid = (int) ($row['materia_id'] ?? 0);
             $bim = (int) ($row['bimestre'] ?? 0);
-            if ($bim < 1 || $bim > 4) {
-                continue;
-            }
             if ($mid === 0) {
                 continue;
             }
             if (!isset($out[$mid])) {
                 $out[$mid] = ['nome' => (string) ($row['materia_nome'] ?? 'Componente'), 'bimestres' => []];
             }
+            $notas = json_decode((string) ($row['notas_json'] ?? ''), true);
+            $notas = is_array($notas) ? $notas : [];
+            if ($bim < 1 || $bim > 4) {
+                foreach ($this->periodosDeNotasJson($notas) as $numero => $valor) {
+                    if (!isset($out[$mid]['bimestres'][$numero])) {
+                        $out[$mid]['bimestres'][$numero] = ['media' => $valor, 'recuperacao' => null];
+                    }
+                }
+                $anual = $this->mediaAnualDeNotasJson($notas, $row['media_final'] ?? null);
+                if ($anual !== null && !isset($out[$mid]['media_anual'])) {
+                    $out[$mid]['media_anual'] = $anual;
+                }
+                $recAnual = $this->recDeNotasJson($notas);
+                if ($recAnual !== null && !isset($out[$mid]['recuperacao_anual'])) {
+                    $out[$mid]['recuperacao_anual'] = $recAnual;
+                }
+                continue;
+            }
             if (isset($out[$mid]['bimestres'][$bim])) {
                 continue;
             }
-            $notas = json_decode((string) ($row['notas_json'] ?? ''), true);
-            $notas = is_array($notas) ? $notas : [];
             $media = $this->mediaDeLinhaBoletim($row['media_final'] ?? null, $notas);
             $rec = $this->recDeNotasJson($notas);
             $out[$mid]['bimestres'][$bim] = ['media' => $media, 'recuperacao' => $rec];
         }
         return $out;
+    }
+
+    /**
+     * @param array<string,mixed> $notas
+     * @return array<int,float>
+     */
+    private function periodosDeNotasJson(array $notas): array
+    {
+        $mapa = [
+            't1' => 1, 'mt1' => 1, 'media_t1' => 1, 'b1' => 1,
+            't2' => 2, 'mt2' => 2, 'media_t2' => 2, 'b2' => 2,
+            't3' => 3, 'mt3' => 3, 'media_t3' => 3, 'b3' => 3,
+            't4' => 4, 'mt4' => 4, 'media_t4' => 4, 'b4' => 4,
+        ];
+        $out = [];
+        foreach ($notas as $codigo => $val) {
+            if (!is_numeric($val)) {
+                continue;
+            }
+            $chave = strtolower((string) $codigo);
+            if (!isset($mapa[$chave]) || isset($out[$mapa[$chave]])) {
+                continue;
+            }
+            $out[$mapa[$chave]] = (float) $val;
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param array<string,mixed> $notas
+     */
+    private function mediaAnualDeNotasJson(array $notas, mixed $mediaFinal): ?float
+    {
+        foreach (['ma', 'media_final', 'media_anual', 'mf', 'resultado_final'] as $codigo) {
+            if (isset($notas[$codigo]) && is_numeric($notas[$codigo])) {
+                return (float) $notas[$codigo];
+            }
+        }
+        if (is_numeric($mediaFinal)) {
+            return (float) $mediaFinal;
+        }
+
+        return null;
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function idsDaMatrizDaTurma(int $matrizId): array
+    {
+        $ids = [];
+        foreach ($this->cargaDaMatriz($matrizId) as $mid => $info) {
+            if (!is_int($mid) && !(is_string($mid) && ctype_digit($mid))) {
+                continue;
+            }
+            $id = (int) $mid;
+            if ($id > 0) {
+                $ids[] = $id;
+            }
+        }
+
+        return $ids;
     }
 
     /**

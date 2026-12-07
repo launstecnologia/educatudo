@@ -2972,27 +2972,52 @@ class BoletimConfig
      * @param list<int> $seriesIds
      * @return list<array{id:int,nome:string,ra:?string,turma_id:int,turma_nome:?string,serie_id:?int}>
      */
-    public function getStudentsListBySeries(array $seriesIds, int $limit = 3000): array
+    public function getStudentsListBySeries(array $seriesIds, int $limit = 3000, int $anoLetivo = 0): array
     {
         $ids = array_values(array_unique(array_filter(array_map('intval', $seriesIds), static function ($v) {
             return $v > 0;
         })));
         if ($ids === []) {
-            return $this->getStudentsList(min(1000, $limit));
+            return $anoLetivo > 0 ? $this->getStudentsListByYear($anoLetivo, min(5000, $limit)) : $this->getStudentsList(min(1000, $limit));
         }
         $limit = max(1, min($limit, 10000));
         $placeholders = implode(',', array_fill(0, count($ids), '?'));
 
+        if ($anoLetivo > 0 && $this->hasTable('matricula') && $this->hasColumn('turmas', 'serie_id')) {
+            $params = array_merge([$anoLetivo], $ids);
+
+            return $this->db->fetchAll(
+                "SELECT a.id, a.nome, a.ra, MIN(ma.turma_id) AS turma_id, MIN(t.nome) AS turma_nome, MIN(t.serie_id) AS serie_id
+                 FROM alunos a
+                 INNER JOIN matricula ma ON ma.aluno_id = a.id
+                   AND ma.status = 'ativa'
+                   AND ma.data_saida IS NULL
+                 INNER JOIN ano_letivo al ON al.id = ma.ano_letivo_id AND al.ano = ?
+                 INNER JOIN turmas t ON t.id = ma.turma_id AND t.serie_id IN ($placeholders)
+                 WHERE a.ativo = 1
+                 GROUP BY a.id, a.nome, a.ra
+                 ORDER BY a.nome ASC
+                 LIMIT {$limit}",
+                $params
+            ) ?: [];
+        }
+
         if ($this->hasColumn('turmas', 'serie_id')) {
+            $anoSql = '';
+            $params = $ids;
+            if ($anoLetivo > 0 && $this->hasColumn('turmas', 'ano_letivo')) {
+                $anoSql = ' AND t.ano_letivo = ?';
+                $params[] = $anoLetivo;
+            }
             return $this->db->fetchAll(
                 "SELECT a.id, a.nome, a.ra, a.turma_id, t.nome AS turma_nome, t.serie_id
                  FROM alunos a
                  INNER JOIN turmas t ON t.id = a.turma_id
                  WHERE a.ativo = 1
-                   AND t.serie_id IN ($placeholders)
+                   AND t.serie_id IN ($placeholders){$anoSql}
                  ORDER BY a.nome ASC
                  LIMIT {$limit}",
-                $ids
+                $params
             ) ?: [];
         }
 
@@ -3017,16 +3042,63 @@ class BoletimConfig
      * @param list<int> $turmasIds
      * @return list<array{id:int,nome:string,ra:?string,turma_id:int,turma_nome:?string,serie_id:?int}>
      */
-    public function getStudentsListByClasses(array $turmasIds, int $limit = 5000): array
+    public function getStudentsListByYear(int $anoLetivo, int $limit = 5000): array
+    {
+        if ($anoLetivo <= 0 || !$this->hasTable('matricula')) {
+            return $this->getStudentsList(min(1000, $limit));
+        }
+        $limit = max(1, min($limit, 10000));
+        $serieSelect = $this->hasColumn('turmas', 'serie_id') ? 'MIN(t.serie_id) AS serie_id' : 'NULL AS serie_id';
+
+        return $this->db->fetchAll(
+            "SELECT a.id, a.nome, a.ra, MIN(ma.turma_id) AS turma_id, MIN(t.nome) AS turma_nome, {$serieSelect}
+             FROM alunos a
+             INNER JOIN matricula ma ON ma.aluno_id = a.id
+               AND ma.status = 'ativa'
+               AND ma.data_saida IS NULL
+             INNER JOIN ano_letivo al ON al.id = ma.ano_letivo_id AND al.ano = ?
+             INNER JOIN turmas t ON t.id = ma.turma_id
+             WHERE a.ativo = 1
+             GROUP BY a.id, a.nome, a.ra
+             ORDER BY a.nome ASC
+             LIMIT {$limit}",
+            [$anoLetivo]
+        ) ?: [];
+    }
+
+    /**
+     * @param list<int> $turmasIds
+     * @return list<array{id:int,nome:string,ra:?string,turma_id:int,turma_nome:?string,serie_id:?int}>
+     */
+    public function getStudentsListByClasses(array $turmasIds, int $limit = 5000, int $anoLetivo = 0): array
     {
         $ids = array_values(array_unique(array_filter(array_map('intval', $turmasIds), static function ($v) {
             return $v > 0;
         })));
         if ($ids === []) {
-            return $this->getStudentsList(min(1000, $limit));
+            return $anoLetivo > 0 ? $this->getStudentsListByYear($anoLetivo, min(5000, $limit)) : $this->getStudentsList(min(1000, $limit));
         }
         $limit = max(1, min($limit, 10000));
         $placeholders = implode(',', array_fill(0, count($ids), '?'));
+        if ($anoLetivo > 0 && $this->hasTable('matricula')) {
+            $serieSelect = $this->hasColumn('turmas', 'serie_id') ? 'MIN(t.serie_id) AS serie_id' : 'NULL AS serie_id';
+            $params = array_merge([$anoLetivo], $ids);
+
+            return $this->db->fetchAll(
+                "SELECT a.id, a.nome, a.ra, MIN(ma.turma_id) AS turma_id, MIN(t.nome) AS turma_nome, {$serieSelect}
+                 FROM alunos a
+                 INNER JOIN matricula ma ON ma.aluno_id = a.id
+                   AND ma.status = 'ativa'
+                   AND ma.data_saida IS NULL
+                 INNER JOIN ano_letivo al ON al.id = ma.ano_letivo_id AND al.ano = ?
+                 INNER JOIN turmas t ON t.id = ma.turma_id AND t.id IN ($placeholders)
+                 WHERE a.ativo = 1
+                 GROUP BY a.id, a.nome, a.ra
+                 ORDER BY a.nome ASC
+                 LIMIT {$limit}",
+                $params
+            ) ?: [];
+        }
         $params = array_merge($ids, $ids);
         $matriculaSql = '';
         if ($this->hasTable('matricula')) {

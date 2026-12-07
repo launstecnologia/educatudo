@@ -424,8 +424,10 @@ class SchoolAbsence
             return $vazio;
         }
         $row = $this->db->fetch(
-            "SELECT COALESCE(SUM(faltas), 0) AS total_faltas,
-                    COUNT(*) AS lancamentos,
+            "SELECT COALESCE(SUM(CASE WHEN created_by IS NULL THEN faltas ELSE 0 END), 0) AS faltas_diario,
+                    COALESCE(SUM(CASE WHEN created_by IS NOT NULL THEN faltas ELSE 0 END), 0) AS faltas_mao,
+                    SUM(CASE WHEN created_by IS NULL THEN 1 ELSE 0 END) AS lancamentos_diario,
+                    SUM(CASE WHEN created_by IS NOT NULL THEN 1 ELSE 0 END) AS lancamentos_mao,
                     MAX(updated_at) AS ultima_consolidacao
              FROM faltas_lancamentos
              WHERE evento_id = :evento_id",
@@ -436,11 +438,15 @@ class SchoolAbsence
         }
 
         return [
-            'total_faltas' => (float) ($row['total_faltas'] ?? 0),
+            'total_faltas' => (float) ($row['faltas_diario'] ?? 0) + (float) ($row['faltas_mao'] ?? 0),
+            'faltas_diario' => (float) ($row['faltas_diario'] ?? 0),
+            'faltas_mao' => (float) ($row['faltas_mao'] ?? 0),
             'ultima_consolidacao' => !empty($row['ultima_consolidacao'])
                 ? (string) $row['ultima_consolidacao']
                 : null,
-            'lancamentos' => (int) ($row['lancamentos'] ?? 0),
+            'lancamentos' => (int) ($row['lancamentos_diario'] ?? 0) + (int) ($row['lancamentos_mao'] ?? 0),
+            'lancamentos_diario' => (int) ($row['lancamentos_diario'] ?? 0),
+            'lancamentos_mao' => (int) ($row['lancamentos_mao'] ?? 0),
         ];
     }
 

@@ -67,7 +67,19 @@ class GeradorPdfFolhaService
             return null;
         }
         @chmod($perfil, 0700);
-        $htmlPath = $perfil . DIRECTORY_SEPARATOR . 'folha.html';
+        $nomeArquivo = 'documento';
+        if (preg_match('/<title>(.*?)<\/title>/is', $html, $tituloPdf)) {
+            $slug = trim(html_entity_decode(strip_tags($tituloPdf[1]), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+            $slug = preg_replace('/[^A-Za-z0-9]+/', '-', $slug) ?? '';
+            $slug = trim($slug, '-');
+            if ($slug !== '') {
+                $nomeArquivo = substr($slug, 0, 80);
+            }
+        }
+        if (!preg_match('/<title>/i', $html)) {
+            $html = preg_replace('/<head([^>]*)>/i', '<head$1><title>' . $nomeArquivo . '</title>', $html, 1) ?? $html;
+        }
+        $htmlPath = $perfil . DIRECTORY_SEPARATOR . $nomeArquivo . '.html';
         $pdfPath = $perfil . DIRECTORY_SEPARATOR . 'folha.pdf';
         if (file_put_contents($htmlPath, $html) === false) {
             $this->limparPerfil($perfil, $htmlPath, $pdfPath);

@@ -12,6 +12,15 @@ $mostrarTurma = !empty($filtros_mostrar_turma);
 $extraHidden = is_array($filtros_hidden ?? null) ? $filtros_hidden : [];
 $filtrosOffcanvas = !empty($filtros_offcanvas);
 $selectCls = 'w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500';
+$rotuloTurmaComAno = static function (array $turma): string {
+    $nome = trim((string) ($turma['nome'] ?? ''));
+    $ano = (int) ($turma['ano_letivo'] ?? $turma['ano'] ?? 0);
+    if ($ano > 0) {
+        return trim($nome !== '' ? ($nome . ' · ' . $ano) : (string) $ano);
+    }
+
+    return $nome;
+};
 
 ob_start();
 foreach ($extraHidden as $k => $v):
@@ -54,7 +63,7 @@ ob_start();
         <select id="filtro_turma_id" name="turma_id" class="<?= $selectCls ?>">
             <option value="0">Todas</option>
             <?php foreach ($turmas as $turma): ?>
-                <option value="<?= (int) $turma['id'] ?>" <?= $filtroTurmaId === (int) $turma['id'] ? 'selected' : '' ?>><?= htmlspecialchars((string) $turma['nome']) ?></option>
+                <option value="<?= (int) $turma['id'] ?>" <?= $filtroTurmaId === (int) $turma['id'] ? 'selected' : '' ?>><?= htmlspecialchars($rotuloTurmaComAno($turma)) ?></option>
             <?php endforeach; ?>
         </select>
     </div>

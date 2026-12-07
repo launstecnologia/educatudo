@@ -275,7 +275,12 @@ if (!class_exists(__NAMESPACE__ . '\\StudentController', false)) {
             if (!isset($grupos[$gk])) {
                 $tituloSecao = $grupo['label'];
                 if ($bimestreCol > 0) {
-                    $tituloSecao .= ' — ' . $bimestreCol . 'º Bimestre';
+                    $anoCol = (int) ($col['bloco_ano_letivo'] ?? 0);
+                    $rotuloPer = \App\Core\PeriodoLetivo::rotulo(
+                        $anoCol > 0 ? $anoCol : (int) date('Y'),
+                        $bimestreCol
+                    );
+                    $tituloSecao .= ' — ' . ($rotuloPer !== '' ? $rotuloPer : ($bimestreCol . 'º período'));
                 }
                 $grupos[$gk] = [
                     'key' => $gk,
@@ -556,6 +561,64 @@ if (!class_exists(__NAMESPACE__ . '\\StudentController', false)) {
     }
 
     public function dashboard()
+    {
+        try {
+            $this->montarDashboardAluno();
+        } catch (\Throwable $e) {
+            error_log('StudentController::dashboard: ' . $e->getMessage() . ' em ' . $e->getFile() . ':' . $e->getLine());
+            $this->renderDashboardAlunoVazio();
+        }
+    }
+
+    /**
+     * Ano letivo antigo ou matrícula fora da data de hoje não pode derrubar a página.
+     */
+    private function renderDashboardAlunoVazio(): void
+    {
+        $aluno = ['id' => 0, 'nome' => '', 'turma_id' => 0];
+        try {
+            $resolvido = ContextoAluno::resolver($this->db);
+            if (is_array($resolvido)) {
+                $aluno = $resolvido;
+            }
+        } catch (\Throwable $e) {
+            error_log('dashboard vazio: ' . $e->getMessage());
+        }
+        $this->viewWithLayout('student', 'student/dashboard', [
+            'title' => 'Inicial - EducaTudo',
+            'user' => $this->authManager->getUser(),
+            'aluno' => $aluno,
+            'stats' => null,
+            'aulas_online' => [],
+            'jornadas_ativas' => [],
+            'jornadas_habilitadas' => false,
+            'jornadas_ativas_layout' => 'default',
+            'redacoes_recentes' => [],
+            'limites_diarios' => null,
+            'onboarding_completado' => true,
+            'onboarding' => null,
+            'mural_recados_nao_vistos' => [],
+            'mural_recados_count' => 0,
+            'primary_color' => '#3b82f6',
+            'dashboard_sliders' => [],
+            'current_page' => 'dashboard',
+            'csrf_token' => $this->generateCsrfToken(),
+            'turmas_cursos_select' => [],
+            'jornadas_abertas_count' => 0,
+            'mural_recados_nao_lidos_count' => 0,
+            'provas_disponiveis_agora_count' => 0,
+            'dashboard_acao_cards' => false,
+            'jornada_redacao_pendentes_count' => 0,
+            'agenda_eventos' => [],
+            'agenda_ano' => (int) date('Y'),
+            'agenda_mes' => (int) date('n'),
+            'dashboard_async' => false,
+            'dashboard_agenda_defer' => false,
+            'provas_para_fazer' => [],
+        ]);
+    }
+
+    private function montarDashboardAluno()
     {
         $inicioTotal = microtime(true);
         $user = $this->authManager->getUser();

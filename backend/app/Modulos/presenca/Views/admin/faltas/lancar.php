@@ -56,8 +56,8 @@ foreach (array_merge($matrizLinhas, $linhasFaltas) as $_lnChk) {
     ?>
         <div class="rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-950 flex flex-wrap items-center justify-between gap-3">
             <p>
-                Faltas já consolidadas do diário: <strong><?= (int) ($resumoDiario['lancamentos'] ?? 0) ?></strong> lançamentos,
-                <strong><?= htmlspecialchars((string) ($resumoDiario['total_faltas'] ?? 0), ENT_QUOTES, 'UTF-8') ?></strong> faltas.
+                Do diário: <strong><?= (int) ($resumoDiario['faltas_diario'] ?? $resumoDiario['total_faltas'] ?? 0) ?></strong> faltas
+                · Lançadas à mão: <strong><?= (int) ($resumoDiario['faltas_mao'] ?? 0) ?></strong>.
                 <?php if ($ultima !== ''): ?>
                 Última consolidação: <?= htmlspecialchars($ultima, ENT_QUOTES, 'UTF-8') ?>.
                 <?php endif; ?>
@@ -74,6 +74,7 @@ foreach (array_merge($matrizLinhas, $linhasFaltas) as $_lnChk) {
         <?php $bg = $flashType === 'success' ? 'bg-green-50 border-green-200 text-green-800' : 'bg-red-50 border-red-200 text-red-800'; ?>
         <div class="p-4 rounded-lg border <?= $bg ?>"><?= htmlspecialchars($flashMessage, ENT_QUOTES, 'UTF-8') ?></div>
     <?php endif; ?>
+    <div id="faltas-lancar-aviso" class="hidden rounded-lg border px-4 py-3 text-sm"></div>
 
     <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
         <?php if (!empty($faltas_migracao_legado)): ?>
@@ -306,9 +307,23 @@ foreach (array_merge($matrizLinhas, $linhasFaltas) as $_lnChk) {
     </div>
 </div>
 <script>
+function mostrarAvisoLancamentoFaltas(texto, tipo) {
+    var aviso = document.getElementById('faltas-lancar-aviso');
+    if (!aviso) return;
+    aviso.textContent = texto || '';
+    aviso.className = 'rounded-lg border px-4 py-3 text-sm';
+    aviso.classList.add(
+        tipo === 'success' ? 'bg-green-50' : 'bg-red-50',
+        tipo === 'success' ? 'border-green-200' : 'border-red-200',
+        tipo === 'success' ? 'text-green-800' : 'text-red-800'
+    );
+    aviso.classList.toggle('hidden', !texto);
+}
+
 document.querySelector('form[action$="/admin/faltas/salvar"]')?.addEventListener('submit', function (e) {
     e.preventDefault();
     const form = this;
+    mostrarAvisoLancamentoFaltas('', 'error');
     const dados = new FormData(form);
     const faltas = {};
     const observacao = {};
@@ -349,10 +364,10 @@ document.querySelector('form[action$="/admin/faltas/salvar"]')?.addEventListener
             window.location.href = data.redirect;
             return;
         }
-        window.alert(data.error || 'Não foi possível salvar as faltas.');
+        mostrarAvisoLancamentoFaltas(data.error || 'Não foi possível salvar as faltas.', 'error');
         if (botao) botao.disabled = false;
     }).catch(function () {
-        window.alert('Erro de conexão. Os valores digitados continuam na tela.');
+        mostrarAvisoLancamentoFaltas('Erro de conexão. Os valores digitados continuam na tela.', 'error');
         if (botao) botao.disabled = false;
     });
 });

@@ -25,7 +25,7 @@ $pick = static function (array $arr, array $keys): string {
 $sexoLabels = ['M' => 'Masculino', 'F' => 'Feminino', 'N' => 'Neutro / outro'];
 
 $nome = \App\Helpers\StudentFormHelper::nomeOficialLinha($aluno);
-$cpf = $val($aluno['cpf'] ?? '');
+$cpf = \App\Helpers\StudentFormHelper::formatCpfDisplay((string) ($aluno['cpf'] ?? ''));
 $rg = $val($aluno['rg'] ?? '');
 $nasc = $fmtData($aluno['data_nasc'] ?? '');
 $sexo = $sexoLabels[(string) ($aluno['sexo'] ?? '')] ?? '—';
@@ -62,7 +62,7 @@ $endereco = $endereco !== '' ? $endereco : '—';
             <tr><td class="label">RA</td><td><?= $esc($raGov) ?></td></tr>
             <tr><td class="label">Data de nascimento</td><td><?= $esc($nasc) ?></td></tr>
             <tr><td class="label">Sexo</td><td><?= $esc($sexo) ?></td></tr>
-            <tr><td class="label">CPF</td><td><?= $esc($cpf) ?></td></tr>
+            <?php if ($cpf !== ''): ?><tr><td class="label">CPF</td><td><?= $esc($cpf) ?></td></tr><?php endif; ?>
             <tr><td class="label">RG</td><td><?= $esc($rg) ?></td></tr>
             <tr><td class="label">Naturalidade</td><td><?= $esc($naturalidade) ?></td></tr>
             <tr><td class="label">Nacionalidade</td><td><?= $esc($nacionalidade) ?></td></tr>
@@ -93,7 +93,7 @@ $endereco = $endereco !== '' ? $endereco : '—';
                         <span style="font-size:8pt; color:#6d28d9;">(financeiro)</span>
                     <?php endif; ?>
                 </td>
-                <td><?= $esc($val($r['cpf'] ?? '')) ?></td>
+                <td><?= $esc(\App\Helpers\StudentFormHelper::formatCpfDisplay((string) ($r['cpf'] ?? ''))) ?></td>
                 <td><?= $esc($val($r['telefone'] ?? ($r['email'] ?? ''))) ?></td>
             </tr>
             <?php endforeach; ?>

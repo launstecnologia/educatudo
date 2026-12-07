@@ -47,6 +47,12 @@ class MatrizCurricularAdminController extends AdminBaseController
         $classRoom = new ClassRoom();
         $formulario = $this->dadosDoFormulario();
 
+        $mostrarRef = false;
+        if (class_exists(\App\Dominio\Escola\Services\CurriculumIntegrationService::class)) {
+            $mostrarRef = (new \App\Dominio\Escola\Services\CurriculumIntegrationService($this->db))
+                ->isEnabled('matriz_curricular');
+        }
+
         $data = array_merge($formulario, [
             'title' => 'Matriz Curricular - EducaTudo',
             'current_page' => 'matriz-curricular',
@@ -56,6 +62,8 @@ class MatrizCurricularAdminController extends AdminBaseController
             'filtros' => $filtros,
             'status' => $_GET['status'] ?? '',
             'message' => $_GET['message'] ?? '',
+            'mostrar_ref_curricular' => $mostrarRef,
+            'csrf_token' => $this->generateCsrfToken(),
         ]);
 
         $this->viewWithLayout('admin', 'admin/matrizes-curriculares/index', $data);
@@ -121,6 +129,35 @@ class MatrizCurricularAdminController extends AdminBaseController
         $this->json(['success' => true, 'message' => 'Matriz Curricular atualizada com sucesso.']);
     }
 
+    public function duplicar($id): void
+    {
+        if (!$this->enforceAdminPermissionKey('matriz_curricular', 'cadastrar', false)) {
+            return;
+        }
+
+        $id = (int) $id;
+        if (!$this->verifyCsrfToken($_POST['_token'] ?? '')) {
+            $this->json(['error' => 'Token inválido.'], 400);
+            return;
+        }
+
+        $result = $this->service()->duplicar($id, $_POST);
+        if (!$result['success']) {
+            $this->json(['error' => $result['error'] ?? 'Falha ao duplicar matriz curricular.'], 400);
+            return;
+        }
+
+        $this->json([
+            'success' => true,
+            'message' => 'Matriz Curricular duplicada com sucesso.',
+            'item' => [
+                'id' => (int) ($result['id'] ?? 0),
+                'nome' => (string) ($result['nome'] ?? ''),
+                'codigo' => (string) ($result['codigo'] ?? ''),
+            ],
+        ]);
+    }
+
     public function delete($id): void
     {
         if (!$this->enforceAdminPermissionKey('matriz_curricular', 'excluir', true)) {
@@ -169,6 +206,14 @@ class MatrizCurricularAdminController extends AdminBaseController
             'status' => $_GET['status'] ?? '',
             'message' => $_GET['message'] ?? '',
         ];
+    }
+
+    private function esperaJson(): bool
+    {
+        $accept = strtolower((string) ($_SERVER['HTTP_ACCEPT'] ?? ''));
+        $requestedWith = strtolower((string) ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? ''));
+
+        return str_contains($accept, 'application/json') || $requestedWith === 'xmlhttprequest';
     }
 
     public function logs(): void

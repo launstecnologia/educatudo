@@ -1314,7 +1314,7 @@ class DemonstracaoDocumentoService
         $curso = trim((string) ($turma['curso_nome'] ?? ''));
         $ano = trim((string) ($turma['ano_letivo'] ?? ''));
         $nasc = $this->dataBr((string) ($aluno['data_nasc'] ?? ''));
-        $cpf = trim((string) ($aluno['cpf'] ?? ''));
+        $cpf = \App\Helpers\StudentFormHelper::formatCpfDisplay((string) ($aluno['cpf'] ?? ''));
         $tel = trim((string) ($aluno['celular'] ?? $aluno['telefone'] ?? ''));
         $vars['matricula_numero'] = $esc($aluno['matricula_numero'] ?? '—');
         $vars['aluno_foto_html'] = (new ModeloDocumentoService($this->db))->fotoAlunoHtml($aluno);
@@ -1326,7 +1326,7 @@ class DemonstracaoDocumentoService
         $vars['aluno_nacionalidade'] = $esc($aluno['nacionalidade'] ?? '—');
         $vars['aluno_nome'] = $esc($nome !== '' ? $nome : '—');
         $vars['aluno_nome_civil'] = $esc($civil !== '' ? $civil : '—');
-        $vars['aluno_cpf'] = $esc($cpf !== '' ? $cpf : '—');
+        $vars['aluno_cpf'] = $esc($cpf);
         $vars['aluno_rg'] = $esc(trim((string) ($aluno['rg'] ?? '')) ?: '—');
         $vars['aluno_cpf_frase'] = $cpf !== '' ? ', inscrito(a) no CPF sob o nº ' . $esc($cpf) : '';
         $vars['aluno_data_nasc'] = $esc($nasc);

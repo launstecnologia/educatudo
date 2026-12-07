@@ -33,6 +33,8 @@ class ResultadoHomologacaoService
     private array $colunasRegraCache = [];
     /** @var array<int,?int> */
     private array $cargaHorariaCache = [];
+    /** @var array<int, array<int,bool>> */
+    private array $idsMatrizPermitidosCache = [];
     private ?FechamentoPeriodo $periodoModel = null;
 
     public function __construct(
@@ -89,6 +91,8 @@ class ResultadoHomologacaoService
             $somenteResumo,
             array_values($alunoIds)
         );
+        $idsPermitidosMatriz = $this->idsPermitidosDaMatriz((int) ($turma['matriz_curricular_id'] ?? 0));
+        $notas = $this->filtrarNotasPorMatriz($notas, $idsPermitidosMatriz);
         $freqs = $this->frequenciasPorAluno($turmaId, $periodo['inicio'], $periodo['fim']);
         $conselho = $this->conselhoDaTurma($turmaId, $anoLetivo, $periodoTipo, $periodoNumero);
         $homologados = $this->indexarPorAluno(
@@ -164,7 +168,214 @@ class ResultadoHomologacaoService
             'linhas' => $linhas,
             'resumo' => $resumo,
             'pode_homologar' => $pode,
+            'aviso_recuperacao_boletim' => $this->avisoRecuperacaoAusenteNoBoletim(
+                $turmaId,
+                $anoLetivo,
+                $periodoTipo,
+                $periodoNumero
+            ),
         ];
+    }
+
+    /**
+     * Se a Média do Ciclo do boletim aponta para a REC do período e o boletim
+     * vigente não inclui essa recuperação, o Fechamento avisa (P1-6 / B8).
+     */
+    private function avisoRecuperacaoAusenteNoBoletim(
+        int $turmaId,
+        int $anoLetivo,
+        string $periodoTipo,
+        int $periodoNumero
+    ): ?string {
+        if ($turmaId <= 0 || $anoLetivo <= 0 || $periodoNumero < 1) {
+            return null;
+        }
+        $periodoTipo = strtolower(trim($periodoTipo));
+        if (!in_array($periodoTipo, ['bimestre', 'trimestre', 'semestre'], true)) {
+            return null;
+        }
+        if (!$this->model->tabelaExiste('boletim_regras') || !$this->model->tabelaExiste('boletim_componentes')) {
+            return null;
+        }
+
+        $serieTurma = 0;
+        try {
+            $turmaRow = $this->db->fetch(
+                'SELECT serie_id FROM turmas WHERE id = :id LIMIT 1',
+                ['id' => $turmaId]
+            );
+            $serieTurma = (int) ($turmaRow['serie_id'] ?? 0);
+        } catch (\Throwable $e) {
+            $serieTurma = 0;
+        }
+
+        if ($periodoTipo === 'semestre') {
+            $destino = 's' . min(2, max(1, $periodoNumero));
+            $bimestreEventoRec = $destino === 's2' ? 82 : 81;
+            $codigosRec = [
+                $destino . '_rec',
+                'rec' . $periodoNumero,
+                'recuperacao',
+                'rec',
+            ];
+        } else {
+            $destino = 'b' . $periodoNumero;
+            $bimestreEventoRec = 60 + $periodoNumero;
+            $codigosRec = [
+                'rec' . $periodoNumero,
+                'b' . $periodoNumero . '_rec',
+                'recuperacao',
+                'rec',
+            ];
+        }
+
+        try {
+            $regras = $this->db->fetchAll(
+                "SELECT r.id, r.nome, r.turmas_ids, r.series_ids, r.extras_json
+                   FROM boletim_regras r
+                  WHERE r.ativo = 1
+                    AND r.ano_letivo = :ano
+                    AND (r.exibir_em IS NULL OR r.exibir_em = '' OR r.exibir_em = 'boletim')
+                  ORDER BY r.id DESC
+                  LIMIT 40",
+                ['ano' => $anoLetivo]
+            ) ?: [];
+        } catch (\Throwable $e) {
+            return null;
+        }
+
+        $regraComMediaCiclo = null;
+        foreach ($regras as $regra) {
+            if (!is_array($regra)) {
+                continue;
+            }
+            $turmas = $this->idsJsonLista($regra['turmas_ids'] ?? null);
+            $series = $this->idsJsonLista($regra['series_ids'] ?? null);
+            if ($turmas !== [] && !in_array($turmaId, $turmas, true)) {
+                continue;
+            }
+            if ($turmas === [] && $series !== [] && ($serieTurma <= 0 || !in_array($serieTurma, $series, true))) {
+                continue;
+            }
+            $comps = [];
+            try {
+                $comps = $this->db->fetchAll(
+                    'SELECT codigo, source_type, config_json
+                       FROM boletim_componentes
+                      WHERE regra_id = :id AND ativo = 1',
+                    ['id' => (int) ($regra['id'] ?? 0)]
+                ) ?: [];
+            } catch (\Throwable $e) {
+                $comps = [];
+            }
+            $apontaRec = false;
+            $temColunaRec = false;
+            foreach ($comps as $c) {
+                if (!is_array($c)) {
+                    continue;
+                }
+                $codigo = strtolower(trim((string) ($c['codigo'] ?? '')));
+                if ($codigo !== '' && in_array($codigo, $codigosRec, true)) {
+                    $temColunaRec = true;
+                }
+                $cfg = [];
+                $raw = trim((string) ($c['config_json'] ?? ''));
+                if ($raw !== '') {
+                    $decoded = json_decode($raw, true);
+                    if (is_array($decoded)) {
+                        $cfg = $decoded;
+                    }
+                }
+                if (empty($cfg['media_ciclo'])) {
+                    continue;
+                }
+                $dest = strtolower(trim((string) (
+                    $cfg['media_ciclo_destino']
+                    ?? $cfg['layout_group']
+                    ?? ''
+                )));
+                if ($dest === $destino) {
+                    $apontaRec = true;
+                }
+            }
+            if (!$apontaRec) {
+                continue;
+            }
+            $extras = json_decode((string) ($regra['extras_json'] ?? ''), true);
+            $idsEventos = is_array($extras['eventos_avaliativos_ids'] ?? null)
+                ? array_values(array_filter(array_map('intval', $extras['eventos_avaliativos_ids'])))
+                : [];
+            $temEventoRec = false;
+            if ($idsEventos !== [] && $this->model->tabelaExiste('eventos_avaliativos')) {
+                try {
+                    $placeholders = [];
+                    $params = ['bim' => $bimestreEventoRec, 'ano' => $anoLetivo];
+                    foreach ($idsEventos as $i => $eid) {
+                        $k = 'e' . $i;
+                        $placeholders[] = ':' . $k;
+                        $params[$k] = $eid;
+                    }
+                    $row = $this->db->fetch(
+                        'SELECT id FROM eventos_avaliativos
+                          WHERE deleted_at IS NULL
+                            AND ano_letivo = :ano
+                            AND bimestre = :bim
+                            AND id IN (' . implode(',', $placeholders) . ')
+                          LIMIT 1',
+                        $params
+                    );
+                    $temEventoRec = !empty($row['id']);
+                } catch (\Throwable $e) {
+                    $temEventoRec = false;
+                }
+            }
+            if ($temColunaRec || $temEventoRec) {
+                return null;
+            }
+            $regraComMediaCiclo = $regra;
+            break;
+        }
+
+        if ($regraComMediaCiclo === null) {
+            return null;
+        }
+
+        $rotulo = PeriodoLetivo::rotulo($anoLetivo, $periodoNumero);
+        if ($rotulo === '') {
+            $rotulo = $periodoNumero . 'º período';
+        }
+
+        return 'A recuperação do ' . $rotulo
+            . ' não está no boletim vigente. Inclua-a para que conte no resultado.';
+    }
+
+    /**
+     * @param mixed $raw
+     * @return list<int>
+     */
+    private function idsJsonLista($raw): array
+    {
+        if (is_array($raw)) {
+            $lista = $raw;
+        } elseif (is_string($raw) && trim($raw) !== '') {
+            $decoded = json_decode($raw, true);
+            $lista = is_array($decoded) ? $decoded : [];
+        } else {
+            return [];
+        }
+        $out = [];
+        foreach ($lista as $v) {
+            if (is_array($v)) {
+                $id = (int) ($v['id'] ?? $v['turma_id'] ?? 0);
+            } else {
+                $id = (int) $v;
+            }
+            if ($id > 0) {
+                $out[$id] = $id;
+            }
+        }
+
+        return array_values($out);
     }
 
     /**
@@ -618,6 +829,7 @@ class ResultadoHomologacaoService
                         $notas
                     );
                 }
+                // Snapshot homologado permanece intacto: não recorta pela matriz atual.
 
                 return $snap;
             }
@@ -628,6 +840,10 @@ class ResultadoHomologacaoService
         $conselhoResultado = $conselho['por_aluno'][$alunoId] ?? null;
         $especialGeral = $this->especialGeral($especiais);
         $especialPorMateria = $this->especialPorMateria($especiais);
+        $statusHomologadoPersistido = is_array($homolog) && (string) ($homolog['status'] ?? '') === 'homologado';
+        $idsPermitidosMatriz = $statusHomologadoPersistido
+            ? []
+            : $this->idsPermitidosDaMatriz((int) ($turma['matriz_curricular_id'] ?? 0));
 
         $contexto = [
             'ano_letivo' => $anoLetivo,
@@ -652,6 +868,9 @@ class ResultadoHomologacaoService
             $chave = mb_strtolower((string) ($comp['nome'] ?? ''));
             $cel = $compsAluno[$chave] ?? null;
             $mid = (int) ($comp['id'] ?? ($cel['materia_id'] ?? 0));
+            if ($idsPermitidosMatriz !== [] && !$this->materiaPermitidaNaMatriz($mid, $idsPermitidosMatriz)) {
+                continue;
+            }
             $esp = $especialPorMateria[$mid] ?? $especialGeral;
             $media = is_array($cel) && is_numeric($cel['media'] ?? null) ? (float) $cel['media'] : null;
             if ($media !== null) {
@@ -1087,6 +1306,118 @@ class ResultadoHomologacaoService
         }
 
         return ['componentes' => $componentes, 'por_aluno' => $porAluno, 'nota_minima' => $notaMinima];
+    }
+
+    /**
+     * @return array<int,bool>
+     */
+    private function idsPermitidosDaMatriz(int $matrizId): array
+    {
+        if ($matrizId <= 0) {
+            return [];
+        }
+        if (isset($this->idsMatrizPermitidosCache[$matrizId])) {
+            return $this->idsMatrizPermitidosCache[$matrizId];
+        }
+        if (!$this->model->tabelaExiste('matrizes_curriculares_componentes')) {
+            return $this->idsMatrizPermitidosCache[$matrizId] = [];
+        }
+
+        try {
+            $rows = $this->db->fetchAll(
+                'SELECT materia_id
+                   FROM matrizes_curriculares_componentes
+                  WHERE matriz_id = :matriz_id',
+                ['matriz_id' => $matrizId]
+            ) ?: [];
+        } catch (\Throwable $e) {
+            return $this->idsMatrizPermitidosCache[$matrizId] = [];
+        }
+
+        $ids = [];
+        foreach ($rows as $row) {
+            $id = (int) ($row['materia_id'] ?? 0);
+            if ($id > 0) {
+                $ids[$id] = $id;
+            }
+        }
+        if ($ids === []) {
+            return $this->idsMatrizPermitidosCache[$matrizId] = [];
+        }
+
+        try {
+            $idsExpandidos = (new \App\Models\Education\ComponenteCurricular())->expandirIdsComFilhos(array_values($ids));
+        } catch (\Throwable $e) {
+            $idsExpandidos = array_values($ids);
+        }
+
+        $permitidos = [];
+        foreach ($idsExpandidos as $idExpandido) {
+            $idExpandido = (int) $idExpandido;
+            if ($idExpandido > 0) {
+                $permitidos[$idExpandido] = true;
+            }
+        }
+
+        return $this->idsMatrizPermitidosCache[$matrizId] = $permitidos;
+    }
+
+    /**
+     * @param array<int,bool> $idsPermitidosMatriz
+     */
+    private function materiaPermitidaNaMatriz(int $materiaId, array $idsPermitidosMatriz): bool
+    {
+        if ($idsPermitidosMatriz === []) {
+            return true;
+        }
+        if ($materiaId <= 0) {
+            return false;
+        }
+
+        return isset($idsPermitidosMatriz[$materiaId]);
+    }
+
+    /**
+     * @param array{componentes:list<array{id:?int,nome:string}>,por_aluno:array<int,array<string,array<string,mixed>>>,nota_minima:float} $notas
+     * @param array<int,bool> $idsPermitidosMatriz
+     * @return array{componentes:list<array{id:?int,nome:string}>,por_aluno:array<int,array<string,array<string,mixed>>>,nota_minima:float}
+     */
+    private function filtrarNotasPorMatriz(array $notas, array $idsPermitidosMatriz): array
+    {
+        if ($idsPermitidosMatriz === []) {
+            return $notas;
+        }
+
+        $componentesFiltrados = [];
+        foreach ((array) ($notas['componentes'] ?? []) as $componente) {
+            if (!is_array($componente)) {
+                continue;
+            }
+            $materiaId = (int) ($componente['id'] ?? $componente['materia_id'] ?? 0);
+            if ($this->materiaPermitidaNaMatriz($materiaId, $idsPermitidosMatriz)) {
+                $componentesFiltrados[] = $componente;
+            }
+        }
+        $notas['componentes'] = $componentesFiltrados;
+
+        $porAlunoFiltrado = [];
+        foreach ((array) ($notas['por_aluno'] ?? []) as $alunoId => $componentesAluno) {
+            if (!is_array($componentesAluno)) {
+                continue;
+            }
+            foreach ($componentesAluno as $chave => $celula) {
+                if (!is_array($celula)) {
+                    continue;
+                }
+                $materiaId = (int) ($celula['materia_id'] ?? 0);
+                if ($this->materiaPermitidaNaMatriz($materiaId, $idsPermitidosMatriz)) {
+                    $porAlunoFiltrado[(int) $alunoId][$chave] = $celula;
+                }
+            }
+        }
+        $notas['por_aluno'] = $porAlunoFiltrado;
+
+        return $notas;
     }
 
     /**

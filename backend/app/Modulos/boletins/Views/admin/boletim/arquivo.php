@@ -37,7 +37,7 @@ $bimestreLabel = static function ($bimestre, $ano = 0) {
                     <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Tipo</th>
                     <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Séries</th>
                     <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Ano letivo</th>
-                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Bimestre</th>
+                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Período</th>
                     <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Ações</th>
                 </tr>
             </thead>
@@ -51,10 +51,11 @@ $bimestreLabel = static function ($bimestre, $ano = 0) {
                 <?php
                 $eventoId = (int) ($evento['id'] ?? 0);
                 $tipoNotas = (string) ($evento['tipo_label'] ?? '') === 'Notas';
+                $nomeEventoArquivo = trim((string) ($evento['nome_identidade'] ?? $evento['nome_exibicao'] ?? $evento['nome'] ?? $evento['regra_nome'] ?? ''));
                 ?>
                 <tr class="hover:bg-gray-50">
                     <td class="px-6 py-4">
-                        <div class="text-sm font-medium text-gray-900"><?= htmlspecialchars((string) ($evento['nome_exibicao'] ?? $evento['nome'] ?? '')) ?></div>
+                        <div class="text-sm font-medium text-gray-900"><?= htmlspecialchars($nomeEventoArquivo) ?></div>
                         <?php if (!empty($evento['codigo'])): ?>
                         <div class="text-xs text-gray-500 mt-0.5"><?= htmlspecialchars((string) $evento['codigo']) ?></div>
                         <?php endif; ?>

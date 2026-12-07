@@ -8,6 +8,17 @@ $perPage = (int) ($filters['per_page'] ?? 10);
 $page = (int) ($filters['page'] ?? 1);
 $total = (int) ($filters['total'] ?? 0);
 $totalPages = max(1, (int) ceil($total / max(1, $perPage)));
+$turmasDetalhesMap = [];
+foreach (($turmas_disponiveis ?? []) as $turmaDetalhe) {
+    $turmaIdDetalhe = (int) ($turmaDetalhe['id'] ?? 0);
+    if ($turmaIdDetalhe <= 0) {
+        continue;
+    }
+    $turmasDetalhesMap[(string) $turmaIdDetalhe] = [
+        'nome' => (string) ($turmaDetalhe['nome'] ?? ''),
+        'ano_letivo' => (int) ($turmaDetalhe['ano_letivo'] ?? 0),
+    ];
+}
 
 $filtrosAtivosCount = 0;
 foreach (['q' => $q, 'status' => $status, 'pagante' => $pagante] as $fv) {
@@ -106,10 +117,23 @@ $page_header_actions = ob_get_clean();
                     $turmasNomes = [];
                     foreach ($turmasProfessor as $turmaId) {
                         $key = (string) $turmaId;
-                        if (isset($turmas_map[$key])) {
-                            $turmasNomes[] = $turmas_map[$key];
+                        if (isset($turmasDetalhesMap[$key])) {
+                            $turmasNomes[] = $turmasDetalhesMap[$key];
+                        } elseif (isset($turmas_map[$key])) {
+                            $turmasNomes[] = [
+                                'nome' => (string) $turmas_map[$key],
+                                'ano_letivo' => 0,
+                            ];
                         }
                     }
+                    usort($turmasNomes, static function (array $a, array $b): int {
+                        $anoA = (int) ($a['ano_letivo'] ?? 0);
+                        $anoB = (int) ($b['ano_letivo'] ?? 0);
+                        if ($anoA !== $anoB) {
+                            return $anoB <=> $anoA;
+                        }
+                        return strcasecmp((string) ($a['nome'] ?? ''), (string) ($b['nome'] ?? ''));
+                    });
                     $turmasJson = htmlspecialchars(json_encode($turmasNomes), ENT_QUOTES, 'UTF-8');
                 ?>
                 <tr class="hover:bg-gray-50">
@@ -553,9 +577,26 @@ function openTurmasModal(button) {
     if (!turmas.length) {
         content.innerHTML = '<p class="text-gray-500">Sem turmas vinculadas.</p>';
     } else {
-        content.innerHTML = `<div class="flex flex-wrap gap-2">${turmas
-            .map(t => `<span class="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-blue-100 text-blue-800">${t}</span>`)
-            .join('')}</div>`;
+        const grupos = {};
+        turmas.forEach((turma) => {
+            const nome = typeof turma === 'string' ? turma : String((turma && turma.nome) || '');
+            const ano = Number((turma && turma.ano_letivo) || 0);
+            const chave = ano > 0 ? String(ano) : 'Sem ano';
+            if (!nome) return;
+            if (!grupos[chave]) grupos[chave] = [];
+            grupos[chave].push(nome);
+        });
+        const ordem = Object.keys(grupos).sort((a, b) => {
+            if (a === 'Sem ano') return 1;
+            if (b === 'Sem ano') return -1;
+            return Number(b) - Number(a);
+        });
+        content.innerHTML = `<div class="space-y-3">${ordem.map((ano) => {
+            const itens = grupos[ano].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+            return `<div><p class="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-1">${ano}</p><div class="flex flex-wrap gap-2">${itens
+                .map((nome) => `<span class="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-blue-100 text-blue-800">${escaparHtml(nome)}</span>`)
+                .join('')}</div></div>`;
+        }).join('')}</div>`;
     }
     modal.classList.remove('hidden');
 }
@@ -661,6 +702,94 @@ function closeTeacherDrawer() {
     document.body.style.overflow = '';
 }
 
+const TEACHER_CREATE_RASCUNHO_KEY = 'educatudo.teacher.create.rascunho';
+
+function snapshotTeacherForm(form) {
+    const data = {};
+    new FormData(form).forEach((value, key) => {
+        if (key === '_token' || key === '_method') return;
+        if (Object.prototype.hasOwnProperty.call(data, key)) {
+            if (!Array.isArray(data[key])) data[key] = [data[key]];
+            data[key].push(value);
+            return;
+        }
+        data[key] = value;
+    });
+    data.ativo = document.getElementById('teacher_ativo').checked ? '1' : '0';
+    data.pagante = document.getElementById('teacher_pagante').checked ? '1' : '0';
+    return data;
+}
+
+function salvarTeacherCreateRascunho(form) {
+    try {
+        sessionStorage.setItem(TEACHER_CREATE_RASCUNHO_KEY, JSON.stringify(snapshotTeacherForm(form)));
+    } catch (e) {
+        // ignore
+    }
+}
+
+function limparTeacherCreateRascunho() {
+    try {
+        sessionStorage.removeItem(TEACHER_CREATE_RASCUNHO_KEY);
+    } catch (e) {
+        // ignore
+    }
+}
+
+function teacherCampoSelector(nome) {
+    return `[name="${String(nome).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"]`;
+}
+
+function aplicarTeacherCreateRascunho(data) {
+    if (!data || typeof data !== 'object') return false;
+    const form = document.getElementById('teacher-form');
+    if (!form) return false;
+    Object.keys(data).forEach((key) => {
+        const value = data[key];
+        const campos = form.querySelectorAll(teacherCampoSelector(key));
+        if (!campos.length) return;
+        const primeiro = campos[0];
+        if (primeiro.type === 'checkbox') {
+            const valores = Array.isArray(value) ? value.map(String) : [String(value)];
+            campos.forEach((campo) => {
+                if (campo.value === '1' && (key === 'ativo' || key === 'pagante')) {
+                    campo.checked = valores[0] === '1';
+                } else {
+                    campo.checked = valores.indexOf(String(campo.value)) !== -1;
+                }
+            });
+            return;
+        }
+        if (primeiro.type === 'radio') {
+            campos.forEach((campo) => {
+                campo.checked = String(campo.value) === String(Array.isArray(value) ? value[0] : value);
+            });
+            return;
+        }
+        primeiro.value = Array.isArray(value) ? String(value[0] || '') : String(value || '');
+    });
+    return true;
+}
+
+function restaurarTeacherCreateRascunho() {
+    let bruto = '';
+    try {
+        bruto = sessionStorage.getItem(TEACHER_CREATE_RASCUNHO_KEY) || '';
+    } catch (e) {
+        bruto = '';
+    }
+    if (!bruto) return;
+    limparTeacherCreateRascunho();
+    try {
+        const dados = JSON.parse(bruto);
+        if (!dados || typeof dados !== 'object') return;
+        openTeacherDrawer();
+        aplicarTeacherCreateRascunho(dados);
+    } catch (e) {
+        // ignore
+    }
+}
+
 function formatDateTimeBR(value) {
     if (!value) return '-';
     const d = new Date(String(value).replace(' ', 'T'));
@@ -672,6 +801,7 @@ function formatDateTimeBR(value) {
 function openTeacherDrawer(id) {
     const form = document.getElementById('teacher-form');
     form.reset();
+    form.querySelectorAll('.js-teacher-senha-temporaria').forEach((el) => el.remove());
     document.getElementById('teacher_id').value = '';
     document.getElementById('teacher_method').value = '';
     document.getElementById('teacher_method').disabled = true;
@@ -765,6 +895,9 @@ document.getElementById('teacher-form').addEventListener('submit', function (e) 
 
     submitBtn.disabled = true;
     submitLabel.textContent = mode === 'create' ? 'Cadastrando...' : 'Atualizando...';
+    if (mode === 'create') {
+        salvarTeacherCreateRascunho(this);
+    }
 
     const url = mode === 'create' ? (URL_BASE + '/admin/teachers') : (URL_BASE + '/admin/teachers/' + id);
 
@@ -772,9 +905,13 @@ document.getElementById('teacher-form').addEventListener('submit', function (e) 
         .then((response) => response.json())
         .then((data) => {
             if (data.success) {
+                if (mode === 'create') {
+                    limparTeacherCreateRascunho();
+                }
                 if (data.senha_temporaria) {
+                    this.querySelectorAll('.js-teacher-senha-temporaria').forEach((el) => el.remove());
                     const aviso = document.createElement('div');
-                    aviso.className = 'mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900';
+                    aviso.className = 'js-teacher-senha-temporaria mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900';
                     const codigo = document.createElement('code');
                     codigo.className = 'font-mono font-semibold';
                     codigo.textContent = data.senha_temporaria;
@@ -792,7 +929,7 @@ document.getElementById('teacher-form').addEventListener('submit', function (e) 
                     const enviar = document.createElement('a');
                     enviar.className = 'ml-3 underline font-semibold';
                     enviar.textContent = 'Enviar por e-mail';
-                    enviar.href = 'mailto:' + email + '?subject=' + encodeURIComponent('Senha temporária EducaTudo') + '&body=' + encodeURIComponent('Senha temporária: ' + data.senha_temporaria);
+                    enviar.href = 'mailto:' + email + '?subject=' + encodeURIComponent('Acesso ao EducaTudo');
                     const botao = document.createElement('button');
                     botao.type = 'button';
                     botao.className = 'ml-3 underline font-semibold';
@@ -817,7 +954,7 @@ document.getElementById('teacher-form').addEventListener('submit', function (e) 
                                 }
                                 data.senha_temporaria = nova.senha_temporaria;
                                 codigo.textContent = nova.senha_temporaria;
-                                enviar.href = 'mailto:' + email + '?subject=' + encodeURIComponent('Senha temporária EducaTudo') + '&body=' + encodeURIComponent('Senha temporária: ' + nova.senha_temporaria);
+                                enviar.href = 'mailto:' + email + '?subject=' + encodeURIComponent('Acesso ao EducaTudo');
                                 gerar.textContent = 'Nova senha gerada';
                             })
                             .catch(() => { gerar.textContent = 'Erro de conexão'; });
@@ -827,8 +964,26 @@ document.getElementById('teacher-form').addEventListener('submit', function (e) 
                     aviso.appendChild(gerar);
                     aviso.appendChild(botao);
                     this.prepend(aviso);
+                    this.reset();
+                    document.getElementById('teacher_id').value = '';
+                    document.getElementById('teacher_method').value = '';
+                    document.getElementById('teacher_method').disabled = true;
+                    document.getElementById('teacher_ativo').checked = true;
+                    document.getElementById('teacher_pagante').checked = true;
+                    const flagMaterias = document.getElementById('teacher_materias_carregadas');
+                    if (flagMaterias) {
+                        flagMaterias.remove();
+                    }
+                    const senhaPadrao = document.getElementById('teacher-senha-padrao');
+                    const senhaSection = document.getElementById('teacher-senha-section');
+                    const infoSection = document.getElementById('teacher-system-info-section');
+                    if (senhaPadrao) senhaPadrao.classList.remove('hidden');
+                    if (senhaSection) senhaSection.classList.add('hidden');
+                    if (infoSection) infoSection.classList.add('hidden');
+                    const nomeInput = document.getElementById('teacher_nome');
+                    if (nomeInput) nomeInput.focus();
                     submitBtn.disabled = false;
-                    submitLabel.textContent = 'Cadastrar';
+                    submitLabel.textContent = 'Cadastrar Professor';
                     return;
                 }
                 window.location.reload();
@@ -850,6 +1005,7 @@ document.addEventListener('keydown', function (e) {
         closeTurmasModal();
     }
 });
+restaurarTeacherCreateRascunho();
 </script>
 <?php if (($user['perfil_admin'] ?? '') === 'dev'): ?>
 <?php

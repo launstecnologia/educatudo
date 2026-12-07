@@ -1466,6 +1466,10 @@ class ClassDiary
             $inicio = sprintf('%04d-01-01', $ano);
             $fim = sprintf('%04d-12-31', $ano);
         }
+        $inicioDiario = $this->inicioDiarioTurma($turmaId);
+        if ($inicioDiario !== null && $inicioDiario > $inicio) {
+            $inicio = $inicioDiario;
+        }
         return ['inicio' => $inicio, 'fim' => $fim];
     }
 

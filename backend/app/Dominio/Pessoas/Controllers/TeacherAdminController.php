@@ -17,6 +17,7 @@ class TeacherAdminController extends AdminBaseController
 {
     public function professores()
     {
+        $flash = $this->getFlashMessage();
         $search = trim($_GET['q'] ?? '');
         $status = $_GET['status'] ?? '';
         $pagante = $_GET['pagante'] ?? '';
@@ -99,6 +100,9 @@ class TeacherAdminController extends AdminBaseController
             'user' => $this->auth->getUser(),
             'current_page' => 'teachers',
             'csrf_token' => $this->generateCsrfToken(),
+            'flash_status' => ($flash['type'] ?? '') === 'error' ? 'error' : (($flash['message'] ?? '') !== '' ? 'success' : ''),
+            'flash_message' => (string) ($flash['message'] ?? ''),
+            'old' => is_array($flash['meta']['old'] ?? null) ? $flash['meta']['old'] : [],
             'filters' => [
                 'q' => $search,
                 'status' => $status,
@@ -333,7 +337,8 @@ class TeacherAdminController extends AdminBaseController
     {
         // Verifica CSRF token
         if (!$this->verifyCsrfToken($_POST['_token'] ?? '')) {
-            $this->json(['error' => 'Token inválido'], 400);
+            $this->responderErroSalvarProfessor('Token inválido', 400, $_POST);
+            return;
         }
         
         try {
@@ -382,7 +387,7 @@ class TeacherAdminController extends AdminBaseController
             ]);
             
         } catch (\Exception $e) {
-            $this->json(['error' => $e->getMessage()], 400);
+            $this->responderErroSalvarProfessor($e->getMessage(), 400, $_POST);
         }
     }
 
@@ -686,6 +691,40 @@ class TeacherAdminController extends AdminBaseController
         }
 
         return array_values(array_unique($nomes));
+    }
+
+    /**
+     * @param array<string,mixed> $fonte
+     * @return array<string,mixed>
+     */
+    private function dadosAntigosProfessor(array $fonte): array
+    {
+        $materias = array_values(array_filter(array_map('strval', is_array($fonte['materias'] ?? null) ? $fonte['materias'] : [])));
+        $turmas = array_values(array_filter(array_map('intval', is_array($fonte['turmas'] ?? null) ? $fonte['turmas'] : [])));
+
+        return [
+            'nome' => trim((string) ($fonte['nome'] ?? '')),
+            'email' => trim((string) ($fonte['email'] ?? '')),
+            'materias' => $materias,
+            'turmas' => $turmas,
+            'ativo' => isset($fonte['ativo']) ? 1 : 0,
+            'pagante' => isset($fonte['pagante']) ? 1 : 0,
+        ];
+    }
+
+    /**
+     * @param array<string,mixed> $fonte
+     */
+    private function responderErroSalvarProfessor(string $mensagem, int $statusCode, array $fonte): void
+    {
+        $old = $this->dadosAntigosProfessor($fonte);
+        if ($this->isAjaxRequest()) {
+            $this->json(['error' => $mensagem, 'old' => $old], $statusCode);
+            return;
+        }
+
+        $this->setFlashMessage($mensagem, 'error', ['old' => $old]);
+        $this->redirect('/admin/teachers');
     }
 }
 }

@@ -1208,12 +1208,6 @@ class SchoolCalendarService
         if (!$cfg) {
             $cfg = $this->getAno($ano);
         }
-        if (!$cfg && class_exists(\App\Modulos\GrupoSeb\Services\GrupoSebService::class)
-            && \App\Modulos\GrupoSeb\Services\GrupoSebService::estaAtivo()
-        ) {
-            $listaAno = $this->listarDoAno($ano);
-            $cfg = $listaAno[0] ?? null;
-        }
         $lista = $cfg
             ? $this->eventosDoProfessor((int) ($cfg['id'] ?? 0), $professorId)
             : [];
@@ -2142,15 +2136,40 @@ class SchoolCalendarService
     }
 
     /**
-     * Dias letivos = dias úteis (seg–sex) do ano − feriados/recessos/suspensões em
-     * dias úteis + reposições em fins de semana.
+     * @return array{0:\DateTime,1:\DateTime}
+     */
+    private function limitesDoAnoLetivo(int $ano): array
+    {
+        $inicio = new \DateTime($ano . '-01-01');
+        $fim = new \DateTime($ano . '-12-31');
+        try {
+            $row = $this->db->fetch(
+                'SELECT data_inicio, data_fim FROM ano_letivo WHERE ano = :ano AND data_inicio IS NOT NULL AND data_fim IS NOT NULL ORDER BY id DESC LIMIT 1',
+                ['ano' => $ano]
+            );
+            if ($row && !empty($row['data_inicio']) && !empty($row['data_fim'])) {
+                $ini = new \DateTime((string) $row['data_inicio']);
+                $f = new \DateTime((string) $row['data_fim']);
+                if ($f >= $ini) {
+                    return [$ini, $f];
+                }
+            }
+        } catch (\Throwable $e) {
+            return [$inicio, $fim];
+        }
+
+        return [$inicio, $fim];
+    }
+
+    /**
+     * Dias letivos = dias úteis (seg–sex) entre o início e o fim do ano letivo,
+     * menos feriados/recessos/suspensões em dias úteis, mais reposições.
      *
      * @param list<array<string,mixed>> $eventos
      */
     public function diasLetivosCalculados(int $ano, array $eventos): int
     {
-        $inicio = new \DateTime($ano . '-01-01');
-        $fim = new \DateTime($ano . '-12-31');
+        [$inicio, $fim] = $this->limitesDoAnoLetivo($ano);
 
         $uteis = 0;
         for ($d = clone $inicio; $d <= $fim; $d->modify('+1 day')) {
@@ -2186,7 +2205,7 @@ class SchoolCalendarService
                 continue;
             }
             for ($d = clone $ini; $d <= $f; $d->modify('+1 day')) {
-                if ((int) $d->format('Y') !== $ano) {
+                if ($d < $inicio || $d > $fim) {
                     continue;
                 }
                 $key = $d->format('Y-m-d');

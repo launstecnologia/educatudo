@@ -604,8 +604,13 @@ class ClassRoom
             if ($hasTable === false) {
                 return [];
             }
+            $hasPeriodoTipo = $this->db->fetch("SHOW COLUMNS FROM ano_letivo LIKE 'periodo_tipo'") !== false;
+            $sql = $hasPeriodoTipo
+                ? "SELECT id, ano, periodo_tipo FROM ano_letivo WHERE ativo = 1 ORDER BY ano DESC"
+                : "SELECT id, ano FROM ano_letivo WHERE ativo = 1 ORDER BY ano DESC";
+
             return $this->db->fetchAll(
-                "SELECT id, ano FROM ano_letivo WHERE ativo = 1 ORDER BY ano DESC"
+                $sql
             );
         } catch (\Exception $e) {
             return [];
