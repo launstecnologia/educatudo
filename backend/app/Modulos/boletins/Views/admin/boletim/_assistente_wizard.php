@@ -487,7 +487,7 @@ $boletimWizardSteps = [
 .bw-linha-cols:empty::before { content: 'Arraste eventos da esquerda para cá'; color: #94a3b8; font-size: 11px; font-weight: 600; }
 .bw-linha-topo { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .bw-linha-grip { cursor: grab; opacity: 0.55; letter-spacing: -1px; font-size: 13px; line-height: 1; padding: 2px 2px 2px 0; color: #3730a3; touch-action: none; user-select: none; }
-.bw-linha-rotulo { font-size: 12px; font-weight: 700; color: #312e81; line-height: 1.2; outline: none; border-radius: 0.35rem; padding: 2px 6px; min-width: 3rem; flex: 0 0 auto; white-space: nowrap; cursor: text; }
+.bw-linha-rotulo { font-size: 12px; font-weight: 700; color: #312e81; line-height: 1.2; outline: none; border-radius: 0.35rem; padding: 2px 6px; min-width: 11rem; flex: 0 0 auto; white-space: nowrap; cursor: text; }
 .bw-linha-caixa.confirmado .bw-linha-rotulo { color: #166534; }
 .bw-linha-rotulo:hover, .bw-linha-rotulo:focus { background: #eef2ff; box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.35); }
 .bw-linha-ok { margin-left: 2px; flex-shrink: 0; font-size: 11px; font-weight: 700; line-height: 1.2; padding: 3px 8px; border-radius: 999px; border: 1px solid #86efac; background: #fff; color: #15803d; cursor: pointer; transition: background .15s ease, color .15s ease, border-color .15s ease; }
@@ -1339,14 +1339,14 @@ $boletimWizardSteps = [
         function op(valor, label) { return { type: 'op', value: valor, label: label || valor }; }
         if (mediaVazia) {
             estado.formulas_blocos.media_bim = [
-                op('('), peca('prova_bim', 'Prova Bim'), op('+'), peca('jornada', 'Jornada do aluno'), op(')'), op('/', '÷'), { type: 'num', value: '2', label: '2' }
+                op('('), peca('prova_bim', 'Prova do ' + rotuloCampoPeriodoLc()), op('+'), peca('jornada', 'Jornada do aluno'), op(')'), op('/', '÷'), { type: 'num', value: '2', label: '2' }
             ];
         }
         if (finalVazia) {
             estado.formulas_blocos.media_final = [
                 { type: 'fn', value: 'max', label: 'maior (' },
-                peca('media_bim', 'Média Bim'), op(','), op('('),
-                peca('media_bim', 'Média Bim'), op('+'), peca('enac', 'ENAC'),
+                peca('media_bim', 'Média do ' + rotuloCampoPeriodoLc()), op(','), op('('),
+                peca('media_bim', 'Média do ' + rotuloCampoPeriodoLc()), op('+'), peca('enac', 'ENAC'),
                 op(')'), op('/', '÷'), { type: 'num', value: '2', label: '2' }, op(')')
             ];
         }
@@ -2511,11 +2511,11 @@ $boletimWizardSteps = [
     }
 
     function pecaLabel(key) {
+        if (key === 'media_bim') return 'Média do ' + rotuloCampoPeriodoLc();
+        if (key === 'prova_bim') return 'Prova do ' + rotuloCampoPeriodoLc();
         var nomes = {
             media_sem: 'Média Sem',
-            media_bim: 'Média Bim',
             media_final: 'Resultado Final',
-            prova_bim: 'Prova Bim',
             trab: 'Trab',
             part: 'Part',
             rec: 'Rec'
@@ -3792,7 +3792,7 @@ $boletimWizardSteps = [
     function nomeBlocoCalc(codigo) {
         if (codigo === 'media_final' && !tituloColuna(codigo)) return 'Resultado Final';
         if (tituloColuna(codigo)) return tituloColuna(codigo);
-        if (codigo === 'media_bim') return 'Média Bim';
+        if (codigo === 'media_bim') return 'Média do ' + rotuloCampoPeriodoLc();
         if (codigo === 'media_sem') return 'Média Sem';
         return pecaLabel(codigo);
     }
@@ -5077,7 +5077,7 @@ $boletimWizardSteps = [
             estado.formulas_blocos[codigo] = [];
         }
         if (!estado.nomes_blocos[codigo]) {
-            estado.nomes_blocos[codigo] = codigo === 'media_bim' ? 'Média Bim'
+            estado.nomes_blocos[codigo] = codigo === 'media_bim' ? ('Média do ' + rotuloCampoPeriodoLc())
                 : (codigo === 'media_final' ? 'Resultado Final' : 'Nova média');
         }
         if (!estado.escalas_blocos || typeof estado.escalas_blocos !== 'object') estado.escalas_blocos = {};
@@ -6456,14 +6456,14 @@ $boletimWizardSteps = [
             if (k === 'semanal') return;
             var cod = pecaCodigoQuadro(k);
             if (colunaOculta(cod)) return;
-            var nome = k === 'bimestral' ? 'Prova Bim' : pecaNomeQuadro(k);
+            var nome = k === 'bimestral' ? ('Prova do ' + rotuloCampoPeriodoLc()) : pecaNomeQuadro(k);
             outras.push({ codigo: cod, nome: nome, layout_type: k === 'recuperacao' ? 'rec' : 'media', source_type: 'provas_sistema' });
             colunas.push({ codigo: cod, nome: nome, tipo: 'peca', travada: false });
             if (k !== 'recuperacao') partesMedia.push(cod);
         });
         if (pecas.indexOf('bimestral') < 0 && pecas.length === 0) {
-            outras.push({ codigo: 'prova_bim', nome: 'Prova Bim', layout_type: 'media', source_type: 'provas_sistema' });
-            colunas.push({ codigo: 'prova_bim', nome: 'Prova Bim', tipo: 'peca', travada: false });
+            outras.push({ codigo: 'prova_bim', nome: 'Prova do ' + rotuloCampoPeriodoLc(), layout_type: 'media', source_type: 'provas_sistema' });
+            colunas.push({ codigo: 'prova_bim', nome: 'Prova do ' + rotuloCampoPeriodoLc(), tipo: 'peca', travada: false });
             partesMedia.push('prova_bim');
         }
         if (!colunaOculta('media_bim')) {
@@ -7356,6 +7356,31 @@ $boletimWizardSteps = [
         return null;
     }
 
+    function extrairConteudoParenJs(src, openIdx) {
+        return extrairConteudoFuncaoJs(src, openIdx);
+    }
+
+    function htmlSeriesIdentidade() {
+        var series = catalogo.series || [];
+        if (!series.length) return '';
+        var marcadas = {};
+        (estado.series_ids || []).forEach(function (id) { marcadas[Number(id)] = true; });
+        var html = '<div><p class="text-sm font-medium text-gray-700">Séries deste boletim</p>';
+        html += '<p class="text-xs text-gray-500 mt-0.5">Marque a série. Sem isso a geração não libera o boletim da turma.</p>';
+        html += '<div class="mt-2 flex flex-wrap gap-2">';
+        series.forEach(function (s) {
+            var id = Number(s && s.id || 0);
+            if (!id) return;
+            var nome = s.nome || ('Série #' + id);
+            if (s.curso_nome) nome += ' · ' + s.curso_nome;
+            html += '<label class="inline-flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-800">'
+                + '<input type="checkbox" class="bw-serie" name="series_ids[]" value="' + id + '"' + (marcadas[id] ? ' checked' : '') + '>'
+                + esc(nome) + '</label>';
+        });
+        html += '</div></div>';
+        return html;
+    }
+
     function gruposMediaLancadoJs(conteudo) {
         var gruposBrutos = [];
         var depth = 0;
@@ -7707,6 +7732,64 @@ $boletimWizardSteps = [
         return out;
     }
 
+    function omitirAusentesMaxMinJs(src, notas) {
+        var guard = 0;
+        var adiados = [];
+        while (guard++ < 40) {
+            var re = /\bmax\s*\(/ig;
+            var achados = [];
+            var m;
+            while ((m = re.exec(src))) {
+                achados.push({ fn: 'max', index: m.index, len: m[0].length });
+            }
+            if (!achados.length) break;
+            var ultimo = achados[achados.length - 1];
+            var open = ultimo.index + ultimo.len - 1;
+            var parsed = extrairConteudoFuncaoJs(src, open);
+            if (!parsed) break;
+            var partes = [];
+            var atual = '';
+            var depth = 0;
+            var i;
+            for (i = 0; i < parsed.conteudo.length; i++) {
+                var c = parsed.conteudo.charAt(i);
+                if (c === '(') depth++;
+                else if (c === ')') depth = Math.max(0, depth - 1);
+                if (c === ',' && depth === 0) { partes.push(atual); atual = ''; continue; }
+                atual += c;
+            }
+            partes.push(atual);
+            var faltou = false;
+            var mantidos = [];
+            var funcoesNota = { max: 1, min: 1, chamada: 1, substituta: 1, composicao: 1, media_lancado: 1, media_ponderada: 1, se: 1, if: 1 };
+            partes.forEach(function (parte) {
+                parte = String(parte || '').trim();
+                if (!parte) return;
+                var refs = parte.match(/\b[A-Za-z_][A-Za-z0-9_]*\b/g) || [];
+                var ausente = false;
+                refs.forEach(function (nome) {
+                    if (funcoesNota[String(nome).toLowerCase()]) return;
+                    if (notaFormulaGrupo(notas, nome) == null) ausente = true;
+                });
+                if (ausente) {
+                    faltou = true;
+                    return;
+                }
+                mantidos.push(parte);
+            });
+            if (!faltou) {
+                var marca = '§fn' + adiados.length + '§';
+                adiados.push({ marca: marca, fn: ultimo.fn });
+                src = src.slice(0, ultimo.index) + marca + '(' + parsed.conteudo + ')' + src.slice(parsed.close + 1);
+                continue;
+            }
+            var subst = mantidos.length === 0 ? '__sem_nota' : (mantidos.length === 1 ? mantidos[0] : ultimo.fn + '(' + mantidos.join(',') + ')');
+            src = src.slice(0, ultimo.index) + subst + src.slice(parsed.close + 1);
+        }
+        adiados.forEach(function (item) { src = src.split(item.marca).join(item.fn); });
+        return src;
+    }
+
     function avaliarExpressaoGrupo(exp, notas) {
         var src = String(exp || '').trim();
         if (!src) return null;
@@ -7735,13 +7818,16 @@ $boletimWizardSteps = [
             src = expandirComposicaoJs(src, notas);
             if (src == null) return null;
         }
+        src = omitirAusentesMaxMinJs(src, notas);
+        var faltouNota = false;
         src = src.replace(/[A-Za-z_][A-Za-z0-9_]*/g, function (nome) {
             var baixo = nome.toLowerCase();
             if (baixo === 'max' || baixo === 'min' || baixo === 'chamada' || baixo === 'substituta' || baixo === 'composicao' || baixo === 'media_lancado' || baixo === 'media_ponderada' || baixo === 'se' || baixo === 'if') return baixo;
             var v = notaFormulaGrupo(notas, nome);
-            if (v == null || !isFinite(v)) return '0';
+            if (v == null || !isFinite(v)) { faltouNota = true; return '0'; }
             return String(v);
         });
+        if (faltouNota) return null;
         if (!/^[\d\s+\-*/().,]+$/.test(src.replace(/\b(?:max|min|chamada|substituta|composicao|media_lancado|media_ponderada|se|if)\b/g, ''))) return null;
         src = src.replace(/\bmax\b/g, 'Math.max').replace(/\bmin\b/g, 'Math.min');
         try {
@@ -9860,6 +9946,28 @@ $boletimWizardSteps = [
         return html;
     }
 
+    function proximaChaveClone(nomeOrigem, opcoes) {
+        var n = String(nomeOrigem || '');
+        var atual = 0;
+        if (/\bIV\b/.test(n)) atual = 4;
+        else if (/\bIII\b/.test(n)) atual = 3;
+        else if (/\bII\b/.test(n)) atual = 2;
+        else if (/\bI\b/.test(n)) atual = 1;
+        var prox = atual > 0 ? atual + 1 : 2;
+        if (prox > maxPeriodo()) prox = maxPeriodo();
+        var chave = 'p-' + prox;
+        opcoes = opcoes || [];
+        if (opcoes.length) {
+            var achou = opcoes.filter(function (o) { return o.chave === chave; })[0];
+            if (achou) return achou.chave;
+            var seguinte = opcoes.filter(function (o) {
+                return bimestreDaChavePeriodo(o.chave) === prox;
+            })[0];
+            if (seguinte) return seguinte.chave;
+        }
+        return chave;
+    }
+
     function abrirPainelClonarTitulo(linhaId) {
         linhaId = String(linhaId || '');
         if (!linhaId) return;
@@ -9873,11 +9981,7 @@ $boletimWizardSteps = [
             }
         });
         var opcoes = opcoesPeriodoClone();
-        var chavePadrao = 'p-2';
-        if (opcoes.length) {
-            var achou = opcoes.filter(function (o) { return o.chave === 'p-2'; })[0];
-            chavePadrao = achou ? achou.chave : opcoes[0].chave;
-        }
+        var chavePadrao = proximaChaveClone(nomeOrigem, opcoes);
         clonePainelLinhaId = linhaId;
         clonePainelChave = chavePadrao;
         clonePainelNome = sugestaoTituloClone(chavePadrao) || ('Cópia de ' + (nomeOrigem || 'período'));
@@ -12565,6 +12669,7 @@ $boletimWizardSteps = [
             } else {
                 html += '<div>' + htmlMinimaAprovacao() + '</div>';
             }
+            html += htmlSeriesIdentidade();
             // Boletim / Montar quadro: sem Quadro de Notas — fontes são Eventos Avaliativos por período.
             html += '</div>';
         }
@@ -12833,14 +12938,25 @@ $boletimWizardSteps = [
                     html += '<p class="text-xs text-gray-500">Nenhuma matéria neste boletim.</p>';
                 }
                 html += '</div></div>';
+                var temFilhosArea = (gl.materias_ids || []).length > 1;
+                if (temFilhosArea) {
+                    var modoUnicoArea = gl.modo === 'soma' ? 'soma' : 'media';
+                    gl.modo = modoUnicoArea;
+                    gl.modos = {};
+                    (estado.pecas || []).forEach(function (p) {
+                        if (p) gl.modos[p] = modoUnicoArea;
+                    });
+                }
                 html += '<div><span class="text-xs font-medium text-gray-600">Como juntar as notas dessas matérias</span>';
-                html += '<p class="text-xs text-gray-500 mt-0.5">Padrão das peças que não tiverem ajuste próprio.</p>';
+                html += '<p class="text-xs text-gray-500 mt-0.5">' + (temFilhosArea
+                    ? 'Uma escolha só, para todas as peças desta área.'
+                    : 'Padrão das peças que não tiverem ajuste próprio.') + '</p>';
                 html += '<div class="mt-1 flex flex-wrap gap-3 text-sm">';
                 html += '<label class="inline-flex items-center gap-1.5"><input type="radio" name="bw-grupo-modo" class="bw-grupo-modo" value="media"' + (gl.modo !== 'soma' ? ' checked' : '') + '> Média</label>';
                 html += '<label class="inline-flex items-center gap-1.5"><input type="radio" name="bw-grupo-modo" class="bw-grupo-modo" value="soma"' + (gl.modo === 'soma' ? ' checked' : '') + '> Soma</label>';
                 html += '</div></div>';
                 var pecasGrupo = (estado.pecas || []).map(function (p) { return String(p || ''); }).filter(function (p) { return p !== ''; });
-                if (pecasGrupo.length) {
+                if (pecasGrupo.length && !temFilhosArea) {
                     if (!gl.modos || typeof gl.modos !== 'object') gl.modos = {};
                     html += '<div class="border rounded-lg bg-white p-3 space-y-2">';
                     html += '<span class="text-xs font-medium text-gray-600">Ajuste por peça</span>';
@@ -13629,8 +13745,9 @@ $boletimWizardSteps = [
         });
     }
 
+    var passoScrollWizard = null;
+
     function renderAll() {
-        var scroll = capturarScroll();
         garantirEstado();
         if (ehBoletimComposto() && !ehVisaoImpressaoEditavel() && ['pecas', 'formula'].indexOf(estado.passo) >= 0) {
             estado.passo = 'identidade';
@@ -13641,12 +13758,20 @@ $boletimWizardSteps = [
         if (estado.modo === 'editar' && estado.origem === 'formulario' && estado.passo === 'inicio') {
             estado.passo = 'revisar';
         }
+        var mudouPasso = passoScrollWizard !== null && passoScrollWizard !== estado.passo;
+        var scroll = mudouPasso ? null : capturarScroll();
         renderSteps();
         renderBody();
         atualizarCabecalhoEvento();
-        aplicarScroll(scroll);
-        requestAnimationFrame(function () { aplicarScroll(scroll); });
-        setTimeout(function () { aplicarScroll(scroll); }, 0);
+        if (mudouPasso) {
+            if (bodyEl) bodyEl.scrollTop = 0;
+            window.scrollTo(0, 0);
+        } else {
+            aplicarScroll(scroll);
+            requestAnimationFrame(function () { aplicarScroll(scroll); });
+            setTimeout(function () { aplicarScroll(scroll); }, 0);
+        }
+        passoScrollWizard = estado.passo;
     }
 
     function agendarMontar() {
@@ -14026,7 +14151,7 @@ $boletimWizardSteps = [
                 estado.passo = 'identidade';
             }
             renderAll();
-            renderResumo(dadosIniciais.resumo, dadosIniciais.erros || []);
+            renderResumo(dadosIniciais.resumo, []);
             return;
         }
         var fd = new FormData();
@@ -14069,7 +14194,7 @@ $boletimWizardSteps = [
             if (j.disponivel_ia === false) disponivelIa = false;
             renderAll();
             if (!rascunhoChat) {
-                renderResumo(j.resumo, j.erros || []);
+                renderResumo(j.resumo, []);
             }
         }).catch(function () {
             renderResumo('Catálogo não carregou.', ['Recarregue a página e tente de novo.']);

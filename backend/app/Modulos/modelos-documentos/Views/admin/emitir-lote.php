@@ -2,6 +2,18 @@
 $esc = static fn ($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
 $modelos = is_array($modelos ?? null) ? $modelos : [];
 $turmas = is_array($turmas ?? null) ? $turmas : [];
+$anosTurma = [];
+foreach ($turmas as $turmaAno) {
+    $anoTurma = (int) ($turmaAno['ano_letivo'] ?? 0);
+    if ($anoTurma > 0) {
+        $anosTurma[$anoTurma] = $anoTurma;
+    }
+}
+krsort($anosTurma);
+$anoTurmaAtual = \App\Core\PeriodoLetivo::anoEmCurso();
+if (!isset($anosTurma[$anoTurmaAtual]) && $anosTurma !== []) {
+    $anoTurmaAtual = (int) array_key_first($anosTurma);
+}
 
 $page_header_title = 'Emitir em lote';
 $page_header_subtitle = 'Os campos do layout valem iguais para todos os alunos da turma.';
@@ -31,11 +43,19 @@ include __DIR__ . '/../../../../Views/admin/_partials/flash_message.php';
                 </select>
             </div>
             <div>
+                <label for="ano_turma" class="block text-sm font-medium text-gray-700 mb-2">Ano letivo</label>
+                <select id="ano_turma" class="w-full px-4 py-2 border border-gray-300 rounded-lg bg-white">
+                    <?php foreach ($anosTurma as $anoOpcao): ?>
+                    <option value="<?= (int) $anoOpcao ?>" <?= (int) $anoOpcao === (int) $anoTurmaAtual ? 'selected' : '' ?>><?= (int) $anoOpcao ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div>
                 <label for="turma_id" class="block text-sm font-medium text-gray-700 mb-2">Turma</label>
                 <select id="turma_id" name="turma_id" required class="w-full px-4 py-2 border border-gray-300 rounded-lg bg-white">
                     <option value="">Selecione</option>
                     <?php foreach ($turmas as $turma): ?>
-                    <option value="<?= (int) ($turma['id'] ?? 0) ?>"><?= $esc($turma['nome'] ?? '') ?></option>
+                    <option value="<?= (int) ($turma['id'] ?? 0) ?>" data-ano="<?= (int) ($turma['ano_letivo'] ?? 0) ?>"><?= $esc(($turma['nome'] ?? '') . (!empty($turma['ano_letivo']) ? ' · ' . $turma['ano_letivo'] : '')) ?></option>
                     <?php endforeach; ?>
                 </select>
             </div>
@@ -76,6 +96,20 @@ include __DIR__ . '/../../../../Views/admin/_partials/flash_message.php';
     }
     sel.addEventListener('change', mostrar);
     mostrar();
+    var anoSel = document.getElementById('ano_turma');
+    var turmaSel = document.getElementById('turma_id');
+    function filtrarTurmasDoAno() {
+        if (!anoSel || !turmaSel) return;
+        var ano = anoSel.value;
+        Array.prototype.forEach.call(turmaSel.options, function (opt) {
+            if (!opt.value) return;
+            var visivel = opt.getAttribute('data-ano') === ano;
+            opt.hidden = !visivel;
+            if (!visivel && opt.selected) turmaSel.value = '';
+        });
+    }
+    if (anoSel) anoSel.addEventListener('change', filtrarTurmasDoAno);
+    filtrarTurmasDoAno();
 })();
 </script>
 <?php endif; ?>

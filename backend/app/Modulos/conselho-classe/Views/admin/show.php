@@ -77,13 +77,13 @@ if ($periodo === '') {
     ?>
     <span class="text-sm text-gray-600"><?= (int) ($pendencias['total'] ?? 0) ?> pendência(s)</span>
     <?php if ((int) ($pendencias['diarios'] ?? 0) > 0): ?>
-        <span class="text-xs text-amber-700"><?= (int) $pendencias['diarios'] ?> diário(s) aberto(s)</span>
+        <a href="<?= URL ?>/admin/diario" class="text-xs text-amber-700 underline"><?= (int) $pendencias['diarios'] ?> diário(s) aberto(s)</a>
     <?php endif; ?>
     <?php if ((int) ($pendencias['notas'] ?? 0) > 0): ?>
-        <span class="text-xs text-amber-700"><?= (int) $pendencias['notas'] ?> aluno(s) sem nota</span>
+        <a href="<?= URL ?>/admin/fechamento?ano_letivo=<?= (int) ($sessao['ano_letivo'] ?? 0) ?>" class="text-xs text-amber-700 underline"><?= (int) $pendencias['notas'] ?> aluno(s) sem nota</a>
     <?php endif; ?>
     <?php if ((int) ($pendencias['frequencia'] ?? 0) > 0): ?>
-        <span class="text-xs text-amber-700"><?= (int) $pendencias['frequencia'] ?> com baixa frequência</span>
+        <a href="<?= URL ?>/admin/frequencia" class="text-xs text-amber-700 underline"><?= (int) $pendencias['frequencia'] ?> com baixa frequência</a>
     <?php endif; ?>
 </div>
 
@@ -130,7 +130,9 @@ if ($periodo === '') {
         </div>
         <?php endif; ?>
     </div>
-    <?php if ($fila === []): ?>
+    <?php if ($fila === [] && (int) ($pendencias['notas'] ?? 0) > 0): ?>
+    <p class="px-5 py-12 text-center text-gray-500">Nenhum boletim deste período foi encontrado para a turma. Gere em Acadêmico → Boletim → Modelos. Enquanto isso, <?= (int) $pendencias['notas'] ?> aluno(s) aparecem sem nota.</p>
+    <?php elseif ($fila === []): ?>
     <p class="px-5 py-12 text-center text-gray-500">Nenhum aluno ficou abaixo da média nem da frequência neste Conselho.</p>
     <?php else: ?>
     <?php foreach ($fila as $iFila => $linha):

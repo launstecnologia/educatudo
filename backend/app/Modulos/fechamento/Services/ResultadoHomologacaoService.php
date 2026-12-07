@@ -669,6 +669,7 @@ class ResultadoHomologacaoService
                 'media_antes_rec' => $mediaAntesItem,
                 'recuperacao' => $recItem,
                 'tem_nota' => $media !== null,
+                'periodo_intermediario' => $this->periodoNumerado((string) ($periodo['tipo'] ?? ''), (int) ($periodo['numero'] ?? 0)),
                 'frequencia_percentual' => $freq['percentual'],
                 'situacao_matricula' => $transferido ? 'transferido' : null,
                 'situacao_especial' => $esp,
@@ -703,6 +704,7 @@ class ResultadoHomologacaoService
         $avaliado = $this->motor->avaliar([
             'media' => $mediaGeral,
             'tem_nota' => $temNota,
+            'periodo_intermediario' => $this->periodoNumerado((string) ($periodo['tipo'] ?? ''), (int) ($periodo['numero'] ?? 0)),
             'frequencia_percentual' => $freq['percentual'],
             'situacao_matricula' => $transferido ? 'transferido' : null,
             'situacao_especial' => $especialGeral,
@@ -731,11 +733,15 @@ class ResultadoHomologacaoService
             $sitReprovado = null;
             $sitProcessual = null;
             $temRecPass = false;
+            $temSegue = false;
             foreach ($componentes as $comp) {
                 $cs = (string) ($comp['situacao'] ?? '');
                 if ($cs === 'reprovado_rendimento' || $cs === 'reprovado_frequencia') {
                     $sitReprovado = $cs;
                     break;
+                }
+                if ($cs === 'segue_periodo') {
+                    $temSegue = true;
                 }
                 if ($sitProcessual === null && !FechamentoGates::situacaoPermiteHomologar($cs)) {
                     $sitProcessual = $cs;
@@ -750,7 +756,10 @@ class ResultadoHomologacaoService
             } elseif ($sitProcessual !== null) {
                 $avaliado['situacao'] = $sitProcessual;
                 $avaliado['rotulo'] = $this->motor->rotuloSituacao($sitProcessual, $regra);
-            } elseif ($temRecPass && in_array((string) ($avaliado['situacao'] ?? ''), ['aprovado', 'recuperacao', 'exame_final', 'em_andamento'], true)) {
+            } elseif ($temSegue) {
+                $avaliado['situacao'] = 'segue_periodo';
+                $avaliado['rotulo'] = $this->motor->rotuloSituacao('segue_periodo', $regra);
+            } elseif ($temRecPass && in_array((string) ($avaliado['situacao'] ?? ''), ['aprovado', 'recuperacao', 'exame_final', 'em_andamento', 'segue_periodo'], true)) {
                 $avaliado['situacao'] = 'aprovado_recuperacao';
                 $avaliado['rotulo'] = $this->motor->rotuloSituacao('aprovado_recuperacao', $regra);
             }
@@ -951,9 +960,11 @@ class ResultadoHomologacaoService
         }
 
         $params = ['turma_id' => $turmaId, 'ano_regra' => $anoLetivo, 'ano_matricula' => $anoLetivo];
+        $periodoNumerado = $this->periodoNumerado($periodoTipo, $periodoNumero);
         $whereBim = '';
-        if ($periodoTipo === 'bimestre' && $periodoNumero >= 1 && $periodoNumero <= 4) {
-            $whereBim = ' AND r.bimestre = :bimestre';
+        if ($periodoNumerado) {
+            // O boletim anual (bimestre vazio) guarda todos os períodos no mesmo JSON.
+            $whereBim = ' AND (r.bimestre = :bimestre OR r.bimestre IS NULL OR r.bimestre = 0)';
             $params['bimestre'] = $periodoNumero;
         }
         $whereOficial = $this->sqlSoBoletimOficial();
@@ -980,11 +991,13 @@ class ResultadoHomologacaoService
         $vistosComp = [];
         $porAluno = [];
         $notaMinima = 6.0;
+        $minimaDoPeriodo = null;
+        $minimaAnual = null;
         $vistoCel = [];
         $vistoBim = [];
         $accAno = [];
         $snapshots = [];
-        $agregarAno = !($periodoTipo === 'bimestre' && $periodoNumero >= 1 && $periodoNumero <= 4);
+        $agregarAno = !$periodoNumerado;
         foreach ($rows as $row) {
             $nome = trim((string) ($row['materia_nome'] ?? ''));
             if ($nome === '' || in_array($nome, ['—', '-', '–', 'Sem componente'], true)) {
@@ -999,7 +1012,13 @@ class ResultadoHomologacaoService
                 ];
             }
             if (isset($row['nota_minima_aprovacao']) && is_numeric($row['nota_minima_aprovacao'])) {
-                $notaMinima = (float) $row['nota_minima_aprovacao'];
+                $bimDaLinha = (int) ($row['bimestre'] ?? 0);
+                $valorMinimo = (float) $row['nota_minima_aprovacao'];
+                if ($periodoNumerado && $bimDaLinha === $periodoNumero && $minimaDoPeriodo === null) {
+                    $minimaDoPeriodo = $valorMinimo;
+                } elseif ((!$periodoNumerado || $bimDaLinha < 1) && $minimaAnual === null) {
+                    $minimaAnual = $valorMinimo;
+                }
             }
             $alunoId = (int) $row['aluno_id'];
             $celKey = $alunoId . '|' . $chave;
@@ -1032,6 +1051,11 @@ class ResultadoHomologacaoService
                 $accAno[$celKey][] = $cel;
                 continue;
             }
+            $bimNumero = (int) ($row['bimestre'] ?? 0);
+            if ($bimNumero !== $periodoNumero) {
+                $this->guardarSnapshotAnual($snapshots, $row, $cel);
+                continue;
+            }
             if (isset($vistoCel[$celKey])) {
                 continue;
             }
@@ -1045,7 +1069,11 @@ class ResultadoHomologacaoService
             ];
         }
 
-        if ($agregarAno) {
+        $notaMinima = $minimaDoPeriodo ?? $minimaAnual ?? $notaMinima;
+
+        if ($periodoNumerado) {
+            $porAluno = $this->aplicarPeriodoDoSnapshot($porAluno, $snapshots, $anoLetivo, $periodoNumero);
+        } elseif ($agregarAno) {
             $porAluno = $this->agregarNotasAnuais($accAno, $notaMinima);
             // O painel pede só o resumo de todas as turmas. O demonstrativo Colag
             // é pesado e trava a lista; a ata e a turma pedem a média completa.
@@ -1124,6 +1152,59 @@ class ResultadoHomologacaoService
                 $externas
             );
             if ($lido['media'] === null && isset($porAluno[$alunoId][$chave]['media']) && is_numeric($porAluno[$alunoId][$chave]['media'])) {
+                continue;
+            }
+            $porAluno[$alunoId][$chave] = [
+                'nome' => (string) ($cel['nome'] ?? 'Componente'),
+                'materia_id' => $materiaId > 0 ? $materiaId : ($cel['materia_id'] ?? null),
+                'media' => $lido['media'],
+                'recuperacao' => $lido['recuperacao'],
+                'media_antes_rec' => $lido['recuperacao'] !== null ? $lido['media'] : null,
+                'memoria' => $lido['memoria'],
+            ];
+        }
+
+        return $porAluno;
+    }
+
+    /**
+     * No fechamento de um período, a média vem da coluna daquele período e da recuperação dele.
+     *
+     * @param array<int, array<string, array<string,mixed>>> $porAluno
+     * @param array<string, array<string,mixed>> $snapshots
+     * @return array<int, array<string, array<string,mixed>>>
+     */
+    private function aplicarPeriodoDoSnapshot(array $porAluno, array $snapshots, int $anoLetivo, int $periodoNumero): array
+    {
+        if ($snapshots === []) {
+            return $porAluno;
+        }
+        $vida = new VidaEscolarService();
+        $cache = [];
+        foreach ($snapshots as $item) {
+            $cel = is_array($item['cel'] ?? null) ? $item['cel'] : [];
+            $alunoId = (int) ($cel['aluno_id'] ?? 0);
+            $chave = (string) ($cel['chave'] ?? '');
+            $materiaId = (int) ($cel['materia_id'] ?? 0);
+            if ($alunoId <= 0 || $chave === '') {
+                continue;
+            }
+            if (isset($porAluno[$alunoId][$chave]['media']) && is_numeric($porAluno[$alunoId][$chave]['media'])) {
+                continue;
+            }
+            if (!isset($cache[$alunoId])) {
+                $cache[$alunoId] = $vida->notasExternasPorMateria($alunoId, $anoLetivo);
+            }
+            $externas = $materiaId > 0 && isset($cache[$alunoId][$materiaId]) && is_array($cache[$alunoId][$materiaId])
+                ? $cache[$alunoId][$materiaId]
+                : [];
+            $lido = LeituraCicloAnual::doPeriodo(
+                is_array($item['notas'] ?? null) ? $item['notas'] : [],
+                is_array($item['colunas'] ?? null) ? $item['colunas'] : [],
+                $periodoNumero,
+                $externas
+            );
+            if ($lido['media'] === null && $lido['recuperacao'] === null) {
                 continue;
             }
             $porAluno[$alunoId][$chave] = [
@@ -1450,7 +1531,35 @@ class ResultadoHomologacaoService
         $tipo = (string) ($periodo['tipo'] ?? 'ano');
         $numero = (int) ($periodo['numero'] ?? 0);
 
-        return !($tipo === 'bimestre' && $numero >= 1 && $numero <= 4);
+        return !$this->periodoNumerado($tipo, $numero);
+    }
+
+    /**
+     * Bimestre, trimestre ou semestre com número: fecha aquele período, não o ano.
+     */
+    private function periodoNumerado(string $tipo, int $numero): bool
+    {
+        if ($numero < 1) {
+            return false;
+        }
+        $tipo = strtolower(trim($tipo));
+
+        return match ($tipo) {
+            'bimestre' => $numero <= 4,
+            'trimestre' => $numero <= 3,
+            'semestre' => $numero <= 2,
+            default => false,
+        };
+    }
+
+    /**
+     * Notas do período para o Conselho e outras telas que não podem usar a média anual.
+     *
+     * @return array{componentes:list<array{id:?int,nome:string}>,por_aluno:array<int,array<string,array<string,mixed>>>,nota_minima:float}
+     */
+    public function notasPublicadasDoPeriodo(int $turmaId, int $anoLetivo, string $periodoTipo, int $periodoNumero): array
+    {
+        return $this->notasDoBoletim($turmaId, $anoLetivo, $periodoTipo, $periodoNumero);
     }
 
     /**

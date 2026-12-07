@@ -303,6 +303,23 @@ class Ocorrencia
         return $this->db->fetchAll($sql) ?: [];
     }
 
+    /**
+     * @return array<string, mixed>|null
+     */
+    public function buscarCategoriaPorNome(string $nome): ?array
+    {
+        $nome = trim($nome);
+        if ($nome === '' || !$this->tabelaExiste('ocorrencias_categorias')) {
+            return null;
+        }
+        $row = $this->db->fetch(
+            "SELECT id, nome FROM ocorrencias_categorias WHERE nome = :nome AND ativo = 1 LIMIT 1",
+            ['nome' => $nome]
+        );
+
+        return is_array($row) ? $row : null;
+    }
+
     public function categoriaExiste(int $id): bool
     {
         if ($id <= 0 || !$this->tabelaExiste('ocorrencias_categorias')) {

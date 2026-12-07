@@ -173,7 +173,7 @@ $btnCabecalho = 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border 
             <i class="fa-solid fa-clock-rotate-left text-xs" aria-hidden="true"></i>
             Log
         </button>
-        <button type="button" data-csp-click="openImportarDrawer"
+        <button type="button" id="importacao-notas-internas" data-csp-click="openImportarDrawer"
                 class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-emerald-300 bg-white text-gray-700 text-sm font-medium hover:bg-emerald-50">
             <i class="fa-solid fa-file-import text-emerald-600 text-xs" aria-hidden="true"></i>
             Importar planilha
@@ -1216,6 +1216,9 @@ if ($tipoFlash === 'error') {
         d.setAttribute('aria-hidden', 'false');
         document.body.style.overflow = 'hidden';
     };
+    if (window.location.hash === '#importacao-notas-internas') {
+        window.openImportarDrawer();
+    }
     window.closeImportarDrawer = function () {
         document.getElementById('importarDrawerBackdrop').classList.add('hidden');
         var d = document.getElementById('importarDrawer');

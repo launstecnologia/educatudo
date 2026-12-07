@@ -10,7 +10,7 @@ $csrf_token = $csrf_token ?? '';
     <div class="flex justify-between items-center">
         <div>
             <h2 class="text-2xl font-bold text-gray-900 mb-2">Iniciar Conselho de Classe</h2>
-            <p class="text-gray-600">Uma sessão por turma, ano letivo e bimestre. O Conselho consulta o boletim já gerado — não cria nota nova.</p>
+            <p class="text-gray-600">Uma sessão por turma, ano letivo e período. O Conselho consulta o boletim já gerado — não cria nota nova.</p>
         </div>
         <a href="<?= URL ?>/admin/conselhos" class="text-gray-600 hover:text-gray-900">← Voltar</a>
     </div>

@@ -70,10 +70,14 @@ class TeacherAdminController extends AdminBaseController
             $params
         );
 
-        $turmas = $this->db->fetchAll("SELECT id, nome FROM turmas ORDER BY nome ASC");
+        $turmas = $this->db->fetchAll("SELECT id, nome, ano_letivo FROM turmas ORDER BY ano_letivo DESC, nome ASC");
         $turmasMap = [];
         foreach ($turmas as $turma) {
-            $turmasMap[(string) $turma['id']] = $turma['nome'];
+            $rotuloTurma = (string) $turma['nome'];
+            if (!empty($turma['ano_letivo'])) {
+                $rotuloTurma .= ' · ' . (int) $turma['ano_letivo'];
+            }
+            $turmasMap[(string) $turma['id']] = $rotuloTurma;
         }
 
         $teacherModel = new Teacher();
@@ -91,7 +95,7 @@ class TeacherAdminController extends AdminBaseController
             'turmas_map' => $turmasMap,
             'materias_disponiveis' => $teacherModel->getSubjectsForForm(),
             'materias_por_id' => $materiasPorId,
-            'turmas_disponiveis' => $this->db->fetchAll("SELECT * FROM turmas WHERE ativo = 1 ORDER BY nome ASC"),
+            'turmas_disponiveis' => $this->db->fetchAll("SELECT * FROM turmas WHERE ativo = 1 ORDER BY ano_letivo DESC, nome ASC"),
             'user' => $this->auth->getUser(),
             'current_page' => 'teachers',
             'csrf_token' => $this->generateCsrfToken(),
@@ -360,7 +364,7 @@ class TeacherAdminController extends AdminBaseController
             
             $senhaTemporaria = \App\Helpers\SenhaTemporaria::gerar();
 
-            $teacherModel->create([
+            $professorId = (int) $teacherModel->create([
                 'nome' => $nome,
                 'email' => $email,
                 'senha' => $senhaTemporaria,
@@ -374,11 +378,41 @@ class TeacherAdminController extends AdminBaseController
                 'success' => true,
                 'message' => 'Professor cadastrado. Anote a senha temporária; ela não será mostrada de novo.',
                 'senha_temporaria' => $senhaTemporaria,
+                'professor_id' => $professorId,
             ]);
             
         } catch (\Exception $e) {
             $this->json(['error' => $e->getMessage()], 400);
         }
+    }
+
+    public function gerarSenhaTemporaria($id)
+    {
+        $corpo = json_decode((string) file_get_contents('php://input'), true);
+        $token = is_array($corpo) ? (string) ($corpo['_token'] ?? '') : '';
+        if ($token === '') {
+            $token = (string) ($_POST['_token'] ?? '');
+        }
+        if (!$this->verifyCsrfToken($token)) {
+            $this->json(['error' => 'Token inválido'], 400);
+            return;
+        }
+
+        $professorId = (int) $id;
+        $teacherModel = new Teacher();
+        $professor = $teacherModel->findById($professorId);
+        if (!$professor) {
+            $this->json(['error' => 'Professor não encontrado'], 404);
+            return;
+        }
+
+        $senha = \App\Helpers\SenhaTemporaria::gerar();
+        $teacherModel->definirSenha($professorId, $senha);
+        $this->json([
+            'success' => true,
+            'senha_temporaria' => $senha,
+            'professor_id' => $professorId,
+        ]);
     }
 
     public function dadosProfessor($id)
@@ -399,7 +433,7 @@ class TeacherAdminController extends AdminBaseController
                 'email' => $professor['email'],
                 'ativo' => (bool) $professor['ativo'],
                 'pagante' => (bool) ($professor['pagante'] ?? 1),
-                'materias_array' => json_decode($professor['materias'] ?? '[]', true) ?: [],
+                'materias_array' => $this->nomesDasMaterias($professor['materias'] ?? '[]'),
                 'turmas_array' => array_map('intval', json_decode($professor['turmas'] ?? '[]', true) ?: []),
                 'created_at' => $professor['created_at'],
                 'updated_at' => $professor['updated_at'],
@@ -421,6 +455,13 @@ class TeacherAdminController extends AdminBaseController
             $confirmarSenha = trim($_POST['confirmar_senha'] ?? '');
             $materias = $_POST['materias'] ?? [];
             $turmas = $_POST['turmas'] ?? [];
+            if ($materias === [] && (string) ($_POST['materias_carregadas'] ?? '') !== '1') {
+                $professorGuardado = (new Teacher())->findById($id);
+                $guardadas = json_decode($professorGuardado['materias'] ?? '[]', true);
+                if (is_array($guardadas) && $guardadas !== []) {
+                    $materias = $guardadas;
+                }
+            }
             $ativo = isset($_POST['ativo']) ? 1 : 0;
             $pagante = isset($_POST['pagante']) ? 1 : 0;
             
@@ -592,6 +633,59 @@ class TeacherAdminController extends AdminBaseController
     {
         // Redireciona para a rota nova
         $this->redirect('/admin/jornadas');
+    }
+
+    /**
+     * A tela marca a matéria pelo nome. Importações antigas gravaram o id.
+     *
+     * @param mixed $bruto
+     * @return list<string>
+     */
+    private function nomesDasMaterias($bruto): array
+    {
+        $lista = is_array($bruto) ? $bruto : (json_decode((string) $bruto, true) ?: []);
+        if (!is_array($lista)) {
+            return [];
+        }
+        $nomes = [];
+        $ids = [];
+        foreach ($lista as $item) {
+            if (is_array($item)) {
+                $nome = trim((string) ($item['nome'] ?? ''));
+                if ($nome !== '') {
+                    $nomes[] = $nome;
+                } elseif ((int) ($item['id'] ?? 0) > 0) {
+                    $ids[] = (int) $item['id'];
+                }
+                continue;
+            }
+            if (is_numeric($item) && (int) $item > 0) {
+                $ids[] = (int) $item;
+            } elseif (is_string($item) && trim($item) !== '') {
+                $nomes[] = trim($item);
+            }
+        }
+        if ($ids !== []) {
+            $params = [];
+            $marcas = [];
+            foreach (array_values(array_unique($ids)) as $i => $id) {
+                $chave = 'id' . $i;
+                $marcas[] = ':' . $chave;
+                $params[$chave] = $id;
+            }
+            $rows = \App\Core\Database::getInstance()->fetchAll(
+                'SELECT nome FROM materias WHERE id IN (' . implode(',', $marcas) . ')',
+                $params
+            ) ?: [];
+            foreach ($rows as $row) {
+                $nome = trim((string) ($row['nome'] ?? ''));
+                if ($nome !== '') {
+                    $nomes[] = $nome;
+                }
+            }
+        }
+
+        return array_values(array_unique($nomes));
     }
 }
 }

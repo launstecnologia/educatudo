@@ -974,7 +974,7 @@ class ModeloDocumentoService
      *
      * @param list<array<string,mixed>> $linhas
      */
-    public static function htmlQuadroDeLinhasBimestrais(array $linhas): string
+    public static function htmlQuadroDeLinhasBimestrais(array $linhas, int $quantidade = 4, string $rotulo = 'Bimestre', string $prefixo = 'b'): string
     {
         $fmt = static function (mixed $v): string {
             if ($v === null || $v === '') {
@@ -1006,9 +1006,11 @@ class ModeloDocumentoService
                     $faltas = '—';
                 }
             }
+            $quantidade = max(1, min(4, $quantidade));
+            $prefixo = in_array($prefixo, ['b', 't', 's'], true) ? $prefixo : 'b';
             $celulas = [];
-            for ($b = 1; $b <= 4; $b++) {
-                $celulas[] = ['nota' => $fmt($row['b' . $b] ?? null), 'falta' => '—'];
+            for ($b = 1; $b <= $quantidade; $b++) {
+                $celulas[] = ['nota' => $fmt($row[$prefixo . $b] ?? $row['b' . $b] ?? null), 'falta' => '—'];
             }
             $celulas[] = [
                 'nota' => $fmt($row['media_final'] ?? $row['media'] ?? null),
@@ -1017,8 +1019,14 @@ class ModeloDocumentoService
             $montadas[] = ['componente' => $nome, 'celulas' => $celulas];
         }
 
+        $cabecalhos = [];
+        for ($b = 1; $b <= $quantidade; $b++) {
+            $cabecalhos[] = $b . 'º ' . $rotulo;
+        }
+        $cabecalhos[] = 'FINAL';
+
         return self::htmlQuadroNotas(
-            ['1º Bimestre', '2º Bimestre', '3º Bimestre', '4º Bimestre', 'FINAL'],
+            $cabecalhos,
             $montadas
         );
     }
@@ -2531,6 +2539,24 @@ class ModeloDocumentoService
         return $row ?: null;
     }
 
+    private function rodapeDeclaracao(string $codigo, string $rodape): string
+    {
+        if (trim($rodape) !== '' || !str_starts_with($codigo, 'declaracao_')) {
+            return $rodape;
+        }
+
+        return '<div class="fecho">{{cidade_data}}.</div>'
+            . '<table class="assinaturas" width="100%" style="width:100%;border-collapse:collapse;margin-top:28px;">'
+            . '<tr>'
+            . '<td style="width:50%;text-align:center;vertical-align:bottom;padding:18px 12px 0;">'
+            . '<p style="border-top:1px solid #111;width:85%;margin:0 auto 4px;padding-top:4px;">{{secretario_nome}}</p>'
+            . '<p style="margin:0;font-size:11px;">Secretaria</p></td>'
+            . '<td style="width:50%;text-align:center;vertical-align:bottom;padding:18px 12px 0;">'
+            . '<p style="border-top:1px solid #111;width:85%;margin:0 auto 4px;padding-top:4px;">{{diretor_nome}}</p>'
+            . '<p style="margin:0;font-size:11px;">Direção</p></td>'
+            . '</tr></table>';
+    }
+
     public function salvar(array $data, ?int $id = null, ?array $user = null): int
     {
         if (!$this->schemaReady()) {
@@ -2543,6 +2569,9 @@ class ModeloDocumentoService
         if ($codigo === '' || $nome === '' || $corpo === '') {
             throw new \InvalidArgumentException('Código, nome e corpo são obrigatórios.');
         }
+        if (strcasecmp($nome, 'Novo modelo') === 0 || strcasecmp($nome, 'Novo modelo de documento') === 0) {
+            throw new \InvalidArgumentException('Dê um nome ao modelo. "Novo modelo" não identifica o documento.');
+        }
 
         $orientacao = (($data['orientacao'] ?? '') === 'paisagem') ? 'paisagem' : 'retrato';
         $payload = [
@@ -2551,7 +2580,7 @@ class ModeloDocumentoService
             'descricao' => trim((string) ($data['descricao'] ?? '')) ?: null,
             'cabecalho_html' => (string) ($data['cabecalho_html'] ?? ''),
             'corpo_html' => $corpo,
-            'rodape_html' => (string) ($data['rodape_html'] ?? ''),
+            'rodape_html' => $this->rodapeDeclaracao($codigo, (string) ($data['rodape_html'] ?? '')),
             'ativo' => !empty($data['ativo']) ? 1 : 0,
             'atualizado_por' => $user['id'] ?? null,
             'orientacao' => $orientacao,
@@ -3485,7 +3514,7 @@ HTML;
 
         $alunoNome = \App\Helpers\StudentFormHelper::nomeOficialLinha($aluno);
         $alunoNomeCivil = \App\Helpers\StudentFormHelper::nomeCivil($aluno);
-        $alunoCpf = trim((string) ($aluno['cpf'] ?? ''));
+        $alunoCpf = \App\Helpers\StudentFormHelper::formatCpfDisplay((string) ($aluno['cpf'] ?? ''));
         $alunoRg = trim((string) ($aluno['rg'] ?? $aluno['documento_rg'] ?? ''));
         $pickAluno = static function (array $arr, array $keys): string {
             foreach ($keys as $k) {
@@ -3619,7 +3648,7 @@ HTML;
             '_foto_aluno_ref' => (string) ($aluno['foto_url'] ?? ''),
             'aluno_foto_html' => '',
             'aluno_nome_civil' => $esc($alunoNomeCivil !== '' ? $alunoNomeCivil : '—'),
-            'aluno_cpf' => $esc($alunoCpf !== '' ? $alunoCpf : '—'),
+            'aluno_cpf' => $esc($alunoCpf),
             'aluno_rg' => $esc($alunoRg !== '' ? $alunoRg : '—'),
             'aluno_cpf_frase' => $alunoCpf !== '' ? ', inscrito(a) no CPF sob o nº ' . $esc($alunoCpf) : '',
             'aluno_data_nasc' => $alunoNasc,
@@ -3943,6 +3972,23 @@ HTML;
             },
             $html
         );
+
+        return $this->omitirCpfVazio($html);
+    }
+
+    /**
+     * Declaração sem CPF não imprime o rótulo seguido de traço.
+     */
+    private function omitirCpfVazio(string $html): string
+    {
+        $vazio = '(?:—|-|–|&mdash;|&#8212;|&ndash;)?';
+        $html = preg_replace(
+            '/<tr>\s*<td[^>]*>\s*CPF(?:\/CIN)?\s*<\/td>\s*<td[^>]*>\s*' . $vazio . '\s*<\/td>\s*<\/tr>/iu',
+            '',
+            $html
+        ) ?? $html;
+        $html = preg_replace('/CPF\/CIN:\s*(?:—|-|–|&mdash;|&#8212;|&ndash;)(?=\s|<)/iu', '', $html) ?? $html;
+        $html = preg_replace('/CPF\/CIN:\s*(?=<)/iu', '', $html) ?? $html;
 
         return $html;
     }

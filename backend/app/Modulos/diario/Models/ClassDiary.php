@@ -641,6 +641,10 @@ class ClassDiary
                 $fim = $janela['fim'];
             }
         }
+        $inicioDiario = $this->inicioDiarioTurma($turmaId);
+        if ($inicioDiario !== null && $inicio < $inicioDiario) {
+            $inicio = $inicioDiario;
+        }
         if ($somenteVencidas) {
             $hoje = date('Y-m-d');
             if ($fim > $hoje) {
@@ -1450,6 +1454,33 @@ class ClassDiary
             $fim = sprintf('%04d-12-31', $ano);
         }
         return ['inicio' => $inicio, 'fim' => $fim];
+    }
+
+    /**
+     * Data a partir da qual a turma usa diário eletrônico (migration turmas.inicio_diario).
+     */
+    private function inicioDiarioTurma(int $turmaId): ?string
+    {
+        if ($turmaId <= 0 || !$this->colunaExiste('turmas', 'inicio_diario')) {
+            return null;
+        }
+        try {
+            $row = $this->db->fetch(
+                'SELECT inicio_diario FROM turmas WHERE id = :id LIMIT 1',
+                ['id' => $turmaId]
+            );
+        } catch (Throwable $e) {
+            return null;
+        }
+        if (!$row) {
+            return null;
+        }
+        $data = trim((string) ($row['inicio_diario'] ?? ''));
+        if ($data === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $data)) {
+            return null;
+        }
+
+        return $data;
     }
 
     private function datasNaoLetivas(string $inicio, string $fim, int $turmaId = 0): array

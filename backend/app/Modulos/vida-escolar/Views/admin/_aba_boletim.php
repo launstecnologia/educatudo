@@ -634,7 +634,7 @@ $rotuloAbaFicha = static function (array $f): array {
                             <th class="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase" colspan="<?= count($faixaLayout['colunas']) ?>"><?= $esc($faixaLayout['nome'] ?? '') ?></th>
                         <?php endforeach; ?>
                         <?php if ($mostrarMediaFinalColagLayout): ?>
-                            <th class="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase" rowspan="2" title="Média dos bimestres">Média</th>
+                            <th class="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase" rowspan="2" title="Média dos <?= $esc($rotuloPeriodoCampo) ?>s">Média</th>
                             <th class="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase" rowspan="2" title="Recuperação final">Rec</th>
                             <th class="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase" rowspan="2" title="Resultado final com a recuperação">Resultado final</th>
                             <th class="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase" rowspan="2" title="6,5 ou mais no resultado final">Aprovado</th>
@@ -800,7 +800,10 @@ $rotuloAbaFicha = static function (array $f): array {
                                     <input type="hidden" form="<?= $esc($formId) ?>" name="nota" value="<?= $c['nota'] !== null && $c['nota'] !== '' ? $esc(number_format((float) $c['nota'], 1, ',', '')) : '' ?>">
                                     <?php endif; ?>
                                     <?php else: ?>
-                                    <?= ($faltasPeriodo[$periodoCol] ?? null) === null ? '—' : (int) $faltasPeriodo[$periodoCol] ?>
+                                    <?php
+                                    $faltaExibir = $faltasPeriodo[$periodoCol] ?? null;
+                                    echo $faltaExibir === null ? '—' : (int) $faltaExibir;
+                                    ?>
                                     <?php endif; ?>
                                 <?php elseif ($peca === 'situacao' && $periodoCol > 0): ?>
                                     <?= $txtSituacao($mediasPeriodo[$periodoCol] ?? null, $layoutMinima) ?>
@@ -810,6 +813,11 @@ $rotuloAbaFicha = static function (array $f): array {
                                     <?= $finalFaltas === null ? '—' : (int) $finalFaltas ?>
                                 <?php elseif ($peca === 'situacao' && $periodoCol === 0): ?>
                                     <?= $txtSituacao($finalMedia, $layoutMinima) ?>
+                                <?php elseif ($peca === 'rec' && $periodoCol >= 60): ?>
+                                    <?php
+                                    $notaRec = (is_array($c) && $c['nota'] !== null && $c['nota'] !== '') ? (float) $c['nota'] : null;
+                                    echo $notaRec === null ? '—' : $esc(number_format($notaRec, 1, ',', ''));
+                                    ?>
                                 <?php else: ?>
                                     —
                                 <?php endif; ?>
@@ -873,7 +881,7 @@ $rotuloAbaFicha = static function (array $f): array {
                             <th class="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase" colspan="2"><?= $esc($periodos[$p] ?? $p) ?></th>
                         <?php endforeach; ?>
                         <?php if ($mostrarMediaFinalColag): ?>
-                            <th class="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase" rowspan="2" title="Média dos bimestres">Média</th>
+                            <th class="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase" rowspan="2" title="Média dos <?= $esc($rotuloPeriodoCampo) ?>s">Média</th>
                             <th class="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase" rowspan="2" title="Recuperação final">Rec</th>
                             <th class="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase" rowspan="2" title="Resultado final com a recuperação">Resultado final</th>
                             <th class="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase" rowspan="2" title="6,5 ou mais no resultado final">Aprovado</th>

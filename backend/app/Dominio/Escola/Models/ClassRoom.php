@@ -310,6 +310,12 @@ class ClassRoom
             $sets[] = 'observacoes = :observacoes';
             $params['observacoes'] = $raw !== '' ? $raw : null;
         }
+        if (array_key_exists('inicio_diario', $data) && $this->temColunaTurma('inicio_diario')) {
+            $raw = trim((string) ($data['inicio_diario'] ?? ''));
+            $valida = $raw !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $raw) === 1;
+            $sets[] = 'inicio_diario = :inicio_diario';
+            $params['inicio_diario'] = $valida ? $raw : null;
+        }
         if ($sets === []) {
             return;
         }
@@ -352,10 +358,15 @@ class ClassRoom
     /**
      * Verifica se nome da turma já existe
      */
-    public function nameExists($nome, $excludeId = null)
+    public function nameExists($nome, $excludeId = null, $anoLetivo = null)
     {
         $sql = "SELECT id FROM turmas WHERE nome = :nome";
         $params = ['nome' => $nome];
+
+        if ($anoLetivo !== null && $anoLetivo !== '') {
+            $sql .= " AND ano_letivo = :ano_letivo";
+            $params['ano_letivo'] = $anoLetivo;
+        }
         
         if ($excludeId) {
             $sql .= " AND id != :exclude_id";

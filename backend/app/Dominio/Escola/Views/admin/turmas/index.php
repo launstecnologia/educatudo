@@ -619,6 +619,12 @@ $page_header_actions = ob_get_clean();
                         <span class="ml-2 text-sm text-gray-700">Turma ativa</span>
                     </label>
                     <div>
+                        <label for="tu_inicio_diario" class="block text-sm font-medium text-gray-700 mb-1">Início do diário</label>
+                        <input type="date" id="tu_inicio_diario" name="inicio_diario"
+                               class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500">
+                        <p class="mt-1 text-xs text-gray-500">Aulas anteriores a esta data não entram como pendência de chamada. Vazio usa o ano letivo inteiro.</p>
+                    </div>
+                    <div>
                         <label for="tu_observacoes" class="block text-sm font-medium text-gray-700 mb-1">Observações</label>
                         <textarea id="tu_observacoes" name="observacoes" rows="3"
                                   class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500"></textarea>
@@ -760,6 +766,8 @@ function openTurmaDrawer(id) {
             document.getElementById('tu_turno').value = item.turno || '';
             document.getElementById('tu_sala_padrao_id').value = item.sala_padrao_id || '';
             document.getElementById('tu_observacoes').value = item.observacoes || '';
+            var inicioDiario = document.getElementById('tu_inicio_diario');
+            if (inicioDiario) inicioDiario.value = (item.inicio_diario || '').toString().slice(0, 10);
 
             if (cursoNovoSel) {
                 var anoLetivoInput = document.getElementById('tu_ano_letivo_id');

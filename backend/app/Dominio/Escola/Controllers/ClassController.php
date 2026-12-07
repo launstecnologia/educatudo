@@ -208,6 +208,7 @@ class ClassController extends BaseController
                 'turno' => $turma['turno'] ?? '',
                 'sala_padrao_id' => $turma['sala_padrao_id'] ?? null,
                 'observacoes' => $turma['observacoes'] ?? '',
+                'inicio_diario' => !empty($turma['inicio_diario']) ? substr((string) $turma['inicio_diario'], 0, 10) : '',
                 'vagas' => $turma['vagas'] ?? null,
                 'ativo' => (int) ($turma['ativo'] ?? 0),
             ],
@@ -255,8 +256,8 @@ class ClassController extends BaseController
                 if (empty($nome)) {
                     throw new \Exception('Nome da turma é obrigatório');
                 }
-                if ($this->turmaModel->nameExists($nome)) {
-                    throw new \Exception('Nome da turma já cadastrado');
+                if ($this->turmaModel->nameExists($nome, null, $anoLetivo)) {
+                    throw new \Exception('Nome da turma já cadastrado neste ano letivo');
                 }
                 $this->validarMatrizDaSerie($matrizCurricularId, $serieId);
                 $this->turmaModel->create([
@@ -271,6 +272,7 @@ class ClassController extends BaseController
                     'turno' => $turno,
                     'sala_padrao_id' => $salaPadraoId,
                     'observacoes' => $observacoes,
+                    'inicio_diario' => $this->inicioDiarioDoPost(),
                     'vagas' => $this->vagasDoPost(),
                 ]);
                 $this->json(['success' => true, 'message' => 'Turma cadastrada com sucesso']);
@@ -296,8 +298,8 @@ class ClassController extends BaseController
             if (empty($serie)) {
                 throw new \Exception('Curso/Série é obrigatório');
             }
-            if ($this->turmaModel->nameExists($nome)) {
-                throw new \Exception('Nome da turma já cadastrado');
+            if ($this->turmaModel->nameExists($nome, null, $anoLetivo)) {
+                throw new \Exception('Nome da turma já cadastrado neste ano letivo');
             }
 
             $this->turmaModel->create([
@@ -309,6 +311,7 @@ class ClassController extends BaseController
                 'turno' => $turno,
                 'sala_padrao_id' => $salaPadraoId,
                 'observacoes' => $observacoes,
+                'inicio_diario' => $this->inicioDiarioDoPost(),
                 'vagas' => $this->vagasDoPost(),
             ]);
 
@@ -347,8 +350,8 @@ class ClassController extends BaseController
             if (!$this->turmaModel->exists($id)) {
                 throw new \Exception('Turma não encontrada');
             }
-            if ($this->turmaModel->nameExists($nome, $id)) {
-                throw new \Exception('Nome da turma já cadastrado');
+            if ($this->turmaModel->nameExists($nome, $id, $anoLetivo)) {
+                throw new \Exception('Nome da turma já cadastrado neste ano letivo');
             }
 
             // Fluxo nova estrutura (tabela curso)
@@ -380,6 +383,7 @@ class ClassController extends BaseController
                     'turno' => $turno,
                     'sala_padrao_id' => $salaPadraoId,
                     'observacoes' => $observacoes,
+                    'inicio_diario' => $this->inicioDiarioDoPost(),
                     'vagas' => $this->vagasDoPost(),
                 ]);
                 $this->json(['success' => true, 'message' => 'Turma atualizada com sucesso']);
@@ -414,6 +418,7 @@ class ClassController extends BaseController
                 'turno' => $turno,
                 'sala_padrao_id' => $salaPadraoId,
                 'observacoes' => $observacoes,
+                'inicio_diario' => $this->inicioDiarioDoPost(),
                 'vagas' => $this->vagasDoPost(),
             ]);
 
@@ -431,6 +436,17 @@ class ClassController extends BaseController
     {
         $params = $this->getRequestBodyParams();
         return $params['_token'] ?? '';
+    }
+
+    private function inicioDiarioDoPost(): ?string
+    {
+        $raw = trim((string) ($_POST['inicio_diario'] ?? ''));
+        if ($raw === '' || preg_match('/^\d{4}-\d{2}-\d{2}$/', $raw) !== 1) {
+            return null;
+        }
+        $dt = \DateTime::createFromFormat('Y-m-d', $raw);
+
+        return ($dt && $dt->format('Y-m-d') === $raw) ? $raw : null;
     }
 
     private function vagasDoPost(): ?int
@@ -631,8 +647,8 @@ class ClassController extends BaseController
         $hasMatricula = $this->turmaModel->supportsMatricula();
         $turmaResolver = new \App\Services\AlunoTurmaResolver();
         $alunos = $this->alunosVisiveisNaTurma($turmaResolver, $turmaId);
-        
-        $turma['total_alunos'] = count($alunos);
+
+        $turma['total_alunos'] = $this->turmaModel->countStudents($turmaId);
 
         $vagasResumo = null;
         $filaEspera = [];

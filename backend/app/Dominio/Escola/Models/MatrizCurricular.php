@@ -269,12 +269,23 @@ class MatrizCurricular
                     $porId[$materiaId] = [
                         'id' => $materiaId,
                         'nome' => $nome,
+                        'codigo' => trim((string) ($componente['materia_codigo'] ?? '')),
                     ];
                 }
             }
         }
 
         $saida = array_values($porId);
+        $contagem = [];
+        foreach ($saida as $item) {
+            $contagem[$item['nome']] = ($contagem[$item['nome']] ?? 0) + 1;
+        }
+        foreach ($saida as &$item) {
+            if (($contagem[$item['nome']] ?? 0) > 1 && $item['codigo'] !== '') {
+                $item['nome'] .= ' (' . $item['codigo'] . ')';
+            }
+        }
+        unset($item);
         usort($saida, static function (array $a, array $b): int {
             return strcmp($a['nome'], $b['nome']);
         });

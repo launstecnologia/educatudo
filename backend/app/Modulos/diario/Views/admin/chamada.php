@@ -88,7 +88,7 @@ $eventoAtual = (int) ($aula['evento_bloco_id'] ?? 0);
                 <button type="button" data-csp-click="marcarTodosPresentes" class="px-3 py-2 text-sm border border-green-300 text-green-800 rounded-lg hover:bg-green-50">Marcar todos presentes</button>
             </div>
             <?php if (empty($alunos)): ?>
-                <p class="p-6 text-gray-500">Nenhum aluno ativo encontrado nesta turma.</p>
+                <p class="p-6 text-gray-500">Nenhum aluno com matrícula ativa nesta turma neste ano letivo. Se a lista deveria ter gente, confira se a matrícula foi feita no ano da turma.</p>
             <?php else: ?>
                 <div class="overflow-x-auto">
                     <table class="min-w-full divide-y divide-gray-200">

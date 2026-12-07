@@ -178,6 +178,43 @@ class PeriodoLetivo
     }
 
     /**
+     * Ano em que a escola está agora: o que contém a data de hoje,
+     * ou o maior ano ativo que não passa do calendário.
+     */
+    public static function anoEmCurso(): int
+    {
+        $hoje = date('Y-m-d');
+        $anoHoje = (int) date('Y');
+        try {
+            $db = Database::getInstance();
+            $row = $db->fetch(
+                'SELECT ano FROM ano_letivo
+                 WHERE ativo = 1 AND data_inicio IS NOT NULL AND data_fim IS NOT NULL
+                   AND data_inicio <= :hoje AND data_fim >= :hoje2
+                 ORDER BY ano DESC LIMIT 1',
+                ['hoje' => $hoje, 'hoje2' => $hoje]
+            );
+            if ($row && (int) ($row['ano'] ?? 0) > 0) {
+                return (int) $row['ano'];
+            }
+            $row = $db->fetch(
+                'SELECT ano FROM ano_letivo
+                 WHERE ativo = 1 AND ano <= :ano
+                   AND (data_inicio IS NULL OR data_inicio <= :hoje)
+                 ORDER BY ano DESC LIMIT 1',
+                ['ano' => $anoHoje, 'hoje' => $hoje]
+            );
+            if ($row && (int) ($row['ano'] ?? 0) > 0) {
+                return (int) $row['ano'];
+            }
+        } catch (\Throwable $e) {
+            return $anoHoje;
+        }
+
+        return $anoHoje;
+    }
+
+    /**
      * @return array<int, array<string,mixed>>
      */
     public static function mapaPorAno(): array

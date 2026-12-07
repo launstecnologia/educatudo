@@ -138,6 +138,47 @@ class AlunoTurmaResolver
 
         if ($this->supportsMatricula()) {
             $orderBy = $this->sqlOrdemNomeAluno();
+            $anoLetivoId = $this->resolverAnoLetivoIdParaTurma($turmaId);
+            if ($anoLetivoId > 0) {
+                $rows = $this->db->fetchAll(
+                    "SELECT DISTINCT a.*,
+                            CASE WHEN a.turma_id = :tid_principal THEN 'principal' ELSE 'matriculado' END AS vinculo_tipo
+                     FROM alunos a
+                     INNER JOIN matricula m ON m.aluno_id = a.id
+                        AND m.turma_id = :tid_mat
+                        AND m.status = 'ativa'
+                        AND m.data_saida IS NULL
+                        AND m.ano_letivo_id = :ano_letivo_id
+                     ORDER BY {$orderBy}",
+                    [
+                        'tid_principal' => $turmaId,
+                        'tid_mat' => $turmaId,
+                        'ano_letivo_id' => $anoLetivoId,
+                    ]
+                ) ?: [];
+                $legado = $this->db->fetchAll(
+                    "SELECT a.*, 'principal' AS vinculo_tipo
+                     FROM alunos a
+                     WHERE a.turma_id = :tid
+                       AND a.ativo = 1
+                       AND NOT EXISTS (
+                           SELECT 1 FROM matricula m WHERE m.aluno_id = a.id
+                       )
+                     ORDER BY {$orderBy}",
+                    ['tid' => $turmaId]
+                ) ?: [];
+                $porId = [];
+                foreach (array_merge($rows, $legado) as $aluno) {
+                    $aid = (int) ($aluno['id'] ?? 0);
+                    if ($aid > 0) {
+                        $porId[$aid] = $aluno;
+                    }
+                }
+                $rows = array_values($porId);
+
+                return $this->enriquecerAlunosParaListagem($rows);
+            }
+
             $rows = $this->db->fetchAll(
                 "SELECT DISTINCT a.*,
                         CASE WHEN a.turma_id = :tid_principal THEN 'principal' ELSE 'matriculado' END AS vinculo_tipo
@@ -207,6 +248,31 @@ class AlunoTurmaResolver
         }
 
         if ($this->supportsMatricula()) {
+            $anoLetivoId = $this->resolverAnoLetivoIdParaTurma($turmaId);
+            if ($anoLetivoId > 0) {
+                $result = $this->db->fetch(
+                    "SELECT COUNT(DISTINCT aluno_id) AS total FROM (
+                        SELECT m.aluno_id FROM matricula m
+                        WHERE m.turma_id = :id_mat
+                          AND m.status = 'ativa'
+                          AND m.data_saida IS NULL
+                          AND m.ano_letivo_id = :ano_letivo_id
+                        UNION
+                        SELECT a.id AS aluno_id FROM alunos a
+                        WHERE a.turma_id = :id_aluno
+                          AND a.ativo = 1
+                          AND NOT EXISTS (SELECT 1 FROM matricula m2 WHERE m2.aluno_id = a.id)
+                    ) x",
+                    [
+                        'id_mat' => $turmaId,
+                        'ano_letivo_id' => $anoLetivoId,
+                        'id_aluno' => $turmaId,
+                    ]
+                );
+
+                return (int) ($result['total'] ?? 0);
+            }
+
             $result = $this->db->fetch(
                 "SELECT COUNT(DISTINCT aluno_id) AS total FROM (
                     SELECT a.id AS aluno_id FROM alunos a WHERE a.turma_id = :id1

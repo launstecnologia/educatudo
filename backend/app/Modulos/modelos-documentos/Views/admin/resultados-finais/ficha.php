@@ -21,6 +21,18 @@ $qs = http_build_query([
     'periodo_numero' => $periodoNumero,
 ]);
 $homologado = !empty($payload['_homologado']) || (($payload['status'] ?? '') === 'homologado');
+$infoPeriodo = \App\Core\PeriodoLetivo::doAno($anoLetivo);
+$qtdPeriodos = max(1, (int) ($infoPeriodo['quantidade'] ?? 4));
+$prefixoNota = match ((string) ($infoPeriodo['tipo'] ?? 'bimestre')) {
+    'trimestre' => 't',
+    'semestre' => 's',
+    default => 'b',
+};
+$rotuloPeriodo = (string) ($infoPeriodo['rotulo_campo'] ?? 'período');
+$rotuloSituacao = (string) ($avaliado['rotulo'] ?? $payload['rotulo'] ?? '—');
+if (!$homologado && preg_match('/reprov/i', $rotuloSituacao)) {
+    $rotuloSituacao = 'Cursando';
+}
 $esc = static fn ($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
 $fmtNota = static function ($v): string {
     return is_numeric($v) ? number_format((float) $v, 1, ',', '.') : '—';
@@ -97,7 +109,7 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
     <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
         <div>
             <span class="text-gray-500">Situação</span>
-            <div class="font-medium"><?= $esc($avaliado['rotulo'] ?? $payload['rotulo'] ?? '—') ?></div>
+            <div class="font-medium"><?= $esc($rotuloSituacao) ?></div>
         </div>
         <div>
             <span class="text-gray-500">Frequência geral</span>
@@ -112,7 +124,7 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
 
 <div class="bg-white rounded-xl shadow-lg p-6 w-full mb-6">
     <h3 class="text-lg font-semibold text-gray-900 mb-1">Componentes curriculares</h3>
-    <p class="text-sm text-gray-500 mb-4">Notas dos 4 bimestres, recuperação, carga horária prevista/cumprida (aulas) e frequência por componente.</p>
+    <p class="text-sm text-gray-500 mb-4">Notas dos <?= (int) $qtdPeriodos ?> <?= $esc($rotuloPeriodo) ?>s, recuperação, carga horária prevista/cumprida (aulas) e frequência por componente.</p>
     <div class="overflow-x-auto">
         <table class="min-w-full divide-y divide-gray-200 text-sm">
             <thead class="bg-gray-50">
@@ -120,10 +132,9 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                     <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Componente</th>
                     <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">CH prev.</th>
                     <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">CH cump.</th>
-                    <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">1º</th>
-                    <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">2º</th>
-                    <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">3º</th>
-                    <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">4º</th>
+                    <?php for ($np = 1; $np <= $qtdPeriodos; $np++): ?>
+                    <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase"><?= $np ?>º</th>
+                    <?php endfor; ?>
                     <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Rec.</th>
                     <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Média</th>
                     <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Faltas</th>
@@ -133,7 +144,7 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
             </thead>
             <tbody class="divide-y divide-gray-100">
                 <?php if ($componentes === []): ?>
-                <tr><td colspan="12" class="px-4 py-8 text-center text-gray-500">Nenhum componente neste período.</td></tr>
+                <tr><td colspan="<?= 8 + $qtdPeriodos ?>" class="px-4 py-8 text-center text-gray-500">Nenhum componente neste período.</td></tr>
                 <?php else: foreach ($componentes as $c):
                     $freqComp = isset($c['frequencia_percentual']) && is_numeric($c['frequencia_percentual'])
                         ? number_format((float) $c['frequencia_percentual'], 1, ',', '.') . '%'
@@ -143,15 +154,16 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                     <td class="px-3 py-2 font-medium text-gray-900"><?= $esc($c['materia_nome'] ?? '') ?></td>
                     <td class="px-3 py-2"><?= $esc($c['carga_prevista'] ?? $c['carga_horaria'] ?? '—') ?></td>
                     <td class="px-3 py-2"><?= $esc($c['carga_cumprida'] ?? '—') ?></td>
-                    <td class="px-3 py-2"><?= $fmtNota($c['b1'] ?? null) ?></td>
-                    <td class="px-3 py-2"><?= $fmtNota($c['b2'] ?? null) ?></td>
-                    <td class="px-3 py-2"><?= $fmtNota($c['b3'] ?? null) ?></td>
-                    <td class="px-3 py-2"><?= $fmtNota($c['b4'] ?? null) ?></td>
+                    <?php for ($np = 1; $np <= $qtdPeriodos; $np++):
+                        $notaPeriodo = $c[$prefixoNota . $np] ?? $c['b' . $np] ?? null;
+                    ?>
+                    <td class="px-3 py-2"><?= $fmtNota($notaPeriodo) ?></td>
+                    <?php endfor; ?>
                     <td class="px-3 py-2"><?= $fmtNota($c['recuperacao'] ?? null) ?></td>
                     <td class="px-3 py-2 font-medium"><?= $fmtNota($c['media_final'] ?? $c['media'] ?? null) ?></td>
                     <td class="px-3 py-2"><?= $esc($c['faltas'] ?? '—') ?></td>
                     <td class="px-3 py-2"><?= $esc($freqComp) ?></td>
-                    <td class="px-3 py-2"><?= $esc($c['rotulo'] ?? '—') ?></td>
+                    <td class="px-3 py-2"><?= $esc((!$homologado && preg_match('/reprov/i', (string) ($c['rotulo'] ?? ''))) ? 'Cursando' : ($c['rotulo'] ?? '—')) ?></td>
                 </tr>
                 <?php endforeach; endif; ?>
             </tbody>

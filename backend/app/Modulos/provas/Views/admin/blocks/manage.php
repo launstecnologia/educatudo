@@ -6,6 +6,8 @@
 $modoLancamentoNota = !empty($modo_lancamento_nota);
 $lancamentoPorCoordenacao = $modoLancamentoNota && (($bloco['configuracao_nota'] ?? '') === 'coordenacao_calcula');
 $provaImpressa = (($bloco['formato_evento'] ?? '') === 'prova_impressa');
+$moduloProvaImpressaOn = \App\Core\LayoutHelper::isModuleEnabled('prova_impressa');
+$moduloLeitorGabaritoOn = \App\Core\LayoutHelper::isModuleEnabled('leitor_gabarito');
 $escolaConstroiImpressa = $provaImpressa && (($bloco['configuracao_nota'] ?? '') === 'coordenacao_calcula');
 $materiasImpressa = [];
 if ($escolaConstroiImpressa) {
@@ -164,6 +166,7 @@ $trilhaItens = \App\Helpers\TrilhaAdmin::montar(
             </a>
         <?php endif; ?>
         <?php if ($provaImpressa): ?>
+        <?php if ($moduloProvaImpressaOn): ?>
         <a href="<?= URL ?>/admin/provas/blocos/<?= (int) $bloco['id'] ?>/layout"
            class="<?= $btnCabecalhoGerenciar ?>"
            title="Ajustar cabeçalho, logo e páginas">
@@ -177,12 +180,6 @@ $trilhaItens = \App\Helpers\TrilhaAdmin::montar(
             <i class="fa-solid fa-qrcode text-emerald-600 text-xs" aria-hidden="true"></i>
             Baixar gabaritos
         </a>
-        <a href="<?= URL ?>/admin/leitor-gabarito/blocos/<?= (int) $bloco['id'] ?>"
-           class="<?= $btnCabecalhoGerenciar ?>"
-           title="Ler e lançar notas pelas folhas">
-            <i class="fa-solid fa-barcode text-indigo-600 text-xs" aria-hidden="true"></i>
-            Ler gabaritos
-        </a>
         <a href="<?= URL ?>/admin/provas/blocos/<?= (int) $bloco['id'] ?>/layout/imprimir"
            class="btn-primary-custom inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-semibold hover:opacity-90"
            target="_blank" rel="noopener"
@@ -190,6 +187,15 @@ $trilhaItens = \App\Helpers\TrilhaAdmin::montar(
             <i class="fa-solid fa-file-arrow-down text-xs" aria-hidden="true"></i>
             Baixar prova
         </a>
+        <?php endif; ?>
+        <?php if ($moduloLeitorGabaritoOn): ?>
+        <a href="<?= URL ?>/admin/leitor-gabarito/blocos/<?= (int) $bloco['id'] ?>"
+           class="<?= $btnCabecalhoGerenciar ?>"
+           title="Ler e lançar notas pelas folhas">
+            <i class="fa-solid fa-barcode text-indigo-600 text-xs" aria-hidden="true"></i>
+            Ler gabaritos
+        </a>
+        <?php endif; ?>
         <?php else: ?>
         <a href="<?= URL ?>/admin/provas/blocos/<?= (int) $bloco['id'] ?>/canceladas"
            class="<?= $btnCabecalhoGerenciar ?> <?= !empty($total_canceladas) ? 'ring-2 ring-amber-200' : '' ?>">
@@ -251,6 +257,7 @@ $trilhaItens = \App\Helpers\TrilhaAdmin::montar(
             </a>
         <?php endif; ?>
             <?php if ($provaImpressa): ?>
+            <?php if ($moduloProvaImpressaOn): ?>
             <a href="<?= URL ?>/admin/provas/blocos/<?= (int) $bloco['id'] ?>/layout/imprimir"
                class="btn-primary-custom inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold"
                target="_blank" rel="noopener">
@@ -262,14 +269,17 @@ $trilhaItens = \App\Helpers\TrilhaAdmin::montar(
                 <i class="fa-solid fa-qrcode text-emerald-600" aria-hidden="true"></i>
                 Baixar gabaritos
             </a>
-            <a href="<?= URL ?>/admin/leitor-gabarito/blocos/<?= (int) $bloco['id'] ?>" class="<?= $btnCabecalhoGerenciar ?>">
-                <i class="fa-solid fa-barcode text-indigo-600" aria-hidden="true"></i>
-                Ler gabaritos
-            </a>
             <a href="<?= URL ?>/admin/provas/blocos/<?= (int) $bloco['id'] ?>/layout" class="<?= $btnCabecalhoGerenciar ?>">
                 <i class="fa-solid fa-table-columns" aria-hidden="true"></i>
                 Layout
             </a>
+            <?php endif; ?>
+            <?php if ($moduloLeitorGabaritoOn): ?>
+            <a href="<?= URL ?>/admin/leitor-gabarito/blocos/<?= (int) $bloco['id'] ?>" class="<?= $btnCabecalhoGerenciar ?>">
+                <i class="fa-solid fa-barcode text-indigo-600" aria-hidden="true"></i>
+                Ler gabaritos
+            </a>
+            <?php endif; ?>
             <?php else: ?>
             <a href="<?= URL ?>/admin/provas/blocos/<?= (int) $bloco['id'] ?>/resultados-novos"
                class="btn-primary-custom inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold">
@@ -636,7 +646,7 @@ $statusMapLancamento = [
                         <a href="<?= htmlspecialchars($urlLancar) ?>"
                            class="btn-primary-custom inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-semibold hover:opacity-90">
                             <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>
-                            Lançar notas
+                            <?= !empty($lancamentoPorCoordenacao) ? 'Lançar notas' : 'Ver notas' ?>
                         </a>
                     </td>
                 </tr>

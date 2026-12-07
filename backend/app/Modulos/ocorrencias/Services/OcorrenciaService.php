@@ -222,6 +222,10 @@ class OcorrenciaService
         if ($nome === '') {
             return ['success' => false, 'error' => 'Informe o nome da categoria'];
         }
+        $jaExiste = $this->ocorrencia->buscarCategoriaPorNome($nome);
+        if ($jaExiste) {
+            return ['success' => false, 'error' => 'Já existe a categoria “' . (string) ($jaExiste['nome'] ?? $nome) . '”.'];
+        }
         if (!$this->ocorrencia->schemaEstendido()) {
             return ['success' => false, 'error' => 'Execute a migration de ocorrências antes de cadastrar categorias'];
         }

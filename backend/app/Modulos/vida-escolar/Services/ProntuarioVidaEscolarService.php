@@ -2519,7 +2519,34 @@ class ProntuarioVidaEscolarService
             return strnatcasecmp((string) ($a['aba_rotulo'] ?? ''), (string) ($b['aba_rotulo'] ?? ''));
         });
 
-        return $out;
+        return $this->manterFichasDoAnoDaMatricula($out, $alunoId);
+    }
+
+    /**
+     * A aba do boletim mostra só o ano da matrícula vigente.
+     * Outros anos continuam na trajetória.
+     *
+     * @param list<array<string,mixed>> $fichas
+     * @return list<array<string,mixed>>
+     */
+    private function manterFichasDoAnoDaMatricula(array $fichas, int $alunoId): array
+    {
+        if ($fichas === [] || $alunoId <= 0) {
+            return $fichas;
+        }
+        $matricula = $this->declaracoes->getMatriculaAtiva($alunoId);
+        $ano = (int) ($matricula['ano_letivo'] ?? 0);
+        if ($ano <= 0) {
+            return $fichas;
+        }
+        $doAno = [];
+        foreach ($fichas as $ficha) {
+            if (is_array($ficha) && (int) ($ficha['ano_letivo'] ?? 0) === $ano) {
+                $doAno[] = $ficha;
+            }
+        }
+
+        return $doAno !== [] ? $doAno : $fichas;
     }
 
     private function dataValida($valor): bool

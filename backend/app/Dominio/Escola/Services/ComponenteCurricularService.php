@@ -30,8 +30,10 @@ class ComponenteCurricularService
             return ['success' => false, 'error' => $erro];
         }
 
-        if ($this->componenteCurricular->nameExists($data['nome'])) {
-            return ['success' => false, 'error' => 'Componente Curricular já cadastrado'];
+        $mesmoNome = $this->componenteCurricular->buscarPorNome($data['nome']);
+        if ($mesmoNome) {
+            $codigo = trim((string) ($mesmoNome['codigo'] ?? ''));
+            return ['success' => false, 'error' => 'Este nome já é usado pelo componente' . ($codigo !== '' ? ' de código ' . $codigo : '') . '.'];
         }
 
         if ($this->componenteCurricular->codigoExists($data['codigo'])) {
@@ -63,8 +65,10 @@ class ComponenteCurricularService
             return ['success' => false, 'error' => $erro];
         }
 
-        if ($this->componenteCurricular->nameExists($data['nome'], $id)) {
-            return ['success' => false, 'error' => 'Componente Curricular já cadastrado'];
+        $mesmoNome = $this->componenteCurricular->buscarPorNome($data['nome'], $id);
+        if ($mesmoNome) {
+            $codigo = trim((string) ($mesmoNome['codigo'] ?? ''));
+            return ['success' => false, 'error' => 'Este nome já é usado pelo componente' . ($codigo !== '' ? ' de código ' . $codigo : '') . '.'];
         }
 
         if ($this->componenteCurricular->codigoExists($data['codigo'], $id)) {

@@ -229,6 +229,20 @@ if (!($schema_pronto ?? false)): ?>
 $flash_status = (string) ($flash_type ?? '');
 include \App\Core\ViewPaths::adminPartial('flash_message.php');
 ?>
+<div id="aviso-calendario" class="hidden mb-6 p-4 rounded-lg bg-green-100 text-green-800 border border-green-200"></div>
+<script>
+(function () {
+    var aviso = sessionStorage.getItem('calendario_evento_aviso');
+    if (!aviso) return;
+    sessionStorage.removeItem('calendario_evento_aviso');
+    var box = document.getElementById('aviso-calendario');
+    if (!box) return;
+    box.textContent = aviso;
+    box.classList.remove('hidden');
+})();
+</script>
+<?php
+?>
 
 <!-- Cartões de resumo -->
 <?php
@@ -536,7 +550,7 @@ $diasLetivosMeta = (int)($status['dias_meta'] ?? 200);
                     </div>
                     <div class="sm:col-span-2">
                         <label class="block text-sm font-medium text-gray-700 mb-1">Observação</label>
-                        <input type="text" name="observacao" value="<?= htmlspecialchars((string) ($config['observacao'] ?? '')) ?>" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500">
+                        <input type="text" name="observacao" id="calendario_observacao" value="<?= htmlspecialchars((string) ($config['observacao'] ?? '')) ?>" data-original="<?= htmlspecialchars((string) ($config['observacao'] ?? '')) ?>" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500">
                     </div>
                 </div>
             </section>
@@ -1351,6 +1365,8 @@ function restaurarFormularioCalendario() {
     if (situacao) situacao.classList.remove('hidden');
     var excluir = document.getElementById('btnExcluirCalendario');
     if (excluir) excluir.classList.remove('hidden');
+    var obsEl = document.getElementById('calendario_observacao');
+    if (obsEl) obsEl.value = obsEl.getAttribute('data-original') || '';
 }
 
 function openConfigDrawer() {
@@ -1373,6 +1389,8 @@ function openNovoCalendario() {
     var nomeEl = document.getElementById('calendario_nome');
     if (idEl) idEl.value = '';
     if (nomeEl) nomeEl.value = '';
+    var obsEl = document.getElementById('calendario_observacao');
+    if (obsEl) obsEl.value = '';
     document.querySelectorAll('.cal-curso, .cal-serie').forEach(function (el) {
         el.checked = false;
         el.disabled = false;
@@ -1828,6 +1846,7 @@ document.getElementById('evento-form').addEventListener('submit', function (e) {
         });
     }).then(function (json) {
         if (json && json.ok && json.redirect) {
+            if (json.mensagem) sessionStorage.setItem('calendario_evento_aviso', json.mensagem);
             window.location.href = json.redirect.indexOf('http') === 0 ? json.redirect : (baseUrl + json.redirect);
             return;
         }

@@ -476,6 +476,9 @@ class AIJobService
     {
 
         switch ($jobType) {
+            case 'educa_site_assistente':
+                return \App\Modulos\EducaSite\Services\AssistenteSiteService::gerar($payload);
+
             case 'gerar_exercicio':
                 $svc = new OpenAIService();
                 return $svc->gerarExerciciosJornadaIA(
@@ -506,11 +509,7 @@ class AIJobService
                 );
 
             case 'gerar_flashcards':
-                $svc = new \App\Services\FlashcardService();
-                return $svc->gerarFlashcardsIA(
-                    $payload['conteudo'],
-                    $payload['quantidade'] ?? 10
-                );
+                throw new \RuntimeException('Módulo FlashCard foi removido da plataforma.');
 
             // Correção de redação configurável (banca+critérios) — salva resultado no banco
             case 'corrigir_essay':
@@ -524,9 +523,8 @@ class AIJobService
             case 'gerar_exercicios_jornada':
                 return self::dispatchGerarExerciciosJornada($payload);
 
-            // Geração de flashcards — cria deck no banco e retorna deck_id
             case 'criar_flashcards':
-                return self::dispatchCriarFlashcards($payload);
+                throw new \RuntimeException('Módulo FlashCard foi removido da plataforma.');
 
             // Comparação de resumo do aluno com resumo oficial — salva análise no banco
             case 'comparar_resumo':
@@ -831,7 +829,7 @@ class AIJobService
             throw new \RuntimeException('A IA não conseguiu extrair aulas em formato esperado. Tente outra imagem ou cadastre manualmente.');
         }
 
-        return self::montarPreviewGradeHoraria($itens);
+        return self::montarPreviewGradeHoraria($itens, (int) ($payload['turma_id'] ?? 0));
     }
 
     private static function dispatchBoletimLerModelo(array $payload): array
@@ -1124,16 +1122,23 @@ class AIJobService
         return implode(', ', array_slice($valores, 0, -1)) . ' e ' . $valores[$total - 1];
     }
 
-    private static function montarPreviewGradeHoraria(array $itens): array
+    private static function montarPreviewGradeHoraria(array $itens, int $turmaForcada = 0): array
     {
         $db = \App\Core\Database::getInstance();
-        $turmasLista = $db->fetchAll("SELECT id, nome FROM turmas WHERE ativo = 1 ORDER BY nome") ?: [];
+        try {
+            $turmasLista = $db->fetchAll("SELECT id, nome, ano_letivo, matriz_curricular_id FROM turmas WHERE ativo = 1 ORDER BY ano_letivo DESC, nome") ?: [];
+        } catch (\Throwable $e) {
+            $turmasLista = $db->fetchAll("SELECT id, nome FROM turmas WHERE ativo = 1 ORDER BY nome") ?: [];
+        }
         $profLista = $db->fetchAll("SELECT id, nome FROM professores WHERE ativo = 1 ORDER BY nome") ?: [];
         $matLista = $db->fetchAll("SELECT id, nome FROM materias ORDER BY nome") ?: [];
 
         $turmasMap = [];
         foreach ($turmasLista as $t) {
-            $turmasMap[self::normalizarGradeBusca($t['nome'] ?? '')] = (int) ($t['id'] ?? 0);
+            $chave = self::normalizarGradeBusca($t['nome'] ?? '');
+            if ($chave !== '' && !isset($turmasMap[$chave])) {
+                $turmasMap[$chave] = (int) ($t['id'] ?? 0);
+            }
         }
         $profMap = [];
         foreach ($profLista as $p) {
@@ -1142,6 +1147,47 @@ class AIJobService
         $matMap = [];
         foreach ($matLista as $m) {
             $matMap[self::normalizarGradeBusca($m['nome'] ?? '')] = (int) ($m['id'] ?? 0);
+        }
+
+        $turmaDestino = null;
+        $materiasDaMatriz = [];
+        $aulasOficiais = [];
+        $donoOficial = [];
+        if ($turmaForcada > 0) {
+            foreach ($turmasLista as $t) {
+                if ((int) ($t['id'] ?? 0) === $turmaForcada) {
+                    $turmaDestino = $t;
+                    break;
+                }
+            }
+            $matrizId = (int) ($turmaDestino['matriz_curricular_id'] ?? 0);
+            if ($matrizId > 0) {
+                try {
+                    foreach ((new \App\Models\Education\MatrizCurricular())->getComponentesOficiais($matrizId) as $linha) {
+                        $mid = (int) ($linha['materia_id'] ?? 0);
+                        if ($mid <= 0) {
+                            continue;
+                        }
+                        $materiasDaMatriz[$mid] = true;
+                        $aulasOficiais[$mid] = [
+                            'nome' => (string) ($linha['materia_nome'] ?? 'Componente'),
+                            'aulas' => (int) ($linha['aulas_semana'] ?? 0),
+                        ];
+                        $donoOficial[$mid] = $mid;
+                        foreach ((array) ($linha['filhos'] ?? []) as $filho) {
+                            $fid = (int) ($filho['materia_id'] ?? 0);
+                            if ($fid > 0) {
+                                $materiasDaMatriz[$fid] = true;
+                                $donoOficial[$fid] = $mid;
+                            }
+                        }
+                    }
+                } catch (\Throwable $e) {
+                    $materiasDaMatriz = [];
+                    $aulasOficiais = [];
+                    $donoOficial = [];
+                }
+            }
         }
 
         $preview = [];
@@ -1167,12 +1213,39 @@ class AIJobService
             $periodoRaw = strtolower(trim((string) ($row['periodo'] ?? 'manha')));
             $periodo = in_array($periodoRaw, ['manha', 'tarde'], true) ? $periodoRaw : 'manha';
 
-            $turmaId = self::buscarMelhorMatchGrade(self::normalizarGradeBusca($turmaNome), $turmasMap);
+            $turmaId = $turmaDestino
+                ? (int) ($turmaDestino['id'] ?? 0)
+                : self::buscarMelhorMatchGrade(self::normalizarGradeBusca($turmaNome), $turmasMap);
+            if ($turmaDestino) {
+                $turmaNome = (string) ($turmaDestino['nome'] ?? $turmaNome);
+            }
             $professorId = self::buscarMelhorMatchGrade(self::normalizarGradeBusca($profNome), $profMap);
             $materiaId = self::buscarMelhorMatchGrade(self::normalizarGradeBusca($matNome), $matMap);
+            $motivoMatriz = '';
+            if ($materiasDaMatriz !== []) {
+                if ($materiaId && empty($materiasDaMatriz[$materiaId])) {
+                    $materiaId = null;
+                }
+                if (!$materiaId) {
+                    $alvo = self::normalizarGradeBusca($matNome);
+                    foreach ($matLista as $m) {
+                        $mid = (int) ($m['id'] ?? 0);
+                        if ($mid <= 0 || empty($materiasDaMatriz[$mid])) {
+                            continue;
+                        }
+                        if (self::normalizarGradeBusca($m['nome'] ?? '') === $alvo) {
+                            $materiaId = $mid;
+                            break;
+                        }
+                    }
+                }
+                if (!$materiaId && $matNome !== '') {
+                    $motivoMatriz = 'matéria fora da matriz desta turma';
+                }
+            }
             $podeInserir = $turmaId && $professorId && $materiaId;
-            $motivo = '';
-            if (!$podeInserir) {
+            $motivo = $motivoMatriz;
+            if (!$podeInserir && $motivo === '') {
                 $partes = [];
                 if (!$turmaId) {
                     $partes[] = 'turma';
@@ -1202,9 +1275,33 @@ class AIJobService
             ];
         }
 
+        $preview = self::marcarChoquesGrade($db, $preview);
+        $contagemAulas = [];
+        foreach ($preview as $itemPreview) {
+            $midPreview = (int) ($itemPreview['materia_id'] ?? 0);
+            if ($midPreview <= 0 || empty($itemPreview['pode_inserir']) || !isset($donoOficial[$midPreview])) {
+                continue;
+            }
+            $oficialId = (int) $donoOficial[$midPreview];
+            $contagemAulas[$oficialId] = ($contagemAulas[$oficialId] ?? 0) + 1;
+        }
+        $divergencias = [];
+        foreach ($aulasOficiais as $oficialId => $infoOficial) {
+            $esperadas = (int) ($infoOficial['aulas'] ?? 0);
+            if ($esperadas <= 0) {
+                continue;
+            }
+            $lidas = (int) ($contagemAulas[$oficialId] ?? 0);
+            if ($lidas !== $esperadas) {
+                $divergencias[] = (string) $infoOficial['nome'] . ': ' . $lidas . ' de ' . $esperadas . ' aulas';
+            }
+        }
+
         return [
             'success' => true,
             'itens' => $preview,
+            'divergencias' => $divergencias,
+            'materias_matriz' => array_map('intval', array_keys($materiasDaMatriz)),
             'dias_semana' => [
                 1 => 'Segunda-feira',
                 2 => 'Terça-feira',
@@ -1238,11 +1335,64 @@ class AIJobService
             return (int) $map[$valorNormalizado];
         }
         foreach ($map as $chave => $id) {
-            if ($chave !== '' && (strpos($chave, $valorNormalizado) !== false || strpos($valorNormalizado, $chave) !== false)) {
+            if ($chave === '') {
+                continue;
+            }
+            $menor = min(strlen($chave), strlen($valorNormalizado));
+            $maior = max(strlen($chave), strlen($valorNormalizado));
+            if ($maior === 0 || ($menor / $maior) < 0.75) {
+                continue;
+            }
+            if (strpos($chave, $valorNormalizado) !== false || strpos($valorNormalizado, $chave) !== false) {
                 return (int) $id;
             }
         }
         return null;
+    }
+
+    /**
+     * @param list<array<string,mixed>> $preview
+     * @return list<array<string,mixed>>
+     */
+    private static function marcarChoquesGrade($db, array $preview): array
+    {
+        $existentes = [];
+        try {
+            $rows = $db->fetchAll(
+                "SELECT turma_id, professor_id, dia_semana, TIME_FORMAT(horario_de, '%H:%i') AS horario_de FROM grade_horaria"
+            ) ?: [];
+            foreach ($rows as $row) {
+                $hora = (string) ($row['horario_de'] ?? '');
+                $existentes['t:' . (int) $row['turma_id'] . ':' . (int) $row['dia_semana'] . ':' . $hora] = true;
+                $existentes['p:' . (int) $row['professor_id'] . ':' . (int) $row['dia_semana'] . ':' . $hora] = true;
+            }
+        } catch (\Throwable $e) {
+            $existentes = [];
+        }
+        $vistos = [];
+        foreach ($preview as &$item) {
+            $turmaId = (int) ($item['turma_id'] ?? 0);
+            $professorId = (int) ($item['professor_id'] ?? 0);
+            if ($turmaId <= 0 || $professorId <= 0) {
+                continue;
+            }
+            $hora = substr((string) ($item['horario_de'] ?? ''), 0, 5);
+            $kTurma = 't:' . $turmaId . ':' . (int) $item['dia_semana'] . ':' . $hora;
+            $kProf = 'p:' . $professorId . ':' . (int) $item['dia_semana'] . ':' . $hora;
+            $jaExiste = isset($existentes[$kTurma]) || isset($existentes[$kProf]);
+            $naLista = isset($vistos[$kTurma]) || isset($vistos[$kProf]);
+            if ($jaExiste || $naLista) {
+                $item['pode_inserir'] = false;
+                $item['motivo'] = $jaExiste
+                    ? 'Choque com aula já cadastrada neste horário'
+                    : 'Choque de horário nesta importação';
+            }
+            $vistos[$kTurma] = true;
+            $vistos[$kProf] = true;
+        }
+        unset($item);
+
+        return $preview;
     }
 
     private static function normalizarHorarioGrade(string $valor): string
@@ -1404,40 +1554,6 @@ class AIJobService
         ];
     }
 
-    private static function dispatchCriarFlashcards(array $payload): array
-    {
-        $svc = new \App\Services\FlashcardService();
-
-        if (($payload['mode'] ?? 'topic') === 'content') {
-            $result = $svc->generateFromContent(
-                (int) $payload['user_id'],
-                $payload['content'],
-                $payload['grade']    ?? '',
-                (int) ($payload['quantity'] ?? 5)
-            );
-        } else {
-            $result = $svc->generate(
-                (int) $payload['user_id'],
-                $payload['topic']    ?? '',
-                $payload['grade']    ?? '',
-                (int) ($payload['quantity'] ?? 5)
-            );
-        }
-
-        if (empty($result['success'])) {
-            throw new \RuntimeException($result['message'] ?? 'Falha ao gerar flashcards.');
-        }
-
-        return ['deck_id' => (int) $result['deck_id']];
-    }
-
-    /**
-     * Motor único de geração de questão por IA. Roda o pipeline de agentes
-     * (Planejador → Gerador → Validador → RecursoVisual condicional) e
-     * devolve o formato canônico — quem chamou (Prova/Jornada/Exercício IA)
-     * é quem persiste na tabela final, cada schema é diferente demais pra
-     * unificar a persistência aqui.
-     */
     private static function dispatchGerarQuestaoIA(array $payload): array
     {
 

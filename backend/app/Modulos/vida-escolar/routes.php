@@ -44,4 +44,5 @@ $router->get('/admin/faltas/lancar/exportar-excel', 'Admin/SchoolAbsenceControll
 $router->post('/admin/faltas/criar', 'Admin/SchoolAbsenceController@criarEvento');
 $router->post('/admin/faltas/atualizar', 'Admin/SchoolAbsenceController@atualizarEvento');
 $router->post('/admin/faltas/salvar', 'Admin/SchoolAbsenceController@salvarLancamentos');
+$router->post('/admin/faltas/recalcular-diario', 'Admin/SchoolAbsenceController@recalcularDiarioEvento');
 $router->post('/admin/faltas/excluir', 'Admin/SchoolAbsenceController@excluirEvento');

@@ -399,16 +399,24 @@ class ComponenteCurricular
      */
     public function nameExists($nome, $excludeId = null)
     {
-        $sql = "SELECT id FROM materias WHERE nome = :nome";
-        $params = ['nome' => $nome];
+        return $this->buscarPorNome((string) $nome, $excludeId ? (int) $excludeId : null) !== null;
+    }
 
+    /**
+     * @return array<string, mixed>|null
+     */
+    public function buscarPorNome(string $nome, ?int $excludeId = null): ?array
+    {
+        $sql = "SELECT id, nome, codigo FROM materias WHERE nome = :nome";
+        $params = ['nome' => $nome];
         if ($excludeId) {
             $sql .= " AND id != :exclude_id";
-            $params['exclude_id'] = (int) $excludeId;
+            $params['exclude_id'] = $excludeId;
         }
+        $sql .= " LIMIT 1";
+        $row = $this->db->fetch($sql, $params);
 
-        $result = $this->db->fetch($sql, $params);
-        return $result !== false;
+        return is_array($row) ? $row : null;
     }
 
     /**

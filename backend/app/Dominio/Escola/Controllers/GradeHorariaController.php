@@ -148,7 +148,7 @@ class GradeHorariaController extends BaseController
         $filtros = $this->filtrosDaRequest();
 
         $turmas = $this->db->fetchAll(
-            "SELECT id, nome, serie, tipo_ensino FROM turmas WHERE ativo = 1 ORDER BY nome"
+            "SELECT id, nome, serie, tipo_ensino, ano_letivo FROM turmas WHERE ativo = 1 ORDER BY nome"
         ) ?: [];
         $professores = $this->professoresComMaterias();
         $materias = $this->materiasOperacionais();
@@ -223,7 +223,7 @@ class GradeHorariaController extends BaseController
     {
         $filtros = $this->filtrosDaRequest();
         $turmas = $this->db->fetchAll(
-            "SELECT id, nome, serie, tipo_ensino FROM turmas WHERE ativo = 1 ORDER BY nome"
+            "SELECT id, nome, serie, tipo_ensino, ano_letivo FROM turmas WHERE ativo = 1 ORDER BY nome"
         ) ?: [];
         $professores = $this->db->fetchAll("SELECT id, nome FROM professores WHERE ativo = 1 ORDER BY nome") ?: [];
         $materias = $this->materiasOperacionais();
@@ -257,7 +257,7 @@ class GradeHorariaController extends BaseController
         $filtros['dia'] = 0;
 
         $turmas = $this->db->fetchAll(
-            "SELECT id, nome, serie, tipo_ensino FROM turmas WHERE ativo = 1 ORDER BY nome"
+            "SELECT id, nome, serie, tipo_ensino, ano_letivo FROM turmas WHERE ativo = 1 ORDER BY nome"
         ) ?: [];
         $professores = $this->db->fetchAll("SELECT id, nome FROM professores WHERE ativo = 1 ORDER BY nome") ?: [];
         $materias = $this->materiasOperacionais();
@@ -531,6 +531,7 @@ class GradeHorariaController extends BaseController
 
             $user = $this->auth->getUser();
             $jobId = \App\Services\AIJobService::enqueue('grade_horaria_importar_imagem', [
+                'turma_id' => (int) ($_POST['turma_id'] ?? 0),
                 'arquivo' => [
                     'path' => $path,
                     'slug' => $slug,
@@ -588,6 +589,22 @@ class GradeHorariaController extends BaseController
                 continue;
             }
 
+            $choque = $this->db->fetch(
+                "SELECT id FROM grade_horaria
+                 WHERE dia_semana = :dia AND horario_de = :de
+                   AND (turma_id = :turma OR professor_id = :prof)
+                 LIMIT 1",
+                [
+                    'dia' => $dia_semana,
+                    'de' => $horario_de,
+                    'turma' => $turma_id,
+                    'prof' => $professor_id,
+                ]
+            );
+            if ($choque) {
+                continue;
+            }
+
             try {
                 $this->db->insert(
                     "INSERT INTO grade_horaria (dia_semana, horario_de, horario_ate, turma_id, professor_id, materia_id, periodo)
@@ -638,7 +655,15 @@ class GradeHorariaController extends BaseController
             return $filtros;
         }
 
-        $filtros['turma_id'] = $ids[0];
+        $anoCurso = \App\Core\PeriodoLetivo::anoEmCurso();
+        $preferida = 0;
+        foreach ($turmas as $turma) {
+            if ((int) ($turma['ano_letivo'] ?? 0) === $anoCurso && (int) ($turma['id'] ?? 0) > 0) {
+                $preferida = (int) $turma['id'];
+                break;
+            }
+        }
+        $filtros['turma_id'] = $preferida > 0 ? $preferida : $ids[0];
 
         return $filtros;
     }

@@ -109,6 +109,16 @@ include __DIR__ . '/../../../modelos-documentos/Views/admin/resultados-finais/_f
     </p>
 </div>
 <?php include __DIR__ . '/_drawer_consulta.php'; ?>
+<div id="fech-confirmar" class="hidden fixed inset-0 z-[10000] bg-slate-900/60 flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl shadow-xl px-6 py-5 max-w-md w-full" role="dialog" aria-modal="true" aria-labelledby="fech-confirmar-titulo">
+        <p id="fech-confirmar-titulo" class="text-base font-semibold text-gray-900">Homologar</p>
+        <p id="fech-confirmar-msg" class="text-sm text-gray-600 mt-2"></p>
+        <div class="mt-4 flex justify-end gap-2">
+            <button type="button" id="fech-confirmar-cancelar" class="px-4 py-2 border border-gray-300 rounded-lg text-sm text-gray-700">Cancelar</button>
+            <button type="button" id="fech-confirmar-ok" class="px-4 py-2 rounded-lg text-sm font-semibold bg-indigo-600 text-white">Homologar</button>
+        </div>
+    </div>
+</div>
 <div id="fech-homologar-overlay" class="hidden fixed inset-0 z-[9999] bg-slate-900/60 flex items-center justify-center p-4" aria-live="polite" aria-busy="true">
     <div class="bg-white rounded-xl shadow-xl px-6 py-5 max-w-sm w-full text-center">
         <i class="fa-solid fa-spinner fa-spin text-2xl text-indigo-600 mb-3" aria-hidden="true"></i>
@@ -121,19 +131,34 @@ window.fechIniciarHomologacao = function (form) {
     if (!form || form.dataset.fechEnviando === '1') {
         return false;
     }
-    var msg = form.dataset.confirmMsg || 'Homologar os alunos elegíveis?';
-    if (!window.confirm(msg)) {
+    if (form.dataset.fechConfirmado === '1') {
+        form.dataset.fechEnviando = '1';
+        var overlay = document.getElementById('fech-homologar-overlay');
+        if (overlay) {
+            overlay.classList.remove('hidden');
+        }
+        form.querySelectorAll('button[type="submit"]').forEach(function (btn) {
+            btn.disabled = true;
+        });
+        return true;
+    }
+    var caixa = document.getElementById('fech-confirmar');
+    var msgEl = document.getElementById('fech-confirmar-msg');
+    if (!caixa || !msgEl) {
         return false;
     }
-    form.dataset.fechEnviando = '1';
-    var overlay = document.getElementById('fech-homologar-overlay');
-    if (overlay) {
-        overlay.classList.remove('hidden');
-    }
-    form.querySelectorAll('button[type="submit"]').forEach(function (btn) {
-        btn.disabled = true;
-    });
-    return true;
+    msgEl.textContent = form.dataset.confirmMsg || 'Homologar os alunos elegíveis?';
+    caixa.classList.remove('hidden');
+    var cancelar = document.getElementById('fech-confirmar-cancelar');
+    var ok = document.getElementById('fech-confirmar-ok');
+    if (cancelar) cancelar.onclick = function () { caixa.classList.add('hidden'); };
+    if (ok) ok.onclick = function () {
+        caixa.classList.add('hidden');
+        form.dataset.fechConfirmado = '1';
+        if (typeof form.requestSubmit === 'function') form.requestSubmit();
+        else form.submit();
+    };
+    return false;
 };
 </script>
 <script>

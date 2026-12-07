@@ -410,9 +410,16 @@ if ($cidadeDataTxt === '') {
                             </thead>
                             <tbody>
                                 <?php foreach ($bloco['itens'] as $it): ?>
+                                    <?php
+                                    $nota = trim((string) ($it['resultado_valor'] ?? ''));
+                                    if (preg_match('/^-?\d+\.\d+$/', $nota)) {
+                                        $casas = strlen(explode('.', $nota)[1]);
+                                        $nota = number_format((float) $nota, $casas > 1 ? 1 : $casas, ',', '.');
+                                    }
+                                    ?>
                                     <tr>
                                         <td><?= $esc($it['componente'] ?? '') ?></td>
-                                        <td class="num"><?= $esc($it['resultado_valor'] ?? '—') ?></td>
+                                        <td class="num"><?= $esc($nota !== '' ? $nota : '—') ?></td>
                                         <td class="c"><?= isset($it['carga_horaria']) && $it['carga_horaria'] !== null && $it['carga_horaria'] !== ''
                                             ? (int) $it['carga_horaria'] . 'h' : '—' ?></td>
                                         <td class="c"><?= isset($it['frequencia_percentual']) && $it['frequencia_percentual'] !== null && $it['frequencia_percentual'] !== ''

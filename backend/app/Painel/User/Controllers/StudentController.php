@@ -14,7 +14,6 @@ use App\Core\LayoutHelper;
 use App\Core\Logger;
 use App\Services\MediaStorageService;
 use App\Models\Education\OnlineClass;
-use App\Modulos\GrupoSeb\Services\GrupoSebService;
 use App\Modulos\Provas\Services\ProvasPendentesAlunoService;
 use App\Dominio\Pessoas\Services\AlunoLimiteDiarioService;
 use App\Modulos\Mural\Services\MuralRecadoService;
@@ -584,70 +583,6 @@ if (!class_exists(__NAMESPACE__ . '\\StudentController', false)) {
         $onboardingCompletado = !empty($aluno['onboarding_completado']);
         $provasParaFazer = $this->listarProvasParaFazer($alunoId);
 
-        // Grupo Seb: dashboard enxuto (calendário escolar + aula do dia + mural)
-        if (GrupoSebService::estaAtivo()) {
-            $grupoSeb = new GrupoSebService($this->db);
-            $calendario = $grupoSeb->dadosCalendarioEscolar($turmaId);
-            $aulasDoDia = $grupoSeb->aulasDoDia($turmaId);
-            $muralSvcSeb = new MuralRecadoService($this->db);
-            $muralRecados = array_slice($muralSvcSeb->listarParaAluno($alunoId, $turmaId) ?: [], 0, 5);
-            $vistosMap = [];
-            if ($muralRecados !== []) {
-                $ids = array_values(array_filter(array_map(
-                    static fn($r) => (int) ($r['id'] ?? 0),
-                    $muralRecados
-                )));
-                if ($ids !== []) {
-                    $placeholders = [];
-                    $paramsVistos = ['aid' => $alunoId];
-                    foreach ($ids as $i => $rid) {
-                        $ph = 'rid' . $i;
-                        $placeholders[] = ':' . $ph;
-                        $paramsVistos[$ph] = $rid;
-                    }
-                    $vistosRows = $this->db->fetchAll(
-                        'SELECT mural_recado_id FROM mural_recados_vistos
-                         WHERE aluno_id = :aid AND mural_recado_id IN (' . implode(', ', $placeholders) . ')',
-                        $paramsVistos
-                    ) ?: [];
-                    foreach ($vistosRows as $vr) {
-                        $vistosMap[(int) ($vr['mural_recado_id'] ?? 0)] = true;
-                    }
-                }
-            }
-            foreach ($muralRecados as &$recadoSeb) {
-                $rid = (int) ($recadoSeb['id'] ?? 0);
-                $recadoSeb['ja_visto'] = $rid > 0 && !empty($vistosMap[$rid]);
-            }
-            unset($recadoSeb);
-            $muralNaoLidos = $muralSvcSeb->contarParaAluno($alunoId, $turmaId, true);
-
-            $this->viewWithLayout('student', 'student/grupo-seb/dashboard', [
-                'title' => 'Dashboard - EducaTudo',
-                'user' => $user,
-                'aluno' => $aluno,
-                'primary_color' => $primaryColor,
-                'current_page' => 'dashboard',
-                'csrf_token' => $this->generateCsrfToken(),
-                'turmas_cursos_select' => $turmasCursosSelect,
-                'aulas_do_dia' => $aulasDoDia,
-                'mural_recados' => $muralRecados,
-                'mural_recados_nao_lidos_count' => $muralNaoLidos,
-                'calendario_ano' => (int) ($calendario['ano'] ?? date('Y')),
-                'calendario_mes' => (int) ($calendario['mes'] ?? date('n')),
-                'calendario_eventos' => $calendario['eventos'] ?? [],
-                'calendario_tipo_labels' => $calendario['tipoLabels'] ?? [],
-                'calendario_tipo_bg' => $calendario['tipoBg'] ?? [],
-                'calendario_tipo_text' => $calendario['tipoText'] ?? [],
-                'calendario_nome' => (string) ($calendario['calendario_nome'] ?? ''),
-                'calendario_cor' => (string) ($calendario['calendario_cor'] ?? ''),
-                'calendario_cor_texto' => (string) ($calendario['calendario_cor_texto'] ?? ''),
-                'grupo_seb_ativo' => true,
-                'provas_para_fazer' => $provasParaFazer,
-            ]);
-            return;
-        }
-
         $dashboardSliders = $this->medirDashboard('sliders', function () {
             return $this->parseDashboardSliders();
         });
@@ -655,29 +590,70 @@ if (!class_exists(__NAMESPACE__ . '\\StudentController', false)) {
         $agendaAno = (int) date('Y');
         $agendaMes = (int) date('n');
 
+        $widgetVisivel = static function (string $chave): bool {
+            return \App\Dominio\Escola\Services\MontagemDashboardService::visivel('aluno', $chave)
+                && \App\Dominio\Escola\Services\MontagemDashboardService::moduloDisponivel($chave);
+        };
+        $precisaMinis = $widgetVisivel('exercicios') || $widgetVisivel('redacoes')
+            || $widgetVisivel('chat_ia') || $widgetVisivel('media_acertos');
+        $precisaAulas = $widgetVisivel('aulas_online');
+        $precisaAgenda = $widgetVisivel('agenda');
+        $precisaJornadaRedacao = $widgetVisivel('jornada_redacao');
+
         if ($dashboardAcaoCards) {
             $jornadas_ativas = [];
-            if ($jornadas_habilitadas && $turmaId > 0) {
+            if ($jornadas_habilitadas && $turmaId > 0 && $widgetVisivel('jornadas_ativas')) {
                 $jornadasAtivasTodas = $this->medirDashboard('jornadas', function () use ($aluno, $turmaId) {
                     return $this->getActiveJourneys($turmaId, (int) $aluno['id']);
                 });
                 $jornadas_ativas = array_slice($jornadasAtivasTodas, 0, 3);
             }
 
+            $stats = null;
+            $limitesDiarios = null;
+            if ($precisaMinis) {
+                $stats = $this->medirDashboard('student_stats', function () use ($alunoId) {
+                    return $this->getStudentStats($alunoId);
+                });
+                $limitesDiarios = $this->medirDashboard('limites_diarios', function () use ($alunoId) {
+                    return (new AlunoLimiteDiarioService($this->db))->listarParaDashboard($alunoId);
+                });
+            }
+
+            $aulasOnline = [];
+            if ($precisaAulas && LayoutHelper::isModuleEnabled('aulas_online') && $turmaId > 0) {
+                $aulasOnline = $this->medirDashboard('aulas_online', function () use ($alunoId, $turmaId) {
+                    try {
+                        return (new OnlineClass())->listLiveAndUpcomingForAluno($alunoId, $turmaId, 5);
+                    } catch (\Throwable $e) {
+                        error_log('dashboard aulas_online: ' . $e->getMessage());
+                        return [];
+                    }
+                });
+            }
+
+            $muralRecadosNaoVistos = [];
+            if ($widgetVisivel('mural')) {
+                $muralSvc = new MuralRecadoService($this->db);
+                $muralRecadosNaoVistos = $this->medirDashboard('mural_lista', function () use ($muralSvc, $alunoId, $turmaId) {
+                    return $muralSvc->listarNaoVistosResumoParaAluno($alunoId, $turmaId, 10);
+                });
+            }
+
             $data = [
-                'title' => 'Dashboard - EducaTudo',
+                'title' => 'Inicial - EducaTudo',
                 'user' => $user,
                 'aluno' => $aluno,
-                'stats' => null,
-                'aulas_online' => [],
+                'stats' => $stats,
+                'aulas_online' => $aulasOnline,
                 'jornadas_ativas' => $jornadas_ativas,
                 'jornadas_habilitadas' => $jornadas_habilitadas,
                 'jornadas_ativas_layout' => $jornadasAtivasLayout,
                 'redacoes_recentes' => [],
-                'limites_diarios' => null,
+                'limites_diarios' => $limitesDiarios,
                 'onboarding_completado' => $onboardingCompletado,
                 'onboarding' => null,
-                'mural_recados_nao_vistos' => [],
+                'mural_recados_nao_vistos' => $muralRecadosNaoVistos,
                 'mural_recados_count' => 0,
                 'primary_color' => $primaryColor,
                 'dashboard_sliders' => $dashboardSliders,
@@ -693,8 +669,9 @@ if (!class_exists(__NAMESPACE__ . '\\StudentController', false)) {
                 'agenda_ano' => $agendaAno,
                 'agenda_mes' => $agendaMes,
                 'dashboard_async' => true,
+                // Agenda via AJAX — evita SSR pesado neste layout.
                 'dashboard_agenda_defer' => true,
-                'provas_para_fazer' => $provasParaFazer,
+                'provas_para_fazer' => $widgetVisivel('provas_para_fazer') ? $provasParaFazer : [],
             ];
 
             $this->medirDashboard('render_view', function () use ($data) {
@@ -720,16 +697,19 @@ if (!class_exists(__NAMESPACE__ . '\\StudentController', false)) {
             return $this->getProvasDisponiveisAgoraCount($aluno, $alunoId, $turmaId);
         });
 
-        $stats = $this->medirDashboard('student_stats', function () use ($alunoId) {
-            return $this->getStudentStats($alunoId);
-        });
+        $stats = null;
+        $limites_diarios = null;
+        if ($precisaMinis) {
+            $stats = $this->medirDashboard('student_stats', function () use ($alunoId) {
+                return $this->getStudentStats($alunoId);
+            });
+            $limites_diarios = $this->medirDashboard('limites_diarios', function () use ($alunoId) {
+                return (new AlunoLimiteDiarioService($this->db))->listarParaDashboard($alunoId);
+            });
+        }
 
         $redacoes_recentes = $this->medirDashboard('redacoes_recentes', function () use ($alunoId) {
             return (new RedacaoAlunoLegadoService($this->db))->listarRecentesParaDashboard($alunoId);
-        });
-
-        $limites_diarios = $this->medirDashboard('limites_diarios', function () use ($alunoId) {
-            return (new AlunoLimiteDiarioService($this->db))->listarParaDashboard($alunoId);
         });
 
         $muralSvc = new MuralRecadoService($this->db);
@@ -756,7 +736,7 @@ if (!class_exists(__NAMESPACE__ . '\\StudentController', false)) {
         }
 
         $aulasOnline = [];
-        if (LayoutHelper::isModuleEnabled('aulas_online') && $turmaId > 0) {
+        if ($precisaAulas && LayoutHelper::isModuleEnabled('aulas_online') && $turmaId > 0) {
             $aulasOnline = $this->medirDashboard('aulas_online', function () use ($alunoId, $turmaId) {
                 try {
                     return (new OnlineClass())->listLiveAndUpcomingForAluno($alunoId, $turmaId, 5);
@@ -767,12 +747,22 @@ if (!class_exists(__NAMESPACE__ . '\\StudentController', false)) {
             });
         }
 
-        $agendaEventos = $this->medirDashboard('agenda', function () use ($alunoId, $turmaId, $agendaAno, $agendaMes) {
-            return (new StudentAgendaService($this->db))->getMonthEvents($alunoId, $turmaId, $agendaAno, $agendaMes);
-        });
+        $agendaEventos = [];
+        if ($precisaAgenda) {
+            $agendaEventos = $this->medirDashboard('agenda', function () use ($alunoId, $turmaId, $agendaAno, $agendaMes) {
+                return (new StudentAgendaService($this->db))->getMonthEvents($alunoId, $turmaId, $agendaAno, $agendaMes);
+            });
+        }
+
+        $jornadaRedacaoPendentes = 0;
+        if ($precisaJornadaRedacao) {
+            $jornadaRedacaoPendentes = $this->medirDashboard('jornada_redacao', function () use ($alunoId) {
+                return $this->getJornadaRedacaoPendentesCount($alunoId);
+            });
+        }
 
         $data = [
-            'title' => 'Dashboard - EducaTudo',
+            'title' => 'Inicial - EducaTudo',
             'user' => $user,
             'aluno' => $aluno,
             'stats' => $stats,
@@ -795,13 +785,13 @@ if (!class_exists(__NAMESPACE__ . '\\StudentController', false)) {
             'mural_recados_nao_lidos_count' => $muralRecadosNaoLidosCount,
             'provas_disponiveis_agora_count' => $provasDisponiveisAgora,
             'dashboard_acao_cards' => false,
-            'jornada_redacao_pendentes_count' => 0,
+            'jornada_redacao_pendentes_count' => $jornadaRedacaoPendentes,
             'agenda_eventos' => $agendaEventos,
             'agenda_ano' => $agendaAno,
             'agenda_mes' => $agendaMes,
             'dashboard_async' => false,
             'dashboard_agenda_defer' => false,
-            'provas_para_fazer' => $provasParaFazer,
+            'provas_para_fazer' => $widgetVisivel('provas_para_fazer') ? $provasParaFazer : [],
         ];
 
         $this->medirDashboard('render_view', function () use ($data) {
@@ -1591,22 +1581,7 @@ if (!class_exists(__NAMESPACE__ . '\\StudentController', false)) {
 
             $quadro = $fichaIdEscolhida > 0 ? $vida->quadro($fichaIdEscolhida, true) : null;
 
-            // Grupo Seb: monta o HTML do quadro na request (portal não usa o AJAX do admin).
             $quadroImpressaoHtml = '';
-            if (GrupoSebService::estaAtivo() && is_array($quadro)) {
-                $fichaAtual = is_array($quadro['ficha'] ?? null) ? $quadro['ficha'] : [];
-                if ((int) ($fichaAtual['id'] ?? 0) <= 0 && $fichaIdEscolhida > 0) {
-                    $fichaAtual['id'] = $fichaIdEscolhida;
-                }
-                if ((int) ($fichaAtual['id'] ?? 0) > 0) {
-                    try {
-                        $quadroImpressaoHtml = $prontuarioSvc->htmlQuadroImpressaoParaAluno($alunoId, $fichaAtual);
-                    } catch (\Throwable $e) {
-                        error_log('Portal boletim quadro impressão aluno #' . $alunoId . ': ' . $e->getMessage());
-                        $quadroImpressaoHtml = '';
-                    }
-                }
-            }
 
             return [
                 'quadro' => $quadro,
@@ -2677,13 +2652,8 @@ if (!class_exists(__NAMESPACE__ . '\\StudentController', false)) {
      */
     private function isDashboardAcaoCardsLayout(): bool
     {
-        if (LayoutHelper::get('dashboard_aluno_layout', '') === 'acao_cards') {
-            return true;
-        }
-
-        $slug = $this->resolveTenantSlug();
-
-        return in_array($slug, ['xdq', 'xdaquestao', 'x-da-questao', 'colag'], true);
+        return \App\Dominio\Escola\Services\MontagemDashboardService::layoutAcaoCards()
+            || in_array($this->resolveTenantSlug(), ['xdq', 'xdaquestao', 'x-da-questao', 'colag'], true);
     }
 
     /**

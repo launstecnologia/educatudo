@@ -5,6 +5,8 @@ namespace App\Modulos\ConselhoClasse\Services;
 
 use App\Modulos\ConselhoClasse\Models\ConselhoSessao;
 use App\Modulos\Diario\Models\ClassDiary;
+use App\Modulos\Fechamento\Services\ResultadoAcademicoService;
+use App\Modulos\Fechamento\Services\ResultadoHomologacaoService;
 use App\Core\Database;
 use App\Services\FrequencyService;
 use App\Core\PeriodoLetivo;
@@ -187,12 +189,19 @@ class ConselhoService
         $deliberacoes = $this->model->deliberacoesVigentes((int) $sessao['id']);
         $componentes = $notas['componentes'];
 
+        $regraConselho = $this->regraDoConselho($turmaId, $anoLetivo, $bimestre, (float) $notas['nota_minima']);
         $linhas = [];
         foreach ($alunos as $aluno) {
             $alunoId = (int) $aluno['id'];
             $notasAluno = $notas['por_aluno'][$alunoId] ?? [];
             $freq = $frequencias[$alunoId] ?? null;
-            $preliminar = $this->resultadoPreliminar($notasAluno, $freq, $notas['nota_minima'], !empty($aluno['transferido']));
+            $preliminar = $this->resultadoPreliminar(
+                $notasAluno,
+                $freq,
+                $notas['nota_minima'],
+                !empty($aluno['transferido']),
+                $regraConselho
+            );
             $deliberacao = $deliberacoes[$alunoId] ?? null;
             $linhas[] = [
                 'aluno' => $aluno,
@@ -568,70 +577,17 @@ class ConselhoService
     private function notasDoBoletim(int $turmaId, int $anoLetivo, int $bimestre): array
     {
         $vazio = ['componentes' => [], 'por_aluno' => [], 'nota_minima' => 6.0];
-        if (!$this->model->tabelaExiste('boletim_resultados_gerados') || !$this->model->tabelaExiste('boletim_regras')) {
-            return $vazio;
-        }
-
-        $params = ['turma_id' => $turmaId, 'ano_letivo' => $anoLetivo, 'bimestre' => $bimestre];
-        $vigenteSql = $this->model->colunaExiste('boletim_resultados_gerados', 'vigente')
-            ? ' AND g.vigente = 1'
-            : '';
+        $tipo = (string) (PeriodoLetivo::doAno($anoLetivo)['tipo'] ?? 'bimestre');
         try {
-            $rows = $this->db->fetchAll(
-                "SELECT g.aluno_id, g.materia_id, g.materia_nome, g.media_final, g.notas_json,
-                        r.nota_minima_aprovacao
-                 FROM boletim_resultados_gerados g
-                 INNER JOIN boletim_regras r ON r.id = g.regra_id
-                 INNER JOIN alunos a ON a.id = g.aluno_id
-                 WHERE g.preview = 0{$vigenteSql} AND a.turma_id = :turma_id
-                   AND r.ano_letivo = :ano_letivo AND r.bimestre = :bimestre
-                 ORDER BY g.ordem_linha ASC, g.id ASC",
-                $params
-            ) ?: [];
+            $lido = (new ResultadoHomologacaoService())->notasPublicadasDoPeriodo($turmaId, $anoLetivo, $tipo, $bimestre);
         } catch (Throwable $e) {
             error_log('ConselhoService::notasDoBoletim: ' . $e->getMessage());
             return $vazio;
         }
 
-        $componentes = [];
-        $vistosComp = [];
-        $porAluno = [];
-        $notaMinima = 6.0;
-        foreach ($rows as $row) {
-            $nome = trim((string) ($row['materia_nome'] ?? ''));
-            if ($nome === '') {
-                $nome = 'Sem componente';
-            }
-            $chave = mb_strtolower($nome);
-            if (!isset($vistosComp[$chave])) {
-                $vistosComp[$chave] = true;
-                $componentes[] = [
-                    'id' => isset($row['materia_id']) && $row['materia_id'] !== null ? (int) $row['materia_id'] : null,
-                    'nome' => $nome,
-                ];
-            }
-            if (isset($row['nota_minima_aprovacao']) && is_numeric($row['nota_minima_aprovacao'])) {
-                $notaMinima = (float) $row['nota_minima_aprovacao'];
-            }
-            $media = $row['media_final'];
-            if ($media === null || $media === '') {
-                $notasJson = json_decode((string) ($row['notas_json'] ?? ''), true);
-                if (is_array($notasJson)) {
-                    foreach (['media_final', 'media_bim', 'media'] as $codigo) {
-                        if (isset($notasJson[$codigo]) && is_numeric($notasJson[$codigo])) {
-                            $media = $notasJson[$codigo];
-                            break;
-                        }
-                    }
-                }
-            }
-            $alunoId = (int) $row['aluno_id'];
-            $porAluno[$alunoId][$chave] = [
-                'nome' => $nome,
-                'materia_id' => isset($row['materia_id']) && $row['materia_id'] !== null ? (int) $row['materia_id'] : null,
-                'media' => is_numeric($media) ? (float) $media : null,
-            ];
-        }
+        $componentes = is_array($lido['componentes'] ?? null) ? $lido['componentes'] : [];
+        $porAluno = is_array($lido['por_aluno'] ?? null) ? $lido['por_aluno'] : [];
+        $notaMinima = is_numeric($lido['nota_minima'] ?? null) ? (float) $lido['nota_minima'] : 6.0;
 
         $siglas = $this->siglasDasMaterias(array_map(static fn (array $comp): int => (int) ($comp['id'] ?? 0), $componentes));
         foreach ($componentes as &$comp) {
@@ -731,9 +687,10 @@ class ConselhoService
     /**
      * @param array<string,array<string,mixed>> $notasAluno
      * @param array<string,mixed>|null $freq
+     * @param array<string,mixed> $regra
      * @return array{codigo:string,label:string,detalhe:string,abaixo:list<string>}
      */
-    private function resultadoPreliminar(array $notasAluno, ?array $freq, float $notaMinima, bool $transferido): array
+    private function resultadoPreliminar(array $notasAluno, ?array $freq, float $notaMinima, bool $transferido, array $regra = []): array
     {
         if ($transferido) {
             return [
@@ -746,13 +703,25 @@ class ConselhoService
 
         $abaixo = [];
         $temNota = false;
+        $motor = new ResultadoAcademicoService();
+        if (!isset($regra['media_minima']) || !is_numeric($regra['media_minima'])) {
+            $regra['media_minima'] = $notaMinima;
+        }
+        $regra['usar_frequencia'] = 0;
         foreach ($notasAluno as $comp) {
             if (!isset($comp['media']) || $comp['media'] === null) {
                 continue;
             }
             $temNota = true;
-            if ((float) $comp['media'] < $notaMinima) {
-                $abaixo[] = (string) $comp['nome'];
+            $avaliado = $motor->avaliar([
+                'media' => $comp['media'],
+                'recuperacao' => $comp['recuperacao'] ?? null,
+                'media_antes_rec' => $comp['media_antes_rec'] ?? null,
+                'tem_nota' => true,
+                'periodo_intermediario' => true,
+            ], $regra);
+            if (in_array((string) ($avaliado['situacao'] ?? ''), ['recuperacao', 'segue_periodo', 'exame_final'], true)) {
+                $abaixo[] = (string) ($comp['nome'] ?? 'Componente');
             }
         }
 
@@ -793,6 +762,44 @@ class ConselhoService
             'detalhe' => 'Médias e frequência dentro do critério do boletim gerado.',
             'abaixo' => [],
         ];
+    }
+
+    /**
+     * Mesma regra que o Fechamento usa neste ano, curso e período.
+     *
+     * @return array<string,mixed>
+     */
+    private function regraDoConselho(int $turmaId, int $anoLetivo, int $bimestre, float $notaMinima): array
+    {
+        $tipo = (string) (PeriodoLetivo::doAno($anoLetivo)['tipo'] ?? 'bimestre');
+        $turma = [];
+        try {
+            $row = $this->db->fetch(
+                'SELECT serie_id, curso_novo_id, curso_id, matriz_curricular_id
+                 FROM turmas WHERE id = :id',
+                ['id' => $turmaId]
+            );
+            $turma = is_array($row) ? $row : [];
+        } catch (Throwable $e) {
+            $turma = [];
+        }
+        $motor = new ResultadoAcademicoService();
+        $regra = $motor->resolverRegra([
+            'ano_letivo' => $anoLetivo,
+            'curso_id' => (int) ($turma['curso_novo_id'] ?? $turma['curso_id'] ?? 0) ?: null,
+            'serie_id' => (int) ($turma['serie_id'] ?? 0) ?: null,
+            'matriz_curricular_id' => (int) ($turma['matriz_curricular_id'] ?? 0) ?: null,
+            'periodo_tipo' => $tipo,
+            'periodo_numero' => $bimestre,
+        ]);
+        if (!is_array($regra)) {
+            $regra = $motor->regraFallbackDoBoletim(['nota_minima_aprovacao' => $notaMinima]);
+        }
+        if (!isset($regra['media_minima']) || !is_numeric($regra['media_minima'])) {
+            $regra['media_minima'] = $notaMinima;
+        }
+
+        return $regra;
     }
 
     /**

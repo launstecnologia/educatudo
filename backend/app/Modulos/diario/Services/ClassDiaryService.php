@@ -109,6 +109,20 @@ class ClassDiaryService
             }
         }
         $this->diary->salvar($aulaId, $execucao, $conteudo, $observacoes, $frequencias, $finalizar, $this->validarExtrasDaAula($aula, $extras));
+        // FASE 12: execução de habilidades (rascunho não conta)
+        if ($finalizar && class_exists(\App\Dominio\Escola\Services\HabilidadeVinculoService::class)) {
+            $habs = [];
+            if (!empty($extras['habilidades']) && is_array($extras['habilidades'])) {
+                $habs = $extras['habilidades'];
+            } elseif (!empty($_POST['habilidades']) && is_array($_POST['habilidades'])) {
+                $habs = $_POST['habilidades'];
+            }
+            if ($habs !== []) {
+                $autorId = isset($_SESSION['user_id']) ? (int) $_SESSION['user_id'] : null;
+                (new \App\Dominio\Escola\Services\HabilidadeVinculoService())
+                    ->registrarExecucaoDiario($aulaId, $habs, $autorId);
+            }
+        }
     }
 
     /**

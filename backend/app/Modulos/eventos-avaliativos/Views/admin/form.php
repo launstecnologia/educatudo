@@ -39,6 +39,8 @@ if ($canalEdicao !== 'online' && (string) ($edicao['aplicacao_offline'] ?? '') =
     $canalEdicao = 'impressa';
 }
 $impressaEdicao = $canalEdicao === 'impressa';
+$moduloProvaImpressaOn = \App\Core\LayoutHelper::isModuleEnabled('prova_impressa');
+$mostrarCanalImpressa = $moduloProvaImpressaOn || $impressaEdicao;
 $cfgEdicao = (string) ($edicao['configuracao_nota'] ?? 'professor_por_questao');
 $modoEdicao = (string) ($edicao['modo_offline'] ?? 'lancamento_direto');
 $criterioEdicao = (string) ($edicao['criterio_fechamento'] ?? 'ultima');
@@ -399,13 +401,21 @@ foreach ($familiasTituloJs as $paiTitulo => $cfgTitulo) {
                             </label>
                         </div>
                     </div>
-                    <label class="flex items-start gap-3 rounded-lg border border-gray-200 p-3 cursor-pointer hover:bg-gray-50">
-                        <input type="radio" name="canal_origem" value="impressa" class="mt-1 js-canal"<?= $impressaEdicao ? ' checked' : '' ?>>
+                    <?php if ($mostrarCanalImpressa): ?>
+                    <?php if ($impressaEdicao && !$moduloProvaImpressaOn): ?>
+                    <input type="hidden" name="canal_origem" value="impressa">
+                    <?php endif; ?>
+                    <label class="flex items-start gap-3 rounded-lg border border-gray-200 p-3<?= $moduloProvaImpressaOn ? ' cursor-pointer hover:bg-gray-50' : ' opacity-60' ?>">
+                        <input type="radio" name="canal_origem" value="impressa" class="mt-1 js-canal"<?= $impressaEdicao ? ' checked' : '' ?><?= $moduloProvaImpressaOn ? '' : ' disabled' ?>>
                         <span>
                             <span class="block text-sm font-medium text-gray-900"><?= htmlspecialchars((string) ($canais['impressa']['label'] ?? 'Avaliação impressa'), ENT_QUOTES, 'UTF-8') ?></span>
                             <span class="block text-xs text-gray-500 mt-0.5"><?= htmlspecialchars((string) ($canais['impressa']['hint'] ?? 'A prova é montada no sistema, impressa e lida no gabarito. O aluno não responde na plataforma.'), ENT_QUOTES, 'UTF-8') ?></span>
+                            <?php if (!$moduloProvaImpressaOn): ?>
+                            <span class="block text-xs text-amber-700 mt-1">Módulo Prova Impressa desativado no Master — ative para criar novos eventos neste canal.</span>
+                            <?php endif; ?>
                         </span>
                     </label>
+                    <?php endif; ?>
                     <label class="flex items-start gap-3 rounded-lg border border-gray-200 p-3 cursor-pointer hover:bg-gray-50">
                         <input type="radio" name="canal_origem" value="offline" class="mt-1 js-canal"<?= $canalEdicao === 'offline' ? ' checked' : '' ?>>
                         <span>
@@ -586,6 +596,25 @@ foreach ($familiasTituloJs as $paiTitulo => $cfgTitulo) {
                     <label class="block text-sm font-medium text-gray-700 mb-2" id="labelPrazoProfessor" for="prazo_entrega_professor">Prazo para o professor lançar as notas <span class="text-red-500">*</span></label>
                     <input type="datetime-local" name="prazo_entrega_professor" id="prazo_entrega_professor" value="<?= htmlspecialchars($prazoEdicao, ENT_QUOTES, 'UTF-8') ?>" class="w-full max-w-xs px-4 py-2 border border-gray-300 rounded-lg bg-white">
                     <p class="text-xs text-gray-500 mt-1">Após este prazo, provas não enviadas serão automaticamente marcadas como "Não Enviadas" e travadas.</p>
+                    <p id="prazo-vencido" class="hidden text-xs text-amber-700 mt-1">Este prazo já passou. O professor não conseguirá lançar a nota nele.</p>
+                    <script>
+                    (function () {
+                        var campo = document.getElementById('prazo_entrega_professor');
+                        var aviso = document.getElementById('prazo-vencido');
+                        if (!campo || !aviso) return;
+                        function atualizar() {
+                            if (!campo.value) {
+                                aviso.classList.add('hidden');
+                                return;
+                            }
+                            var data = new Date(campo.value);
+                            aviso.classList.toggle('hidden', !(data.getTime() < Date.now()));
+                        }
+                        campo.addEventListener('change', atualizar);
+                        campo.addEventListener('input', atualizar);
+                        atualizar();
+                    })();
+                    </script>
                 </div>
                 </div>
             </div>

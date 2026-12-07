@@ -412,6 +412,43 @@ class SchoolAbsence
      * Total de faltas por aluno no evento (boletim).
      * Se existir lançamento por matéria (materia_id > 0), soma só esses; senão usa materia_id = 0 (legado).
      */
+    /**
+     * Totais consolidados no evento (útil para eventos origem=diario).
+     *
+     * @return array{total_faltas:float,ultima_consolidacao:?string,lancamentos:int}
+     */
+    public function resumoFaltasConsolidadasEvento(int $eventoId): array
+    {
+        $vazio = ['total_faltas' => 0.0, 'ultima_consolidacao' => null, 'lancamentos' => 0];
+        if ($eventoId <= 0) {
+            return $vazio;
+        }
+        $row = $this->db->fetch(
+            "SELECT COALESCE(SUM(faltas), 0) AS total_faltas,
+                    COUNT(*) AS lancamentos,
+                    MAX(updated_at) AS ultima_consolidacao
+             FROM faltas_lancamentos
+             WHERE evento_id = :evento_id",
+            ['evento_id' => $eventoId]
+        );
+        if (!$row) {
+            return $vazio;
+        }
+
+        return [
+            'total_faltas' => (float) ($row['total_faltas'] ?? 0),
+            'ultima_consolidacao' => !empty($row['ultima_consolidacao'])
+                ? (string) $row['ultima_consolidacao']
+                : null,
+            'lancamentos' => (int) ($row['lancamentos'] ?? 0),
+        ];
+    }
+
+    public function eventoEhOrigemDiario(array $evento): bool
+    {
+        return $this->colunaOrigem() && (string) ($evento['origem'] ?? '') === 'diario';
+    }
+
     public function getTotalFaltasPorAlunoNoEvento(int $eventoId): array
     {
         if ($eventoId <= 0) {

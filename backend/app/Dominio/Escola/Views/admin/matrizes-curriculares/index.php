@@ -8,6 +8,7 @@ $message = (string) ($message ?? '');
 $csrf_token = $csrf_token ?? '';
 $series_por_curso = $series_por_curso ?? [];
 $componentes_disponiveis = $componentes_disponiveis ?? [];
+$mostrar_ref_curricular = (bool) ($mostrar_ref_curricular ?? false);
 
 $page_header_title = 'Matriz Curricular';
 $page_header_subtitle = 'Defina o componente oficial de cada série. Desdobramentos somam a carga da área.';
@@ -291,7 +292,8 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                         <i class="fa-solid fa-plus mr-1.5"></i> Adicionar componente
                     </button>
                 </div>
-                <p class="text-sm text-gray-500 mb-4">Inclua o componente oficial (ex.: Língua Portuguesa). Se ele tiver desdobramentos, as aulas são lançadas em cada filho e a carga da área é a soma.</p>
+                <p class="text-sm text-gray-500 mb-4">Áreas oficiais (ex.: Língua Portuguesa) abrem desdobramentos abaixo — as aulas se editam nos filhos; a linha da área só mostra a soma. Componentes sem desdobramento ficam em uma linha só, com select.</p>
+                <p id="matriz-aviso" class="hidden mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800"></p>
 
                 <div class="overflow-x-auto mb-2">
                     <table class="min-w-full divide-y divide-gray-200">
@@ -316,6 +318,36 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                     </table>
                 </div>
                 <p id="matriz-componentes-vazio" class="text-sm text-gray-400 italic">Nenhum componente adicionado ainda.</p>
+
+                <?php if ($mostrar_ref_curricular): ?>
+                <div class="mt-6 border border-gray-200 rounded-xl p-4 bg-gray-50/60" id="matriz-ref-curricular-box">
+                    <div class="flex flex-wrap items-start justify-between gap-3 mb-3">
+                        <div>
+                            <h4 class="text-sm font-semibold text-gray-900">Referência curricular</h4>
+                            <p class="text-xs text-gray-500 mt-0.5">Opcional. Vincular não torna a seleção de habilidades obrigatória.</p>
+                        </div>
+                        <button type="button" id="matriz-sugerir-vinculos"
+                                class="inline-flex items-center px-3 py-1.5 border border-gray-300 rounded-lg text-xs font-medium text-gray-700 bg-white hover:bg-gray-50">
+                            <i class="fa-solid fa-wand-magic-sparkles mr-1.5"></i> Sugerir vínculos
+                        </button>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-medium text-gray-600 mb-1">Base curricular padrão</label>
+                            <select id="matriz-ref-base" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white">
+                                <option value="bncc">BNCC</option>
+                                <option value="bncc-2018">BNCC 2018</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-gray-600 mb-1">Ano/série ou faixa (escopo)</label>
+                            <input type="text" id="matriz-ref-escopo" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" placeholder="Ex.: 6º ano">
+                        </div>
+                    </div>
+                    <div id="matriz-ref-sugestoes" class="mt-3 hidden rounded-lg border px-3 py-2 text-sm" role="status" aria-live="polite"></div>
+                    <div id="matriz-ref-hidden-fields"></div>
+                </div>
+                <?php endif; ?>
             </section>
         </div>
 
@@ -335,11 +367,11 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
 <template id="matriz-componente-row-template">
     <tr class="matriz-componente-row">
         <td class="px-3 py-2 align-top">
-            <select class="matriz-materia-select w-full px-2 py-1.5 border border-gray-300 rounded-lg text-sm" onchange="matrizAoTrocarComponente(this)" required>
+            <select class="matriz-materia-select w-full px-2 py-1.5 border border-gray-300 rounded-lg text-sm bg-white" onchange="matrizAoTrocarComponente(this)" required>
                 <option value="">Selecione…</option>
                 <?php foreach ($componentes_disponiveis as $comp): ?>
                 <option value="<?= (int) $comp['id'] ?>" data-rotulo="<?= !empty($comp['eh_rotulo']) ? '1' : '0' ?>">
-                    <?= htmlspecialchars($comp['nome']) ?><?= !empty($comp['codigo']) ? ' (' . htmlspecialchars($comp['codigo']) . ')' : '' ?><?= !empty($comp['eh_rotulo']) ? ' — área oficial' : '' ?>
+                    <?= htmlspecialchars($comp['nome']) ?><?= !empty($comp['codigo']) ? ' (' . htmlspecialchars($comp['codigo']) . ')' : '' ?>
                 </option>
                 <?php endforeach; ?>
             </select>
@@ -352,7 +384,7 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
             <input type="checkbox" class="matriz-obrigatorio rounded border-gray-300 text-green-600" checked>
         </td>
         <td class="px-3 py-2 align-top">
-            <input type="number" class="matriz-ordem w-full px-2 py-1.5 border border-gray-300 rounded-lg text-sm" min="0" value="0">
+            <input type="number" class="matriz-ordem w-full px-2 py-1.5 border border-gray-300 rounded-lg text-sm" min="1" value="1">
         </td>
         <td class="px-3 py-2 align-top">
             <button type="button" data-csp-click="matrizRemoverComponente" data-csp-pass="el" class="text-red-500 hover:text-red-700" aria-label="Remover">
@@ -363,20 +395,32 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
 </template>
 
 <template id="matriz-grupo-header-template">
-    <tr class="matriz-grupo-header bg-slate-50">
-        <td class="px-3 py-2 align-top">
-            <div class="text-sm font-semibold text-gray-900 matriz-grupo-nome"></div>
-            <p class="text-xs text-gray-500 mt-0.5">Carga oficial = soma dos desdobramentos</p>
+    <?php // Área oficial: mesmo select das demais linhas; aulas = soma (somente leitura). ?>
+    <tr class="matriz-grupo-header bg-slate-50/80">
+        <td class="px-3 py-2 align-middle">
+            <div class="flex items-center gap-2 min-w-0">
+                <select class="matriz-materia-select flex-1 min-w-0 px-2 py-1.5 border border-gray-300 rounded-lg text-sm bg-white" onchange="matrizAoTrocarComponente(this)" required>
+                    <option value="">Selecione…</option>
+                    <?php foreach ($componentes_disponiveis as $comp): ?>
+                    <option value="<?= (int) $comp['id'] ?>" data-rotulo="<?= !empty($comp['eh_rotulo']) ? '1' : '0' ?>">
+                        <?= htmlspecialchars($comp['nome']) ?><?= !empty($comp['codigo']) ? ' (' . htmlspecialchars($comp['codigo']) . ')' : '' ?>
+                    </option>
+                    <?php endforeach; ?>
+                </select>
+                <span class="shrink-0 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wide bg-slate-200 text-slate-700" title="Área oficial: a carga é a soma dos desdobramentos abaixo">Área</span>
+            </div>
         </td>
-        <td class="px-3 py-2 align-top text-sm text-gray-700 matriz-grupo-aulas">0</td>
-        <td class="px-3 py-2 align-top text-sm text-gray-600 matriz-grupo-ch">—</td>
-        <td class="px-3 py-2 align-top">
+        <td class="px-3 py-2 align-middle">
+            <input type="number" class="matriz-grupo-aulas w-full px-2 py-1.5 border border-gray-300 rounded-lg text-sm bg-gray-50 text-gray-700" min="0" value="0" readonly tabindex="-1" title="Soma das aulas dos desdobramentos">
+        </td>
+        <td class="px-3 py-2 align-middle text-sm text-gray-600 matriz-grupo-ch">—</td>
+        <td class="px-3 py-2 align-middle">
             <input type="checkbox" class="matriz-grupo-obrigatorio rounded border-gray-300 text-green-600" checked>
         </td>
-        <td class="px-3 py-2 align-top">
-            <input type="number" class="matriz-grupo-ordem w-full px-2 py-1.5 border border-gray-300 rounded-lg text-sm" min="0" value="0">
+        <td class="px-3 py-2 align-middle">
+            <input type="number" class="matriz-grupo-ordem w-full px-2 py-1.5 border border-gray-300 rounded-lg text-sm" min="1" value="1">
         </td>
-        <td class="px-3 py-2 align-top">
+        <td class="px-3 py-2 align-middle">
             <button type="button" data-csp-click="matrizRemoverGrupo" data-csp-pass="el" class="text-red-500 hover:text-red-700" aria-label="Remover área">
                 <i class="fa-solid fa-trash-can"></i>
             </button>
@@ -385,22 +429,27 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
 </template>
 
 <template id="matriz-filho-row-template">
-    <tr class="matriz-componente-row matriz-filho-row">
-        <td class="px-3 py-2 align-top pl-8">
+    <tr class="matriz-componente-row matriz-filho-row bg-white">
+        <td class="px-3 py-2 align-middle pl-6 border-l-4 border-slate-200">
             <input type="hidden" class="matriz-materia-select" value="">
-            <span class="text-sm text-gray-800 matriz-filho-nome"></span>
+            <span class="inline-flex items-center gap-1.5 text-sm text-gray-700">
+                <span class="text-slate-400" aria-hidden="true">↳</span>
+                <span class="matriz-filho-nome font-medium"></span>
+            </span>
         </td>
-        <td class="px-3 py-2 align-top">
-            <input type="number" class="matriz-aulas-semana w-full px-2 py-1.5 border border-gray-300 rounded-lg text-sm" min="1" value="1" oninput="matrizRecalcularCargaHoraria()" required>
+        <td class="px-3 py-2 align-middle">
+            <input type="number" class="matriz-aulas-semana w-full px-2 py-1.5 border border-gray-300 rounded-lg text-sm" min="0" value="1" oninput="matrizRecalcularCargaHoraria()" required>
         </td>
-        <td class="px-3 py-2 align-top text-sm text-gray-600 matriz-ch-semanal">—</td>
-        <td class="px-3 py-2 align-top">
+        <td class="px-3 py-2 align-middle text-sm text-gray-600 matriz-ch-semanal">—</td>
+        <td class="px-3 py-2 align-middle text-center text-xs text-gray-400">
             <input type="hidden" class="matriz-obrigatorio" value="1">
+            <span title="Herdado da área">—</span>
         </td>
-        <td class="px-3 py-2 align-top">
-            <input type="hidden" class="matriz-ordem" value="0">
+        <td class="px-3 py-2 align-middle text-center text-xs text-gray-400">
+            <input type="hidden" class="matriz-ordem" value="1">
+            <span title="Herdado da área">—</span>
         </td>
-        <td class="px-3 py-2 align-top"></td>
+        <td class="px-3 py-2 align-middle"></td>
     </tr>
 </template>
 
@@ -480,7 +529,7 @@ function matrizAdicionarComponente(dados) {
         }
         row.querySelector('.matriz-aulas-semana').value = dados.aulas_semana;
         row.querySelector('.matriz-obrigatorio').checked = !!dados.obrigatorio;
-        row.querySelector('.matriz-ordem').value = dados.ordem_boletim ?? 0;
+        row.querySelector('.matriz-ordem').value = (parseInt(dados.ordem_boletim, 10) > 0) ? dados.ordem_boletim : 1;
         document.getElementById('matriz-componentes-body').appendChild(row);
         if (matrizFilhosDoPai(dados.materia_id).length) {
             matrizAoTrocarComponente(select, dados);
@@ -494,25 +543,50 @@ function matrizAdicionarComponente(dados) {
     matrizRecalcularCargaHoraria();
 }
 
-function matrizAdicionarGrupo(dados) {
+function matrizAvisar(texto) {
+    var avisoMatriz = document.getElementById('matriz-aviso');
+    if (!avisoMatriz) return;
+    avisoMatriz.textContent = texto || '';
+    avisoMatriz.classList.toggle('hidden', !texto);
+}
+
+function matrizAdicionarGrupo(dados, inserirAntes) {
     var paiId = parseInt(dados.materia_id, 10) || 0;
     var catalogo = matrizFilhosDoPai(paiId);
     var filhosSalvos = Array.isArray(dados.filhos) ? dados.filhos : [];
     var filhos = catalogo.length ? catalogo : filhosSalvos;
     if (!paiId || !filhos.length) {
-        alert('Essa área ainda não tem desdobramentos cadastrados.');
+        var avisoMatriz = document.getElementById('matriz-aviso');
+        if (avisoMatriz) {
+            avisoMatriz.textContent = 'Essa área ainda não tem desdobramentos cadastrados. Cadastre os filhos em Componentes Curriculares.';
+            avisoMatriz.classList.remove('hidden');
+        }
         return;
     }
 
     var headerTpl = document.getElementById('matriz-grupo-header-template');
     var header = headerTpl.content.cloneNode(true).querySelector('.matriz-grupo-header');
     header.setAttribute('data-pai-id', String(paiId));
-    header.querySelector('.matriz-grupo-nome').textContent = MATRIZ_NOMES_OFICIAIS[paiId] || MATRIZ_NOMES_OFICIAIS[String(paiId)] || dados.nome || 'Área';
+    var selGrupo = header.querySelector('.matriz-materia-select');
+    if (selGrupo) {
+        selGrupo.value = String(paiId);
+        if (selGrupo.value !== String(paiId)) {
+            var opt = document.createElement('option');
+            opt.value = String(paiId);
+            opt.textContent = (MATRIZ_NOMES_OFICIAIS[paiId] || MATRIZ_NOMES_OFICIAIS[String(paiId)] || dados.nome || ('Área #' + paiId)) + ' (na matriz)';
+            selGrupo.appendChild(opt);
+            selGrupo.value = String(paiId);
+        }
+    }
     header.querySelector('.matriz-grupo-obrigatorio').checked = dados.obrigatorio === undefined ? true : !!dados.obrigatorio && dados.obrigatorio !== '0';
-    header.querySelector('.matriz-grupo-ordem').value = dados.ordem_boletim ?? 0;
+    header.querySelector('.matriz-grupo-ordem').value = (parseInt(dados.ordem_boletim, 10) > 0) ? dados.ordem_boletim : 1;
 
     var body = document.getElementById('matriz-componentes-body');
-    body.appendChild(header);
+    if (inserirAntes && inserirAntes.parentNode === body) {
+        body.insertBefore(header, inserirAntes);
+    } else {
+        body.appendChild(header);
+    }
 
     var aulasPorFilho = {};
     var temAulasSalvas = false;
@@ -543,7 +617,11 @@ function matrizAdicionarGrupo(dados) {
         row.querySelector('.matriz-filho-nome').textContent = filho.nome || filho.materia_nome || ('#' + fid);
         var aulas = aulasPorFilho[String(fid)];
         row.querySelector('.matriz-aulas-semana').value = (aulas !== undefined && aulas !== null) ? aulas : (filho.aulas_semana || 0);
-        body.appendChild(row);
+        if (inserirAntes && inserirAntes.parentNode === body) {
+            body.insertBefore(row, inserirAntes);
+        } else {
+            body.appendChild(row);
+        }
     });
 
     matrizRecalcularCargaHoraria();
@@ -551,19 +629,83 @@ function matrizAdicionarGrupo(dados) {
 
 function matrizAoTrocarComponente(select, dadosOriginais) {
     var id = parseInt(select.value, 10) || 0;
+    var row = select.closest('tr');
+    if (!row) return;
+
+    var isHeader = row.classList.contains('matriz-grupo-header');
+    var oldPaiId = isHeader ? (row.getAttribute('data-pai-id') || '') : '';
     var filhos = matrizFilhosDoPai(id);
-    if (!filhos.length) {
+
+    // Mesmo componente já em modo área — só sincroniza data-pai-id.
+    if (isHeader && oldPaiId && String(id) === String(oldPaiId) && filhos.length) {
         matrizRecalcularCargaHoraria();
         return;
     }
-    var row = select.closest('tr');
-    var aulasNaLinha = row.querySelector('.matriz-aulas-semana')
-        ? parseInt(row.querySelector('.matriz-aulas-semana').value, 10) || 0
-        : 0;
+
+    var obrigatorio = true;
+    var ordem = 1;
+    var aulasNaLinha = 0;
+    if (isHeader) {
+        obrigatorio = row.querySelector('.matriz-grupo-obrigatorio')
+            ? row.querySelector('.matriz-grupo-obrigatorio').checked
+            : true;
+        ordem = row.querySelector('.matriz-grupo-ordem')
+            ? row.querySelector('.matriz-grupo-ordem').value
+            : 0;
+        var aulasEl = row.querySelector('.matriz-grupo-aulas');
+        aulasNaLinha = aulasEl
+            ? (parseInt(aulasEl.value != null ? aulasEl.value : aulasEl.textContent, 10) || 0)
+            : 0;
+    } else {
+        obrigatorio = row.querySelector('.matriz-obrigatorio')
+            ? row.querySelector('.matriz-obrigatorio').checked
+            : true;
+        ordem = row.querySelector('.matriz-ordem')
+            ? row.querySelector('.matriz-ordem').value
+            : 0;
+        aulasNaLinha = row.querySelector('.matriz-aulas-semana')
+            ? parseInt(row.querySelector('.matriz-aulas-semana').value, 10) || 0
+            : 0;
+    }
+
+    if (!filhos.length) {
+        if (!isHeader) {
+            matrizRecalcularCargaHoraria();
+            return;
+        }
+        // Área → componente simples: remove desdobramentos e recria a linha com select.
+        var marker = document.createComment('matriz-pos');
+        row.parentNode.insertBefore(marker, row);
+        if (oldPaiId) {
+            document.querySelectorAll('.matriz-filho-row[data-pai-id="' + oldPaiId + '"]').forEach(function (r) {
+                r.remove();
+            });
+        }
+        row.remove();
+        var tpl = document.getElementById('matriz-componente-row-template');
+        var nova = tpl.content.cloneNode(true).querySelector('.matriz-componente-row');
+        var sel = nova.querySelector('.matriz-materia-select');
+        sel.value = String(id);
+        if (id && sel.value !== String(id)) {
+            var opt = document.createElement('option');
+            opt.value = String(id);
+            opt.textContent = (MATRIZ_NOMES_OFICIAIS[id] || ('Componente #' + id)) + ' (na matriz)';
+            sel.appendChild(opt);
+            sel.value = String(id);
+        }
+        nova.querySelector('.matriz-aulas-semana').value = Math.max(1, aulasNaLinha || 1);
+        nova.querySelector('.matriz-obrigatorio').checked = !!obrigatorio;
+        nova.querySelector('.matriz-ordem').value = Math.max(1, parseInt(ordem, 10) || 1);
+        marker.parentNode.insertBefore(nova, marker);
+        marker.remove();
+        matrizRecalcularCargaHoraria();
+        return;
+    }
+
     var dados = dadosOriginais || {
         materia_id: id,
-        obrigatorio: row.querySelector('.matriz-obrigatorio') ? row.querySelector('.matriz-obrigatorio').checked : true,
-        ordem_boletim: row.querySelector('.matriz-ordem') ? row.querySelector('.matriz-ordem').value : 0,
+        obrigatorio: obrigatorio,
+        ordem_boletim: ordem,
         aulas_semana: aulasNaLinha,
         filhos: []
     };
@@ -575,8 +717,17 @@ function matrizAoTrocarComponente(select, dadosOriginais) {
     if (!dados.filhos || !dados.filhos.length) {
         dados.filhos = matrizDistribuirAulasNosFilhos(filhos, dados.aulas_semana);
     }
+
+    var markerGrupo = document.createComment('matriz-pos');
+    row.parentNode.insertBefore(markerGrupo, row);
+    if (oldPaiId) {
+        document.querySelectorAll('.matriz-filho-row[data-pai-id="' + oldPaiId + '"]').forEach(function (r) {
+            r.remove();
+        });
+    }
     row.remove();
-    matrizAdicionarGrupo(dados);
+    matrizAdicionarGrupo(dados, markerGrupo);
+    markerGrupo.remove();
 }
 
 function matrizRemoverComponente(botao) {
@@ -618,7 +769,11 @@ function matrizRecalcularCargaHoraria() {
         document.querySelectorAll('.matriz-filho-row[data-pai-id="' + paiId + '"]').forEach(function (row) {
             aulas += parseInt(row.querySelector('.matriz-aulas-semana').value, 10) || 0;
         });
-        header.querySelector('.matriz-grupo-aulas').textContent = String(aulas);
+        var aulasCampo = header.querySelector('.matriz-grupo-aulas');
+        if (aulasCampo) {
+            if (aulasCampo.tagName === 'INPUT') aulasCampo.value = String(aulas);
+            else aulasCampo.textContent = String(aulas);
+        }
         header.querySelector('.matriz-grupo-ch').textContent = matrizFormatarHoras(aulas * duracaoAula);
     });
 
@@ -660,7 +815,7 @@ function openMatrizDrawer(id) {
     fetch('<?= URL ?>/admin/matrizes-curriculares/' + id + '/dados')
         .then(function (r) { return r.json(); })
         .then(function (data) {
-            if (!data.success) { alert('Erro: ' + (data.error || '')); closeMatrizDrawer(); return; }
+            if (!data.success) { matrizAvisar('Erro: ' + (data.error || '')); closeMatrizDrawer(); return; }
             var item = data.item;
             document.getElementById('mz_id').value = item.id;
             document.getElementById('mz_nome').value = item.nome;
@@ -681,7 +836,7 @@ function openMatrizDrawer(id) {
             matrizLimparComponentes();
             (data.componentes || []).forEach(function (c) { matrizAdicionarComponente(c); });
         })
-        .catch(function () { alert('Erro de conexão.'); closeMatrizDrawer(); });
+        .catch(function () { matrizAvisar('Erro de conexão.'); closeMatrizDrawer(); });
 }
 
 function showMatrizDrawer() {
@@ -736,6 +891,32 @@ document.getElementById('matriz-form').addEventListener('submit', function (e) {
         }
     });
 
+    // Referências curriculares (gate matriz_curricular): aplica base padrão a cada componente.
+    var refBox = document.getElementById('matriz-ref-hidden-fields');
+    if (refBox) {
+        refBox.innerHTML = '';
+        var base = (document.getElementById('matriz-ref-base') || {}).value || '';
+        var escopo = (document.getElementById('matriz-ref-escopo') || {}).value || '';
+        if (base) {
+            document.querySelectorAll('.matriz-componente-row .matriz-materia-select').forEach(function (sel) {
+                var mid = sel.value;
+                if (!mid) return;
+                var h1 = document.createElement('input');
+                h1.type = 'hidden';
+                h1.name = 'refs[' + mid + '][0][referencia_chave]';
+                h1.value = base;
+                refBox.appendChild(h1);
+                if (escopo) {
+                    var h2 = document.createElement('input');
+                    h2.type = 'hidden';
+                    h2.name = 'refs[' + mid + '][0][escopo_ano]';
+                    h2.value = escopo;
+                    refBox.appendChild(h2);
+                }
+            });
+        }
+    }
+
     var mode = this.dataset.mode;
     var id = document.getElementById('mz_id').value;
     var url = mode === 'create' ? '<?= URL ?>/admin/matrizes-curriculares' : '<?= URL ?>/admin/matrizes-curriculares/' + id + '/update';
@@ -743,10 +924,144 @@ document.getElementById('matriz-form').addEventListener('submit', function (e) {
         .then(function (r) { return r.json(); })
         .then(function (result) {
             if (result.success) { window.location.reload(); }
-            else { alert('Erro: ' + result.error); }
+            else { matrizAvisar('Erro: ' + result.error); }
         })
-        .catch(function () { alert('Erro de conexão. Tente novamente.'); });
+        .catch(function () { matrizAvisar('Erro de conexão. Tente novamente.'); });
 });
+
+(function () {
+    var btn = document.getElementById('matriz-sugerir-vinculos');
+    if (!btn) return;
+
+    function mostrarSugestao(tipo, texto) {
+        var out = document.getElementById('matriz-ref-sugestoes');
+        if (!out) {
+            matrizAvisar(texto);
+            return;
+        }
+        out.classList.remove('hidden', 'border-red-200', 'bg-red-50', 'text-red-800', 'border-amber-200', 'bg-amber-50', 'text-amber-800', 'border-green-200', 'bg-green-50', 'text-green-800', 'border-gray-200', 'bg-gray-50', 'text-gray-700');
+        if (tipo === 'erro') {
+            out.classList.add('border-red-200', 'bg-red-50', 'text-red-800');
+        } else if (tipo === 'aviso') {
+            out.classList.add('border-amber-200', 'bg-amber-50', 'text-amber-800');
+        } else if (tipo === 'ok') {
+            out.classList.add('border-green-200', 'bg-green-50', 'text-green-800');
+        } else {
+            out.classList.add('border-gray-200', 'bg-gray-50', 'text-gray-700');
+        }
+        out.textContent = texto;
+        try { out.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) {}
+    }
+
+    function limparNomeOpcao(txt) {
+        return String(txt || '')
+            .replace(/\s*—\s*área oficial.*/i, '')
+            .replace(/\s*\([^)]*\)\s*$/, '')
+            .trim();
+    }
+
+    function pegarComponenteAlvo() {
+        var selects = Array.prototype.slice.call(document.querySelectorAll(
+            '.matriz-componente-row .matriz-materia-select, .matriz-filho-row .matriz-materia-select'
+        ));
+        for (var i = 0; i < selects.length; i++) {
+            var sel = selects[i];
+            if (!sel.value) continue;
+            var opt = sel.options[sel.selectedIndex];
+            return {
+                id: sel.value,
+                nome: limparNomeOpcao(opt ? opt.text : '')
+            };
+        }
+        return null;
+    }
+
+    btn.addEventListener('click', function (ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+
+        var escopoEl = document.getElementById('matriz-ref-escopo');
+        if (escopoEl && !String(escopoEl.value || '').trim()) {
+            var serieSel = document.getElementById('mz_serie_id');
+            if (serieSel && serieSel.selectedIndex > 0) {
+                escopoEl.value = limparNomeOpcao(serieSel.options[serieSel.selectedIndex].text);
+            }
+        }
+
+        var alvo = pegarComponenteAlvo();
+        if (!alvo) {
+            mostrarSugestao('aviso', 'Selecione ao menos um componente na tabela acima antes de sugerir vínculos.');
+            return;
+        }
+
+        var csrfInput = document.querySelector('#matriz-form input[name="_token"], #matriz-form input[name="csrf_token"]');
+        var csrf = csrfInput ? csrfInput.value : <?= json_encode((string) ($csrf_token ?? '')) ?>;
+
+        var labelOriginal = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1.5"></i> Sugerindo…';
+        mostrarSugestao('info', 'Consultando sugestões para “' + alvo.nome + '”…');
+
+        var fd = new FormData();
+        fd.append('csrf_token', csrf || '');
+        if (csrfInput && csrfInput.name === '_token') {
+            fd.append('_token', csrf || '');
+        }
+        fd.append('materia_id', alvo.id || '0');
+        fd.append('materia_nome', alvo.nome || '');
+        fd.append('ano', (escopoEl && escopoEl.value) ? escopoEl.value : '');
+
+        fetch('<?= URL ?>/admin/bncc/sugerir-vinculos', {
+            method: 'POST',
+            body: fd,
+            credentials: 'same-origin',
+            headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
+        })
+            .then(function (r) {
+                return r.json().then(function (data) {
+                    return { ok: r.ok, status: r.status, data: data };
+                });
+            })
+            .then(function (res) {
+                var data = res.data || {};
+                if (!res.ok || data.error) {
+                    mostrarSugestao('erro', data.error || data.aviso || ('Falha ao sugerir (HTTP ' + res.status + ').'));
+                    return;
+                }
+                if (data.aviso) {
+                    mostrarSugestao('aviso', data.aviso);
+                    return;
+                }
+                var sug = data.sugestoes || [];
+                if (!sug.length) {
+                    mostrarSugestao('aviso', 'Nenhuma sugestão para “' + alvo.nome + '”. Confirme a base BNCC e salve mesmo assim, se quiser.');
+                    return;
+                }
+                var s0 = sug[0] || {};
+                var base = document.getElementById('matriz-ref-base');
+                if (base && s0.referencia_chave) {
+                    var ref = String(s0.referencia_chave);
+                    if ([].some.call(base.options, function (o) { return o.value === ref; })) {
+                        base.value = ref;
+                    } else if (ref.indexOf('bncc') === 0) {
+                        base.value = 'bncc';
+                    }
+                }
+                var msg = 'Sugestão: ' + (s0.componente || alvo.nome)
+                    + ' → ' + (s0.referencia_chave || 'bncc')
+                    + (s0.qtd_habilidades ? (' (' + s0.qtd_habilidades + ' habilidades no catálogo)') : '')
+                    + '. Revise o escopo e clique em Salvar para confirmar.';
+                mostrarSugestao('ok', msg);
+            })
+            .catch(function () {
+                mostrarSugestao('erro', 'Falha de conexão ao sugerir vínculos. Recarregue a página e tente de novo.');
+            })
+            .finally(function () {
+                btn.disabled = false;
+                btn.innerHTML = labelOriginal;
+            });
+    });
+})();
 
 function openFilterDrawer() {
     document.getElementById('filterDrawerBackdrop').classList.remove('hidden');
@@ -791,10 +1106,10 @@ function excluirMatriz(id) {
             if (data.success) {
                 location.reload();
             } else {
-                alert('Erro ao excluir: ' + (data.error || 'tente novamente'));
+                matrizAvisar('Erro ao excluir: ' + (data.error || 'tente novamente'));
             }
         })
-        .catch(() => alert('Erro de conexão'));
+        .catch(() => matrizAvisar('Erro de conexão'));
 }
 </script>
 <?php if (($user['perfil_admin'] ?? '') === 'dev'): ?>

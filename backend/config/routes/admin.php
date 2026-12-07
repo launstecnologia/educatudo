@@ -92,6 +92,7 @@ $router->get('/admin/teachers/{id}/dados', 'Admin/TeacherAdminController@dadosPr
 $router->post('/admin/teachers', 'Admin/TeacherAdminController@salvarProfessor');
 $router->put('/admin/teachers/{id}', 'Admin/TeacherAdminController@atualizarProfessor');
 $router->delete('/admin/teachers/{id}', 'Admin/TeacherAdminController@excluirProfessor');
+$router->post('/admin/teachers/{id}/senha-temporaria', 'Admin/TeacherAdminController@gerarSenhaTemporaria');
 $router->post('/admin/teachers/{id}/toggle-status', 'Admin/TeacherAdminController@toggleStatusProfessor');
 $router->post('/admin/teachers/{id}/toggle-pagante', 'Admin/TeacherAdminController@togglePaganteProfessor');
 $router->get('/admin/teachers/export-csv', 'Admin/TeacherAdminController@exportarProfessoresCSV');
@@ -156,11 +157,25 @@ $router->get('/admin/frequencia', 'Admin/FrequenciaAdminController@index');
 
 // Conformidade → Modulos/conformidade/routes.php
 
-// BNCC + Plano de Curso
+// BNCC + Plano de Curso (+ Gestão Curricular 2.0)
+$router->get('/admin/gestao-curricular', 'Admin/BnccController@visaoGeral');
 $router->get('/admin/bncc', 'Admin/BnccController@index');
 $router->post('/admin/bncc/importar', 'Admin/BnccController@importar');
+$router->get('/admin/bncc/habilidades', 'Admin/BnccController@habilidades');
+$router->get('/admin/bncc/habilidade/dados', 'Admin/BnccController@habilidadeDados');
+$router->get('/admin/bncc/configuracoes', 'Admin/BnccController@configuracoes');
+$router->post('/admin/bncc/configuracoes', 'Admin/BnccController@salvarConfiguracoes');
+$router->get('/admin/bncc/curriculo', 'Admin/BnccController@curriculo');
+$router->post('/admin/bncc/curriculo/salvar', 'Admin/BnccController@curriculoSalvar');
+$router->post('/admin/bncc/curriculo/habilidade', 'Admin/BnccController@curriculoHabilidade');
+$router->post('/admin/bncc/sugerir-vinculos', 'Admin/BnccController@sugerirVinculos');
+$router->get('/admin/bncc/cobertura', 'Admin/BnccController@cobertura');
+$router->post('/admin/bncc/migrar-questoes', 'Admin/BnccController@migrarQuestoesBncc');
+$router->get('/admin/bncc/validar-codigos', 'Admin/BnccController@validarCodigos');
+$router->post('/admin/bncc/validar-codigos', 'Admin/BnccController@validarCodigos');
 $router->get('/admin/plano-curso', 'Admin/CoursePlanController@index');
 $router->get('/admin/plano-curso/form', 'Admin/CoursePlanController@form');
+$router->get('/admin/plano-curso/sugerir-bncc', 'Admin/CoursePlanController@sugerirBncc');
 $router->post('/admin/plano-curso/salvar', 'Admin/CoursePlanController@salvar');
 $router->post('/admin/plano-curso/excluir', 'Admin/CoursePlanController@excluir');
 $router->post('/admin/plano-curso/marcar-trabalhada', 'Admin/CoursePlanController@marcarTrabalhada');
@@ -196,11 +211,17 @@ $router->get('/admin/dev/aparencia/cores', 'Admin/SchoolSettingsAdminController@
 $router->get('/admin/dev/aparencia/titulo', 'Admin/SchoolSettingsAdminController@aparenciaTitulo');
 $router->get('/admin/dev/aparencia/dashboard/{perfil}', 'Admin/SchoolSettingsAdminController@aparenciaDashboard');
 $router->post('/admin/dev/aparencia/dashboard/salvar', 'Admin/SchoolSettingsAdminController@salvarMontagemDashboard');
+$router->get('/admin/dev/aparencia/menu', 'Admin/SchoolSettingsAdminController@aparenciaMenuAluno');
+$router->post('/admin/dev/aparencia/menu/salvar', 'Admin/SchoolSettingsAdminController@salvarMontagemMenuAluno');
+$router->get('/admin/dev/aparencia/professor/navbar', 'Admin/SchoolSettingsAdminController@aparenciaNavbarProfessor');
+$router->post('/admin/dev/aparencia/professor/navbar/salvar', 'Admin/SchoolSettingsAdminController@salvarMontagemMenuProfessor');
 $router->get('/admin/dev/ia', 'Admin/DevAdminController@devIa');
 $router->get('/admin/dev/conteudo', 'Admin/DevAdminController@devConteudo');
 $router->get('/admin/dev/operacao', 'Admin/DevAdminController@devOperacao');
 $router->get('/admin/dev-settings', 'Admin/DevSettingsController@index');
 $router->post('/admin/dev-settings/save', 'Admin/DevSettingsController@save');
+$router->get('/admin/dev/aparencia/pwa', 'Admin/DevAdminController@devPwaSettings');
+$router->get('/admin/dev/aparencia/layout-mobile', 'Admin/DevAdminController@devLayoutMobileSettings');
 $router->get('/admin/dev-settings/pwa', 'Admin/DevAdminController@devPwaSettings');
 $router->get('/admin/dev-settings/layout-mobile', 'Admin/DevAdminController@devLayoutMobileSettings');
 $router->get('/admin/dev-settings/custos-llm', 'Admin/DevAdminController@devCustosLLM');

@@ -124,7 +124,7 @@ $page_header_actions = ob_get_clean();
                             </div>
                             <div class="ml-4">
                                 <div class="text-sm font-medium text-gray-900"><?= htmlspecialchars($teacher['nome'] ?? '') ?></div>
-                                <div class="text-sm text-gray-500"><?= htmlspecialchars($teacher['email'] ?? 'Sem email') ?></div>
+                                <div class="text-sm text-gray-500"><!--email_off--><?= htmlspecialchars($teacher['email'] ?? 'Sem email') ?><!--/email_off--></div>
                             </div>
                         </div>
                     </td>
@@ -447,12 +447,27 @@ $page_header_actions = ob_get_clean();
                         <a href="<?= URL ?>/admin/classes/create" class="text-blue-600 hover:underline">Cadastre turmas primeiro</a>.
                     </p>
                 <?php else: ?>
-                    <div id="teacher-turmas-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto border border-gray-200 rounded-lg p-3">
-                        <?php foreach ($turmas_disponiveis as $turma): ?>
-                            <label class="flex items-center gap-2 text-sm text-gray-700">
-                                <input type="checkbox" name="turmas[]" value="<?= (int) $turma['id'] ?>" class="rounded border-gray-300 text-green-600">
-                                <?= htmlspecialchars($turma['nome']) ?>
-                            </label>
+                    <div id="teacher-turmas-grid" class="max-h-64 overflow-y-auto border border-gray-200 rounded-lg p-3 space-y-3">
+                        <?php
+                        $turmasPorAno = [];
+                        foreach ($turmas_disponiveis as $turmaAnoItem) {
+                            $anoItem = (int) ($turmaAnoItem['ano_letivo'] ?? 0);
+                            $turmasPorAno[$anoItem][] = $turmaAnoItem;
+                        }
+                        krsort($turmasPorAno);
+                        foreach ($turmasPorAno as $anoGrupo => $listaTurmasAno):
+                        ?>
+                        <div>
+                            <p class="text-xs font-semibold text-gray-500 mb-1"><?= $anoGrupo > 0 ? (int) $anoGrupo : 'Sem ano' ?></p>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <?php foreach ($listaTurmasAno as $turma): ?>
+                                <label class="flex items-center gap-2 text-sm text-gray-700">
+                                    <input type="checkbox" name="turmas[]" value="<?= (int) $turma['id'] ?>" class="rounded border-gray-300 text-green-600">
+                                    <?= htmlspecialchars((string) $turma['nome']) ?>
+                                </label>
+                                <?php endforeach; ?>
+                            </div>
+                        </div>
                         <?php endforeach; ?>
                     </div>
                 <?php endif; ?>
@@ -702,8 +717,18 @@ function openTeacherDrawer(id) {
             document.getElementById('teacher-created-at').textContent = formatDateTimeBR(teacher.created_at);
             document.getElementById('teacher-updated-at').textContent = formatDateTimeBR(teacher.updated_at);
             document.querySelectorAll('#teacher-materias-grid input[type="checkbox"]').forEach((cb) => {
-                cb.checked = teacher.materias_array.includes(cb.value);
+                const materias = (teacher.materias_array || []).map((v) => String(v).trim().toLowerCase());
+                cb.checked = materias.includes(String(cb.value).trim().toLowerCase());
             });
+            let flagMaterias = document.getElementById('teacher_materias_carregadas');
+            if (!flagMaterias) {
+                flagMaterias = document.createElement('input');
+                flagMaterias.type = 'hidden';
+                flagMaterias.name = 'materias_carregadas';
+                flagMaterias.id = 'teacher_materias_carregadas';
+                document.getElementById('teacher-form').appendChild(flagMaterias);
+            }
+            flagMaterias.value = '1';
             document.querySelectorAll('#teacher-turmas-grid input[type="checkbox"]').forEach((cb) => {
                 cb.checked = teacher.turmas_array.includes(parseInt(cb.value, 10));
             });
@@ -748,7 +773,63 @@ document.getElementById('teacher-form').addEventListener('submit', function (e) 
         .then((data) => {
             if (data.success) {
                 if (data.senha_temporaria) {
-                    alert('Professor cadastrado. Senha temporária (anote agora): ' + data.senha_temporaria);
+                    const aviso = document.createElement('div');
+                    aviso.className = 'mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900';
+                    const codigo = document.createElement('code');
+                    codigo.className = 'font-mono font-semibold';
+                    codigo.textContent = data.senha_temporaria;
+                    aviso.append('Senha temporária (anote antes de sair): ');
+                    aviso.appendChild(codigo);
+                    const copiar = document.createElement('button');
+                    copiar.type = 'button';
+                    copiar.className = 'ml-3 underline font-semibold';
+                    copiar.textContent = 'Copiar';
+                    copiar.addEventListener('click', () => {
+                        if (navigator.clipboard) navigator.clipboard.writeText(data.senha_temporaria);
+                        copiar.textContent = 'Copiada';
+                    });
+                    const email = (document.getElementById('teacher_email') || {}).value || '';
+                    const enviar = document.createElement('a');
+                    enviar.className = 'ml-3 underline font-semibold';
+                    enviar.textContent = 'Enviar por e-mail';
+                    enviar.href = 'mailto:' + email + '?subject=' + encodeURIComponent('Senha temporária EducaTudo') + '&body=' + encodeURIComponent('Senha temporária: ' + data.senha_temporaria);
+                    const botao = document.createElement('button');
+                    botao.type = 'button';
+                    botao.className = 'ml-3 underline font-semibold';
+                    botao.textContent = 'Já anotei';
+                    botao.addEventListener('click', () => window.location.reload());
+                    const gerar = document.createElement('button');
+                    gerar.type = 'button';
+                    gerar.className = 'ml-3 underline font-semibold';
+                    gerar.textContent = 'Gerar nova senha';
+                    gerar.addEventListener('click', () => {
+                        const token = (this.querySelector('input[name="_token"]') || {}).value || '';
+                        fetch(URL_BASE + '/admin/teachers/' + data.professor_id + '/senha-temporaria', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': token },
+                            body: JSON.stringify({ _token: token })
+                        })
+                            .then((r) => r.json())
+                            .then((nova) => {
+                                if (!nova.senha_temporaria) {
+                                    gerar.textContent = nova.error || 'Não foi possível gerar';
+                                    return;
+                                }
+                                data.senha_temporaria = nova.senha_temporaria;
+                                codigo.textContent = nova.senha_temporaria;
+                                enviar.href = 'mailto:' + email + '?subject=' + encodeURIComponent('Senha temporária EducaTudo') + '&body=' + encodeURIComponent('Senha temporária: ' + nova.senha_temporaria);
+                                gerar.textContent = 'Nova senha gerada';
+                            })
+                            .catch(() => { gerar.textContent = 'Erro de conexão'; });
+                    });
+                    aviso.appendChild(copiar);
+                    aviso.appendChild(enviar);
+                    aviso.appendChild(gerar);
+                    aviso.appendChild(botao);
+                    this.prepend(aviso);
+                    submitBtn.disabled = false;
+                    submitLabel.textContent = 'Cadastrar';
+                    return;
                 }
                 window.location.reload();
             } else {

@@ -1088,7 +1088,9 @@ class FechamentoAdminController extends \App\Controllers\Admin\AdminBaseControll
      */
     private function anoDaRequest(array $anos): int
     {
-        $anoLetivo = (int) ($_GET['ano_letivo'] ?? ($anos[0] ?? date('Y')));
+        $anoLetivo = isset($_GET['ano_letivo']) && $_GET['ano_letivo'] !== ''
+            ? (int) $_GET['ano_letivo']
+            : \App\Core\PeriodoLetivo::anoEmCurso();
         if (!in_array($anoLetivo, $anos, true)) {
             $anoLetivo = (int) ($anos[0] ?? date('Y'));
         }

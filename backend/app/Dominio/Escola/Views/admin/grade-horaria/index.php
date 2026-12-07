@@ -158,7 +158,7 @@ $trilhaItens = \App\Helpers\TrilhaAdmin::montar('/admin/grade-horaria', 'Grade H
                     </div>
                     <div>
                         <label for="aula_horario_ate" class="block text-sm font-medium text-gray-700 mb-1">Horário até *</label>
-                        <input type="time" id="aula_horario_ate" name="horario_ate" required value="08:00"
+                        <input type="time" id="aula_horario_ate" name="horario_ate" required value="07:50"
                                class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500">
                     </div>
                     <div>
@@ -167,7 +167,7 @@ $trilhaItens = \App\Helpers\TrilhaAdmin::montar('/admin/grade-horaria', 'Grade H
                                 class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500">
                             <option value="">Selecione a turma</option>
                             <?php foreach ($turmas as $t): ?>
-                                <option value="<?= (int) $t['id'] ?>"><?= htmlspecialchars($t['nome']) ?></option>
+                                <option value="<?= (int) $t['id'] ?>" <?= (int) ($filtros['turma_id'] ?? 0) === (int) $t['id'] ? 'selected' : '' ?>><?= htmlspecialchars((string) ($t['nome'] ?? '')) ?><?= !empty($t['ano_letivo']) ? ' · ' . htmlspecialchars((string) $t['ano_letivo']) : '' ?></option>
                             <?php endforeach; ?>
                         </select>
                     </div>
@@ -226,6 +226,17 @@ $trilhaItens = \App\Helpers\TrilhaAdmin::montar('/admin/grade-horaria', 'Grade H
                 <form id="form-imagem-ia" enctype="multipart/form-data" class="space-y-4">
                     <input type="hidden" name="_token" value="<?= htmlspecialchars($csrf_token) ?>">
                     <div>
+                        <label for="turma-imagem-ia" class="block text-sm font-medium text-gray-700 mb-1">Turma desta grade *</label>
+                        <select id="turma-imagem-ia" name="turma_id" required
+                                class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            <option value="">Selecione a turma de destino</option>
+                            <?php foreach ($turmas as $t): ?>
+                                <option value="<?= (int) $t['id'] ?>"><?= htmlspecialchars((string) ($t['nome'] ?? '')) ?><?= !empty($t['ano_letivo']) ? ' · ' . htmlspecialchars((string) $t['ano_letivo']) : '' ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                        <p class="mt-1 text-xs text-gray-500">As aulas entram nesta turma. A matéria precisa existir na matriz dela.</p>
+                    </div>
+                    <div>
                         <label class="block text-sm font-medium text-gray-700 mb-1">Imagem (JPG, PNG, WEBP)</label>
                         <div id="dropzone-grade-ia" tabindex="0"
                              class="rounded-xl border-2 border-dashed border-blue-300 bg-blue-50/40 px-4 py-6 text-center transition-colors focus:outline-none focus:ring-2 focus:ring-blue-300">
@@ -260,8 +271,11 @@ $trilhaItens = \App\Helpers\TrilhaAdmin::montar('/admin/grade-horaria', 'Grade H
             <!-- Passo 2: Preview para conferir e salvar -->
             <div id="painel-preview-ia" class="hidden flex flex-col flex-1 min-h-0 p-6">
                 <h3 class="text-lg font-semibold text-gray-900 mb-2">Conferir antes de salvar</h3>
-                <p class="text-sm text-gray-600 mb-4">Verifique os dados extraídos. Marque as linhas que deseja incluir e clique em Salvar.</p>
-                <div class="flex-1 overflow-auto border border-gray-200 rounded-lg mb-4">
+                <p class="text-sm text-gray-600 mb-4">Cada linha pode trocar turma, professor e matéria. A imagem fica ao lado para conferir.</p>
+                <div id="divergencia-preview-ia" class="hidden mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"></div>
+                <div class="flex flex-1 min-h-0 gap-4 mb-4">
+                <img id="conferencia-imagem-ia" alt="Grade enviada" class="hidden w-72 shrink-0 max-h-full object-contain rounded-lg border border-gray-200 bg-gray-50">
+                <div class="flex-1 overflow-auto border border-gray-200 rounded-lg">
                     <table class="min-w-full divide-y divide-gray-200 text-sm">
                         <thead class="bg-gray-50 sticky top-0">
                             <tr>
@@ -278,6 +292,7 @@ $trilhaItens = \App\Helpers\TrilhaAdmin::montar('/admin/grade-horaria', 'Grade H
                         <tbody id="tbody-preview-ia" class="divide-y divide-gray-200 bg-white">
                         </tbody>
                     </table>
+                </div>
                 </div>
                 <div id="resumo-preview-ia" class="text-sm text-gray-600 mb-4"></div>
                 <div id="resultado-salvar-ia" class="hidden text-sm rounded-lg p-3 mb-4"></div>
@@ -618,21 +633,51 @@ function limparImagemIA() {
     document.getElementById('estado-vazio-imagem-ia').classList.remove('hidden');
 }
 
-function optsSelect(lista, valorAtual) {
+var materiasMatrizIA = [];
+
+function optsSelect(lista, valorAtual, soIds) {
     var html = '<option value="">Selecione...</option>';
+    var filtro = {};
+    (soIds || []).forEach(function (id) { filtro[String(id)] = true; });
+    var temFiltro = soIds && soIds.length;
     (lista || []).forEach(function(o) {
         var v = (o.id || o).toString();
-        html += '<option value="' + escapeHtml(v) + '"' + (v === String(valorAtual) ? ' selected' : '') + '>' + escapeHtml(o.nome || o) + '</option>';
+        if (temFiltro && !filtro[v] && v !== String(valorAtual || '')) return;
+        var rotulo = o.nome || o;
+        if (o.ano_letivo) rotulo += ' · ' + o.ano_letivo;
+        html += '<option value="' + escapeHtml(v) + '"' + (v === String(valorAtual) ? ' selected' : '') + '>' + escapeHtml(rotulo) + '</option>';
     });
     return html;
 }
 
-function renderPreview(itens, dias_semana, turmas, professores, materias) {
+function renderPreview(itens, dias_semana, turmas, professores, materias, divergencias, materiasMatriz) {
     previewItensIA = itens;
     diasSemanaIA = dias_semana || {};
     turmasIA = turmas || [];
     professoresIA = professores || [];
     materiasIA = materias || [];
+    materiasMatrizIA = materiasMatriz || [];
+    var imgConf = document.getElementById('conferencia-imagem-ia');
+    var thumb = document.getElementById('thumb-imagem-ia');
+    if (imgConf) {
+        if (thumb && thumb.getAttribute('src')) {
+            imgConf.src = thumb.src;
+            imgConf.classList.remove('hidden');
+        } else {
+            imgConf.classList.add('hidden');
+        }
+    }
+    var avisoDiv = document.getElementById('divergencia-preview-ia');
+    if (avisoDiv) {
+        var listaDiv = divergencias || [];
+        if (listaDiv.length) {
+            avisoDiv.textContent = 'A matriz desta turma espera outra quantidade: ' + listaDiv.join('; ') + '.';
+            avisoDiv.classList.remove('hidden');
+        } else {
+            avisoDiv.textContent = '';
+            avisoDiv.classList.add('hidden');
+        }
+    }
     var tbody = document.getElementById('tbody-preview-ia');
     tbody.innerHTML = '';
     var podeInserirCount = 0;
@@ -645,21 +690,15 @@ function renderPreview(itens, dias_semana, turmas, professores, materias) {
             podeInserirCount++;
             check = '<input type="checkbox" class="cb-preview-ia rounded border-gray-300" data-idx="' + idx + '" checked>';
         } else {
-            check = '<input type="checkbox" class="cb-preview-ia cb-manual-ia rounded border-gray-300 hidden" data-idx="' + idx + '" checked>';
+            check = '<input type="checkbox" class="cb-preview-ia cb-manual-ia rounded border-gray-300 hidden" data-idx="' + idx + '">';
         }
         var diaNome = diasSemanaIA[item.dia_semana] || item.dia_semana;
-        var celTurma, celProf, celMat, status;
-        if (item.pode_inserir) {
-            celTurma = escapeHtml(item.turma_nome || '');
-            celProf = escapeHtml(item.professor_nome || '');
-            celMat = escapeHtml(item.materia_nome || '');
-            status = '<span class="text-green-700 font-medium">OK</span>';
-        } else {
-            celTurma = '<select class="sel-turma-ia w-full text-xs border border-gray-300 rounded px-2 py-1" data-idx="' + idx + '">' + optsSelect(turmasIA, item.turma_id) + '</select>';
-            celProf = '<select class="sel-professor-ia w-full text-xs border border-gray-300 rounded px-2 py-1" data-idx="' + idx + '">' + optsSelect(professoresIA, item.professor_id) + '</select>';
-            celMat = '<select class="sel-materia-ia w-full text-xs border border-gray-300 rounded px-2 py-1" data-idx="' + idx + '">' + optsSelect(materiasIA, item.materia_id) + '</select>';
-            status = '<span class="text-amber-700 text-xs" id="status-manual-' + idx + '">Selecione turma, professor e matéria</span>';
-        }
+        var celTurma = '<select class="sel-turma-ia w-full text-xs border border-gray-300 rounded px-2 py-1" data-idx="' + idx + '">' + optsSelect(turmasIA, item.turma_id) + '</select>';
+        var celProf = '<select class="sel-professor-ia w-full text-xs border border-gray-300 rounded px-2 py-1" data-idx="' + idx + '">' + optsSelect(professoresIA, item.professor_id) + '</select>';
+        var celMat = '<select class="sel-materia-ia w-full text-xs border border-gray-300 rounded px-2 py-1" data-idx="' + idx + '">' + optsSelect(materiasIA, item.materia_id, materiasMatrizIA) + '</select>';
+        var status = item.pode_inserir
+            ? '<span class="text-green-700 font-medium" id="status-manual-' + idx + '">OK</span>'
+            : '<span class="text-amber-700 text-xs" id="status-manual-' + idx + '">' + escapeHtml(item.motivo || 'Selecione turma, professor e matéria') + '</span>';
         tr.innerHTML =
             '<td class="px-3 py-2">' + check + '</td>' +
             '<td class="px-3 py-2">' + escapeHtml(diaNome) + '</td>' +
@@ -679,7 +718,7 @@ function onSelectManuaisChange(ev) {
     if (!el.classList.contains('sel-turma-ia') && !el.classList.contains('sel-professor-ia') && !el.classList.contains('sel-materia-ia')) return;
     var idx = parseInt(el.dataset.idx, 10);
     var item = previewItensIA[idx];
-    if (!item || item.pode_inserir) return;
+    if (!item) return;
     var turmaEl = document.querySelector('.sel-turma-ia[data-idx="' + idx + '"]');
     var profEl = document.querySelector('.sel-professor-ia[data-idx="' + idx + '"]');
     var matEl = document.querySelector('.sel-materia-ia[data-idx="' + idx + '"]');
@@ -687,7 +726,7 @@ function onSelectManuaisChange(ev) {
     item.professor_id = profEl && profEl.value ? parseInt(profEl.value, 10) : null;
     item.materia_id = matEl && matEl.value ? parseInt(matEl.value, 10) : null;
     var completo = item.turma_id && item.professor_id && item.materia_id;
-    var cb = document.querySelector('.cb-manual-ia[data-idx="' + idx + '"]');
+    var cb = document.querySelector('.cb-preview-ia[data-idx="' + idx + '"]');
     var statusEl = document.getElementById('status-manual-' + idx);
     if (cb) {
         if (completo) { cb.classList.remove('hidden'); cb.checked = true; if (statusEl) statusEl.innerHTML = '<span class="text-green-700 font-medium">Pronto</span>'; }
@@ -807,7 +846,7 @@ function finalizarProcessamentoGradeIA(data, btn, resultado) {
     if (data.success && data.itens && data.itens.length > 0) {
         document.getElementById('painel-upload-ia').classList.add('hidden');
         document.getElementById('painel-preview-ia').classList.remove('hidden');
-        renderPreview(data.itens, data.dias_semana, data.turmas, data.professores, data.materias);
+        renderPreview(data.itens, data.dias_semana, data.turmas, data.professores, data.materias, data.divergencias, data.materias_matriz);
     } else if (data.success && (!data.itens || data.itens.length === 0)) {
         resultado.classList.remove('hidden');
         resultado.className = 'text-sm rounded-lg p-3 bg-amber-100 text-amber-800';
@@ -821,7 +860,7 @@ function finalizarProcessamentoGradeIA(data, btn, resultado) {
 
 function consultarJobGradeIA(jobId, btn, resultado, tentativa) {
     tentativa = tentativa || 1;
-    mostrarLoadingIA(tentativa < 4 ? 'Lendo imagem com OpenAI...' : 'Estruturando grade e conferindo cadastros...');
+    mostrarLoadingIA(tentativa < 4 ? 'A Tudinha está lendo sua grade…' : 'Estruturando grade e conferindo cadastros...');
     fetch(urlBase + '/admin/ai-job/' + jobId + '/status')
         .then(function(r) { return r.json(); })
         .then(function(data) {
@@ -949,7 +988,7 @@ document.getElementById('form-excel-grade').addEventListener('submit', function(
             document.getElementById('painel-upload-ia').classList.add('hidden');
             document.getElementById('painel-preview-ia').classList.remove('hidden');
             document.getElementById('modal-imagem-ia').classList.remove('hidden');
-            renderPreview(data.itens, data.dias_semana, data.turmas, data.professores, data.materias);
+            renderPreview(data.itens, data.dias_semana, data.turmas, data.professores, data.materias, data.divergencias, data.materias_matriz);
             return;
         }
         resultado.classList.remove('hidden');

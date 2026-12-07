@@ -7,6 +7,7 @@ use App\Core\AdminSecretariaAccess;
 use App\Core\AuthManager;
 use App\Core\BaseController;
 use App\Models\Education\SchoolAbsence;
+use App\Modulos\Presenca\Services\PresencaConsolidacaoService;
 
 class SchoolAbsenceController extends BaseController
 {
@@ -287,8 +288,16 @@ class SchoolAbsenceController extends BaseController
             }
         }
 
+        $resumoDiario = null;
+        $eventoOrigemDiario = $this->absence->eventoEhOrigemDiario($eventoAtual);
+        if ($eventoOrigemDiario) {
+            $resumoDiario = $this->absence->resumoFaltasConsolidadasEvento((int) $eventoAtual['id']);
+        }
+
         return [
             'evento_atual' => $eventoAtual,
+            'evento_origem_diario' => $eventoOrigemDiario,
+            'faltas_diario_resumo' => $resumoDiario,
             'turma_filtro_ids' => $turmaFiltroIds,
             'busca_aluno' => $buscaAluno,
             'materia_filtro_ids' => $materiaFiltroIds,
@@ -382,6 +391,53 @@ class SchoolAbsenceController extends BaseController
         ]));
 
         unset($_SESSION['faltas_flash'], $_SESSION['faltas_flash_type']);
+    }
+
+    /**
+     * Reconta faltas do evento a partir do diário (PresencaConsolidacaoService).
+     */
+    public function recalcularDiarioEvento(): void
+    {
+        $eventoId = (int) ($_POST['evento_id'] ?? 0);
+        $voltar = $eventoId > 0
+            ? '/admin/faltas/lancar?evento_id=' . $eventoId
+            : '/admin/faltas';
+
+        if (!$this->validateCsrf($_POST['_token'] ?? '')) {
+            $_SESSION['faltas_flash'] = 'Token inválido. Recarregue a página e tente novamente.';
+            $_SESSION['faltas_flash_type'] = 'error';
+            $this->redirect($voltar);
+            return;
+        }
+
+        if ($eventoId <= 0) {
+            $_SESSION['faltas_flash'] = 'Evento inválido.';
+            $_SESSION['faltas_flash_type'] = 'error';
+            $this->redirect('/admin/faltas');
+            return;
+        }
+
+        $evento = $this->absence->getEventoById($eventoId);
+        if (!$evento || !$this->absence->eventoEhOrigemDiario($evento)) {
+            $_SESSION['faltas_flash'] = 'Recálculo disponível apenas para eventos com origem no diário.';
+            $_SESSION['faltas_flash_type'] = 'error';
+            $this->redirect($voltar);
+            return;
+        }
+
+        try {
+            $processados = (new PresencaConsolidacaoService())->recalcularEventoDiario($eventoId);
+            $_SESSION['faltas_flash'] = $processados > 0
+                ? 'Faltas recalculadas a partir do diário para ' . $processados . ' aluno(s).'
+                : 'Nenhum aluno processado. Verifique turmas do evento e lançamentos no diário.';
+            $_SESSION['faltas_flash_type'] = 'success';
+        } catch (\Throwable $e) {
+            error_log('SchoolAbsenceController::recalcularDiarioEvento: ' . $e->getMessage());
+            $_SESSION['faltas_flash'] = 'Não foi possível recalcular as faltas a partir do diário.';
+            $_SESSION['faltas_flash_type'] = 'error';
+        }
+
+        $this->redirect($voltar);
     }
 
     public function exportarExcel(): void
@@ -814,23 +870,35 @@ class SchoolAbsenceController extends BaseController
 
     public function salvarLancamentos(): void
     {
-        if (!$this->validateCsrf($_POST['_token'] ?? '')) {
+        $entrada = $this->entradaLancamentoFaltas();
+        $viaJson = !empty($entrada['_json']);
+        unset($entrada['_json']);
+
+        if (!$this->validateCsrf($entrada['_token'] ?? '')) {
+            if ($viaJson) {
+                $this->responderLancamentoFaltas(false, 'Token inválido. Recarregue a página e tente novamente.');
+                return;
+            }
             $_SESSION['faltas_flash'] = 'Token inválido. Recarregue a página e tente novamente.';
             $_SESSION['faltas_flash_type'] = 'error';
             $this->redirect('/admin/faltas');
             return;
         }
 
-        $eventoId = (int) ($_POST['evento_id'] ?? 0);
+        $eventoId = (int) ($entrada['evento_id'] ?? 0);
         if ($eventoId <= 0) {
+            if ($viaJson) {
+                $this->responderLancamentoFaltas(false, 'Evento inválido.');
+                return;
+            }
             $_SESSION['faltas_flash'] = 'Evento inválido.';
             $_SESSION['faltas_flash_type'] = 'error';
             $this->redirect('/admin/faltas');
             return;
         }
 
-        $faltas = (array) ($_POST['faltas'] ?? []);
-        $observacoes = (array) ($_POST['observacao'] ?? []);
+        $faltas = (array) ($entrada['faltas'] ?? []);
+        $observacoes = (array) ($entrada['observacao'] ?? []);
         foreach ($observacoes as $aidRaw => $obsNested) {
             if (!is_array($obsNested)) {
                 continue;
@@ -867,7 +935,7 @@ class SchoolAbsenceController extends BaseController
             }
         }
         $turmaIdsFiltro = [];
-        foreach (array_map('intval', (array) ($_POST['turma_ids'] ?? [])) as $tid) {
+        foreach (array_map('intval', (array) ($entrada['turma_ids'] ?? [])) as $tid) {
             if ($tid > 0 && isset($allowedTurmas[$tid])) {
                 $turmaIdsFiltro[] = $tid;
             }
@@ -880,7 +948,7 @@ class SchoolAbsenceController extends BaseController
                 $allowedMaterias[$mid] = true;
             }
         }
-        $rawMateriaFiltro = array_map('intval', (array) ($_POST['materia_ids'] ?? []));
+        $rawMateriaFiltro = array_map('intval', (array) ($entrada['materia_ids'] ?? []));
         $materiaIdsFiltro = [];
         if ($allowedMaterias !== []) {
             foreach ($rawMateriaFiltro as $mid) {
@@ -900,7 +968,7 @@ class SchoolAbsenceController extends BaseController
             }
         }
         $materiaIdsFiltro = array_values(array_unique($materiaIdsFiltro));
-        $buscaAluno = trim((string) ($_POST['busca'] ?? ''));
+        $buscaAluno = trim((string) ($entrada['busca'] ?? ''));
         if (mb_strlen($buscaAluno) > 80) {
             $buscaAluno = mb_substr($buscaAluno, 0, 80);
         }
@@ -918,7 +986,42 @@ class SchoolAbsenceController extends BaseController
         if ($buscaAluno !== '') {
             $url .= '&busca=' . rawurlencode($buscaAluno);
         }
+        if ($viaJson) {
+            $this->responderLancamentoFaltas(true, 'Faltas lançadas com sucesso.', (defined('URL') ? URL : '') . $url);
+            return;
+        }
         $this->redirect($url);
+    }
+
+    /**
+     * JSON não entra no limite max_input_vars. O formulário grande envia o corpo assim.
+     *
+     * @return array<string,mixed>
+     */
+    private function entradaLancamentoFaltas(): array
+    {
+        $tipo = (string) ($_SERVER['CONTENT_TYPE'] ?? $_SERVER['HTTP_CONTENT_TYPE'] ?? '');
+        if (stripos($tipo, 'application/json') === false) {
+            return $_POST;
+        }
+        $bruto = file_get_contents('php://input');
+        $dados = json_decode(is_string($bruto) ? $bruto : '', true);
+        if (!is_array($dados)) {
+            return ['_json' => true];
+        }
+        $dados['_json'] = true;
+
+        return $dados;
+    }
+
+    private function responderLancamentoFaltas(bool $ok, string $mensagem, string $redirect = ''): void
+    {
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode([
+            'success' => $ok,
+            'error' => $ok ? null : $mensagem,
+            'redirect' => $redirect,
+        ]);
     }
 
     public function excluirEvento(): void

@@ -184,7 +184,7 @@ $renderLinha = static function (array $ln): void {
                 <i class="fa-solid fa-filter" aria-hidden="true"></i>
                 Filtros
             </button>
-            <a href="<?= URL ?>/admin/provas/blocos/<?= $blocoId ?>/gerenciar#importacao-notas-internas"
+            <a href="<?= URL ?>/admin/provas/blocos/<?= $blocoId ?>/lancar-notas-coordenacao?materia_id=<?= $materiaId ?>&professor_id=<?= $professorId ?>#importacao-notas-internas"
                class="bg-primary-600 text-white px-4 py-2 rounded-lg hover:bg-primary-700 text-sm inline-flex items-center gap-2">
                 <i class="fa-solid fa-file-import" aria-hidden="true"></i>
                 Importar notas internas

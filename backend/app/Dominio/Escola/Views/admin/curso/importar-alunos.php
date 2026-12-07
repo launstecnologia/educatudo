@@ -2,8 +2,8 @@
 $curso = $curso ?? null;
 $turmas = $turmas ?? [];
 $csrf_token = $csrf_token ?? '';
-$status = (string) ($_GET['status'] ?? '');
-$message = (string) ($_GET['message'] ?? '');
+$status = (string) (($flash_type ?? '') !== '' ? $flash_type : ($_GET['status'] ?? ''));
+$message = (string) (($flash_message ?? '') !== '' ? $flash_message : ($_GET['message'] ?? ''));
 $turma_pre_selecionada = (int) ($turma_pre_selecionada ?? 0);
 if (!$curso) {
     header('Location: ' . (defined('URL') ? URL : '') . '/admin/curso');
@@ -25,14 +25,19 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
 $senhasImportacao = [];
 if (!empty($_SESSION['senhas_importacao_alunos']) && is_array($_SESSION['senhas_importacao_alunos'])) {
     $senhasImportacao = $_SESSION['senhas_importacao_alunos'];
-    unset($_SESSION['senhas_importacao_alunos']);
 }
+$senhasDownloadUrl = (string) ($senhas_download_url ?? '');
 ?>
 <?php if ($senhasImportacao !== []): ?>
 <div class="mb-6 bg-white rounded-lg shadow-sm border border-gray-200 w-full overflow-x-auto">
     <div class="p-6">
-        <h3 class="text-lg font-semibold text-gray-900">Senhas temporárias</h3>
-        <p class="text-sm text-gray-600 mt-1">Anote agora. Esta lista some ao recarregar a página.</p>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <h3 class="text-lg font-semibold text-gray-900">Senhas temporárias</h3>
+            <?php if ($senhasDownloadUrl !== ''): ?>
+            <a href="<?= htmlspecialchars($senhasDownloadUrl, ENT_QUOTES, 'UTF-8') ?>" class="text-sm font-semibold text-green-700 hover:text-green-900">Baixar CSV</a>
+            <?php endif; ?>
+        </div>
+        <p class="text-sm text-gray-600 mt-1">Anote agora. O CSV só pode ser baixado uma vez.</p>
         <table class="mt-4 w-full text-sm text-left">
             <thead>
                 <tr class="border-b border-gray-200 text-gray-500">
@@ -84,14 +89,31 @@ if (!empty($_SESSION['senhas_importacao_alunos']) && is_array($_SESSION['senhas_
                     <select id="turma_id" name="turma_id" required class="<?= $inputClass ?>">
                         <option value="">Selecione a turma</option>
                         <?php foreach ($turmas as $t): ?>
-                        <option value="<?= (int) $t['id'] ?>" <?= $turma_pre_selecionada === (int) $t['id'] ? 'selected' : '' ?>>
-                            <?= htmlspecialchars($t['nome']) ?>
+                        <option value="<?= (int) $t['id'] ?>" data-ano="<?= (int) ($t['ano_letivo'] ?? 0) ?>" <?= $turma_pre_selecionada === (int) $t['id'] ? 'selected' : '' ?>>
+                            <?= htmlspecialchars($t['nome']) ?><?= !empty($t['ano_letivo']) ? ' · ' . (int) $t['ano_letivo'] : '' ?>
                         </option>
                         <?php endforeach; ?>
                     </select>
+                    <p id="ano-matricula-aviso" class="text-xs text-gray-600 mt-1">A matrícula entra no ano letivo da turma escolhida.</p>
                     <?php if (empty($turmas)): ?>
                     <p class="text-xs text-amber-700 mt-1">Nenhuma turma ativa vinculada a este curso. Cadastre em Turmas primeiro.</p>
                     <?php endif; ?>
+                    <script>
+                    (function () {
+                        var sel = document.getElementById('turma_id');
+                        var aviso = document.getElementById('ano-matricula-aviso');
+                        if (!sel || !aviso) return;
+                        function atualizar() {
+                            var opt = sel.options[sel.selectedIndex];
+                            var ano = opt ? parseInt(opt.getAttribute('data-ano') || '0', 10) : 0;
+                            aviso.textContent = ano > 0
+                                ? 'A matrícula será feita no ano letivo ' + ano + ', o ano desta turma.'
+                                : 'A matrícula entra no ano letivo da turma escolhida.';
+                        }
+                        sel.addEventListener('change', atualizar);
+                        atualizar();
+                    })();
+                    </script>
                 </div>
                 <div>
                     <label for="arquivo" class="block text-sm font-medium text-gray-700 mb-2">

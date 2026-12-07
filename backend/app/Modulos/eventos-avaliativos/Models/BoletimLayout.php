@@ -798,7 +798,10 @@ class BoletimLayout
         if (preg_match('/^final_(media|faltas|rec|situacao)$/', $codigo, $m)) {
             return ['periodo' => 0, 'peca' => $m[1]];
         }
-        if (preg_match('/^(?:\d+_)?rec$/', $codigo)) {
+        if (preg_match('/^(\d+)_rec$/', $codigo, $m)) {
+            return ['periodo' => (int) $m[1], 'peca' => 'rec'];
+        }
+        if ($codigo === 'rec') {
             return ['periodo' => 0, 'peca' => 'rec'];
         }
 

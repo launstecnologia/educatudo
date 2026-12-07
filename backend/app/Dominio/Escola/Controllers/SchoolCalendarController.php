@@ -460,7 +460,6 @@ class SchoolCalendarController extends AdminBaseController
     ): void {
         if ($this->pedidoEventoJson()) {
             if ($ok) {
-                $this->setFlashMessage($mensagem, $tipoFlash === 'success' ? 'success' : 'error');
                 $this->json([
                     'ok' => true,
                     'mensagem' => $mensagem,

@@ -80,6 +80,44 @@ final class LeituraCicloAnual
     }
 
     /**
+     * Média e recuperação de um período só (1º trimestre, 2º bimestre…).
+     * Não mistura os outros períodos nem o exame final.
+     *
+     * @param array<string,mixed> $notas
+     * @param list<array<string,mixed>> $colunas
+     * @param array<int,float> $externas
+     * @return array{media:?float,recuperacao:?float,memoria:string}
+     */
+    public static function doPeriodo(array $notas, array $colunas, int $numero, array $externas = []): array
+    {
+        $vazio = ['media' => null, 'recuperacao' => null, 'memoria' => 'Sem média neste período.'];
+        if ($numero < 1) {
+            return $vazio;
+        }
+        $info = self::mediasDosPeriodos($notas, $colunas, $externas)[$numero] ?? null;
+        $media = is_array($info) && isset($info['valor']) && is_numeric($info['valor'])
+            ? (float) $info['valor']
+            : null;
+        $rotulo = is_array($info) ? (string) ($info['rotulo'] ?? ('P' . $numero)) : ('P' . $numero);
+        $recuperacao = self::recuperacaoDoPeriodo($notas, $colunas, $numero);
+        if ($media === null && $recuperacao === null) {
+            return $vazio;
+        }
+        $memoria = $media === null
+            ? 'Sem média neste período.'
+            : $rotulo . ' ' . self::formatar($media) . '.';
+        if ($recuperacao !== null) {
+            $memoria .= ' Recuperação ' . self::formatar($recuperacao) . '.';
+        }
+
+        return [
+            'media' => $media,
+            'recuperacao' => $recuperacao,
+            'memoria' => $memoria,
+        ];
+    }
+
+    /**
      * @param array<string,mixed> $notas
      * @param list<array<string,mixed>> $colunas
      */
@@ -186,6 +224,43 @@ final class LeituraCicloAnual
         }
 
         return '';
+    }
+
+    /**
+     * Recuperação da etapa (REC1, REC2…), não o exame final.
+     *
+     * @param array<string,mixed> $notas
+     * @param list<array<string,mixed>> $colunas
+     */
+    private static function recuperacaoDoPeriodo(array $notas, array $colunas, int $numero): ?float
+    {
+        foreach ($colunas as $col) {
+            if (!is_array($col)) {
+                continue;
+            }
+            $grupo = strtolower(trim((string) ($col['layout_group'] ?? '')));
+            $tipo = strtolower(trim((string) ($col['layout_type'] ?? '')));
+            if (preg_match('/^[bts]' . $numero . '$/', $grupo) !== 1) {
+                continue;
+            }
+            if ($tipo !== 'rec' && $tipo !== 'recuperacao') {
+                continue;
+            }
+            $nota = self::numero($notas, trim((string) ($col['codigo'] ?? '')));
+            if ($nota !== null) {
+                return $nota;
+            }
+        }
+        foreach ($notas as $codigo => $valor) {
+            if (!is_numeric($valor)) {
+                continue;
+            }
+            if (preg_match('/^rec' . $numero . '$/i', (string) $codigo) === 1) {
+                return (float) $valor;
+            }
+        }
+
+        return null;
     }
 
     /**

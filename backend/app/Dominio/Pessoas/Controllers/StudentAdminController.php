@@ -619,6 +619,18 @@ class StudentAdminController extends AdminBaseController
 
     public function exportarAlunosCSV()
     {
+        if (isset($_GET['senhas_importacao']) && (string) $_GET['senhas_importacao'] === '1') {
+            $linhas = $_SESSION['import_alunos_senhas_csv'] ?? [];
+            unset($_SESSION['import_alunos_senhas_csv']);
+            if (!is_array($linhas) || $linhas === []) {
+                $this->redirect('/admin/students?status=error&message=' . rawurlencode('Não há senhas de importação para baixar. Importe o CSV novamente.'));
+                return;
+            }
+            \App\Dominio\Pessoas\Services\ImportacaoAlunosSenhasCsv::enviarDownload(
+                \App\Dominio\Pessoas\Services\ImportacaoAlunosSenhasCsv::normalizarLinhas($linhas)
+            );
+        }
+
         $filtros = [
             'nome' => $_GET['nome'] ?? '',
             'ra' => $_GET['ra'] ?? '',
@@ -3303,25 +3315,36 @@ class StudentAdminController extends AdminBaseController
                 $senhasGeradas[] = [
                     'nome' => $nome,
                     'ra' => $ra,
+                    'login' => $ra,
                     'senha' => $senhaClara,
                 ];
 
                 $imported++;
+            }
+
+            if ($senhasGeradas !== []) {
+                $_SESSION['import_alunos_senhas_csv'] = $senhasGeradas;
             }
             
             $message = "Importação concluída!";
             if (!empty($errors)) {
                 $message .= " " . count($errors) . " erros encontrados.";
             }
-            
-            $this->json([
+
+            $payload = [
                 'success' => true,
                 'message' => $message,
                 'imported' => $imported,
                 'skipped' => $skipped,
                 'errors' => $errors,
                 'senhas' => $senhasGeradas,
-            ]);
+            ];
+            if ($senhasGeradas !== []) {
+                $base = defined('URL') ? URL : '';
+                $payload['senhas_download_url'] = rtrim((string) $base, '/') . '/admin/students/export-csv?senhas_importacao=1';
+            }
+            
+            $this->json($payload);
             
         } catch (\Exception $e) {
             $this->json([

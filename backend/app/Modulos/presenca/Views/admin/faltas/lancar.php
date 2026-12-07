@@ -49,6 +49,27 @@ foreach (array_merge($matrizLinhas, $linhasFaltas) as $_lnChk) {
         </div>
     </div>
 
+    <?php
+    $resumoDiario = is_array($faltas_diario_resumo ?? null) ? $faltas_diario_resumo : null;
+    if (!empty($evento_origem_diario) && $resumoDiario !== null):
+        $ultima = trim((string) ($resumoDiario['ultima_consolidacao'] ?? ''));
+    ?>
+        <div class="rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-950 flex flex-wrap items-center justify-between gap-3">
+            <p>
+                Faltas já consolidadas do diário: <strong><?= (int) ($resumoDiario['lancamentos'] ?? 0) ?></strong> lançamentos,
+                <strong><?= htmlspecialchars((string) ($resumoDiario['total_faltas'] ?? 0), ENT_QUOTES, 'UTF-8') ?></strong> faltas.
+                <?php if ($ultima !== ''): ?>
+                Última consolidação: <?= htmlspecialchars($ultima, ENT_QUOTES, 'UTF-8') ?>.
+                <?php endif; ?>
+            </p>
+            <form method="POST" action="<?= URL ?>/admin/faltas/recalcular-diario">
+                <input type="hidden" name="_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
+                <input type="hidden" name="evento_id" value="<?= $eventoAtualId ?>">
+                <button type="submit" class="px-3 py-1.5 rounded-lg bg-indigo-700 text-white text-sm font-semibold hover:bg-indigo-800">Recalcular</button>
+            </form>
+        </div>
+    <?php endif; ?>
+
     <?php if ($flashMessage !== ''): ?>
         <?php $bg = $flashType === 'success' ? 'bg-green-50 border-green-200 text-green-800' : 'bg-red-50 border-red-200 text-red-800'; ?>
         <div class="p-4 rounded-lg border <?= $bg ?>"><?= htmlspecialchars($flashMessage, ENT_QUOTES, 'UTF-8') ?></div>
@@ -284,3 +305,55 @@ foreach (array_merge($matrizLinhas, $linhasFaltas) as $_lnChk) {
         </form>
     </div>
 </div>
+<script>
+document.querySelector('form[action$="/admin/faltas/salvar"]')?.addEventListener('submit', function (e) {
+    e.preventDefault();
+    const form = this;
+    const dados = new FormData(form);
+    const faltas = {};
+    const observacao = {};
+    const turmaIds = [];
+    const materiaIds = [];
+    dados.forEach(function (valor, chave) {
+        let m = chave.match(/^faltas\[(\d+)\]\[(\d+)\]$/);
+        if (m) {
+            if (!faltas[m[1]]) faltas[m[1]] = {};
+            faltas[m[1]][m[2]] = valor;
+            return;
+        }
+        m = chave.match(/^observacao\[(\d+)\]\[(\d+)\]$/);
+        if (m) {
+            if (!observacao[m[1]]) observacao[m[1]] = {};
+            observacao[m[1]][m[2]] = valor;
+            return;
+        }
+        if (chave === 'turma_ids[]') turmaIds.push(valor);
+        if (chave === 'materia_ids[]') materiaIds.push(valor);
+    });
+    const botao = e.submitter;
+    if (botao) botao.disabled = true;
+    fetch(form.action, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': dados.get('_token') || '' },
+        body: JSON.stringify({
+            _token: dados.get('_token'),
+            evento_id: dados.get('evento_id'),
+            busca: dados.get('busca') || '',
+            turma_ids: turmaIds,
+            materia_ids: materiaIds,
+            faltas: faltas,
+            observacao: observacao
+        })
+    }).then(function (resposta) { return resposta.json(); }).then(function (data) {
+        if (data.success && data.redirect) {
+            window.location.href = data.redirect;
+            return;
+        }
+        window.alert(data.error || 'Não foi possível salvar as faltas.');
+        if (botao) botao.disabled = false;
+    }).catch(function () {
+        window.alert('Erro de conexão. Os valores digitados continuam na tela.');
+        if (botao) botao.disabled = false;
+    });
+});
+</script>

@@ -52,6 +52,34 @@ class PresencaConsolidacaoService
     /**
      * Recalcula todos os alunos dos eventos origem=diario (cron).
      */
+    /**
+     * Reconta faltas do evento origem=diario para todos os alunos do evento (ação manual no admin).
+     */
+    public function recalcularEventoDiario(int $eventoId): int
+    {
+        if ($eventoId <= 0 || !$this->colunaOrigemEvento()) {
+            return 0;
+        }
+        $evento = $this->absence->getEventoById($eventoId);
+        if (!$evento || (string) ($evento['origem'] ?? '') !== 'diario') {
+            return 0;
+        }
+        $ano = (int) ($evento['ano_letivo'] ?? 0);
+        $bimestre = $this->bimestreNumero((string) ($evento['bimestre'] ?? ''));
+        if ($ano < 2000 || $bimestre < 1) {
+            return 0;
+        }
+        $cfg = $this->configModel->obter();
+        $corte = $cfg['data_corte'] ?? null;
+        $n = 0;
+        foreach ($this->alunosDoEvento($eventoId) as $alunoId) {
+            $this->recalcularAlunoNoEvento($alunoId, $eventoId, $ano, $bimestre, $corte);
+            $n++;
+        }
+
+        return $n;
+    }
+
     public function consolidarPendentes(?string $dataRef = null): int
     {
         $cfg = $this->configModel->obter();

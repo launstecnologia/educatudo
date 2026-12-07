@@ -159,7 +159,7 @@ $ciclosFiltro = [
                             <?php if (!$ehFilho): ?>
                                 <div class="mt-1 flex h-5 w-5 shrink-0 items-center justify-center">
                                     <?php if ($temFilhos): ?>
-                                        <button type="button" class="cc-seta flex h-5 w-5 items-center justify-center text-gray-400 hover:text-gray-600" aria-expanded="true" aria-label="Recolher desdobramentos de <?= htmlspecialchars($item['nome'] ?? '') ?>" data-csp-click="alternarFilhosComponente" data-csp-arg="<?= $itemId ?>, this)">
+                                        <button type="button" class="cc-seta flex h-5 w-5 items-center justify-center text-gray-400 hover:text-gray-600" aria-expanded="true" aria-label="Recolher desdobramentos de <?= htmlspecialchars($item['nome'] ?? '') ?>" data-csp-click="alternarFilhosComponente" data-csp-arg="<?= (int) $itemId ?>">
                                             <svg class="cc-seta-marca" width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
                                                 <path d="M2.25 4.25 L6 8 L9.75 4.25" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
                                             </svg>
@@ -287,7 +287,7 @@ $ciclosFiltro = [
                                 <?php foreach (($pais_candidatos ?? []) as $paiOpt): ?>
                                     <?php $pidOpt = (int) ($paiOpt['id'] ?? 0); ?>
                                     <?php if ($pidOpt <= 0) { continue; } ?>
-                                    <option value="<?= $pidOpt ?>"><?= htmlspecialchars((string) ($paiOpt['nome'] ?? '')) ?></option>
+                                    <option value="<?= $pidOpt ?>"><?= htmlspecialchars(trim((string) ($paiOpt['nome'] ?? '') . ((trim((string) ($paiOpt['codigo'] ?? '')) !== '') ? ' · ' . trim((string) $paiOpt['codigo']) : ''))) ?></option>
                                 <?php endforeach; ?>
                             </select>
                             <svg class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -603,13 +603,17 @@ function deleteComponente(id) {
         .catch(() => alert('Erro de conexão'));
 }
 
-function alternarFilhosComponente(id, botao) {
+function alternarFilhosComponente(id) {
+    var botao = document.querySelector('button.cc-seta[data-csp-arg="' + String(id) + '"]');
+    if (!botao) {
+        return;
+    }
     var aberto = botao.getAttribute('aria-expanded') === 'true';
     var rotulo = botao.getAttribute('aria-label') || '';
     botao.setAttribute('aria-expanded', aberto ? 'false' : 'true');
     botao.setAttribute('aria-label', aberto ? rotulo.replace('Recolher', 'Expandir') : rotulo.replace('Expandir', 'Recolher'));
     botao.classList.toggle('cc-fechado', aberto);
-    document.querySelectorAll('[data-cc-filho="' + id + '"]').forEach(function (tr) {
+    document.querySelectorAll('[data-cc-filho="' + String(id) + '"]').forEach(function (tr) {
         tr.classList.toggle('hidden', aberto);
     });
 }

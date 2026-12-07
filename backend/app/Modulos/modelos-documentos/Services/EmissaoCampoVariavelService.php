@@ -141,11 +141,11 @@ class EmissaoCampoVariavelService
     {
         try {
             $rows = $this->db->fetchAll(
-                'SELECT id, nome FROM turmas WHERE ativo = 1 ORDER BY nome ASC LIMIT 300'
+                'SELECT id, nome, ano_letivo FROM turmas WHERE ativo = 1 ORDER BY ano_letivo DESC, nome ASC LIMIT 300'
             ) ?: [];
         } catch (\Throwable $e) {
             try {
-                $rows = $this->db->fetchAll('SELECT id, nome FROM turmas ORDER BY nome ASC LIMIT 300') ?: [];
+                $rows = $this->db->fetchAll('SELECT id, nome, ano_letivo FROM turmas ORDER BY ano_letivo DESC, nome ASC LIMIT 300') ?: [];
             } catch (\Throwable $e2) {
                 return [];
             }
@@ -159,7 +159,11 @@ class EmissaoCampoVariavelService
             if ($id <= 0) {
                 continue;
             }
-            $out[] = ['id' => $id, 'nome' => (string) ($row['nome'] ?? ('Turma ' . $id))];
+            $out[] = [
+                'id' => $id,
+                'nome' => (string) ($row['nome'] ?? ('Turma ' . $id)),
+                'ano_letivo' => (int) ($row['ano_letivo'] ?? 0),
+            ];
         }
         return $out;
     }

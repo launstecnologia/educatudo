@@ -15635,6 +15635,55 @@ class BoletimConfigController extends BaseController
     }
 
     /**
+     * Quando o assistente não marcou série, usa a série das turmas já escolhidas.
+     *
+     * @param array<string,mixed> $regra
+     * @return list<int>
+     */
+    private function seriesIdsDasTurmasDaRegra(array $regra): array
+    {
+        $turmas = [];
+        foreach ((array) ($regra['turmas_ids'] ?? []) as $id) {
+            $id = (int) $id;
+            if ($id > 0) {
+                $turmas[$id] = $id;
+            }
+        }
+        if ($turmas === []) {
+            return [];
+        }
+        $ph = [];
+        $params = [];
+        $i = 0;
+        foreach ($turmas as $id) {
+            $chave = 't' . $i;
+            $ph[] = ':' . $chave;
+            $params[$chave] = $id;
+            $i++;
+        }
+        try {
+            $rows = \App\Core\Database::getInstance()->fetchAll(
+                'SELECT DISTINCT serie_id FROM turmas WHERE id IN (' . implode(', ', $ph) . ') AND serie_id > 0',
+                $params
+            ) ?: [];
+        } catch (\Throwable $e) {
+            return [];
+        }
+        $series = [];
+        foreach ($rows as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $sid = (int) ($row['serie_id'] ?? 0);
+            if ($sid > 0) {
+                $series[] = $sid;
+            }
+        }
+
+        return $series;
+    }
+
+    /**
      * @param array<string,mixed> $regra
      * @return array{ok:bool,bloqueios:list<string>,avisos:list<string>}
      */
@@ -15684,6 +15733,9 @@ class BoletimConfigController extends BaseController
                         }
                     }
                 }
+            }
+            if ($series === []) {
+                $series = $this->seriesIdsDasTurmasDaRegra($regra);
             }
             if ($series === []) {
                 $bloqueios[] = 'Selecione a série deste boletim antes de gerar.';

@@ -4,12 +4,13 @@
  *
  * @var list<array{rotulo: string, url: ?string}> $trilhaItens
  */
-\App\Helpers\TrilhaAdmin::marcarRenderizada();
-if (count($trilhaItens) < 2) {
+if (\App\Helpers\TrilhaAdmin::jaRenderizada() || count($trilhaItens) < 2) {
     return;
 }
+\App\Helpers\TrilhaAdmin::marcarRenderizada();
 $trilhaUltimo = count($trilhaItens) - 1;
 $trilhaInicioUrl = trim((string) ($trilhaItens[0]['url'] ?? ''));
+$trilhaPrimeiroVisivel = ($trilhaInicioUrl !== '' && strcasecmp((string) ($trilhaItens[0]['rotulo'] ?? ''), 'Início') === 0) ? 1 : 0;
 ?>
 <nav aria-label="Trilha de navegação" class="inline-flex items-center gap-3 max-w-full rounded-xl border border-gray-200 bg-white py-2.5 px-5 shadow-sm text-sm">
     <?php if ($trilhaInicioUrl !== ''): ?>
@@ -19,7 +20,8 @@ $trilhaInicioUrl = trim((string) ($trilhaItens[0]['url'] ?? ''));
     <?php endif; ?>
     <span class="flex items-center gap-1.5 min-w-0">
         <?php foreach ($trilhaItens as $trilhaIndice => $trilhaItem): ?>
-            <?php if ($trilhaIndice > 0): ?>
+            <?php if ($trilhaIndice < $trilhaPrimeiroVisivel) { continue; } ?>
+            <?php if ($trilhaIndice > $trilhaPrimeiroVisivel): ?>
             <span class="text-gray-300 shrink-0" aria-hidden="true">›</span>
             <?php endif; ?>
             <?php if ($trilhaIndice === $trilhaUltimo || empty($trilhaItem['url'])): ?>

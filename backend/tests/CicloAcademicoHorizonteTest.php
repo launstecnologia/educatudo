@@ -106,6 +106,74 @@ final class CicloAcademicoHorizonteTest extends TestCase
         }
     }
 
+    public function testPeriodoNaoMisturaOsOutrosTrimestres(): void
+    {
+        $cols = [];
+        foreach ([1 => 'mt1', 2 => 'mt2', 3 => 'mt3'] as $n => $codigo) {
+            $cols[] = [
+                'codigo' => $codigo,
+                'source_type' => 'calculado',
+                'layout_group' => 't' . $n,
+                'layout_type' => 'media',
+            ];
+        }
+        $lido = LeituraCicloAnual::doPeriodo([
+            'mt1' => 7.3,
+            'rec1' => 8.0,
+            'mt2' => 6.0,
+            'mt3' => 2.7,
+        ], $cols, 1);
+
+        $this->assertEqualsWithDelta(7.3, (float) $lido['media'], 0.001);
+        $this->assertEqualsWithDelta(8.0, (float) $lido['recuperacao'], 0.001);
+        $this->assertStringNotContainsString('2,7', $lido['memoria']);
+    }
+
+    public function testTrimestreAbaixoDepoisDaRecuperacaoSegue(): void
+    {
+        $svc = (new ReflectionClass(ResultadoAcademicoService::class))->newInstanceWithoutConstructor();
+        $regra = [
+            'media_minima' => 6,
+            'recuperacao_tipo' => 'periodo',
+            'recuperacao_composicao' => 'maior_nota',
+            'usar_frequencia' => 0,
+        ];
+        $abaixo = $svc->avaliar([
+            'media' => 4.0,
+            'recuperacao' => 5.0,
+            'tem_nota' => true,
+            'periodo_intermediario' => true,
+        ], $regra);
+        $this->assertSame('segue_periodo', $abaixo['situacao']);
+
+        $passou = $svc->avaliar([
+            'media' => 4.0,
+            'recuperacao' => 8.0,
+            'tem_nota' => true,
+            'periodo_intermediario' => true,
+        ], $regra);
+        $this->assertSame('aprovado_recuperacao', $passou['situacao']);
+    }
+
+    public function testMediaComUmaCasaDecideComoExibe(): void
+    {
+        $svc = (new ReflectionClass(ResultadoAcademicoService::class))->newInstanceWithoutConstructor();
+        $avaliado = $svc->avaliar([
+            'media' => 5.95,
+            'tem_nota' => true,
+        ], [
+            'media_minima' => 6,
+            'recuperacao_tipo' => 'nenhuma',
+            'usar_frequencia' => 0,
+            'round_mode' => 'places',
+            'decimal_places' => 1,
+            'escopo_arredondamento' => 'medias',
+        ]);
+
+        $this->assertSame('aprovado', $avaliado['situacao']);
+        $this->assertEqualsWithDelta(6.0, (float) $avaliado['media_final'], 0.001);
+    }
+
     public function testExameFinalNaoUsaRecuperacaoBimestral(): void
     {
         $lido = LeituraCicloAnual::resumir(

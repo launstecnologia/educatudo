@@ -476,6 +476,18 @@ class CursoController extends BaseController
      */
     public function importarAlunos($id)
     {
+        if (isset($_GET['download_senhas']) && (string) $_GET['download_senhas'] === '1') {
+            $linhas = $_SESSION['senhas_importacao_alunos'] ?? [];
+            unset($_SESSION['senhas_importacao_alunos']);
+            if (!is_array($linhas) || $linhas === []) {
+                $this->redirect('/admin/curso/' . (int) $id . '/importar-alunos?status=error&message=' . rawurlencode('Não há senhas para baixar. Importe o arquivo novamente.'));
+                return;
+            }
+            \App\Dominio\Pessoas\Services\ImportacaoAlunosSenhasCsv::enviarDownload(
+                \App\Dominio\Pessoas\Services\ImportacaoAlunosSenhasCsv::normalizarLinhas($linhas)
+            );
+        }
+
         $user = $this->auth->getUser();
         if (!$this->tableExists()) {
             $this->redirect('/admin/curso');
@@ -488,6 +500,13 @@ class CursoController extends BaseController
         }
         $turmas = $this->listarTurmasDoCurso((int) $id);
         $turmaPreSelecionada = (int) ($_GET['turma_id'] ?? 0);
+        $flash = $this->getFlashMessage();
+        $baseUrl = rtrim((string) (defined('URL') ? URL : ''), '/');
+        $senhasSessao = $_SESSION['senhas_importacao_alunos'] ?? [];
+        $senhasDownloadUrl = '';
+        if (is_array($senhasSessao) && $senhasSessao !== []) {
+            $senhasDownloadUrl = $baseUrl . '/admin/curso/' . (int) $id . '/importar-alunos?download_senhas=1';
+        }
         $data = [
             'title' => 'Importar alunos - ' . $curso['nome'],
             'user' => $user,
@@ -495,7 +514,10 @@ class CursoController extends BaseController
             'curso' => $curso,
             'turmas' => $turmas,
             'turma_pre_selecionada' => $turmaPreSelecionada,
+            'flash_message' => (string) ($flash['message'] ?? ''),
+            'flash_type' => (string) ($flash['type'] ?? ''),
             'csrf_token' => $this->generateCsrfToken(),
+            'senhas_download_url' => $senhasDownloadUrl,
         ];
         $this->viewWithLayout('admin', 'admin/curso/importar-alunos', $data);
     }
@@ -525,7 +547,7 @@ class CursoController extends BaseController
             $this->redirect('/admin/curso/' . $id . '/importar-alunos?status=error&message=' . rawurlencode('Selecione a turma.'));
             return;
         }
-        $turma = $this->db->fetch("SELECT id, nome, serie FROM turmas WHERE id = :id AND ativo = 1", ['id' => $turma_id]);
+        $turma = $this->db->fetch("SELECT id, nome, serie, ano_letivo, ano_letivo_id FROM turmas WHERE id = :id AND ativo = 1", ['id' => $turma_id]);
         if (!$turma) {
             $this->redirect('/admin/curso/' . $id . '/importar-alunos?status=error&message=' . rawurlencode('Turma inválida.'));
             return;
@@ -542,14 +564,35 @@ class CursoController extends BaseController
             return;
         }
 
-        $anoLetivo = (string) date('Y');
-        $ano_letivo_id = null;
+        $anoLetivo = trim((string) ($turma['ano_letivo'] ?? ''));
+        $ano_letivo_id = (int) ($turma['ano_letivo_id'] ?? 0);
         $hasMatricula = $this->db->fetch("SHOW TABLES LIKE 'matricula'");
-        if ($hasMatricula) {
-            $al = $this->db->fetch("SELECT id FROM ano_letivo WHERE ativo = 1 ORDER BY ano DESC LIMIT 1");
+        if ($ano_letivo_id <= 0 && $anoLetivo !== '' && $hasMatricula) {
+            $al = $this->db->fetch(
+                "SELECT id, ano FROM ano_letivo WHERE ano = :ano ORDER BY id DESC LIMIT 1",
+                ['ano' => (int) $anoLetivo]
+            );
             if ($al) {
                 $ano_letivo_id = (int) $al['id'];
             }
+        }
+        if ($ano_letivo_id <= 0 && $anoLetivo === '' && $hasMatricula) {
+            $al = $this->db->fetch(
+                "SELECT id, ano FROM ano_letivo
+                 WHERE ativo = 1 AND ano <= :ano
+                   AND (data_inicio IS NULL OR data_inicio <= :hoje)
+                 ORDER BY ano DESC LIMIT 1",
+                ['ano' => (int) date('Y'), 'hoje' => date('Y-m-d')]
+            );
+            if ($al) {
+                $ano_letivo_id = (int) $al['id'];
+                if ($anoLetivo === '') {
+                    $anoLetivo = (string) $al['ano'];
+                }
+            }
+        }
+        if ($anoLetivo === '') {
+            $anoLetivo = (string) date('Y');
         }
         if (!$ano_letivo_id) {
             $this->redirect('/admin/curso/' . $id . '/importar-alunos?status=error&message=' . rawurlencode('Nenhum ano letivo ativo encontrado.'));
@@ -634,10 +677,12 @@ class CursoController extends BaseController
                     $senhasGeradas[] = [
                         'nome' => $nome,
                         'ra' => $raGerado,
+                        'login' => $nickname,
                         'senha' => $senhaTemporaria,
                     ];
                     $cadastrados++;
                     $movimentacao->vincularAlunoTurma($alunoId, $turma_id, $ano_letivo_id, true);
+                    $matriculados++;
                 } catch (\Throwable $e) {
                     error_log('Importar alunos linha ' . $rowNum . ': ' . $e->getMessage());
                     $erros[] = "Linha {$rowNum} ({$nome}): não foi possível cadastrar. Confira o nome e o e-mail.";
@@ -660,7 +705,7 @@ class CursoController extends BaseController
             }
         }
 
-        $msg = "Importação concluída: {$cadastrados} cadastrados, {$matriculados} matriculados.";
+        $msg = "Importação concluída na turma {$turma['nome']} ({$anoLetivo}): {$cadastrados} alunos criados e {$matriculados} matrículas neste ano.";
         if ($cadastrados > 0) {
             $msg .= ' Quem não veio com RA na planilha recebeu um RA automático. As senhas temporárias aparecem abaixo. Anote antes de sair desta página.';
             $_SESSION['senhas_importacao_alunos'] = $senhasGeradas;
@@ -674,7 +719,8 @@ class CursoController extends BaseController
             $msg .= ' Nenhum dado importado: confira se o arquivo tem mais de uma linha (cabeçalho "nome" e depois os nomes dos alunos). Se exportou do Excel, salve como "CSV UTF-8" ou "CSV".';
         }
         $statusUrl = ($cadastrados === 0 && $matriculados === 0) ? 'error' : 'success';
-        $this->redirect('/admin/curso/' . $id . '/importar-alunos?status=' . $statusUrl . '&message=' . rawurlencode($msg) . '&cadastrados=' . $cadastrados . '&matriculados=' . $matriculados . '&erros=' . count($erros));
+        $this->setFlashMessage($msg, $statusUrl === 'success' ? 'success' : 'error');
+        $this->redirect('/admin/curso/' . $id . '/importar-alunos?turma_id=' . (int) $turma_id);
     }
 
     private function listarTurmasDoCurso(int $cursoId): array
@@ -683,7 +729,7 @@ class CursoController extends BaseController
             $hasCol = $this->db->fetch("SHOW COLUMNS FROM turmas LIKE 'curso_novo_id'");
             if ($hasCol !== false) {
                 $turmas = $this->db->fetchAll(
-                    'SELECT id, nome FROM turmas WHERE ativo = 1 AND curso_novo_id = :curso_id ORDER BY nome ASC',
+                    'SELECT id, nome, ano_letivo FROM turmas WHERE ativo = 1 AND curso_novo_id = :curso_id ORDER BY ano_letivo DESC, nome ASC',
                     ['curso_id' => $cursoId]
                 );
                 if (!empty($turmas)) {
@@ -694,7 +740,7 @@ class CursoController extends BaseController
             // fallback abaixo
         }
 
-        return $this->db->fetchAll('SELECT id, nome FROM turmas WHERE ativo = 1 ORDER BY nome ASC') ?: [];
+        return $this->db->fetchAll('SELECT id, nome, ano_letivo FROM turmas WHERE ativo = 1 ORDER BY ano_letivo DESC, nome ASC') ?: [];
     }
 
     private function gerarRaImportacao(Student $studentModel, int $linha): string

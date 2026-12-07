@@ -22,6 +22,7 @@ class ResultadoAcademicoService
         'reprovado_rendimento' => 'Reprovado por rendimento',
         'reprovado_frequencia' => 'Reprovado por frequência',
         'recuperacao' => 'Recuperação',
+        'segue_periodo' => 'Recuperação concluída',
         'exame_final' => 'Exame final',
         'progressao_parcial' => 'Progressão parcial/Dependência',
         'dependencia' => 'Dependência',
@@ -356,7 +357,8 @@ class ResultadoAcademicoService
             }
         }
 
-        $passouRendimento = $media >= $minima;
+        $media = $this->arredondarMediaDaRegra($media, $regra);
+        $passouRendimento = $media !== null && $media >= $minima;
         if ($passouRendimento) {
             $usouRec = $rec !== null && $mediaOrig < $minima;
             $sit = $usouRec ? 'aprovado_recuperacao' : 'aprovado';
@@ -366,6 +368,11 @@ class ResultadoAcademicoService
         if ($rec === null && $recTipo !== 'nenhuma') {
             $sit = $recTipo === 'final' ? 'exame_final' : 'recuperacao';
             return $this->montarRetorno($sit, $entrada, $regra, $media, $freq);
+        }
+
+        // No meio do ano não existe reprovado: a recuperação da etapa encerra e o aluno segue.
+        if (!empty($entrada['periodo_intermediario'])) {
+            return $this->montarRetorno('segue_periodo', $entrada, $regra, $media, $freq);
         }
 
         return $this->montarRetorno('reprovado_rendimento', $entrada, $regra, $media, $freq);
@@ -524,6 +531,25 @@ class ResultadoAcademicoService
     {
         $v = strtolower(trim($value));
         return in_array($v, ['none', 'half', 'places'], true) ? $v : 'none';
+    }
+
+    /**
+     * A decisão usa a mesma casa da regra. 5,95 com 1 casa vira 6,0 antes de comparar com a mínima.
+     *
+     * @param array<string,mixed> $regra
+     */
+    private function arredondarMediaDaRegra(?float $media, array $regra): ?float
+    {
+        if ($media === null) {
+            return null;
+        }
+        $escopo = strtolower(trim((string) ($regra['escopo_arredondamento'] ?? 'medias')));
+        if ($escopo !== '' && $escopo !== 'medias' && $escopo !== 'todas') {
+            return $media;
+        }
+        $this->definirCasasArredondamento((int) ($regra['decimal_places'] ?? $this->casasArredondamento));
+
+        return $this->applyRoundMode($media, $this->normalizeRoundMode((string) ($regra['round_mode'] ?? 'none')));
     }
 
     public function applyRoundMode(?float $value, string $mode): ?float
@@ -701,36 +727,23 @@ class ResultadoAcademicoService
             return ['ok' => false, 'erro' => 'Erro na fórmula final: ' . $msg];
         }
 
+        // Recuperação ainda não feita sai do max/min. Qualquer outra coluna vazia
+        // deixa a média pendente, em vez de entrar como zero.
+        $expr = $this->omitirArgumentosAusentesDeMaxMin((string) $expr, $temNota);
+
         if (preg_match_all('/\b[a-zA-Z_][a-zA-Z0-9_]*\b/', (string) $expr, $tokensFormula)) {
             $funcoesFormula = ['max', 'min', 'chamada', 'substituta', 'composicao', 'media_lancado', 'media_ponderada', 'se', 'if'];
-            $temIdentificador = false;
-            $temValor = false;
             foreach ($tokensFormula[0] as $tokenFormula) {
                 if (in_array(strtolower((string) $tokenFormula), $funcoesFormula, true)) {
                     continue;
                 }
-                $temIdentificador = true;
-                if (array_key_exists($tokenFormula, $valoresPorCodigo) && is_numeric($valoresPorCodigo[$tokenFormula])) {
-                    $temValor = true;
-                    break;
+                if (!$temNota((string) $tokenFormula)) {
+                    return [
+                        'ok' => false,
+                        'pendente' => true,
+                        'erro' => 'Ausência de notas não entra como zero.',
+                    ];
                 }
-                $tlFormula = strtolower((string) $tokenFormula);
-                if (array_key_exists($tlFormula, $valoresPorCodigoInsensitive) && is_numeric($valoresPorCodigoInsensitive[$tlFormula])) {
-                    $temValor = true;
-                    break;
-                }
-                $tnFormula = $normKey((string) $tokenFormula);
-                if ($tnFormula !== '' && array_key_exists($tnFormula, $valoresPorCodigoNormalized) && is_numeric($valoresPorCodigoNormalized[$tnFormula])) {
-                    $temValor = true;
-                    break;
-                }
-            }
-            if ($temIdentificador && !$temValor) {
-                return [
-                    'ok' => false,
-                    'pendente' => true,
-                    'erro' => 'Ausência de notas não entra como zero.',
-                ];
             }
         }
 
@@ -761,6 +774,123 @@ class ResultadoAcademicoService
         } catch (\Throwable $e) {
             return ['ok' => false, 'erro' => 'Erro na fórmula final: ' . $e->getMessage()];
         }
+    }
+
+    /**
+     * Tira do max/min o argumento que ainda não tem nota (recuperação em aberto).
+     *
+     * @param callable(string):bool $temNota
+     */
+    private function omitirArgumentosAusentesDeMaxMin(string $expr, callable $temNota): string
+    {
+        $guard = 0;
+        $adiados = [];
+        while ($guard++ < 60 && preg_match_all('/\bmax\s*\(/i', $expr, $todos, PREG_OFFSET_CAPTURE)) {
+            $idx = count($todos[0]) - 1;
+            $fn = 'max';
+            $startFn = (int) $todos[0][$idx][1];
+            $openParen = $startFn + strlen((string) $todos[0][$idx][0]) - 1;
+            try {
+                [$conteudo, $closePos] = $this->extrairConteudoFuncao($expr, $openParen);
+            } catch (\Throwable $e) {
+                break;
+            }
+            $faltou = false;
+            $mantidos = [];
+            foreach ($this->separarArgumentosExpressao($conteudo) as $parte) {
+                $parte = trim($parte);
+                if ($parte === '') {
+                    continue;
+                }
+                $ausente = $this->argumentoTemIdentificadorSemNota($parte, $temNota);
+                if ($ausente) {
+                    $faltou = true;
+                    continue;
+                }
+                $mantidos[] = $parte;
+            }
+            if (!$faltou) {
+                $marca = '§fn' . count($adiados) . '§';
+                $adiados[$marca] = $fn;
+                $expr = substr($expr, 0, $startFn) . $marca . '(' . $conteudo . ')' . substr($expr, $closePos + 1);
+                continue;
+            }
+            if ($mantidos === []) {
+                $subst = '__sem_nota';
+            } elseif (count($mantidos) === 1) {
+                $subst = $mantidos[0];
+            } else {
+                $subst = $fn . '(' . implode(',', $mantidos) . ')';
+            }
+            $expr = substr($expr, 0, $startFn) . $subst . substr($expr, $closePos + 1);
+        }
+        foreach ($adiados as $marca => $fn) {
+            $expr = str_replace($marca, $fn, $expr);
+        }
+
+        return $expr;
+    }
+
+    /**
+     * Argumento de max() sai da conta se alguma variável dele não tem nota.
+     * Número puro permanece. min() não passa por aqui.
+     *
+     * @param callable(string):bool $temNota
+     */
+    private function argumentoTemIdentificadorSemNota(string $parte, callable $temNota): bool
+    {
+        if (!preg_match_all('/\b[A-Za-z_][A-Za-z0-9_]*\b/', $parte, $refs)) {
+            return false;
+        }
+        $funcoes = [
+            'max' => true,
+            'min' => true,
+            'chamada' => true,
+            'substituta' => true,
+            'composicao' => true,
+            'media_lancado' => true,
+            'media_ponderada' => true,
+            'se' => true,
+            'if' => true,
+        ];
+        foreach ($refs[0] as $nome) {
+            if (isset($funcoes[strtolower((string) $nome)])) {
+                continue;
+            }
+            if (!$temNota((string) $nome)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function separarArgumentosExpressao(string $conteudo): array
+    {
+        $partes = [];
+        $atual = '';
+        $depth = 0;
+        $n = strlen($conteudo);
+        for ($i = 0; $i < $n; $i++) {
+            $c = $conteudo[$i];
+            if ($c === '(') {
+                $depth++;
+            } elseif ($c === ')') {
+                $depth = max(0, $depth - 1);
+            }
+            if ($c === ',' && $depth === 0) {
+                $partes[] = $atual;
+                $atual = '';
+                continue;
+            }
+            $atual .= $c;
+        }
+        $partes[] = $atual;
+
+        return $partes;
     }
 
     /**

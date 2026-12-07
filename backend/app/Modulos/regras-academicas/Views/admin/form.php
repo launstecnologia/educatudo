@@ -327,7 +327,7 @@ include __DIR__ . '/../../../../Views/admin/_partials/flash_message.php';
                             <?php $mid = (int) ($materia['id'] ?? 0); if ($mid <= 0) { continue; } ?>
                             <label class="inline-flex items-center gap-2 rounded-lg px-1 py-1.5 text-sm text-gray-900 cursor-pointer hover:bg-gray-50">
                                 <input type="checkbox" name="materias_ids[]" value="<?= $mid ?>" class="rounded border-gray-300 text-teal-600 focus:ring-teal-500" <?= isset($materiasMarcadas[$mid]) ? 'checked' : '' ?>>
-                                <span>
+                                <span class="materia-nome">
                                     <?= htmlspecialchars((string) ($materia['nome'] ?? ''), ENT_QUOTES, 'UTF-8') ?>
                                     <?php if (!empty($materia['eh_rotulo'])): ?>
                                         <span class="text-xs text-gray-500">(área)</span>
@@ -351,7 +351,7 @@ include __DIR__ . '/../../../../Views/admin/_partials/flash_message.php';
                     <p class="text-sm text-gray-500 mt-0.5">Cada regra guarda as próprias recuperações. Os cards de cada bimestre ou trimestre já nascem com a regra.</p>
                 </div>
             </div>
-            <?php if ($recPodeCadastrar): ?>
+            <?php if ($recPodeCadastrar && $isEdit): ?>
             <button type="button" id="rec-nova" data-csp-click="abrirRecuperacao"
                     class="btn-primary-custom inline-flex items-center px-4 py-2 rounded-lg text-sm font-semibold hover:opacity-90">
                 + Nova recuperação
@@ -360,7 +360,7 @@ include __DIR__ . '/../../../../Views/admin/_partials/flash_message.php';
         </div>
         <div class="p-5">
             <p id="rec-sem-ano" class="hidden text-sm text-gray-600">Escolha o ano letivo da regra para cadastrar as recuperações.</p>
-            <p id="rec-sem-regra" class="hidden text-sm text-gray-600">Salve a regra para cadastrar as recuperações dela.</p>
+            <p id="rec-sem-regra" class="<?= $isEdit ? 'hidden ' : '' ?>text-sm text-gray-600">Salve a regra para cadastrar as recuperações dela.</p>
             <p id="rec-schema" class="hidden text-sm text-amber-800">Rode a migration 2026_10_27_recuperacoes.sql no painel Master antes de cadastrar.</p>
             <p id="rec-isolado" class="hidden text-sm text-amber-800 mb-3">Rode a migration 2026_10_28_recuperacao_por_regra.sql no painel Master. Enquanto isso, um ano com mais de uma regra não mostra recuperação aqui.</p>
             <div id="rec-tabela" class="overflow-x-auto bg-white border border-gray-200 rounded-lg">
@@ -839,7 +839,11 @@ include __DIR__ . '/../../../../Views/admin/_partials/flash_message.php';
         (array) $val($item, 'series_ids', []),
         [(int) $val($item, 'serie_id', 0)]
     )))), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
-    var seriesModo = seriesMarcadas.length ? 'algumas' : 'todas';
+    var seriesModoSalvo = <?= json_encode((string) ($isEdit ? $val($item, 'series_modo', '') : ''), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+    var seriesModo = seriesModoSalvo === 'todas' || (seriesModoSalvo === '' && seriesMarcadas.length === 0)
+        ? 'todas'
+        : (seriesMarcadas.length ? 'algumas' : 'nenhuma');
+    if (seriesModo === 'todas') seriesMarcadas = [];
     var seriesMateriasSyncPronto = false;
     var seriesMateriasFetchSeq = 0;
     var urlMateriasPorSeries = <?= json_encode(URL . '/admin/regras-academicas/materias-por-series', JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
@@ -869,11 +873,15 @@ include __DIR__ . '/../../../../Views/admin/_partials/flash_message.php';
             el.checked = !!mapa[String(el.value)];
         });
     }
-    function aplicarMateriasDaSerie() {
+    function aplicarMateriasDaSerie(preservar) {
         if (!seriesMateriasSyncPronto) return;
         if (!document.querySelector('input[name="materias_ids[]"]')) return;
         var ids = seriesIdsParaMatriz();
         if (!ids.length) {
+            document.querySelectorAll('input[name="materias_ids[]"]').forEach(function (el) {
+                var label = el.closest('label');
+                if (label) label.classList.remove('hidden');
+            });
             marcarMateriasDaMatriz([]);
             return;
         }
@@ -883,7 +891,20 @@ include __DIR__ . '/../../../../Views/admin/_partials/flash_message.php';
             .then(function (data) {
                 if (seq !== seriesMateriasFetchSeq) return;
                 if (!data || !data.ok || !Array.isArray(data.materias)) return;
-                marcarMateriasDaMatriz(data.materias.map(function (m) { return m.id; }));
+                var mapa = {};
+                data.materias.forEach(function (m) { mapa[String(m.id)] = m; });
+                document.querySelectorAll('input[name="materias_ids[]"]').forEach(function (el) {
+                    var label = el.closest('label');
+                    var item = mapa[String(el.value)];
+                    if (label) label.classList.toggle('hidden', !item);
+                    var nome = label ? label.querySelector('.materia-nome') : null;
+                    if (nome && item && item.nome) {
+                        var area = nome.querySelector('span');
+                        nome.textContent = item.nome + ' ';
+                        if (area) nome.appendChild(area);
+                    }
+                    el.checked = preservar ? (!!item && el.checked) : !!item;
+                });
             })
             .catch(function () {});
     }
@@ -1017,5 +1038,6 @@ include __DIR__ . '/../../../../Views/admin/_partials/flash_message.php';
     }
     desenharSeries();
     seriesMateriasSyncPronto = true;
+    aplicarMateriasDaSerie(true);
 })();
 </script>

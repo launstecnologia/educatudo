@@ -48,9 +48,17 @@ class Teacher
         );
     }
     
-    /**
-     * Cria novo professor
-     */
+    public function definirSenha(int $id, string $senha): void
+    {
+        $this->db->update(
+            "UPDATE professores SET senha_hash = :senha_hash WHERE id = :id",
+            [
+                'senha_hash' => password_hash($senha, PASSWORD_DEFAULT),
+                'id' => $id,
+            ]
+        );
+    }
+
     public function create($data)
     {
         $sql = "INSERT INTO professores (nome, email, senha_hash, codigo_prof, materias, turmas, ativo, pagante) 

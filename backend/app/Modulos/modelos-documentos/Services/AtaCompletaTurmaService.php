@@ -38,6 +38,9 @@ class AtaCompletaTurmaService
         $totalFolhas = max(1, count($janelas) * max(1, count($grupos)));
         $folha = 0;
         $partes = [$this->css()];
+        if (self::temPrevia($linhas)) {
+            $partes[] = '<p class="previa">Documento em prévia — o resultado ainda não foi homologado. Os números podem mudar até o fechamento.</p>';
+        }
 
         if ($linhas === []) {
             $partes[] = $this->folhaVazia($contexto, 1, 1);
@@ -115,6 +118,9 @@ class AtaCompletaTurmaService
             return '<p class="aviso">Nenhuma matrícula válida nesta turma.</p>';
         }
         $partes = [];
+        if (self::temPrevia($linhas)) {
+            $partes[] = '<p class="previa">Documento em prévia — o resultado ainda não foi homologado. Os números podem mudar até o fechamento.</p>';
+        }
         $ultimo = count($grupos) - 1;
         foreach ($grupos as $gi => $grupo) {
             $quebra = $gi > 0 ? ' style="page-break-before:always;"' : '';
@@ -601,6 +607,10 @@ class AtaCompletaTurmaService
         if ($situacao === 'aprovado_conselho') {
             return 'PC';
         }
+        $homologada = self::linhaHomologada($linha);
+        if (!$homologada && in_array($situacao, ['reprovado_rendimento', 'reprovado_frequencia', 'reprovado'], true)) {
+            return 'Cursando';
+        }
         if (in_array($situacao, ['reprovado_rendimento', 'reprovado_frequencia'], true)) {
             return 'R';
         }
@@ -609,6 +619,28 @@ class AtaCompletaTurmaService
         }
 
         return '—';
+    }
+
+    /**
+     * @param array<string,mixed> $linha
+     */
+    public static function linhaHomologada(array $linha): bool
+    {
+        return ($linha['status'] ?? '') === 'homologado' || !empty($linha['_persistido_homologado']);
+    }
+
+    /**
+     * @param list<array<string,mixed>> $linhas
+     */
+    public static function temPrevia(array $linhas): bool
+    {
+        foreach ($linhas as $linha) {
+            if (is_array($linha) && !self::linhaHomologada($linha)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public static function rotuloDisciplina(string $nome): string
@@ -1834,6 +1866,7 @@ table.ata td.resultado { font-weight: bold; }
 table.ata svg { display: block; margin: 0 auto; }
 .legenda { text-align: center; font-size: 7.5pt; margin: 4px 0 0; }
 .aviso { font-size: 9pt; margin: 8px 0; }
+.previa { font-size: 8pt; margin: 0 0 6px; padding: 4px 6px; border: 1px solid #b45309; background: #fffbeb; color: #92400e; }
 table.assinaturas { width: 100%; border-collapse: collapse; margin-top: 56px; page-break-inside: avoid; }
 .compacta table.ata td, .compacta table.ata td.nome { font-size: 6.5pt; padding: 0 2px; line-height: 1.05; }
 .compacta table.ata th.ident { font-size: 8pt; padding: 2px 4px; }

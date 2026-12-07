@@ -156,7 +156,7 @@ $voltarUrl = $fechamentoId > 0
                         </tr>
                     <?php endforeach; ?>
                     <?php if (empty($aula['frequencias'])): ?>
-                        <tr><td colspan="<?= $moduloOcorrencias ? 4 : 3 ?>" class="px-6 py-8 text-center text-sm text-gray-500">Nenhum aluno ativo nesta turma.</td></tr>
+                        <tr><td colspan="<?= $moduloOcorrencias ? 4 : 3 ?>" class="px-6 py-8 text-center text-sm text-gray-500">Nenhum aluno com matrícula ativa nesta turma neste ano letivo. Se a lista deveria ter gente, confira se a matrícula foi feita no ano da turma.</td></tr>
                     <?php endif; ?>
                 </tbody>
             </table>
