@@ -24,6 +24,7 @@
     ligarRefs();
 
     let modo = 'mensagem';
+    let editandoId = 0;
     let enviandoTexto = false;
     let enviandoAnexo = false;
     let ocupado = false;
@@ -143,11 +144,15 @@
             : (tipo === 'text' ? `<p class="ec-texto">${escapar(corpo || tipo)}</p>` : '');
         const autorHtml = (!entrada && autor !== '') ? `<p class="ec-autor">${escapar(autor)}</p>` : '';
         const ticks = ticksHtml(msg.estado || '', entrada);
+        const editada = msg.editada ? '<span class="ec-editada">editada</span>' : '';
+        const editar = (!entrada && tipo === 'text' && msg.editavel && cfg.podeEnviar)
+            ? `<button type="button" class="ec-btn-editar" data-ec-editar="${Number(msg.id)}" title="Editar" aria-label="Editar mensagem"><i class="fa-solid fa-pen" aria-hidden="true"></i></button>`
+            : '';
         const linha = document.createElement('div');
         linha.className = 'ec-linha ' + (entrada ? 'ec-linha-entrada' : 'ec-linha-saida');
         linha.setAttribute('data-msg-id', String(msg.id));
         linha.setAttribute('data-estado', String(msg.estado || ''));
-        linha.innerHTML = `<div class="ec-bolha">${autorHtml}${midia}${textoHtml}<span class="ec-meta-hora">${hora ? `<span class="ec-hora">${escapar(hora)}</span>` : ''}<span class="ec-ticks-wrap">${ticks}</span></span></div>`;
+        linha.innerHTML = `<div class="ec-bolha">${autorHtml}${midia}${textoHtml}<span class="ec-meta-hora">${editada}${hora ? `<span class="ec-hora">${escapar(hora)}</span>` : ''}${editar}<span class="ec-ticks-wrap">${ticks}</span></span></div>`;
         return linha;
     }
 
@@ -198,6 +203,7 @@
     }
 
     function setModo(novo) {
+        if (novo === 'nota' && editandoId > 0) cancelarEdicao(true);
         modo = novo === 'nota' ? 'nota' : 'mensagem';
         document.getElementById('ec-modo-mensagem')?.classList.toggle('ec-modo-ativo', modo === 'mensagem');
         document.getElementById('ec-modo-nota')?.classList.toggle('ec-modo-ativo', modo === 'nota');
@@ -209,7 +215,37 @@
         document.getElementById('ec-btn-mic')?.classList.toggle('hidden', modo === 'nota');
     }
 
+    function cancelarEdicao(restaurar) {
+        editandoId = 0;
+        document.getElementById('ec-editando')?.remove();
+        if (!restaurar || !textarea) return;
+        textarea.value = cfg.conversaId ? (localStorage.getItem(chaveRascunho()) || '') : '';
+        textarea.placeholder = modo === 'nota' ? 'Escreva uma nota interna (não vai ao WhatsApp)…' : 'Digite uma mensagem…';
+        textarea.style.height = 'auto';
+    }
+
+    function iniciarEdicao(id) {
+        ligarRefs();
+        const textoEl = historico?.querySelector(`[data-msg-id="${id}"] .ec-texto`);
+        if (!textarea || !textoEl || !cfg.podeEnviar || !cfg.urlEditar) return;
+        editandoId = id;
+        setModo('mensagem');
+        textarea.value = textoEl.textContent || '';
+        textarea.placeholder = 'Edite a mensagem…';
+        textarea.style.height = 'auto';
+        textarea.style.height = Math.min(textarea.scrollHeight, 128) + 'px';
+        if (!document.getElementById('ec-editando')) {
+            const barra = document.createElement('div');
+            barra.id = 'ec-editando';
+            barra.className = 'mb-2 flex items-center justify-between rounded-lg bg-emerald-50 px-3 py-1.5 text-xs text-emerald-900';
+            barra.innerHTML = '<span>Editando mensagem</span><button type="button" class="font-semibold" data-ec-cancelar-edicao>Cancelar</button>';
+            document.getElementById('ec-composer')?.prepend(barra);
+        }
+        textarea.focus();
+    }
+
     function ligarUi() {
+    cancelarEdicao(false);
     ligarRefs();
     document.getElementById('ec-modo-mensagem')?.addEventListener('click', () => setModo('mensagem'));
     document.getElementById('ec-modo-nota')?.addEventListener('click', () => setModo('nota'));
@@ -224,7 +260,34 @@
         const chaveEl = document.getElementById('ec-chave-texto');
         if (chaveEl) chaveEl.value = chave;
         try {
-            if (modo === 'nota') {
+            if (editandoId > 0 && modo !== 'nota') {
+                const id = editandoId;
+                const dados = new FormData();
+                dados.append('_token', cfg.csrf);
+                dados.append('mensagem', String(id));
+                dados.append('texto', texto);
+                const resposta = await fetch(cfg.urlEditar, {
+                    method: 'POST',
+                    body: dados,
+                    credentials: 'same-origin',
+                    headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                });
+                const json = await resposta.json().catch(() => ({}));
+                if (!resposta.ok || json.erro) throw new Error(json.erro || 'Não foi possível editar.');
+                const alvo = historico?.querySelector(`[data-msg-id="${id}"] .ec-texto`);
+                if (alvo) alvo.textContent = json.mensagem?.corpo || texto;
+                const meta = historico?.querySelector(`[data-msg-id="${id}"] .ec-meta-hora`);
+                if (json.mensagem?.editada && meta && !meta.querySelector('.ec-editada')) {
+                    const marca = document.createElement('span');
+                    marca.className = 'ec-editada';
+                    marca.textContent = 'editada';
+                    meta.prepend(marca);
+                }
+                if (json.mensagem && json.mensagem.editavel === false) {
+                    historico?.querySelector(`[data-msg-id="${id}"] [data-ec-editar]`)?.remove();
+                }
+                cancelarEdicao(true);
+            } else if (modo === 'nota') {
                 const dados = new FormData();
                 dados.append('_token', cfg.csrf);
                 dados.append('conversa', String(cfg.conversaId));
@@ -267,6 +330,11 @@
     });
 
     textarea?.addEventListener('keydown', (evento) => {
+        if (evento.key === 'Escape' && editandoId > 0) {
+            evento.preventDefault();
+            cancelarEdicao(true);
+            return;
+        }
         if (evento.key === 'Enter' && !evento.shiftKey) {
             if (/^\/[a-z0-9_]{2,32}$/i.test(textarea.value || '')) return;
             evento.preventDefault();
@@ -280,7 +348,7 @@
     textarea?.addEventListener('input', () => {
         textarea.style.height = 'auto';
         textarea.style.height = Math.min(textarea.scrollHeight, 128) + 'px';
-        if (cfg.conversaId) localStorage.setItem(chaveRascunho(), textarea.value);
+        if (cfg.conversaId && editandoId < 1) localStorage.setItem(chaveRascunho(), textarea.value);
     });
     let respostasCache = null;
     async function carregarRespostas() {
@@ -648,6 +716,18 @@
     });
 
     shell?.addEventListener('click', (evento) => {
+        const cancelar = evento.target.closest('[data-ec-cancelar-edicao]');
+        if (cancelar && shell.contains(cancelar)) {
+            evento.preventDefault();
+            cancelarEdicao(true);
+            return;
+        }
+        const botaoEditar = evento.target.closest('[data-ec-editar]');
+        if (botaoEditar && shell.contains(botaoEditar)) {
+            evento.preventDefault();
+            iniciarEdicao(Number(botaoEditar.getAttribute('data-ec-editar') || 0));
+            return;
+        }
         const link = evento.target.closest('a[data-ec-nav]');
         if (!link || evento.metaKey || evento.ctrlKey || evento.shiftKey || evento.altKey || evento.button !== 0) return;
         evento.preventDefault();

@@ -344,4 +344,109 @@ final class RespostaService
         }
         return true;
     }
+
+    /** @return array<string,mixed>|null */
+    public function editarTexto(int $mensagemId, int $usuario, string $texto, ?CanalQrTesteService $canal): ?array
+    {
+        $texto = trim($texto);
+        if ($mensagemId < 1 || $usuario < 1 || $texto === '' || mb_strlen($texto) > 4096) {
+            throw new \RuntimeException('Informe o novo texto.');
+        }
+        $this->tenant->beginTransaction();
+        $consulta = $this->tenant->prepare(
+            "SELECT m.id,m.tipo,m.direcao,m.estado,m.conteudo,m.id_meta,m.numero_meta,m.conversa_id,m.criada_em
+             FROM ec_mensagens m
+             JOIN ec_conversas c ON c.id=m.conversa_id
+             JOIN ec_equipe e ON e.departamento_id=c.departamento_id AND e.usuario_id=c.atendente_id
+             WHERE m.id=? AND c.atendente_id=?
+             FOR UPDATE"
+        );
+        $consulta->execute([$mensagemId, $usuario]);
+        $linha = $consulta->fetch(PDO::FETCH_ASSOC);
+        if (!$linha || (string) $linha['direcao'] !== 'saida' || (string) $linha['tipo'] !== 'text') {
+            $this->tenant->rollBack();
+            return null;
+        }
+        $dados = json_decode((string) $linha['conteudo'], true);
+        if (!is_array($dados)) {
+            $dados = [];
+        }
+        $idMeta = trim((string) ($linha['id_meta'] ?? ''));
+        $estado = (string) $linha['estado'];
+        if (in_array($estado, ['failed', 'unknown'], true)) {
+            $this->tenant->rollBack();
+            throw new \RuntimeException('Esta mensagem não foi enviada, então não dá para editar no WhatsApp.');
+        }
+        if ($estado === 'sending' || ($estado === 'queued' && $idMeta !== '')) {
+            $this->tenant->rollBack();
+            throw new \RuntimeException('A mensagem ainda está sendo enviada. Espere um instante para editar.');
+        }
+        if ($estado === 'queued') {
+            $dados['body'] = $texto;
+            try {
+                $this->gravarTextoEditado((int) $linha['id'], (int) $linha['conversa_id'], $dados, true);
+                $this->tenant->commit();
+            } catch (\Throwable $erro) {
+                if ($this->tenant->inTransaction()) {
+                    $this->tenant->rollBack();
+                }
+                if ($erro instanceof \PDOException) {
+                    throw new \RuntimeException('Não foi possível editar esta mensagem.');
+                }
+                throw $erro;
+            }
+            $linha['conteudo'] = json_encode($dados, JSON_THROW_ON_ERROR);
+            return MensagemService::serializar($linha);
+        }
+        if ($idMeta === '' || !str_starts_with((string) $linha['numero_meta'], 'qr:') || !$canal) {
+            $this->tenant->rollBack();
+            throw new \RuntimeException('Só é possível editar texto enviado pelo WhatsApp Web.');
+        }
+        $momento = strtotime(((string) $linha['criada_em']) . ' UTC');
+        if ($momento === false || $momento < time() - 900) {
+            $this->tenant->rollBack();
+            throw new \RuntimeException('O WhatsApp só permite editar o texto por cerca de 15 minutos.');
+        }
+        $this->tenant->commit();
+        try {
+            $canal->editarMensagem($idMeta, $texto);
+        } catch (\RuntimeException $erro) {
+            throw new \RuntimeException('O WhatsApp não aceitou a edição. Só dá para alterar o texto por cerca de 15 minutos.');
+        }
+        $dados['body'] = $texto;
+        $dados['editada'] = true;
+        $this->gravarTextoEditado((int) $linha['id'], (int) $linha['conversa_id'], $dados, false);
+        $linha['conteudo'] = json_encode($dados, JSON_THROW_ON_ERROR);
+        return MensagemService::serializar($linha);
+    }
+
+    /** @param array<string,mixed> $dados */
+    private function gravarTextoEditado(int $mensagemId, int $conversaId, array $dados, bool $soNaFila): void
+    {
+        $sql = "UPDATE ec_mensagens SET conteudo=? WHERE id=? AND direcao='saida' AND tipo='text'";
+        if ($soNaFila) {
+            $sql .= " AND estado='queued' AND (id_meta IS NULL OR id_meta='')";
+        }
+        $comando = $this->tenant->prepare($sql);
+        $comando->execute([json_encode($dados, JSON_THROW_ON_ERROR), $mensagemId]);
+        if ($soNaFila) {
+            $confere = $this->tenant->prepare('SELECT estado,id_meta,conteudo FROM ec_mensagens WHERE id=?');
+            $confere->execute([$mensagemId]);
+            $atual = $confere->fetch(PDO::FETCH_ASSOC) ?: [];
+            $corpo = json_decode((string) ($atual['conteudo'] ?? ''), true);
+            $gravou = is_array($corpo) && (string) ($corpo['body'] ?? '') === (string) ($dados['body'] ?? '');
+            if ((string) ($atual['estado'] ?? '') !== 'queued' || trim((string) ($atual['id_meta'] ?? '')) !== '' || !$gravou) {
+                throw new \RuntimeException('A mensagem ainda está sendo enviada. Espere um instante para editar.');
+            }
+        }
+        $ultima = $this->tenant->prepare('SELECT COALESCE(MAX(id),0) FROM ec_mensagens WHERE conversa_id=?');
+        $ultima->execute([$conversaId]);
+        if ((int) $ultima->fetchColumn() === $mensagemId) {
+            (new MensagemService($this->tenant))->atualizarPreview(
+                $conversaId,
+                MensagemService::resumoDeMensagem('text', $dados, 'saida'),
+                false
+            );
+        }
+    }
 }

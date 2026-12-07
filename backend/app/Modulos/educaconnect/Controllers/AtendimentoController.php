@@ -41,7 +41,7 @@ final class AtendimentoController extends AdminBaseController
         $selecionada = (int) ($_GET['conversa'] ?? 0);
         $antes = max(0, (int) ($_GET['antes'] ?? 0));
         $mensagens = $this->db->fetchAll(
-            'SELECT m.id,m.tipo,m.direcao,m.conteudo,m.estado,m.criada_em
+            'SELECT m.id,m.tipo,m.direcao,m.conteudo,m.estado,m.criada_em,m.id_meta
              FROM ec_mensagens m
              JOIN ec_conversas c ON c.id=m.conversa_id
              JOIN ec_equipe e ON e.departamento_id=c.departamento_id
@@ -212,7 +212,7 @@ final class AtendimentoController extends AdminBaseController
                     'atendente_id' => (int) ($atendimento['atendente_id'] ?? 0),
                 ];
                 $novas = $this->db->fetchAll(
-                    'SELECT m.id,m.tipo,m.direcao,m.conteudo,m.estado,m.criada_em
+                    'SELECT m.id,m.tipo,m.direcao,m.conteudo,m.estado,m.criada_em,m.id_meta
                      FROM ec_mensagens m
                      JOIN ec_conversas c ON c.id=m.conversa_id
                      JOIN ec_equipe e ON e.departamento_id=c.departamento_id
@@ -620,6 +620,34 @@ final class AtendimentoController extends AdminBaseController
             return;
         }
         $this->redirect('/admin/educaconnect?conversa=' . $id);
+    }
+
+    public function editar(): void
+    {
+        if (!$this->mutacao('enviar')) {
+            return;
+        }
+        $canal = CanalQrTesteService::daEscola((int) TENANT_ID);
+        $servico = new RespostaService($this->db->getPdo(), is_array($this->config) ? $this->config : []);
+        try {
+            $mensagem = $servico->editarTexto(
+                (int) ($_POST['mensagem'] ?? 0),
+                (int) $this->auth->getUser()['id'],
+                trim((string) ($_POST['texto'] ?? '')),
+                $canal
+            );
+        } catch (\PDOException $erro) {
+            $this->json(['erro' => 'Não foi possível editar esta mensagem.'], 422);
+            return;
+        } catch (\RuntimeException $erro) {
+            $this->json(['erro' => $erro->getMessage()], 422);
+            return;
+        }
+        if ($mensagem === null) {
+            $this->json(['erro' => 'Não foi possível editar esta mensagem.'], 422);
+            return;
+        }
+        $this->json(['ok' => true, 'mensagem' => $mensagem]);
     }
 
     /** Inicia conversa ativa: informa o telefone e envia a primeira mensagem pelo uazapi. */

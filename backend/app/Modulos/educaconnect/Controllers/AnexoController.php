@@ -173,6 +173,78 @@ final class AnexoController extends AdminBaseController
         });
     }
 
+    /**
+     * @param array<string,mixed> $mensagem
+     * @param array<string,mixed> $dados
+     * @return array<string,mixed>
+     */
+    private function guardarMidiaRemota(int $id, array $mensagem, array $dados): array
+    {
+        $trava = fopen(sys_get_temp_dir() . '/ec-midia-' . $id . '.lock', 'c');
+        if ($trava === false) {
+            throw new \RuntimeException('Anexo indisponível.');
+        }
+        $tmp = '';
+        try {
+            flock($trava, LOCK_EX);
+            $atual = $this->db->fetch('SELECT numero_meta,conteudo,id_meta FROM ec_mensagens WHERE id=?', [$id]);
+            $gravado = json_decode((string) ($atual['conteudo'] ?? ''), true);
+            if (!is_array($gravado)) {
+                $gravado = $dados;
+            }
+            if (!empty($gravado['chave']) && preg_match('/^[a-f0-9]{48}$/D', (string) $gravado['chave'])) {
+                return $gravado;
+            }
+            if (!empty($gravado['indisponivel'])) {
+                throw new \RuntimeException('Anexo indisponível.');
+            }
+            $idRemoto = trim((string) ($gravado['id'] ?? $atual['id_meta'] ?? ''));
+            $numero = (string) ($atual['numero_meta'] ?? $mensagem['numero_meta'] ?? '');
+            if ($idRemoto === '') {
+                throw new \RuntimeException('Anexo indisponível.');
+            }
+            try {
+                if (str_starts_with($numero, 'qr:')) {
+                    $canal = CanalQrTesteService::daEscola((int) TENANT_ID);
+                    if (!$canal) {
+                        throw new \RuntimeException('Anexo indisponível.');
+                    }
+                    $tmp = $canal->copiarMidia($idRemoto);
+                    $salvo = MidiaService::armazenar(is_array($this->config) ? $this->config : [], $tmp, MidiaService::LIMITE_RECEBIDA, true);
+                } else {
+                    $tmp = tempnam(sys_get_temp_dir(), 'ec_') ?: '';
+                    if ($tmp === '') {
+                        throw new \RuntimeException('Anexo indisponível.');
+                    }
+                    (new Meta())->baixarMidia($numero, $this->token($numero), $idRemoto, $tmp);
+                    $salvo = MidiaService::armazenar(is_array($this->config) ? $this->config : [], $tmp, MidiaService::LIMITE, true);
+                }
+            } catch (\RuntimeException $erro) {
+                $mensagemErro = $erro->getMessage();
+                if (str_contains($mensagemErro, 'não permitido') || str_contains($mensagemErro, 'grande demais') || str_contains($mensagemErro, '5 MiB')) {
+                    $gravado['indisponivel'] = true;
+                    $this->db->getPdo()->prepare('UPDATE ec_mensagens SET conteudo=? WHERE id=?')->execute([
+                        json_encode($gravado, JSON_THROW_ON_ERROR),
+                        $id,
+                    ]);
+                }
+                throw $erro;
+            }
+            $gravado = array_merge($gravado, $salvo);
+            $this->db->getPdo()->prepare('UPDATE ec_mensagens SET conteudo=? WHERE id=?')->execute([
+                json_encode($gravado, JSON_THROW_ON_ERROR),
+                $id,
+            ]);
+            return $gravado;
+        } finally {
+            if ($tmp !== '' && is_file($tmp)) {
+                unlink($tmp);
+            }
+            flock($trava, LOCK_UN);
+            fclose($trava);
+        }
+    }
+
     public function baixar(string $arquivo = ''): void
     {
         if (!$this->permitido('visualizar')) {
@@ -194,22 +266,12 @@ final class AnexoController extends AdminBaseController
             return;
         }
         $dados = json_decode($m['conteudo'], true);
+        if (!is_array($dados)) {
+            $dados = [];
+        }
         try {
             if (empty($dados['chave'])) {
-                if (str_starts_with((string) ($m['numero_meta'] ?? ''), 'qr:')) {
-                    http_response_code(422);
-                    return;
-                }
-                $tmp = tempnam(sys_get_temp_dir(), 'ec_');
-                try {
-                    (new Meta())->baixarMidia($m['numero_meta'], $this->token($m['numero_meta']), (string) ($dados['id'] ?? ''), $tmp);
-                    $dados = MidiaService::armazenar($this->config, $tmp) + $dados;
-                    $this->db->getPdo()->prepare('UPDATE ec_mensagens SET conteudo=? WHERE id=?')->execute([json_encode($dados, JSON_THROW_ON_ERROR), $id]);
-                } finally {
-                    if (is_file($tmp)) {
-                        unlink($tmp);
-                    }
-                }
+                $dados = $this->guardarMidiaRemota($id, $m, $dados);
             }
             $bytes = MidiaService::ler($this->config, $dados['chave']);
         } catch (\RuntimeException $e) {
@@ -219,6 +281,8 @@ final class AnexoController extends AdminBaseController
         $permitidos = [
             'image/png' => 'image',
             'image/jpeg' => 'image',
+            'image/webp' => 'image',
+            'image/gif' => 'image',
             'application/pdf' => 'document',
             'audio/mpeg' => 'audio',
             'audio/ogg' => 'audio',

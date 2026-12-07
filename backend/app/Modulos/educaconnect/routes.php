@@ -6,6 +6,7 @@ $router->post('/admin/educaconnect/configuracao/vincular', 'Modulos/educaconnect
 
 $router->post('/admin/educaconnect/assumir', 'Modulos/educaconnect/AtendimentoController@assumir');
 $router->post('/admin/educaconnect/enviar', 'Modulos/educaconnect/AtendimentoController@enviar');
+$router->post('/admin/educaconnect/editar', 'Modulos/educaconnect/AtendimentoController@editar');
 $router->post('/admin/educaconnect/iniciar', 'Modulos/educaconnect/AtendimentoController@iniciar');
 $router->post('/admin/educaconnect/configuracao/equipe', 'Modulos/educaconnect/AtendimentoController@equipe');
 $router->post('/admin/educaconnect/configuracao/preferencias', 'Modulos/educaconnect/AtendimentoController@salvarPreferencias');

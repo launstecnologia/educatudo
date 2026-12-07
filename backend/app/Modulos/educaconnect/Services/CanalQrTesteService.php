@@ -413,11 +413,18 @@ final class CanalQrTesteService implements EnvioMetaInterface
             return null;
         }
         $texto = trim((string) ($msg['text'] ?? ''));
+        if ($texto === '' && is_array($msg['content'] ?? null)) {
+            $texto = trim((string) ($msg['content']['caption'] ?? ''));
+        }
         $id = (string) ($msg['messageid'] ?? $msg['id'] ?? '');
         $chat = (string) ($msg['chatid'] ?? $msg['sender'] ?? '');
         $telefone = preg_replace('/\D+/', '', explode('@', $chat)[0] ?? '') ?? '';
         $momento = filter_var($msg['messageTimestamp'] ?? null, FILTER_VALIDATE_INT);
-        if ($texto === '' || $id === '' || strlen($id) > 255 || $telefone === '' || !$momento) {
+        $tipo = self::tipoMensagemRecebida((string) ($msg['messageType'] ?? ''), $texto);
+        if ($tipo === null || $id === '' || strlen($id) > 255 || $telefone === '' || !$momento) {
+            return null;
+        }
+        if ($tipo === 'text' && $texto === '') {
             return null;
         }
         if ($momento > 9999999999) {
@@ -426,7 +433,145 @@ final class CanalQrTesteService implements EnvioMetaInterface
         if ($momento > time() + 60) {
             return null;
         }
-        return ['id' => $id, 'from' => $telefone, 'timestamp' => $momento, 'type' => 'text', 'text' => ['body' => $texto]];
+        if ($tipo === 'text') {
+            return ['id' => $id, 'from' => $telefone, 'timestamp' => $momento, 'type' => 'text', 'text' => ['body' => $texto]];
+        }
+        $bloco = ['id' => $id, 'body' => mb_substr($texto, 0, 1024)];
+        $mime = '';
+        if (is_array($msg['content'] ?? null)) {
+            $mime = strtolower(trim((string) ($msg['content']['mimetype'] ?? '')));
+        }
+        if ($mime !== '' && strlen($mime) <= 80) {
+            $bloco['mime'] = $mime;
+        }
+        return ['id' => $id, 'from' => $telefone, 'timestamp' => $momento, 'type' => $tipo, $tipo => $bloco];
+    }
+
+    /** Converte o messageType da uazapi para o tipo gravado na conversa. */
+    private static function tipoMensagemRecebida(string $bruto, string $texto): ?string
+    {
+        $nome = strtolower((string) preg_replace('/[^a-z]/i', '', $bruto));
+        $mapa = [
+            'conversation' => 'text',
+            'extendedtextmessage' => 'text',
+            'text' => 'text',
+            'imagemessage' => 'image',
+            'image' => 'image',
+            'stickermessage' => 'image',
+            'sticker' => 'image',
+            'videomessage' => 'video',
+            'video' => 'video',
+            'audiomessage' => 'audio',
+            'pttmessage' => 'audio',
+            'audio' => 'audio',
+            'ptt' => 'audio',
+            'documentmessage' => 'document',
+            'documentwithcaptionmessage' => 'document',
+            'document' => 'document',
+        ];
+        if (isset($mapa[$nome])) {
+            return $mapa[$nome];
+        }
+        if ($nome === '' && $texto !== '') {
+            return 'text';
+        }
+        return null;
+    }
+
+    /**
+     * Baixa a mídia de uma mensagem recebida para um arquivo temporário.
+     *
+     * @see https://docs.uazapi.com/endpoint/post/message~download
+     */
+    public function copiarMidia(string $idMensagem): string
+    {
+        if ($idMensagem === '' || strlen($idMensagem) > 255) {
+            throw new RuntimeException('Mídia indisponível.');
+        }
+        $resposta = $this->requisitar('POST', '/message/download', [
+            'id' => $idMensagem,
+            'return_base64' => false,
+            'generate_mp3' => false,
+        ], 45);
+        $url = (string) ($resposta['fileURL'] ?? '');
+        if (!self::urlPublicaHttps($url)) {
+            throw new RuntimeException('Mídia indisponível.');
+        }
+        $tmp = tempnam(sys_get_temp_dir(), 'ecin');
+        if ($tmp === false) {
+            throw new RuntimeException('Mídia indisponível.');
+        }
+        $arquivo = fopen($tmp, 'wb');
+        if ($arquivo === false) {
+            @unlink($tmp);
+            throw new RuntimeException('Mídia indisponível.');
+        }
+        $limite = 16 * 1024 * 1024;
+        $http = curl_init($url);
+        $opcoes = [
+            CURLOPT_FILE => $arquivo,
+            CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_TIMEOUT => 40,
+            CURLOPT_CONNECTTIMEOUT => 5,
+            CURLOPT_NOPROGRESS => false,
+            CURLOPT_PROGRESSFUNCTION => static function ($transferencia, $totalBaixar, $baixado, $totalEnviar, $enviado) use ($limite): int {
+                return $baixado > $limite ? 1 : 0;
+            },
+        ];
+        if (defined('CURLPROTO_HTTPS')) {
+            $opcoes[CURLOPT_PROTOCOLS] = CURLPROTO_HTTPS;
+            $opcoes[CURLOPT_REDIR_PROTOCOLS] = CURLPROTO_HTTPS;
+        }
+        curl_setopt_array($http, $opcoes);
+        $ok = curl_exec($http);
+        $status = (int) curl_getinfo($http, CURLINFO_RESPONSE_CODE);
+        curl_close($http);
+        fclose($arquivo);
+        if ($ok !== true || $status < 200 || $status >= 300 || !is_file($tmp) || (int) filesize($tmp) < 1 || (int) filesize($tmp) > $limite) {
+            @unlink($tmp);
+            throw new RuntimeException('Mídia indisponível.');
+        }
+        return $tmp;
+    }
+
+    /**
+     * Edita o texto de uma mensagem enviada por esta instância.
+     *
+     * @see https://docs.uazapi.com/reference/editMessage.md
+     */
+    public function editarMensagem(string $idMeta, string $texto): string
+    {
+        $idMeta = trim($idMeta);
+        $texto = trim($texto);
+        if ($idMeta === '' || strlen($idMeta) > 255 || $texto === '' || mb_strlen($texto) > 4096) {
+            throw new RuntimeException('Não foi possível editar a mensagem.');
+        }
+        $resposta = $this->requisitar('POST', '/message/edit', [
+            'id' => $idMeta,
+            'text' => $texto,
+        ]);
+        $novo = trim((string) ($resposta['messageid'] ?? ''));
+        if ($novo === '') {
+            $completo = trim((string) ($resposta['id'] ?? ''));
+            $novo = str_contains($completo, ':') ? (explode(':', $completo, 2)[1] ?? '') : $completo;
+        }
+        return $novo !== '' ? $novo : $idMeta;
+    }
+
+    private static function urlPublicaHttps(string $url): bool
+    {
+        $partes = parse_url($url);
+        if (!is_array($partes) || ($partes['scheme'] ?? '') !== 'https' || empty($partes['host'])) {
+            return false;
+        }
+        $host = strtolower((string) $partes['host']);
+        if ($host === 'localhost' || str_ends_with($host, '.local') || str_ends_with($host, '.internal')) {
+            return false;
+        }
+        if (filter_var($host, FILTER_VALIDATE_IP)) {
+            return (bool) filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE);
+        }
+        return (bool) filter_var($host, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME);
     }
 
     /**

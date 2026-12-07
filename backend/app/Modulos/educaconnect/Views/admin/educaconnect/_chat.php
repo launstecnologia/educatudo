@@ -123,6 +123,11 @@
                         $direcao = (string) ($item['direcao'] ?? '');
                         $entrada = $direcao === 'entrada';
                         $urlAnexo = \App\Modulos\EducaConnect\Services\MidiaService::urlAnexo($tipo, (int) $item['id'], (string) ($dados['mime'] ?? ''));
+                        $podeEditar = !$entrada
+                            && $souAtendente
+                            && !empty($ec_pode_enviar)
+                            && \App\Modulos\EducaConnect\Services\MensagemService::podeEditar($item, $dados);
+                        $editada = !empty($dados['editada']);
                         $hora = $ecFormatarHora($item['criada_em'] ?? null);
                         $ticksHtml = $ecTicks((string) ($item['estado'] ?? ''), $entrada || $tipo === 'sistema' || $tipo === 'nota_interna');
                         $dia = '';
@@ -178,7 +183,13 @@
                                         <p class="ec-texto"><?= htmlspecialchars($corpo !== '' ? $corpo : $tipo) ?></p>
                                     <?php endif; ?>
                                     <span class="ec-meta-hora">
+                                        <?php if ($editada): ?><span class="ec-editada">editada</span><?php endif; ?>
                                         <?php if ($hora !== ''): ?><span class="ec-hora"><?= htmlspecialchars($hora) ?></span><?php endif; ?>
+                                        <?php if ($podeEditar): ?>
+                                            <button type="button" class="ec-btn-editar" data-ec-editar="<?= (int) $item['id'] ?>" title="Editar" aria-label="Editar mensagem">
+                                                <i class="fa-solid fa-pen" aria-hidden="true"></i>
+                                            </button>
+                                        <?php endif; ?>
                                         <span class="ec-ticks-wrap"><?= $ticksHtml ?></span>
                                     </span>
                                 </div>

@@ -8,6 +8,7 @@ use RuntimeException;
 final class MidiaService
 {
     public const LIMITE = 5242880;
+    public const LIMITE_RECEBIDA = 16777216;
     private const TIPOS = [
         'image/png' => 'image',
         'image/jpeg' => 'image',
@@ -23,21 +24,32 @@ final class MidiaService
         'video/mp4' => 'video',
     ];
 
-    public static function tipo(string $arquivo): array
+    public static function tipo(string $arquivo, int $limite = self::LIMITE, bool $recebida = false): array
     {
         $tamanho = is_file($arquivo) ? filesize($arquivo) : 0;
-        if (!$tamanho || $tamanho > self::LIMITE) throw new RuntimeException('O anexo deve ter até 5 MiB.');
+        if (!$tamanho || $tamanho > $limite) {
+            throw new RuntimeException($limite > self::LIMITE ? 'A mídia recebida é grande demais.' : 'O anexo deve ter até 5 MiB.');
+        }
         $mime = (new \finfo(FILEINFO_MIME_TYPE))->file($arquivo);
         if ($mime === 'audio/x-m4a') {
             $mime = 'audio/mp4';
         }
-        if (!isset(self::TIPOS[$mime])) throw new RuntimeException('Formato do anexo não permitido.');
-        return [$mime,self::TIPOS[$mime]];
+        $tipos = self::TIPOS;
+        if ($recebida) {
+            $tipos['image/webp'] = 'image';
+            $tipos['image/gif'] = 'image';
+        }
+        if (!isset($tipos[$mime])) throw new RuntimeException('Formato do anexo não permitido.');
+        return [$mime,$tipos[$mime]];
     }
 
-    public static function armazenar(array $config, string $arquivo): array
+    public static function armazenar(array $config, string $arquivo, int $limite = self::LIMITE, bool $recebida = false): array
     {
-        [$mime,$tipo] = self::tipo($arquivo);
+        [$mime,$tipo] = self::tipo($arquivo, $limite, $recebida);
+        $tamanho = is_file($arquivo) ? (int) filesize($arquivo) : 0;
+        if ($tipo !== 'image' && $tamanho > self::LIMITE) {
+            throw new RuntimeException('O anexo deve ter até 5 MiB.');
+        }
         $slug = defined('TENANT_SLUG') ? (string) TENANT_SLUG : '';
         if (!preg_match('/^[a-zA-Z0-9_-]+$/D',$slug)) throw new RuntimeException('Escola indisponível.');
         $config['tenant']['slug'] = $slug;

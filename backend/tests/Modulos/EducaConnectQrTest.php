@@ -56,4 +56,33 @@ final class EducaConnectQrTest extends TestCase
         $evento['message']['fromMe'] = true;
         self::assertNull($canal->mensagemRecebida($evento));
     }
+
+    public function testMensagemRecebidaImagemSemTexto(): void
+    {
+        $ref = new ReflectionClass(CanalQrTesteService::class);
+        $canal = $ref->newInstanceWithoutConstructor();
+        $evento = [
+            'EventType' => 'messages',
+            'message' => [
+                'messageid' => 'IMG1',
+                'chatid' => '5511888888888@s.whatsapp.net',
+                'fromMe' => false,
+                'isGroup' => false,
+                'messageType' => 'ImageMessage',
+                'text' => '',
+                'content' => ['caption' => 'olha a foto', 'mimetype' => 'image/jpeg'],
+                'messageTimestamp' => time() * 1000,
+            ],
+        ];
+        $recebida = $canal->mensagemRecebida($evento);
+        self::assertSame('image', $recebida['type']);
+        self::assertSame('IMG1', $recebida['image']['id']);
+        self::assertSame('olha a foto', $recebida['image']['body']);
+        self::assertSame('image/jpeg', $recebida['image']['mime']);
+
+        $evento['message']['messageType'] = 'ReactionMessage';
+        $evento['message']['content'] = [];
+        $evento['message']['text'] = '';
+        self::assertNull($canal->mensagemRecebida($evento));
+    }
 }

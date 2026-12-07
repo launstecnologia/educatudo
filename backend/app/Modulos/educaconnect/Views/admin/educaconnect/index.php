@@ -144,6 +144,12 @@ include __DIR__ . '/_nav.php';
     margin: 0.15rem 0 0; float: right; margin-left: 0.55rem;
     font-size: 0.68rem; color: #6b7280; white-space: nowrap;
 }
+.ec-editada { font-style: italic; }
+.ec-btn-editar {
+    border: 0; background: transparent; color: #6b7280; padding: 0 0.1rem;
+    line-height: 1; cursor: pointer;
+}
+.ec-btn-editar:hover { color: #111827; }
 .ec-ticks { font-size: 0.78rem; }
 .ec-ticks-ok { color: #6b7280; }
 .ec-ticks-lidas { color: #0ea5e9; }
@@ -190,6 +196,7 @@ window.EC_CFG = {
     urlBase: <?= json_encode(URL . '/admin/educaconnect') ?>,
     urlAnexo: <?= json_encode(URL . '/admin/educaconnect/enviar/anexo') ?>,
     urlEnviar: <?= json_encode(URL . '/admin/educaconnect/enviar') ?>,
+    urlEditar: <?= json_encode(URL . '/admin/educaconnect/editar') ?>,
     urlNota: <?= json_encode(URL . '/admin/educaconnect/nota') ?>,
     urlLer: <?= json_encode(URL . '/admin/educaconnect/ler') ?>,
     urlTempoReal: <?= json_encode(URL . '/admin/educaconnect/tempo-real') ?>,
@@ -202,4 +209,4 @@ window.EC_CFG = {
     usuarioId: <?= (int) $usuarioId ?>
 };
 </script>
-<script src="<?= URL ?>/static/js/educaconnect/app.js?v=8" <?= \App\Core\CspPolitica::attrNonce() ?> defer></script>
+<script src="<?= URL ?>/static/js/educaconnect/app.js?v=9" <?= \App\Core\CspPolitica::attrNonce() ?> defer></script>

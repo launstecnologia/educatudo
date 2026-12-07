@@ -45,7 +45,30 @@ final class MensagemService
             'anexo' => in_array($tipo, ['image', 'audio', 'video', 'document'], true)
                 ? MidiaService::urlAnexo($tipo, (int) ($item['id'] ?? 0), (string) ($dados['mime'] ?? ''))
                 : null,
+            'editada' => !empty($dados['editada']),
+            'editavel' => self::podeEditar($item, $dados),
         ];
+    }
+
+    /** Texto de saída ainda na fila, ou já no WhatsApp dentro da janela de edição. */
+    public static function podeEditar(array $item, array $dados): bool
+    {
+        if ((string) ($item['direcao'] ?? '') !== 'saida' || (string) ($item['tipo'] ?? '') !== 'text') {
+            return false;
+        }
+        if (trim((string) ($dados['body'] ?? '')) === '') {
+            return false;
+        }
+        $estado = (string) ($item['estado'] ?? '');
+        $idMeta = trim((string) ($item['id_meta'] ?? ''));
+        if ($estado === 'queued' && $idMeta === '') {
+            return true;
+        }
+        if ($idMeta === '' || in_array($estado, ['failed', 'unknown'], true)) {
+            return false;
+        }
+        $ts = strtotime(((string) ($item['criada_em'] ?? '')) . ' UTC');
+        return $ts !== false && $ts >= time() - 900;
     }
 
     public static function resumoDeMensagem(string $tipo, array $conteudo, string $direcao = ''): string
