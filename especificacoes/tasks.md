@@ -214,3 +214,5 @@
 - [x] Módulo `educamail`: Master (provedor, credenciais cifradas, domínios, escolas, monitoramento), painel da escola (três modalidades, remetentes, modelos, histórico, supressões, campanhas), fila com quotas e justiça entre escolas, coleta do OCI Logging, descadastro One-Click, retenção. Migrations `2026_12_06_educamail*`.
 - [x] `EmailService` legado, recuperação de senha, régua de cobrança, matrícula, 2FA do Master e App Educa integrados (legado intacto quando a escola não está ativa).
 - [ ] Homologação com credencial OCI, domínio e DNS reais — roteiro em `docs/educamail/HOMOLOGACAO.md`.
+
+- Prévia Sponte no Master: consultar uma página da unidade por vez, incluindo notas acadêmicas, usando a chave BI fornecida pelo operador. O limite desta etapa é a visualização.

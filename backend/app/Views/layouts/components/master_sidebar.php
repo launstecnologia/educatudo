@@ -165,6 +165,10 @@ $iconClass = static function (bool $active): string {
             </a>
 
 
+            <a href="<?= URL ?>/master/migracao-dados" class="<?= $navItemClass(($current_page ?? '') === 'migracao-dados') ?>">
+                <span>Migração de dados</span>
+            </a>
+
             <?php $active = ($current_page ?? '') === 'logs'; ?>
             <a href="<?= URL ?>/master/logs" class="<?= $navItemClass($active) ?>">
                 <svg class="<?= $iconClass($active) ?>" fill="none" stroke="currentColor" viewBox="0 0 24 24">

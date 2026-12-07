@@ -1,0 +1,2674 @@
+{
+  "swagger": "2.0",
+  "info": {
+    "title": "API Sponte 1.0",
+    "description": "API para extrações Sponte.",
+    "contact": {
+      "name": "Sponte",
+      "url": "https://sponte.com.br",
+      "email": "api@sponte.com.br"
+    },
+    "version": "1.0"
+  },
+  "paths": {
+    "/api/v1/alunos": {
+      "get": {
+        "tags": [
+          "Alunos"
+        ],
+        "produces": [
+          "text/plain",
+          "application/json",
+          "text/json"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "CodCliSponte",
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "in": "query",
+            "name": "Situacao",
+            "type": "integer",
+            "format": "int32",
+            "default": -1
+          },
+          {
+            "in": "query",
+            "name": "Pagina",
+            "type": "integer",
+            "format": "int32",
+            "default": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "schema": {
+              "$ref": "#/definitions/AlunosRetorno"
+            }
+          }
+        }
+      }
+    },
+    "/api/alunos": {
+      "get": {
+        "tags": [
+          "Alunos"
+        ],
+        "produces": [
+          "text/plain",
+          "application/json",
+          "text/json"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "CodCliSponte",
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "in": "query",
+            "name": "Situacao",
+            "type": "integer",
+            "format": "int32",
+            "default": -1
+          },
+          {
+            "in": "query",
+            "name": "Pagina",
+            "type": "integer",
+            "format": "int32",
+            "default": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "schema": {
+              "$ref": "#/definitions/AlunosRetorno"
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/aulas": {
+      "get": {
+        "tags": [
+          "Aulas"
+        ],
+        "produces": [
+          "text/plain",
+          "application/json",
+          "text/json"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "CodCliSponte",
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "in": "query",
+            "name": "DataAulaInicio",
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "in": "query",
+            "name": "DataAulaFim",
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "in": "query",
+            "name": "Situacao",
+            "type": "integer",
+            "format": "int32",
+            "default": 1
+          },
+          {
+            "in": "query",
+            "name": "AlunoID",
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          {
+            "in": "query",
+            "name": "TurmaID",
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          {
+            "in": "query",
+            "name": "ProfessorID",
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          {
+            "in": "query",
+            "name": "Pagina",
+            "type": "integer",
+            "format": "int32",
+            "default": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "schema": {
+              "$ref": "#/definitions/AulasRetorno"
+            }
+          }
+        }
+      }
+    },
+    "/api/aulas": {
+      "get": {
+        "tags": [
+          "Aulas"
+        ],
+        "produces": [
+          "text/plain",
+          "application/json",
+          "text/json"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "CodCliSponte",
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "in": "query",
+            "name": "DataAulaInicio",
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "in": "query",
+            "name": "DataAulaFim",
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "in": "query",
+            "name": "Situacao",
+            "type": "integer",
+            "format": "int32",
+            "default": 1
+          },
+          {
+            "in": "query",
+            "name": "AlunoID",
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          {
+            "in": "query",
+            "name": "TurmaID",
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          {
+            "in": "query",
+            "name": "ProfessorID",
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          {
+            "in": "query",
+            "name": "Pagina",
+            "type": "integer",
+            "format": "int32",
+            "default": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "schema": {
+              "$ref": "#/definitions/AulasRetorno"
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/aulaslivres": {
+      "get": {
+        "tags": [
+          "AulasLivres"
+        ],
+        "produces": [
+          "text/plain",
+          "application/json",
+          "text/json"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "CodCliSponte",
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "in": "query",
+            "name": "DataInicio",
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "in": "query",
+            "name": "DataTermino",
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "in": "query",
+            "name": "Pagina",
+            "type": "integer",
+            "format": "int32",
+            "default": 1
+          },
+          {
+            "in": "query",
+            "name": "SituacaoAula",
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          {
+            "in": "query",
+            "name": "AlunoID",
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          {
+            "in": "query",
+            "name": "TurmaAulaLivreID",
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "schema": {
+              "$ref": "#/definitions/AulasLivresRetorno"
+            }
+          }
+        }
+      }
+    },
+    "/api/aulaslivres": {
+      "get": {
+        "tags": [
+          "AulasLivres"
+        ],
+        "produces": [
+          "text/plain",
+          "application/json",
+          "text/json"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "CodCliSponte",
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "in": "query",
+            "name": "DataInicio",
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "in": "query",
+            "name": "DataTermino",
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "in": "query",
+            "name": "Pagina",
+            "type": "integer",
+            "format": "int32",
+            "default": 1
+          },
+          {
+            "in": "query",
+            "name": "SituacaoAula",
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          {
+            "in": "query",
+            "name": "AlunoID",
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          {
+            "in": "query",
+            "name": "TurmaAulaLivreID",
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "schema": {
+              "$ref": "#/definitions/AulasLivresRetorno"
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/bolsas": {
+      "get": {
+        "tags": [
+          "Bolsas"
+        ],
+        "produces": [
+          "text/plain",
+          "application/json",
+          "text/json"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "CodCliSponte",
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "in": "query",
+            "name": "Pagina",
+            "type": "integer",
+            "format": "int32",
+            "default": 1
+          },
+          {
+            "in": "query",
+            "name": "Situacao",
+            "type": "integer",
+            "format": "int32",
+            "default": 1
+          },
+          {
+            "in": "query",
+            "name": "BolsaID",
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "schema": {
+              "$ref": "#/definitions/BolsasRetorno"
+            }
+          }
+        }
+      }
+    },
+    "/api/bolsas": {
+      "get": {
+        "tags": [
+          "Bolsas"
+        ],
+        "produces": [
+          "text/plain",
+          "application/json",
+          "text/json"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "CodCliSponte",
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "in": "query",
+            "name": "Pagina",
+            "type": "integer",
+            "format": "int32",
+            "default": 1
+          },
+          {
+            "in": "query",
+            "name": "Situacao",
+            "type": "integer",
+            "format": "int32",
+            "default": 1
+          },
+          {
+            "in": "query",
+            "name": "BolsaID",
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "schema": {
+              "$ref": "#/definitions/BolsasRetorno"
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/contasPagar": {
+      "get": {
+        "tags": [
+          "ContasPagar"
+        ],
+        "produces": [
+          "text/plain",
+          "application/json",
+          "text/json"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "CodCliSponte",
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "in": "query",
+            "name": "DataVencimentoInicio",
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "in": "query",
+            "name": "DataVencimentoFim",
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "in": "query",
+            "name": "DataPagamentoInicio",
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "in": "query",
+            "name": "DataPagamentoFim",
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "in": "query",
+            "name": "AlunoID",
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          {
+            "in": "query",
+            "name": "ContaPagarID",
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          {
+            "in": "query",
+            "name": "Situacao",
+            "type": "integer",
+            "format": "int32",
+            "default": 1
+          },
+          {
+            "in": "query",
+            "name": "Pagina",
+            "type": "integer",
+            "format": "int32",
+            "default": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "schema": {
+              "$ref": "#/definitions/ContasPagarRetorno"
+            }
+          }
+        }
+      }
+    },
+    "/api/contasPagar": {
+      "get": {
+        "tags": [
+          "ContasPagar"
+        ],
+        "produces": [
+          "text/plain",
+          "application/json",
+          "text/json"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "CodCliSponte",
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "in": "query",
+            "name": "DataVencimentoInicio",
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "in": "query",
+            "name": "DataVencimentoFim",
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "in": "query",
+            "name": "DataPagamentoInicio",
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "in": "query",
+            "name": "DataPagamentoFim",
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "in": "query",
+            "name": "AlunoID",
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          {
+            "in": "query",
+            "name": "ContaPagarID",
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          {
+            "in": "query",
+            "name": "Situacao",
+            "type": "integer",
+            "format": "int32",
+            "default": 1
+          },
+          {
+            "in": "query",
+            "name": "Pagina",
+            "type": "integer",
+            "format": "int32",
+            "default": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "schema": {
+              "$ref": "#/definitions/ContasPagarRetorno"
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/contasReceber": {
+      "get": {
+        "tags": [
+          "ContasReceber"
+        ],
+        "produces": [
+          "text/plain",
+          "application/json",
+          "text/json"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "CodCliSponte",
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "in": "query",
+            "name": "DataVencimentoInicio",
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "in": "query",
+            "name": "DataVencimentoFim",
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "in": "query",
+            "name": "DataPagamentoInicio",
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "in": "query",
+            "name": "DataPagamentoFim",
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "in": "query",
+            "name": "DataCriacaoPlanoInicio",
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "in": "query",
+            "name": "DataCriacaoPlanoFim",
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "in": "query",
+            "name": "Pagina",
+            "type": "integer",
+            "format": "int32",
+            "default": 1
+          },
+          {
+            "in": "query",
+            "name": "Situacao",
+            "type": "integer",
+            "format": "int32",
+            "default": 1
+          },
+          {
+            "in": "query",
+            "name": "AlunoID",
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          {
+            "in": "query",
+            "name": "ContaReceberID",
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "schema": {
+              "$ref": "#/definitions/ContasReceberRetorno"
+            }
+          }
+        }
+      }
+    },
+    "/api/contasReceber": {
+      "get": {
+        "tags": [
+          "ContasReceber"
+        ],
+        "produces": [
+          "text/plain",
+          "application/json",
+          "text/json"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "CodCliSponte",
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "in": "query",
+            "name": "DataVencimentoInicio",
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "in": "query",
+            "name": "DataVencimentoFim",
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "in": "query",
+            "name": "DataPagamentoInicio",
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "in": "query",
+            "name": "DataPagamentoFim",
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "in": "query",
+            "name": "DataCriacaoPlanoInicio",
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "in": "query",
+            "name": "DataCriacaoPlanoFim",
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "in": "query",
+            "name": "Pagina",
+            "type": "integer",
+            "format": "int32",
+            "default": 1
+          },
+          {
+            "in": "query",
+            "name": "Situacao",
+            "type": "integer",
+            "format": "int32",
+            "default": 1
+          },
+          {
+            "in": "query",
+            "name": "AlunoID",
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          {
+            "in": "query",
+            "name": "ContaReceberID",
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "schema": {
+              "$ref": "#/definitions/ContasReceberRetorno"
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/followups": {
+      "get": {
+        "tags": [
+          "FollowUps"
+        ],
+        "produces": [
+          "text/plain",
+          "application/json",
+          "text/json"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "CodCliSponte",
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "in": "query",
+            "name": "DataRegistroInicio",
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "in": "query",
+            "name": "DataRegistroFim",
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "in": "query",
+            "name": "DataProxContatoInicio",
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "in": "query",
+            "name": "DataProxContatoFim",
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "in": "query",
+            "name": "AtendenteID",
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          {
+            "in": "query",
+            "name": "AlunoID",
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          {
+            "in": "query",
+            "name": "Pagina",
+            "type": "integer",
+            "format": "int32",
+            "default": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "schema": {
+              "$ref": "#/definitions/FollowUpsRetorno"
+            }
+          }
+        }
+      }
+    },
+    "/api/followups": {
+      "get": {
+        "tags": [
+          "FollowUps"
+        ],
+        "produces": [
+          "text/plain",
+          "application/json",
+          "text/json"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "CodCliSponte",
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "in": "query",
+            "name": "DataRegistroInicio",
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "in": "query",
+            "name": "DataRegistroFim",
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "in": "query",
+            "name": "DataProxContatoInicio",
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "in": "query",
+            "name": "DataProxContatoFim",
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "in": "query",
+            "name": "AtendenteID",
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          {
+            "in": "query",
+            "name": "AlunoID",
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          {
+            "in": "query",
+            "name": "Pagina",
+            "type": "integer",
+            "format": "int32",
+            "default": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "schema": {
+              "$ref": "#/definitions/FollowUpsRetorno"
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/funcionarios": {
+      "get": {
+        "tags": [
+          "Funcionarios"
+        ],
+        "produces": [
+          "text/plain",
+          "application/json",
+          "text/json"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "CodCliSponte",
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "in": "query",
+            "name": "Pagina",
+            "type": "integer",
+            "format": "int32",
+            "default": 1
+          },
+          {
+            "in": "query",
+            "name": "Situacao",
+            "type": "integer",
+            "format": "int32",
+            "default": 1
+          },
+          {
+            "in": "query",
+            "name": "FuncionarioID",
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "schema": {
+              "$ref": "#/definitions/FuncionariosRetorno"
+            }
+          }
+        }
+      }
+    },
+    "/api/funcionarios": {
+      "get": {
+        "tags": [
+          "Funcionarios"
+        ],
+        "produces": [
+          "text/plain",
+          "application/json",
+          "text/json"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "CodCliSponte",
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "in": "query",
+            "name": "Pagina",
+            "type": "integer",
+            "format": "int32",
+            "default": 1
+          },
+          {
+            "in": "query",
+            "name": "Situacao",
+            "type": "integer",
+            "format": "int32",
+            "default": 1
+          },
+          {
+            "in": "query",
+            "name": "FuncionarioID",
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "schema": {
+              "$ref": "#/definitions/FuncionariosRetorno"
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/matriculas": {
+      "get": {
+        "tags": [
+          "Matriculas"
+        ],
+        "produces": [
+          "text/plain",
+          "application/json",
+          "text/json"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "CodCliSponte",
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "in": "query",
+            "name": "DataRecisaoInicio",
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "in": "query",
+            "name": "DataRecisaoFim",
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "in": "query",
+            "name": "DataCancelamentoInicial",
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "in": "query",
+            "name": "DataCancelamentoFim",
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "in": "query",
+            "name": "DataTrancamentoInicio",
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "in": "query",
+            "name": "DataTrancamentoFim",
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "in": "query",
+            "name": "DataInclusaoInicio",
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "in": "query",
+            "name": "DataInclusaoFim",
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "in": "query",
+            "name": "Situacao",
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          {
+            "in": "query",
+            "name": "TipoContrato",
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          {
+            "in": "query",
+            "name": "Idioma",
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          {
+            "in": "query",
+            "name": "Pagina",
+            "type": "integer",
+            "format": "int32",
+            "default": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "schema": {
+              "$ref": "#/definitions/MatriculasRetorno"
+            }
+          }
+        }
+      }
+    },
+    "/api/matriculas": {
+      "get": {
+        "tags": [
+          "Matriculas"
+        ],
+        "produces": [
+          "text/plain",
+          "application/json",
+          "text/json"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "CodCliSponte",
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "in": "query",
+            "name": "DataRecisaoInicio",
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "in": "query",
+            "name": "DataRecisaoFim",
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "in": "query",
+            "name": "DataCancelamentoInicial",
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "in": "query",
+            "name": "DataCancelamentoFim",
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "in": "query",
+            "name": "DataTrancamentoInicio",
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "in": "query",
+            "name": "DataTrancamentoFim",
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "in": "query",
+            "name": "DataInclusaoInicio",
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "in": "query",
+            "name": "DataInclusaoFim",
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "in": "query",
+            "name": "Situacao",
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          {
+            "in": "query",
+            "name": "TipoContrato",
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          {
+            "in": "query",
+            "name": "Idioma",
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          {
+            "in": "query",
+            "name": "Pagina",
+            "type": "integer",
+            "format": "int32",
+            "default": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "schema": {
+              "$ref": "#/definitions/MatriculasRetorno"
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/responsaveis": {
+      "get": {
+        "tags": [
+          "Responsaveis"
+        ],
+        "produces": [
+          "text/plain",
+          "application/json",
+          "text/json"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "CodCliSponte",
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "in": "query",
+            "name": "Pagina",
+            "type": "integer",
+            "format": "int32"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "schema": {
+              "$ref": "#/definitions/ResponsaveisRetorno"
+            }
+          }
+        }
+      }
+    },
+    "/api/responsaveis": {
+      "get": {
+        "tags": [
+          "Responsaveis"
+        ],
+        "produces": [
+          "text/plain",
+          "application/json",
+          "text/json"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "CodCliSponte",
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "in": "query",
+            "name": "Pagina",
+            "type": "integer",
+            "format": "int32"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "schema": {
+              "$ref": "#/definitions/ResponsaveisRetorno"
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/turmas": {
+      "get": {
+        "tags": [
+          "Turmas"
+        ],
+        "produces": [
+          "text/plain",
+          "application/json",
+          "text/json"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "CodCliSponte",
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "in": "query",
+            "name": "IdiomaID",
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          {
+            "in": "query",
+            "name": "EstagioID",
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          {
+            "in": "query",
+            "name": "SituacaoTurma",
+            "type": "integer",
+            "format": "int32",
+            "default": 1
+          },
+          {
+            "in": "query",
+            "name": "Pagina",
+            "type": "integer",
+            "format": "int32",
+            "default": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "schema": {
+              "$ref": "#/definitions/TurmasRetorno"
+            }
+          }
+        }
+      }
+    },
+    "/api/turmas": {
+      "get": {
+        "tags": [
+          "Turmas"
+        ],
+        "produces": [
+          "text/plain",
+          "application/json",
+          "text/json"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "CodCliSponte",
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "in": "query",
+            "name": "IdiomaID",
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          {
+            "in": "query",
+            "name": "EstagioID",
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          {
+            "in": "query",
+            "name": "SituacaoTurma",
+            "type": "integer",
+            "format": "int32",
+            "default": 1
+          },
+          {
+            "in": "query",
+            "name": "Pagina",
+            "type": "integer",
+            "format": "int32",
+            "default": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "schema": {
+              "$ref": "#/definitions/TurmasRetorno"
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/login": {
+      "post": {
+        "tags": [
+          "Usuario"
+        ],
+        "consumes": [
+          "application/json-patch+json",
+          "application/json",
+          "text/json",
+          "application/*+json"
+        ],
+        "produces": [
+          "text/plain",
+          "application/json",
+          "text/json"
+        ],
+        "parameters": [
+          {
+            "in": "body",
+            "name": "body",
+            "schema": {
+              "$ref": "#/definitions/UserLogin"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "schema": {
+              "$ref": "#/definitions/ResponseToken"
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "schema": {
+              "$ref": "#/definitions/ResponseError"
+            }
+          },
+          "500": {
+            "description": "Server Error",
+            "schema": {
+              "$ref": "#/definitions/ResponseError"
+            }
+          }
+        }
+      }
+    },
+    "/api/login": {
+      "post": {
+        "tags": [
+          "Usuario"
+        ],
+        "consumes": [
+          "application/json-patch+json",
+          "application/json",
+          "text/json",
+          "application/*+json"
+        ],
+        "produces": [
+          "text/plain",
+          "application/json",
+          "text/json"
+        ],
+        "parameters": [
+          {
+            "in": "body",
+            "name": "body",
+            "schema": {
+              "$ref": "#/definitions/UserLogin"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "schema": {
+              "$ref": "#/definitions/ResponseToken"
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "schema": {
+              "$ref": "#/definitions/ResponseError"
+            }
+          },
+          "500": {
+            "description": "Server Error",
+            "schema": {
+              "$ref": "#/definitions/ResponseError"
+            }
+          }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "DadosAlunos": {
+      "type": "object",
+      "properties": {
+        "alunoID": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "nomeAluno": {
+          "type": "string"
+        },
+        "emailPadrao": {
+          "type": "string"
+        },
+        "cpf": {
+          "type": "string"
+        },
+        "rg": {
+          "type": "string"
+        },
+        "dataNascimento": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "cidade": {
+          "type": "string"
+        },
+        "bairro": {
+          "type": "string"
+        },
+        "rua": {
+          "type": "string"
+        },
+        "cep": {
+          "type": "string"
+        },
+        "numeroCasa": {
+          "type": "string"
+        },
+        "sexo": {
+          "type": "string"
+        },
+        "telefone": {
+          "type": "string"
+        },
+        "telefoneComercial": {
+          "type": "string"
+        },
+        "celular": {
+          "type": "string"
+        },
+        "responsavelFinanceiroID": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "responsavelDidaticoID": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "situacaoID": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "situacao": {
+          "type": "string"
+        }
+      }
+    },
+    "AlunosRetorno": {
+      "type": "object",
+      "properties": {
+        "paginaAtual": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "totalPaginas": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "codCliSponte": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "listDados": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/DadosAlunos"
+          }
+        }
+      }
+    },
+    "DadosAlunosAulas": {
+      "type": "object",
+      "properties": {
+        "diarioDetalheID": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "alunoID": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "presenca": {
+          "type": "string"
+        },
+        "tarefa": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "observacao": {
+          "type": "string"
+        },
+        "contratoID": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "turmaID": {
+          "format": "int32",
+          "type": "integer"
+        }
+      }
+    },
+    "DadosAulas": {
+      "type": "object",
+      "properties": {
+        "diarioDetalheID": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "dataAula": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "situacao": {
+          "type": "string"
+        },
+        "professorID": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "nomeProfessor": {
+          "type": "string"
+        },
+        "turmaID": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "observacao": {
+          "type": "string"
+        },
+        "descricaoLicao": {
+          "type": "string"
+        },
+        "alunos": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/DadosAlunosAulas"
+          }
+        }
+      }
+    },
+    "AulasRetorno": {
+      "type": "object",
+      "properties": {
+        "paginaAtual": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "totalPaginas": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "codCliSponte": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "listDados": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/DadosAulas"
+          }
+        }
+      }
+    },
+    "DadosAulasLivres": {
+      "type": "object",
+      "properties": {
+        "aulaLivreID": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "dataAula": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "situacao": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "turmaAulaLivreID": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "alunoID": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "conteudo": {
+          "type": "string"
+        },
+        "descricaoLicao": {
+          "type": "string"
+        },
+        "presenca": {
+          "type": "string"
+        },
+        "tarefa": {
+          "type": "boolean"
+        },
+        "observacao": {
+          "type": "string"
+        },
+        "contratoID": {
+          "format": "int32",
+          "type": "integer"
+        }
+      }
+    },
+    "AulasLivresRetorno": {
+      "type": "object",
+      "properties": {
+        "paginaAtual": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "totalPaginas": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "codCliSponte": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "listDados": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/DadosAulasLivres"
+          }
+        }
+      }
+    },
+    "BolsasDesconto": {
+      "type": "object",
+      "properties": {
+        "dia": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "percentualDesconto": {
+          "format": "double",
+          "type": "number"
+        }
+      }
+    },
+    "DadosBolsas": {
+      "type": "object",
+      "properties": {
+        "bolsaID": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "nome": {
+          "type": "string"
+        },
+        "tipo": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "clienteID": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "tipoDesconto": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "descontos": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/BolsasDesconto"
+          }
+        }
+      }
+    },
+    "BolsasRetorno": {
+      "type": "object",
+      "properties": {
+        "paginaAtual": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "totalPaginas": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "codCliSponte": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "listDados": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/DadosBolsas"
+          }
+        }
+      }
+    },
+    "DadosLancamentos": {
+      "type": "object",
+      "properties": {
+        "contaPagarID": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "contaReceberID": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "numeroParcela": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "lancamentoID": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "chequeID": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "creditoPendenteID": {
+          "format": "int32",
+          "type": "integer"
+        }
+      }
+    },
+    "DadosParcelas": {
+      "type": "object",
+      "properties": {
+        "contaPagarID": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "contaReceberID": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "numeroParcela": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "situacao": {
+          "type": "string"
+        },
+        "valor": {
+          "format": "double",
+          "type": "number"
+        },
+        "valorPago": {
+          "format": "double",
+          "type": "number"
+        },
+        "dataPagamento": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "dataVencimento": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "tipoRecebimento": {
+          "type": "string"
+        },
+        "lancamentos": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/DadosLancamentos"
+          }
+        }
+      }
+    },
+    "DadosContasPagar": {
+      "type": "object",
+      "properties": {
+        "contaPagarID": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "alunoID": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "funcionarioID": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "empresaID": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "planoContasDescricao": {
+          "type": "string"
+        },
+        "tipoRecebimento": {
+          "type": "string"
+        },
+        "valorPlano": {
+          "format": "double",
+          "type": "number"
+        },
+        "parcelas": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/DadosParcelas"
+          }
+        }
+      }
+    },
+    "ContasPagarRetorno": {
+      "type": "object",
+      "properties": {
+        "paginaAtual": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "totalPaginas": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "codCliSponte": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "listDados": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/DadosContasPagar"
+          }
+        }
+      }
+    },
+    "DadosContasReceber": {
+      "type": "object",
+      "properties": {
+        "contaReceberID": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "alunoID": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "empresaID": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "planoContasDescricao": {
+          "type": "string"
+        },
+        "tipoRecebimento": {
+          "type": "string"
+        },
+        "valorPlano": {
+          "format": "double",
+          "type": "number"
+        },
+        "bolsaID": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "parcelas": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/DadosParcelas"
+          }
+        }
+      }
+    },
+    "ContasReceberRetorno": {
+      "type": "object",
+      "properties": {
+        "paginaAtual": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "totalPaginas": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "codCliSponte": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "listDados": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/DadosContasReceber"
+          }
+        }
+      }
+    },
+    "DadosContatos": {
+      "type": "object",
+      "properties": {
+        "followUpID": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "atendenteID": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "direcao": {
+          "type": "string"
+        },
+        "tipoContato": {
+          "type": "string"
+        },
+        "situacao": {
+          "type": "string"
+        },
+        "dataFollowUp": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "dataProxContato": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "assunto": {
+          "type": "string"
+        }
+      }
+    },
+    "DadosFollowUps": {
+      "type": "object",
+      "properties": {
+        "followUpID": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "alunoDestinoID": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "atendenteDestinoID": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "empresaDestinoID": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "atendenteID": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "dataFollowUp": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "dataProxContato": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "tipoContato": {
+          "type": "string"
+        },
+        "tipoAgendamento": {
+          "type": "string"
+        },
+        "direcao": {
+          "type": "string"
+        },
+        "assunto": {
+          "type": "string"
+        },
+        "situacao": {
+          "type": "string"
+        },
+        "contatos": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/DadosContatos"
+          }
+        }
+      }
+    },
+    "FollowUpsRetorno": {
+      "type": "object",
+      "properties": {
+        "paginaAtual": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "totalPaginas": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "codCliSponte": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "listDados": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/DadosFollowUps"
+          }
+        }
+      }
+    },
+    "DadosFuncionarios": {
+      "type": "object",
+      "properties": {
+        "funcionarioID": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "nome": {
+          "type": "string"
+        },
+        "nomeCompleto": {
+          "type": "string"
+        },
+        "situacao": {
+          "type": "boolean"
+        },
+        "sexo": {
+          "type": "string"
+        },
+        "cpf": {
+          "type": "string"
+        },
+        "rg": {
+          "type": "string"
+        },
+        "gestorComercial": {
+          "type": "boolean"
+        },
+        "atendenteComercial": {
+          "type": "boolean"
+        },
+        "professorAulasLivres": {
+          "type": "boolean"
+        },
+        "professor": {
+          "type": "boolean"
+        },
+        "cargo": {
+          "type": "string"
+        },
+        "consultorAlunos": {
+          "type": "boolean"
+        },
+        "estadoCivil": {
+          "type": "string"
+        },
+        "cidadeNatal": {
+          "type": "string"
+        },
+        "dataNascimento": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "telefone": {
+          "type": "string"
+        },
+        "telefoneCelular": {
+          "type": "string"
+        },
+        "email": {
+          "type": "string"
+        },
+        "cep": {
+          "type": "string"
+        },
+        "cidade": {
+          "type": "string"
+        },
+        "bairro": {
+          "type": "string"
+        },
+        "rua": {
+          "type": "string"
+        },
+        "numeroEndereco": {
+          "type": "string"
+        },
+        "dataAdmissao": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "dataDemissao": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "carteiraProfissional": {
+          "type": "string"
+        },
+        "pis": {
+          "type": "string"
+        }
+      }
+    },
+    "FuncionariosRetorno": {
+      "type": "object",
+      "properties": {
+        "paginaAtual": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "totalPaginas": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "codCliSponte": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "listDados": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/DadosFuncionarios"
+          }
+        }
+      }
+    },
+    "DadosTurmasMatricula": {
+      "type": "object",
+      "properties": {
+        "contratoID": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "estagioID": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "turmaID": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "nomeTurma": {
+          "type": "string"
+        }
+      }
+    },
+    "DadosPlanosMatricula": {
+      "type": "object",
+      "properties": {
+        "contratoID": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "estagioID": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "contaReceberID": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "numeroParcelas": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "numeroParcelasPagas": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "valorMedioParcelas": {
+          "format": "double",
+          "type": "number"
+        },
+        "valorTotal": {
+          "format": "double",
+          "type": "number"
+        },
+        "tipoPlano": {
+          "type": "string"
+        },
+        "bolsaID": {
+          "format": "int32",
+          "type": "integer"
+        }
+      }
+    },
+    "DadosEstagios": {
+      "type": "object",
+      "properties": {
+        "contratoID": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "estagioID": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "nomeEstagio": {
+          "type": "string"
+        },
+        "situacaoEstagio": {
+          "type": "string"
+        },
+        "cursoID": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "nomeCurso": {
+          "type": "string"
+        },
+        "turmas": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/DadosTurmasMatricula"
+          }
+        },
+        "planos": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/DadosPlanosMatricula"
+          }
+        }
+      }
+    },
+    "DadosMatriculas": {
+      "type": "object",
+      "properties": {
+        "contratoID": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "alunoID": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "nomeAluno": {
+          "type": "string"
+        },
+        "modalidade": {
+          "type": "string"
+        },
+        "tipoContrato": {
+          "type": "string"
+        },
+        "dataInicio": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "dataTermino": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "dataContrato": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "dataRescisao": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "dataMovimentacao": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "motivoDesistenciaID": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "descricaoMotivoDesistencia": {
+          "type": "string"
+        },
+        "funcionarioID": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "estagios": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/DadosEstagios"
+          }
+        }
+      }
+    },
+    "MatriculasRetorno": {
+      "type": "object",
+      "properties": {
+        "paginaAtual": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "totalPaginas": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "codCliSponte": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "listDados": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/DadosMatriculas"
+          }
+        }
+      }
+    },
+    "DadosResponsaveis": {
+      "type": "object",
+      "properties": {
+        "responsavelID": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "nomeResponsavel": {
+          "type": "string"
+        },
+        "dataNascimento": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "cpf": {
+          "type": "string"
+        },
+        "rg": {
+          "type": "string"
+        },
+        "email": {
+          "type": "string"
+        },
+        "foneResidencial": {
+          "type": "string"
+        },
+        "foneCelular": {
+          "type": "string"
+        },
+        "foneComercial": {
+          "type": "string"
+        },
+        "sexo": {
+          "type": "string"
+        },
+        "rua": {
+          "type": "string"
+        },
+        "cidade": {
+          "type": "string"
+        },
+        "estado": {
+          "type": "string"
+        },
+        "bairro": {
+          "type": "string"
+        },
+        "numeroEndereco": {
+          "type": "string"
+        },
+        "cep": {
+          "type": "string"
+        }
+      }
+    },
+    "ResponsaveisRetorno": {
+      "type": "object",
+      "properties": {
+        "paginaAtual": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "totalPaginas": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "codCliSponte": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "listDados": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/DadosResponsaveis"
+          }
+        }
+      }
+    },
+    "AlunosTurmasRetorno": {
+      "type": "object",
+      "properties": {
+        "alunoID": {
+          "format": "int32",
+          "type": "integer"
+        }
+      }
+    },
+    "DadosTurmas": {
+      "type": "object",
+      "properties": {
+        "turmaID": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "tipoTurma": {
+          "type": "string"
+        },
+        "nomeTurma": {
+          "type": "string"
+        },
+        "cursoID": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "nomeCurso": {
+          "type": "string"
+        },
+        "nomeEstagio": {
+          "type": "string"
+        },
+        "modalidade": {
+          "type": "string"
+        },
+        "dataInicio": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "dataTermino": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "funcionarioID": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "nomeFuncionario": {
+          "type": "string"
+        },
+        "alunos": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/AlunosTurmasRetorno"
+          }
+        }
+      }
+    },
+    "TurmasRetorno": {
+      "type": "object",
+      "properties": {
+        "paginaAtual": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "totalPaginas": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "codCliSponte": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "listDados": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/DadosTurmas"
+          }
+        }
+      }
+    },
+    "UserLogin": {
+      "type": "object",
+      "properties": {
+        "login": {
+          "type": "string"
+        },
+        "senha": {
+          "type": "string"
+        }
+      }
+    },
+    "ResponseToken": {
+      "type": "object",
+      "properties": {
+        "token": {
+          "type": "string"
+        }
+      }
+    },
+    "ResponseError": {
+      "type": "object",
+      "properties": {
+        "statusCode": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "errorMessage": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "securityDefinitions": {
+    "Bearer": {
+      "type": "apiKey",
+      "name": "Authorization",
+      "in": "header",
+      "description": "Autenticação baseada em Json Web Token (JWT)"
+    }
+  },
+  "security": [
+    {
+      "Bearer": [ ]
+    }
+  ]
+}
