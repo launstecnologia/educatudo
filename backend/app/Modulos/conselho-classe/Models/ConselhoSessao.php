@@ -242,7 +242,7 @@ class ConselhoSessao
     public function alunosDaTurma(int $turmaId): array
     {
         $atuais = $this->db->fetchAll(
-            "SELECT a.id, a.nome, a.ra, a.ativo, 0 AS transferido
+            "SELECT a.id, a.nome, a.ra, a.ativo, a.foto_url, 0 AS transferido
              FROM alunos a
              WHERE a.turma_id = :turma_id AND a.ativo = 1
              ORDER BY a.nome ASC",
@@ -253,7 +253,7 @@ class ConselhoSessao
         if ($this->tabelaExiste('matricula')) {
             try {
                 $matriculados = $this->db->fetchAll(
-                    "SELECT a.id, a.nome, a.ra, a.ativo,
+                    "SELECT a.id, a.nome, a.ra, a.ativo, a.foto_url,
                             IF(m.status = 'transferido', 1, 0) AS transferido
                      FROM matricula m
                      INNER JOIN alunos a ON a.id = m.aluno_id
@@ -281,7 +281,7 @@ class ConselhoSessao
             }
             try {
                 $saidos = $this->db->fetchAll(
-                    "SELECT a.id, a.nome, a.ra, a.ativo, {$transferidoExpr} AS transferido
+                    "SELECT a.id, a.nome, a.ra, a.ativo, a.foto_url, {$transferidoExpr} AS transferido
                      FROM alunos_turmas_historico h
                      INNER JOIN alunos a ON a.id = h.aluno_id
                      WHERE h.turma_id = :turma_id AND h.data_fim IS NOT NULL
@@ -715,7 +715,7 @@ class ConselhoSessao
     public function alunoDaTurma(int $alunoId, int $turmaId): ?array
     {
         $row = $this->db->fetch(
-            "SELECT id, nome, ra, ativo, turma_id FROM alunos WHERE id = :id LIMIT 1",
+            "SELECT id, nome, ra, ativo, turma_id, foto_url FROM alunos WHERE id = :id LIMIT 1",
             ['id' => $alunoId]
         );
         if (!$row) {

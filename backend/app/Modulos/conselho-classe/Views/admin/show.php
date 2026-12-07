@@ -138,7 +138,6 @@ if ($periodo === '') {
     <?php foreach ($fila as $iFila => $linha):
         $aluno = is_array($linha['aluno'] ?? null) ? $linha['aluno'] : [];
         $prelim = is_array($linha['resultado_preliminar'] ?? null) ? $linha['resultado_preliminar'] : [];
-        $abaixo = is_array($prelim['abaixo'] ?? null) ? $prelim['abaixo'] : [];
         $freq = is_array($linha['frequencia'] ?? null) ? $linha['frequencia'] : [];
         $pct = $freq['percentual'] ?? null;
         $baixaFreq = $pct !== null && (float) $pct < \App\Services\FrequencyService::MINIMO_LEGAL;
@@ -151,11 +150,39 @@ if ($periodo === '') {
             !empty($aluno['transferido'])
         );
     ?>
+    <?php
+        $fotoUrl = trim((string) ($aluno['foto_display_url'] ?? ''));
+        $fotoIniciais = (string) ($aluno['foto_initials'] ?? '?');
+        $moduloOcorrencias = !class_exists('LayoutHelper') || \App\Core\LayoutHelper::isModuleEnabled('ocorrencias');
+        $urlBoletim = URL . '/admin/students/' . $alunoIdCard . '?tab=vida-escolar&ve_aba=boletim';
+        $urlNotas = URL . '/admin/students/' . $alunoIdCard . '?tab=vida-escolar&ve_aba=notas';
+        $urlProvas = URL . '/admin/students/' . $alunoIdCard . '?tab=pedagogico';
+        $urlFicha = URL . '/admin/conselhos/' . $sid . '/aluno/' . $alunoIdCard;
+        $urlNovaOc = URL . '/admin/ocorrencias/nova?aluno_id=' . $alunoIdCard;
+    ?>
     <article class="conselho-aluno px-5 py-5 <?= $iFila === $indiceInicial ? '' : 'hidden' ?>" data-indice="<?= (int) $iFila ?>" data-aluno="<?= $alunoIdCard ?>">
         <div class="flex flex-wrap items-start justify-between gap-3 mb-5">
-            <div>
-                <h4 class="text-lg font-semibold text-gray-900"><?= htmlspecialchars($nomeCc) ?></h4>
-                <p class="text-sm text-gray-600 mt-1"><?= htmlspecialchars((string) ($prelim['detalhe'] ?? '')) ?></p>
+            <div class="flex items-start gap-3 min-w-0">
+                <?php if ($fotoUrl !== ''): ?>
+                <button type="button"
+                        class="conselho-foto-trigger shrink-0 w-14 h-14 rounded-full overflow-hidden border border-gray-200 bg-slate-100 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                        data-conselho-foto="<?= htmlspecialchars($fotoUrl) ?>"
+                        data-conselho-nome="<?= htmlspecialchars($nomeCc) ?>"
+                        title="Ampliar foto"
+                        aria-label="Ampliar foto de <?= htmlspecialchars($nomeCc) ?>">
+                    <img src="<?= htmlspecialchars($fotoUrl) ?>" alt="" class="w-full h-full object-cover"
+                         onerror="this.classList.add('hidden'); this.nextElementSibling?.classList.remove('hidden');">
+                    <span class="hidden w-full h-full flex items-center justify-center text-sm font-semibold text-slate-600"><?= htmlspecialchars($fotoIniciais) ?></span>
+                </button>
+                <?php else: ?>
+                <div class="shrink-0 w-14 h-14 rounded-full bg-slate-100 border border-gray-200 flex items-center justify-center text-sm font-semibold text-slate-600" aria-hidden="true">
+                    <?= htmlspecialchars($fotoIniciais) ?>
+                </div>
+                <?php endif; ?>
+                <div class="min-w-0">
+                    <h4 class="text-lg font-semibold text-gray-900"><?= htmlspecialchars($nomeCc) ?></h4>
+                    <p class="text-sm text-gray-600 mt-1"><?= htmlspecialchars((string) ($prelim['detalhe'] ?? '')) ?></p>
+                </div>
             </div>
             <div class="text-sm text-gray-700">
                 <?php if ($homolog): ?>
@@ -165,33 +192,55 @@ if ($periodo === '') {
                 <?php endif; ?>
             </div>
         </div>
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
-            <?php foreach ($componentes as $comp):
-                $chave = mb_strtolower((string) $comp['nome']);
-                $cel = $linha['componentes'][$chave] ?? null;
-                $media = is_array($cel) && is_numeric($cel['media'] ?? null) ? (float) $cel['media'] : null;
-                $recChip = is_array($cel) && is_numeric($cel['recuperacao'] ?? null) ? (float) $cel['recuperacao'] : null;
-                $notaChip = $media;
-                $textoChip = $media !== null ? number_format($media, 1, ',', '.') : '—';
-                if ($media !== null && $recChip !== null && abs($recChip - $media) >= 0.05) {
-                    $notaChip = $recChip;
-                    $textoChip = number_format($media, 1, ',', '.') . ' → ' . number_format($recChip, 1, ',', '.');
-                }
-                $isAbaixo = $notaChip !== null && $notaChip < $notaMinima && in_array((string) $comp['nome'], $abaixo, true);
-            ?>
-            <div class="rounded-lg border <?= $isAbaixo ? 'border-amber-200 bg-amber-50' : 'border-gray-200 bg-gray-50' ?> px-3 py-2">
-                <div class="text-xs text-gray-500"><?= htmlspecialchars((string) ($comp['sigla'] ?? $comp['nome'])) ?></div>
-                <div class="text-base font-semibold <?= $isAbaixo ? 'text-amber-800' : 'text-gray-900' ?>"><?= $textoChip ?></div>
-            </div>
-            <?php endforeach; ?>
-            <div class="rounded-lg border <?= $baixaFreq ? 'border-amber-200 bg-amber-50' : 'border-gray-200 bg-gray-50' ?> px-3 py-2">
-                <div class="text-xs text-gray-500">Frequência</div>
-                <div class="text-base font-semibold <?= $baixaFreq ? 'text-amber-800' : 'text-gray-900' ?>"><?= $pct !== null ? number_format((float) $pct, 1, ',', '.') . '%' : '—' ?></div>
-                <div class="text-xs text-gray-500"><?= (int) ($freq['faltas'] ?? 0) ?> falta(s)</div>
+
+        <div class="flex flex-wrap gap-2 mb-5">
+            <a href="<?= htmlspecialchars($urlBoletim) ?>" target="_blank" rel="noopener" class="inline-flex items-center px-3 py-1.5 rounded-lg border border-gray-300 bg-white text-xs font-medium text-gray-700 hover:bg-gray-50">Boletim</a>
+            <a href="<?= htmlspecialchars($urlNotas) ?>" target="_blank" rel="noopener" class="inline-flex items-center px-3 py-1.5 rounded-lg border border-gray-300 bg-white text-xs font-medium text-gray-700 hover:bg-gray-50">Notas</a>
+            <a href="<?= htmlspecialchars($urlProvas) ?>" target="_blank" rel="noopener" class="inline-flex items-center px-3 py-1.5 rounded-lg border border-gray-300 bg-white text-xs font-medium text-gray-700 hover:bg-gray-50">Provas</a>
+            <a href="<?= htmlspecialchars($urlFicha) ?>" class="inline-flex items-center px-3 py-1.5 rounded-lg border border-gray-300 bg-white text-xs font-medium text-gray-700 hover:bg-gray-50">Ficha do Conselho</a>
+            <?php if ($moduloOcorrencias): ?>
+            <a href="<?= htmlspecialchars($urlNovaOc) ?>" target="_blank" rel="noopener" class="inline-flex items-center px-3 py-1.5 rounded-lg border border-gray-300 bg-white text-xs font-medium text-gray-700 hover:bg-gray-50">Nova ocorrência</a>
+            <?php endif; ?>
+        </div>
+
+        <div class="mb-5">
+            <h5 class="text-sm font-semibold text-gray-900 mb-2">Boletim</h5>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <?php foreach ($componentes as $comp):
+                    $chave = mb_strtolower((string) $comp['nome']);
+                    $cel = $linha['componentes'][$chave] ?? null;
+                    $media = is_array($cel) && is_numeric($cel['media'] ?? null) ? (float) $cel['media'] : null;
+                    $recChip = is_array($cel) && is_numeric($cel['recuperacao'] ?? null) ? (float) $cel['recuperacao'] : null;
+                    $notaChip = $media;
+                    $textoChip = $media !== null ? number_format($media, 1, ',', '.') : '—';
+                    if ($media !== null && $recChip !== null && abs($recChip - $media) >= 0.05) {
+                        $notaChip = $recChip;
+                        $textoChip = number_format($media, 1, ',', '.') . ' → ' . number_format($recChip, 1, ',', '.');
+                    }
+                    $isAbaixo = $notaChip !== null && $notaChip < $notaMinima;
+                ?>
+                <div class="rounded-lg border <?= $isAbaixo ? 'border-red-200 bg-red-50' : 'border-gray-200 bg-gray-50' ?> px-3 py-2" title="<?= htmlspecialchars((string) ($comp['nome'] ?? '')) ?>">
+                    <div class="text-xs text-gray-500"><?= htmlspecialchars((string) ($comp['sigla'] ?? $comp['nome'])) ?></div>
+                    <div class="text-base font-semibold <?= $isAbaixo ? 'text-red-700' : 'text-gray-900' ?>"><?= $textoChip ?></div>
+                </div>
+                <?php endforeach; ?>
+                <div class="rounded-lg border <?= $baixaFreq ? 'border-amber-200 bg-amber-50' : 'border-gray-200 bg-gray-50' ?> px-3 py-2">
+                    <div class="text-xs text-gray-500">Frequência</div>
+                    <div class="text-base font-semibold <?= $baixaFreq ? 'text-amber-800' : 'text-gray-900' ?>"><?= $pct !== null ? number_format((float) $pct, 1, ',', '.') . '%' : '—' ?></div>
+                    <div class="text-xs text-gray-500"><?= (int) ($freq['faltas'] ?? 0) ?> falta(s)</div>
+                </div>
             </div>
         </div>
         <div class="mb-5">
-            <h5 class="text-sm font-semibold text-gray-900 mb-2">Ocorrências</h5>
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                <h5 class="text-sm font-semibold text-gray-900">Ocorrências</h5>
+                <div class="flex flex-wrap gap-3 text-xs">
+                    <a href="<?= htmlspecialchars($urlFicha) ?>" class="text-purple-700 hover:underline">Ver todas</a>
+                    <?php if ($moduloOcorrencias): ?>
+                    <a href="<?= htmlspecialchars($urlNovaOc) ?>" target="_blank" rel="noopener" class="text-purple-700 hover:underline">Nova ocorrência</a>
+                    <?php endif; ?>
+                </div>
+            </div>
             <?php if ($ocs === []): ?>
             <p class="text-sm text-gray-500">Nenhuma ocorrência cadastrada.</p>
             <?php else: ?>
@@ -239,6 +288,66 @@ if ($periodo === '') {
     <?php endforeach; ?>
     <?php endif; ?>
 </div>
+<style>
+.conselho-lightbox {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(15, 23, 42, 0.72);
+}
+.conselho-lightbox.is-open { display: flex; }
+.conselho-lightbox-card {
+  position: relative;
+  max-width: min(92vw, 420px);
+  width: 100%;
+  background: #fff;
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: 0 24px 48px rgba(15, 23, 42, 0.28);
+}
+.conselho-lightbox-card img {
+  display: block;
+  width: 100%;
+  max-height: min(70vh, 520px);
+  object-fit: cover;
+  background: #e2e8f0;
+}
+.conselho-lightbox-caption {
+  padding: 12px 16px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #0f172a;
+  border-top: 1px solid #e6ebf2;
+}
+.conselho-lightbox-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.55);
+  color: #fff;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+</style>
+<div id="conselho-lightbox" class="conselho-lightbox" role="dialog" aria-modal="true" aria-hidden="true" aria-label="Foto do aluno">
+    <div class="conselho-lightbox-card">
+        <button type="button" class="conselho-lightbox-close" id="conselho-lightbox-close" title="Fechar" aria-label="Fechar">
+            <i class="fas fa-times" aria-hidden="true"></i>
+        </button>
+        <img id="conselho-lightbox-img" src="" alt="">
+        <div class="conselho-lightbox-caption" id="conselho-lightbox-caption"></div>
+    </div>
+</div>
 <script>
 (function () {
     var cards = Array.prototype.slice.call(document.querySelectorAll('.conselho-aluno'));
@@ -259,6 +368,49 @@ if ($periodo === '') {
     var proximo = document.getElementById('conselho-proximo');
     if (anterior) anterior.addEventListener('click', function () { mostrar(atual - 1); });
     if (proximo) proximo.addEventListener('click', function () { mostrar(atual + 1); });
+
+    var lightbox = document.getElementById('conselho-lightbox');
+    var lightboxImg = document.getElementById('conselho-lightbox-img');
+    var lightboxCaption = document.getElementById('conselho-lightbox-caption');
+    var lightboxClose = document.getElementById('conselho-lightbox-close');
+
+    function abrirFoto(src, nome) {
+        if (!lightbox || !lightboxImg || !src) return;
+        lightboxImg.src = src;
+        lightboxImg.alt = nome ? ('Foto de ' + nome) : 'Foto do aluno';
+        if (lightboxCaption) lightboxCaption.textContent = nome || 'Aluno';
+        lightbox.classList.add('is-open');
+        lightbox.setAttribute('aria-hidden', 'false');
+    }
+    function fecharFoto() {
+        if (!lightbox) return;
+        lightbox.classList.remove('is-open');
+        lightbox.setAttribute('aria-hidden', 'true');
+        if (lightboxImg) lightboxImg.removeAttribute('src');
+    }
+    document.addEventListener('click', function (e) {
+        var trigger = e.target && e.target.closest ? e.target.closest('[data-conselho-foto]') : null;
+        if (!trigger) return;
+        e.preventDefault();
+        abrirFoto(trigger.getAttribute('data-conselho-foto'), trigger.getAttribute('data-conselho-nome') || '');
+    });
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && lightbox && lightbox.classList.contains('is-open')) {
+            fecharFoto();
+            return;
+        }
+        var el = e.target && e.target.closest ? e.target.closest('[data-conselho-foto]') : null;
+        if (el && (e.key === 'Enter' || e.key === ' ')) {
+            e.preventDefault();
+            abrirFoto(el.getAttribute('data-conselho-foto'), el.getAttribute('data-conselho-nome') || '');
+        }
+    });
+    if (lightbox) {
+        lightbox.addEventListener('click', function (e) {
+            if (e.target === lightbox) fecharFoto();
+        });
+    }
+    if (lightboxClose) lightboxClose.addEventListener('click', fecharFoto);
 })();
 </script>
 

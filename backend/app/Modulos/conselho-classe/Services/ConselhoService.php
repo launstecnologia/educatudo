@@ -13,6 +13,7 @@ use App\Core\PeriodoLetivo;
 use App\Modulos\Ocorrencias\Models\Ocorrencia;
 use App\Modulos\Ocorrencias\Services\OcorrenciaService;
 use App\Core\LayoutHelper;
+use App\Helpers\StudentPhotoHelper;
 use Throwable;
 
 /**
@@ -193,6 +194,7 @@ class ConselhoService
         $linhas = [];
         foreach ($alunos as $aluno) {
             $alunoId = (int) $aluno['id'];
+            $aluno = StudentPhotoHelper::enrichStudent($aluno, false);
             $notasAluno = $notas['por_aluno'][$alunoId] ?? [];
             $freq = $frequencias[$alunoId] ?? null;
             $preliminar = $this->resultadoPreliminar(
@@ -236,6 +238,7 @@ class ConselhoService
         if (!$aluno) {
             return null;
         }
+        $aluno = StudentPhotoHelper::enrichStudent($aluno, false);
 
         $matriz = $this->matriz($sessao);
         $linha = null;
