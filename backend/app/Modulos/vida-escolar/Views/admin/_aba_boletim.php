@@ -26,6 +26,47 @@ $alunoIdBoletim = (int) ($aluno_id ?? ($aluno['id'] ?? 0));
 $recuperacoesColag = $servicoColag instanceof \App\Modulos\Boletim26Colag\Services\Boletim26ColagService
     ? $servicoColag->recuperacoesFinaisDoAluno($alunoIdBoletim, (int) ($ficha['turma_id'] ?? 0), $anoFicha, true)
     : [];
+$indiceItinerarioColag = null;
+$faltasItinerarioColag = [];
+if ($servicoColag instanceof \App\Modulos\Boletim26Colag\Services\Boletim26ColagService) {
+    $indiceItinerarioColag = $servicoColag->indiceComponentesItinerario(
+        (int) ($ficha['turma_id'] ?? 0),
+        $alunoIdBoletim,
+        $anoFicha
+    );
+    $faltasItinerarioColag = $servicoColag->faltasItinerarioDaUltimaLeitura();
+    if ($indiceItinerarioColag !== null) {
+        $grid = array_values(array_filter(
+            $grid,
+            static function ($row) use ($servicoColag, $indiceItinerarioColag): bool {
+                $linhaFiltro = is_array($row['linha'] ?? null) ? $row['linha'] : [];
+
+                return $servicoColag->componenteNoIndice(
+                    $indiceItinerarioColag,
+                    (int) ($linhaFiltro['materia_id'] ?? 0),
+                    (string) ($linhaFiltro['componente_nome'] ?? '')
+                );
+            }
+        ));
+    }
+}
+$notaFaltaItinerario = static function (int $periodo, int $materiaId, string $nome) use (
+    $servicoColag,
+    $indiceItinerarioColag,
+    $faltasItinerarioColag,
+    $resultadosColag
+): ?array {
+    if (!$servicoColag instanceof \App\Modulos\Boletim26Colag\Services\Boletim26ColagService || $indiceItinerarioColag === null || $periodo < 1) {
+        return null;
+    }
+    $falta = $servicoColag->consultarFaltaItinerario($faltasItinerarioColag, $periodo, $materiaId, $nome);
+
+    return [
+        'nota' => $servicoColag->buscarResultado($resultadosColag, $periodo, $materiaId, $nome),
+        'faltas' => $falta['faltas'],
+        'tem_falta' => $falta['tem'],
+    ];
+};
 $fmtMeioColag = static function (?float $valor): string {
     return $valor === null ? '—' : number_format($valor, 1, ',', '');
 };
@@ -625,6 +666,16 @@ $rotuloAbaFicha = static function (array $f): array {
                                     : (($celLayout['faltas'] === null || $celLayout['faltas'] === '') ? null : (int) $celLayout['faltas']);
                                 continue;
                             }
+                            $leituraItinerario = $notaFaltaItinerario(
+                                $numCel,
+                                (int) ($linha['materia_id'] ?? 0),
+                                (string) ($linha['componente_nome'] ?? '')
+                            );
+                            if ($leituraItinerario !== null) {
+                                $mediasPeriodo[$numCel] = $leituraItinerario['nota'];
+                                $faltasPeriodo[$numCel] = $leituraItinerario['tem_falta'] ? $leituraItinerario['faltas'] : null;
+                                continue;
+                            }
                             $notaPeriodo = ($celLayout['nota'] === null || $celLayout['nota'] === '') ? null : (float) $celLayout['nota'];
                             if (($celLayout['origem'] ?? '') !== 'externa' && isset($servicoColag) && $resultadosColag !== []) {
                                 $notaColagPeriodo = $servicoColag->buscarResultado(
@@ -671,12 +722,29 @@ $rotuloAbaFicha = static function (array $f): array {
                                 $peca = (string) ($colLayout['peca'] ?? '');
                                 $periodoCol = (int) ($colLayout['periodo'] ?? 0);
                                 $c = $periodoCol > 0 ? ($cels[$periodoCol] ?? null) : null;
+                                $leituraItinerarioCelula = ($periodoCol > 0 && in_array($peca, ['media', 'faltas'], true))
+                                    ? $notaFaltaItinerario($periodoCol, (int) ($linha['materia_id'] ?? 0), (string) ($linha['componente_nome'] ?? ''))
+                                    : null;
                                 if ($peca === 'media' && $periodoCol > 0 && ($tracoChegada($periodoCol, (int) ($linha['materia_id'] ?? 0), (string) ($linha['componente_nome'] ?? '')) || $celulaComTraco($c))) {
                                     if (!is_array($c)) {
                                         $c = ['nota' => null, 'faltas' => null, 'status' => 'fechada', 'origem' => 'externa'];
                                     } else {
                                         $c['nota'] = null;
                                         $c['status'] = 'fechada';
+                                    }
+                                } elseif ($leituraItinerarioCelula !== null) {
+                                    if (!is_array($c)) {
+                                        $c = [
+                                            'nota' => $leituraItinerarioCelula['nota'],
+                                            'faltas' => $leituraItinerarioCelula['tem_falta'] ? $leituraItinerarioCelula['faltas'] : null,
+                                            'status' => 'fechada',
+                                            'origem' => 'colag',
+                                        ];
+                                    } else {
+                                        $c['nota'] = $leituraItinerarioCelula['nota'];
+                                        if ($leituraItinerarioCelula['tem_falta']) {
+                                            $c['faltas'] = $leituraItinerarioCelula['faltas'];
+                                        }
                                     }
                                 } elseif ($peca === 'media' && $periodoCol > 0 && (!is_array($c) || ($c['origem'] ?? '') !== 'externa') && isset($servicoColag) && $resultadosColag !== []) {
                                     $notaColag = $servicoColag->buscarResultado(
@@ -833,12 +901,31 @@ $rotuloAbaFicha = static function (array $f): array {
                             <td class="px-2 py-2 text-center text-gray-400 tabular-nums">—</td>
                             <?php continue; }
                             $c = $cels[$p] ?? null;
+                            $leituraItinerario = $notaFaltaItinerario(
+                                (int) $p,
+                                (int) ($linha['materia_id'] ?? 0),
+                                (string) ($linha['componente_nome'] ?? '')
+                            );
                             if ($tracoChegada((int) $p, (int) ($linha['materia_id'] ?? 0), (string) ($linha['componente_nome'] ?? '')) || $celulaComTraco($c)) {
                                 if (!is_array($c)) {
                                     $c = ['nota' => null, 'faltas' => null, 'status' => 'fechada', 'origem' => 'externa'];
                                 } else {
                                     $c['nota'] = null;
                                     $c['status'] = 'fechada';
+                                }
+                            } elseif ($leituraItinerario !== null) {
+                                if (!is_array($c)) {
+                                    $c = [
+                                        'nota' => $leituraItinerario['nota'],
+                                        'faltas' => $leituraItinerario['tem_falta'] ? $leituraItinerario['faltas'] : null,
+                                        'status' => 'fechada',
+                                        'origem' => 'colag',
+                                    ];
+                                } else {
+                                    $c['nota'] = $leituraItinerario['nota'];
+                                    if ($leituraItinerario['tem_falta']) {
+                                        $c['faltas'] = $leituraItinerario['faltas'];
+                                    }
                                 }
                             } elseif ((!is_array($c) || ($c['origem'] ?? '') !== 'externa') && isset($servicoColag) && $resultadosColag !== []) {
                                 $notaColag = $servicoColag->buscarResultado(

@@ -857,6 +857,17 @@ class VidaEscolarPdfService
         $resultadosColag = $this->resultadosColagDoQuadro($quadro);
         $fichaQuadro = is_array($quadro['ficha'] ?? null) ? $quadro['ficha'] : [];
         $alunoQuadroId = (int) ($fichaQuadro['aluno_id'] ?? 0);
+        $anoQuadroFicha = (int) ($fichaQuadro['ano_letivo'] ?? $anoQuadro);
+        $indiceItinerario = null;
+        $faltasItinerario = [];
+        if ($this->servicoColagQuadro !== null) {
+            $indiceItinerario = $this->servicoColagQuadro->indiceComponentesItinerario(
+                (int) ($fichaQuadro['turma_id'] ?? 0),
+                $alunoQuadroId,
+                $anoQuadroFicha
+            );
+            $faltasItinerario = $this->servicoColagQuadro->faltasItinerarioDaUltimaLeitura();
+        }
         $linhas = [];
         foreach ($grid as $row) {
             if (!is_array($row)) {
@@ -865,6 +876,12 @@ class VidaEscolarPdfService
             $linha = is_array($row['linha'] ?? null) ? $row['linha'] : [];
             $materiaId = (int) ($linha['materia_id'] ?? 0);
             $nome = (string) ($linha['componente_nome'] ?? '');
+            if ($indiceItinerario !== null
+                && $this->servicoColagQuadro !== null
+                && !$this->servicoColagQuadro->componenteNoIndice($indiceItinerario, $materiaId, $nome)
+            ) {
+                continue;
+            }
             $celulas = [];
             $notasAnuais = [];
             foreach ($cols as $p) {
@@ -877,6 +894,27 @@ class VidaEscolarPdfService
                         $c = ['nota' => null, 'faltas' => null, 'origem' => 'externa'];
                     } else {
                         $c['nota'] = null;
+                    }
+                } elseif ($indiceItinerario !== null && $this->servicoColagQuadro !== null) {
+                    $notaColag = $this->notaColag($resultadosColag, (int) $p, $materiaId, $nome);
+                    $faltaItinerario = $this->servicoColagQuadro->consultarFaltaItinerario(
+                        $faltasItinerario,
+                        (int) $p,
+                        $materiaId,
+                        $nome
+                    );
+                    if (!is_array($c)) {
+                        $c = [
+                            'nota' => $notaColag,
+                            'faltas' => $faltaItinerario['tem'] ? $faltaItinerario['faltas'] : null,
+                            'origem' => 'colag',
+                        ];
+                    } else {
+                        $c['nota'] = $notaColag;
+                        if ($faltaItinerario['tem']) {
+                            $c['faltas'] = $faltaItinerario['faltas'];
+                        }
+                        $c['origem'] = 'colag';
                     }
                 } else {
                     $origemExterna = is_array($c) && ($c['origem'] ?? '') === 'externa';

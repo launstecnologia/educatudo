@@ -50,6 +50,17 @@ class Boletim26ColagService
     /** @var array<string, float> */
     private array $recFinalDaUltimaLeitura = [];
 
+    /**
+     * Faltas do itinerário da última leitura de resultadosPorBimestre.
+     * Chave igual à das notas: bimestre → id:N / nome:chave → falta ou null.
+     *
+     * @var array<string, array<int, array<string, int|null>>>
+     */
+    private array $cacheFaltasItinerario = [];
+
+    /** @var array<int, array<string, int|null>> */
+    private array $faltasItinerarioDaUltimaLeitura = [];
+
     /** @var array<int, list<array{materia_id:int,componente:string,periodo:int,nota:?float,faltas:?int,ano:int}>> */
     private array $cacheChegadaMeioAno = [];
 
@@ -946,6 +957,7 @@ class Boletim26ColagService
     {
         if (!self::ativo() || $alunoId <= 0 || $ano < 2000) {
             $this->recFinalDaUltimaLeitura = [];
+            $this->faltasItinerarioDaUltimaLeitura = [];
 
             return [];
         }
@@ -958,6 +970,7 @@ class Boletim26ColagService
         }
         if ($turmaId <= 0) {
             $this->recFinalDaUltimaLeitura = [];
+            $this->faltasItinerarioDaUltimaLeitura = [];
             $this->bonusAdminQuartoBimestre = $bonusAnterior;
             $this->jornadaAte = $jornadaAnterior;
 
@@ -969,25 +982,42 @@ class Boletim26ColagService
         try {
             if (isset($this->cacheResultadoOficial[$chave])) {
                 $this->recFinalDaUltimaLeitura = $this->cacheRecFinalOficial[$chave] ?? [];
+                $this->faltasItinerarioDaUltimaLeitura = $this->cacheFaltasItinerario[$chave] ?? [];
 
                 return $this->cacheResultadoOficial[$chave];
             }
             $turma = $this->turmaPorId($this->turmasMedio(), $turmaId);
             if ($turma === null) {
                 $this->cacheRecFinalOficial[$chave] = [];
+                $this->cacheFaltasItinerario[$chave] = [];
                 $this->recFinalDaUltimaLeitura = [];
+                $this->faltasItinerarioDaUltimaLeitura = [];
 
                 return $this->cacheResultadoOficial[$chave] = [];
             }
+            $itinerario = $this->ehItinerario($turma);
             $mapa = [];
             $recMap = [];
+            $faltasMap = [];
             for ($bimestre = 1; $bimestre <= 4; $bimestre++) {
-                $demo = $this->montarBimestre($turma, $alunoId, $bimestre, $ano);
+                // Itinerário (Estudos Científicos, Humanidades) não usa o quadro semanal da série.
+                $demo = $itinerario
+                    ? $this->montarBimestreItinerario($turma, $alunoId, $bimestre, $ano)
+                    : $this->montarBimestre($turma, $alunoId, $bimestre, $ano);
                 $porChave = [];
                 foreach (is_array($demo['blocos'] ?? null) ? $demo['blocos'] : [] as $bloco) {
                     foreach (is_array($bloco['linhas'] ?? null) ? $bloco['linhas'] : [] as $linha) {
                         $mid = (int) ($linha['materia_id'] ?? 0);
                         $nome = $this->chave((string) ($linha['nome'] ?? ''));
+                        if ($itinerario) {
+                            $faltaValor = is_numeric($linha['faltas'] ?? null) ? (int) $linha['faltas'] : null;
+                            if ($mid > 0) {
+                                $faltasMap[$bimestre]['id:' . $mid] = $faltaValor;
+                            }
+                            if ($nome !== '') {
+                                $faltasMap[$bimestre]['nome:' . $nome] = $faltaValor;
+                            }
+                        }
                         if (is_numeric($linha['rec_final'] ?? null)) {
                             $rec = (float) $linha['rec_final'];
                             if ($mid > 0) {
@@ -1012,7 +1042,9 @@ class Boletim26ColagService
                 $mapa[$bimestre] = $porChave;
             }
             $this->cacheRecFinalOficial[$chave] = $recMap;
+            $this->cacheFaltasItinerario[$chave] = $faltasMap;
             $this->recFinalDaUltimaLeitura = $recMap;
+            $this->faltasItinerarioDaUltimaLeitura = $faltasMap;
 
             return $this->cacheResultadoOficial[$chave] = $mapa;
         } finally {
@@ -1039,6 +1071,92 @@ class Boletim26ColagService
         }
 
         return null;
+    }
+
+    /**
+     * Faltas do itinerário gravadas pela última resultadosPorBimestre desta instância.
+     *
+     * @return array<int, array<string, int|null>>
+     */
+    public function faltasItinerarioDaUltimaLeitura(): array
+    {
+        return $this->faltasItinerarioDaUltimaLeitura;
+    }
+
+    /**
+     * @param array<int, array<string, int|null>> $porBimestre
+     * @return array{tem: bool, faltas: ?int}
+     */
+    public function consultarFaltaItinerario(array $porBimestre, int $bimestre, int $materiaId, string $nome): array
+    {
+        $mapa = $porBimestre[$bimestre] ?? [];
+        if ($mapa === []) {
+            return ['tem' => false, 'faltas' => null];
+        }
+        if ($materiaId > 0 && array_key_exists('id:' . $materiaId, $mapa)) {
+            $valor = $mapa['id:' . $materiaId];
+
+            return ['tem' => true, 'faltas' => is_numeric($valor) ? (int) $valor : null];
+        }
+        $chave = $this->chave($nome);
+        if ($chave !== '' && array_key_exists('nome:' . $chave, $mapa)) {
+            $valor = $mapa['nome:' . $chave];
+
+            return ['tem' => true, 'faltas' => is_numeric($valor) ? (int) $valor : null];
+        }
+
+        return ['tem' => false, 'faltas' => null];
+    }
+
+    /**
+     * Componentes que o boletim do itinerário mostra para o aluno.
+     * Null quando a turma não é itinerário — o detalhe não deve filtrar a ficha.
+     *
+     * @return array{ids: array<int, true>, nomes: array<string, true>}|null
+     */
+    public function indiceComponentesItinerario(int $turmaId, int $alunoId, int $ano): ?array
+    {
+        if (!self::ativo() || $turmaId <= 0 || $alunoId <= 0) {
+            return null;
+        }
+        $turma = $this->turmaPorId($this->turmasMedio(), $turmaId);
+        if ($turma === null || !$this->ehItinerario($turma)) {
+            return null;
+        }
+        $ids = [];
+        $nomes = [];
+        foreach ($this->materiasDoItinerario($turmaId) as $materiaId => $nomeMateria) {
+            $materiaId = (int) $materiaId;
+            if ($materiaId <= 0 || !$this->materiaDoAlunoNoItinerario($turmaId, $alunoId, $materiaId, $ano)) {
+                continue;
+            }
+            if ($this->ehPortugues((string) $nomeMateria) && $this->turmaHumanidades($turma)) {
+                continue;
+            }
+            $ids[$materiaId] = true;
+            $chave = $this->chave((string) $nomeMateria);
+            if ($chave !== '') {
+                $nomes[$chave] = true;
+            }
+        }
+
+        return ['ids' => $ids, 'nomes' => $nomes];
+    }
+
+    /**
+     * @param array{ids: array<int, true>, nomes: array<string, true>}|null $indice
+     */
+    public function componenteNoIndice(?array $indice, int $materiaId, string $nome): bool
+    {
+        if ($indice === null) {
+            return true;
+        }
+        if ($materiaId > 0 && isset($indice['ids'][$materiaId])) {
+            return true;
+        }
+        $chave = $this->chave($nome);
+
+        return $chave !== '' && isset($indice['nomes'][$chave]);
     }
 
     /**
