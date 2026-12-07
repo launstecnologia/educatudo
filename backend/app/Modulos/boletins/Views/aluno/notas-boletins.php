@@ -38,6 +38,14 @@ if (isset($portalColag)) {
         <?php $somentePortal = 'boletim'; include $pastaColag . 'portal.php'; ?>
         <?php else: ?>
         <?php require \App\Core\ViewPaths::partial('boletim_portal.php'); ?>
+        <?php if (!empty($boletins_gerados_boletim)): ?>
+            <?php
+            $boletinsGeradosBackup = $boletins_gerados ?? [];
+            $boletins_gerados = $boletins_gerados_boletim;
+            require \App\Core\ViewPaths::partial('boletins_gerados.php');
+            $boletins_gerados = $boletinsGeradosBackup;
+            ?>
+        <?php endif; ?>
         <?php endif; ?>
     </div>
 </div>

@@ -1582,6 +1582,17 @@ if (!class_exists(__NAMESPACE__ . '\\StudentController', false)) {
             $quadro = $fichaIdEscolhida > 0 ? $vida->quadro($fichaIdEscolhida, true) : null;
 
             $quadroImpressaoHtml = '';
+            if ($fichaIdEscolhida > 0) {
+                $fichaAtual = is_array($quadro['ficha'] ?? null) ? $quadro['ficha'] : [];
+                if ((int) ($fichaAtual['id'] ?? 0) <= 0) {
+                    $fichaAtual['id'] = $fichaIdEscolhida;
+                }
+                try {
+                    $quadroImpressaoHtml = $prontuarioSvc->htmlQuadroImpressaoParaAluno($alunoId, $fichaAtual);
+                } catch (\Throwable $e) {
+                    error_log('Portal boletim quadro aluno #' . $alunoId . ': ' . $e->getMessage());
+                }
+            }
 
             return [
                 'quadro' => $quadro,

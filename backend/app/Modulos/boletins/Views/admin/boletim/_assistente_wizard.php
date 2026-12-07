@@ -7361,12 +7361,36 @@ $boletimWizardSteps = [
     }
 
     function htmlSeriesIdentidade() {
-        var series = catalogo.series || [];
-        if (!series.length) return '';
+        var ano = Number(estado && estado.ano_letivo || 0);
+        var seriesDoAno = {};
+        (catalogo.turmas || []).forEach(function (t) {
+            var sid = Number(t && t.serie_id || 0);
+            if (!sid) return;
+            if (ano && Number(t.ano_letivo || 0) && Number(t.ano_letivo) !== ano) return;
+            seriesDoAno[sid] = true;
+        });
+        var temSerieNoAno = Object.keys(seriesDoAno).length > 0;
+        var escolhidas = (estado.series_ids || []).map(Number);
+        var series = (catalogo.series || []).filter(function (s) {
+            var id = Number(s && s.id || 0);
+            if (!id) return false;
+            if (!temSerieNoAno) return true;
+            return !!seriesDoAno[id] || escolhidas.indexOf(id) >= 0;
+        });
+        var idsNaLista = {};
+        series.forEach(function (s) { idsNaLista[Number(s.id)] = true; });
+        escolhidas.forEach(function (id) {
+            if (!id || idsNaLista[id]) return;
+            series.push({ id: id, nome: 'Série #' + id, curso_nome: '' });
+            idsNaLista[id] = true;
+        });
+        if (!series.length) {
+            return '<p class="text-xs text-gray-500">Não há série cadastrada para ' + (ano || 'este ano') + '. A geração usa as turmas escolhidas.</p>';
+        }
         var marcadas = {};
-        (estado.series_ids || []).forEach(function (id) { marcadas[Number(id)] = true; });
+        escolhidas.forEach(function (id) { marcadas[id] = true; });
         var html = '<div><p class="text-sm font-medium text-gray-700">Séries deste boletim</p>';
-        html += '<p class="text-xs text-gray-500 mt-0.5">Marque a série. Sem isso a geração não libera o boletim da turma.</p>';
+        html += '<p class="text-xs text-gray-500 mt-0.5">Marque a série que tem turma em ' + (ano || 'este ano') + '. As outras ficam de fora desta lista.</p>';
         html += '<div class="mt-2 flex flex-wrap gap-2">';
         series.forEach(function (s) {
             var id = Number(s && s.id || 0);
@@ -7497,9 +7521,13 @@ $boletimWizardSteps = [
                     somaPesos += b.peso;
                     usouSubst = true;
                 } else {
-                    return null;
+                    // Falta obrigatória: a média fica pendente. max() ainda pode descartar este trecho.
+                    out = out.slice(0, startFn) + '__sem_nota' + out.slice(bloco.close + 1);
+                    termos = null;
+                    break;
                 }
             }
+            if (termos == null) continue;
             if (!termos.length || !(somaPesos > 0)) return null;
             var media = '((' + termos.join('+') + ')/(' + somaPesos + '))';
             out = out.slice(0, startFn) + media + out.slice(bloco.close + 1);
@@ -9946,15 +9974,60 @@ $boletimWizardSteps = [
         return html;
     }
 
-    function proximaChaveClone(nomeOrigem, opcoes) {
+    function periodoOrigemDaLinha(lin) {
+        var achado = 0;
+        var teto = maxPeriodo();
+        ((lin && lin.colunas) || []).forEach(function (cod) {
+            var m = String(cod || '').toLowerCase().match(/^b([1-9])_/);
+            if (!m) return;
+            var n = Number(m[1]);
+            if (n >= 1 && n <= teto) achado = n;
+        });
+        if (achado) return achado;
+        ((lin && lin.colunas) || []).forEach(function (cod) {
+            if (typeof eventoPorCodigoNoCatalogo !== 'function') return;
+            var ev = eventoPorCodigoNoCatalogo(String(cod || '').toLowerCase());
+            if (!ev) return;
+            var bim = Number(ev.bimestre || 0);
+            if (bim >= 1 && bim <= teto) achado = bim;
+        });
+        return achado;
+    }
+
+    function reescreverPeriodoNoTitulo(nome, origem, destino) {
+        var n = String(nome || '').trim();
+        destino = Number(destino || 0);
+        origem = Number(origem || 0);
+        if (!(destino >= 1)) return n;
+        var romanos = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
+        var romDest = romanos[destino] || String(destino);
+        if (origem >= 1 && origem !== destino) {
+            var romOrig = romanos[origem] || '';
+            if (romOrig && new RegExp('\\b' + romOrig + '\\b').test(n)) {
+                return n.replace(new RegExp('\\b' + romOrig + '\\b'), romDest);
+            }
+            var reOrd = new RegExp('\\b' + origem + '\\s*[ºªo°]', 'i');
+            if (reOrd.test(n)) return n.replace(reOrd, destino + 'º');
+        }
+        return n;
+    }
+
+    function proximaChaveClone(nomeOrigem, opcoes, periodoOrigem) {
         var n = String(nomeOrigem || '');
-        var atual = 0;
-        if (/\bIV\b/.test(n)) atual = 4;
-        else if (/\bIII\b/.test(n)) atual = 3;
-        else if (/\bII\b/.test(n)) atual = 2;
-        else if (/\bI\b/.test(n)) atual = 1;
-        var prox = atual > 0 ? atual + 1 : 2;
-        if (prox > maxPeriodo()) prox = maxPeriodo();
+        var atual = Number(periodoOrigem || 0);
+        if (!(atual >= 1 && atual <= maxPeriodo())) {
+            atual = 0;
+            if (/\bIV\b/.test(n)) atual = 4;
+            else if (/\bIII\b/.test(n)) atual = 3;
+            else if (/\bII\b/.test(n)) atual = 2;
+            else if (/\bI\b/.test(n)) atual = 1;
+            else {
+                var ord = n.match(/\b([1-9])\s*[ºªo°]/);
+                if (ord && Number(ord[1]) <= maxPeriodo()) atual = Number(ord[1]);
+            }
+        }
+        var prox = atual >= 1 ? atual + 1 : 2;
+        if (prox > maxPeriodo()) prox = atual >= 1 && atual <= maxPeriodo() ? atual : maxPeriodo();
         var chave = 'p-' + prox;
         opcoes = opcoes || [];
         if (opcoes.length) {
@@ -9981,10 +10054,21 @@ $boletimWizardSteps = [
             }
         });
         var opcoes = opcoesPeriodoClone();
-        var chavePadrao = proximaChaveClone(nomeOrigem, opcoes);
+        var linOrigem = null;
+        (estado && estado.linhas_layout || []).forEach(function (lin) {
+            if (!lin || linOrigem) return;
+            var id = String(lin.id || '');
+            var n = String(lin.nome || '');
+            if (id === linhaId || ('cab:' + n.toLowerCase()) === linhaId || n === linhaId) linOrigem = lin;
+        });
+        var periodoOrig = periodoOrigemDaLinha(linOrigem);
+        var chavePadrao = proximaChaveClone(nomeOrigem, opcoes, periodoOrig);
+        var bimDestino = bimestreDaChavePeriodo(chavePadrao);
         clonePainelLinhaId = linhaId;
         clonePainelChave = chavePadrao;
-        clonePainelNome = sugestaoTituloClone(chavePadrao) || ('Cópia de ' + (nomeOrigem || 'período'));
+        clonePainelNome = reescreverPeriodoNoTitulo(nomeOrigem, periodoOrig, bimDestino)
+            || sugestaoTituloClone(chavePadrao)
+            || ('Cópia de ' + (nomeOrigem || 'período'));
         selecionarTituloPeriodo(linhaId, nomeOrigem);
         renderRevisarDinamico();
         var campo = document.getElementById('bw-clone-nome');
@@ -10520,9 +10604,13 @@ $boletimWizardSteps = [
                 var semMsNome = semDest || (/^s2_/.test(cod) ? 1 : 2);
                 estado.nomes_blocos[novoCod] = semMsNome === 2 ? 'MS 2º' : 'MS 1º';
             } else {
-                estado.nomes_blocos[novoCod] = estado.nomes_blocos[cod]
+                var nomeCopiado = estado.nomes_blocos[cod]
                     || estado.nomes_blocos[String(cod).toLowerCase()]
                     || 'MU';
+                var bimNomeOrig = 0;
+                var mNome = String(cod || '').toLowerCase().match(/^b([1-9])_/);
+                if (mNome) bimNomeOrig = Number(mNome[1]);
+                estado.nomes_blocos[novoCod] = reescreverPeriodoNoTitulo(nomeCopiado, bimNomeOrig, bimDest) || nomeCopiado;
             }
             if (estado.escalas_blocos[cod] != null) {
                 estado.escalas_blocos[novoCod] = estado.escalas_blocos[cod];
@@ -10902,7 +10990,16 @@ $boletimWizardSteps = [
         bodyEl.addEventListener('change', function (e) {
             if (!e.target || e.target.id !== 'bw-clone-periodo') return;
             clonePainelChave = String(e.target.value || '');
-            var sug = sugestaoTituloClone(clonePainelChave);
+            var linClone = null;
+            (estado && estado.linhas_layout || []).forEach(function (lin) {
+                if (!lin || linClone) return;
+                var id = String(lin.id || '');
+                if (id === String(clonePainelLinhaId || '')) linClone = lin;
+            });
+            var periodoOrigSel = periodoOrigemDaLinha(linClone);
+            var bimSel = bimestreDaChavePeriodo(clonePainelChave);
+            var sug = reescreverPeriodoNoTitulo((linClone && linClone.nome) || '', periodoOrigSel, bimSel)
+                || sugestaoTituloClone(clonePainelChave);
             var nomeEl = document.getElementById('bw-clone-nome');
             if (sug && nomeEl) {
                 var atual = String(nomeEl.value || '').trim();
@@ -10911,6 +11008,7 @@ $boletimWizardSteps = [
                 var eraSugestao = !atual
                     || reSugPeriodo.test(atual)
                     || /^[IVX]+\s+(?:BIMESTRE|TRIMESTRE|PER[IÍ]ODO)$/i.test(atual)
+                    || /^\d+\s*[ºªo°]\s+/i.test(atual)
                     || /^Cópia de /i.test(atual);
                 if (eraSugestao) {
                     nomeEl.value = sug;

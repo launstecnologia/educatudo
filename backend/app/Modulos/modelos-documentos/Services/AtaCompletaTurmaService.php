@@ -34,6 +34,9 @@ class AtaCompletaTurmaService
         if (!empty($contexto['embutido'])) {
             return $this->htmlNoLayout($contexto, $linhas, $grupos);
         }
+        if (self::temPrevia($linhas)) {
+            $contexto['marca_previa'] = true;
+        }
         $janelas = self::janelas(count($linhas));
         $totalFolhas = max(1, count($janelas) * max(1, count($grupos)));
         $folha = 0;
@@ -116,6 +119,9 @@ class AtaCompletaTurmaService
     {
         if ($linhas === [] || $grupos === []) {
             return '<p class="aviso">Nenhuma matrícula válida nesta turma.</p>';
+        }
+        if (self::temPrevia($linhas)) {
+            $contexto['marca_previa'] = true;
         }
         $partes = [];
         if (self::temPrevia($linhas)) {
@@ -1345,8 +1351,14 @@ class AtaCompletaTurmaService
     private function tituloAta(array $contexto): string
     {
         $titulo = trim((string) ($contexto['titulo_ata'] ?? ''));
+        if ($titulo === '') {
+            $titulo = 'ATA CONSELHO FINAL - RENDIMENTO ESCOLAR';
+        }
+        if (!empty($contexto['marca_previa']) && !str_contains(mb_strtoupper($titulo), 'PRÉVIA') && !str_contains(mb_strtoupper($titulo), 'PREVIA')) {
+            $titulo .= ' — PRÉVIA';
+        }
 
-        return $titulo !== '' ? $titulo : 'ATA CONSELHO FINAL - RENDIMENTO ESCOLAR';
+        return $titulo;
     }
 
     /**
@@ -1742,8 +1754,13 @@ class AtaCompletaTurmaService
     private function cabecaTabela(array $contexto, array $grupo, array $rotulos, bool $comResultado): string
     {
         $imagens = $this->imagensVerticais($rotulos);
+        $colunasNota = count($grupo) + ($comResultado ? 1 : 0);
+        $faixaPrevia = '';
+        if (!empty($contexto['marca_previa'])) {
+            $faixaPrevia = '<tr><th colspan="' . (2 + $colunasNota) . '" style="background:#fffbeb;color:#92400e;border:1px solid #b45309;text-align:center;font-size:8pt;font-weight:bold;">PRÉVIA — o resultado ainda não foi homologado. Os números podem mudar até o fechamento.</th></tr>';
+        }
         if (!empty($contexto['embutido'])) {
-            $html = '<thead><tr>'
+            $html = '<thead>' . $faixaPrevia . '<tr>'
                 . '<th class="nome">NOME DO ALUNO</th>'
                 . '<th class="num">Nº</th>';
             foreach ($grupo as $i => $comp) {
@@ -1757,7 +1774,7 @@ class AtaCompletaTurmaService
         }
 
         $colunasNota = count($grupo) + ($comResultado ? 1 : 0);
-        $html = '<thead><tr class="linha-titulo">'
+        $html = '<thead>' . $faixaPrevia . '<tr class="linha-titulo">'
             . '<th colspan="2" class="logo"><!--LOGO--></th>'
             . '<th colspan="' . max(1, $colunasNota) . '" class="titulo">' . $this->e($this->tituloAta($contexto)) . '</th>'
             . '</tr><tr>'

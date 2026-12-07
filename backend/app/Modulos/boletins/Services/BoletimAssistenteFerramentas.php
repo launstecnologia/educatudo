@@ -85,6 +85,29 @@ class BoletimAssistenteFerramentas
     }
 
     /**
+     * Séries ativas do cadastro, mesmo sem turma no recorte das primeiras turmas.
+     *
+     * @return list<array{id:int,nome:string,curso_nome:string}>
+     */
+    public function listarSeries(int $limit = 1000): array
+    {
+        $out = [];
+        foreach ($this->boletimConfig->getAvailableSeries($limit) as $serie) {
+            $id = (int) ($serie['id'] ?? 0);
+            if ($id <= 0) {
+                continue;
+            }
+            $out[] = [
+                'id' => $id,
+                'nome' => trim((string) ($serie['nome'] ?? ('Série #' . $id))),
+                'curso_nome' => trim((string) ($serie['curso_nome'] ?? '')),
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
      * @return list<array{id:int,nome:string,ordem:int}>
      */
     public function listarMaterias(int $limit = 300): array
@@ -709,7 +732,8 @@ class BoletimAssistenteFerramentas
         }
         try {
             $row = $this->db->fetch(
-                'SELECT ano FROM ano_letivo WHERE ativo = 1 AND ano IS NOT NULL ORDER BY ano DESC LIMIT 1'
+                'SELECT ano FROM ano_letivo WHERE ativo = 1 AND ano IS NOT NULL AND ano <= :ano ORDER BY ano DESC LIMIT 1',
+                ['ano' => \App\Core\PeriodoLetivo::anoEmCurso()]
             );
             $ano = (int) ($row['ano'] ?? 0);
             if ($ano >= 2000 && $ano <= 2100) {

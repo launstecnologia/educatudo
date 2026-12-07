@@ -50,8 +50,12 @@ class ClassDiaryService
             throw new RuntimeException('Aula não encontrada na grade para essa data.');
         }
         $plano = $this->diary->findPlanoParaAula((int) $grade['professor_id'], (int) $grade['turma_id'], (int) $grade['materia_id'], $data);
-        $aula = $this->diary->getOrCreateAula($grade, $data, $plano ? (int) $plano['id'] : null);
-        return $this->montarLancamento((int) $aula['id']);
+        $aula = $this->diary->buscarAulaDaGrade($gradeId, $data);
+        if ($aula) {
+            return $this->montarLancamento((int) $aula['id']);
+        }
+
+        return $this->montarPrevia($grade, $data, $plano ? (int) $plano['id'] : 0);
     }
 
     /**
@@ -67,6 +71,82 @@ class ClassDiaryService
     /**
      * @return array{aula:array<string,mixed>,alunos:list<array<string,mixed>>,frequencias:array<int,array<string,mixed>>,planos:list<array<string,mixed>>,eventos:list<array<string,mixed>>}
      */
+    public function garantirAulaDaGrade(int $gradeId, string $data): int
+    {
+        $grade = $this->diary->getGrade($gradeId);
+        if (!$grade || $data === '' || (int) date('N', strtotime($data)) !== (int) $grade['dia_semana']) {
+            throw new RuntimeException('Aula não encontrada na grade para essa data.');
+        }
+        $criada = $this->diary->getOrCreateAula($grade, $data, null);
+
+        return (int) ($criada['id'] ?? 0);
+    }
+
+    /**
+     * Abre a tela sem gravar. O rascunho só nasce quando a coordenação ou o professor salva.
+     *
+     * @param array<string,mixed> $grade
+     * @return array{aula:array<string,mixed>,alunos:list<array<string,mixed>>,frequencias:array<int,array<string,mixed>>,planos:list<array<string,mixed>>,eventos:list<array<string,mixed>>}
+     */
+    private function montarPrevia(array $grade, string $data, int $planoId): array
+    {
+        $ano = (int) date('Y', strtotime($data));
+        $professorId = (int) $grade['professor_id'];
+        $turmaId = (int) $grade['turma_id'];
+        $materiaId = (int) $grade['materia_id'];
+        $plano = $planoId > 0 ? $this->diary->getPlanoDoDiario($planoId, $professorId, $turmaId, $materiaId) : null;
+
+        return [
+            'aula' => [
+                'id' => 0,
+                'grade_horaria_id' => (int) $grade['id'],
+                'professor_id' => $professorId,
+                'turma_id' => $turmaId,
+                'materia_id' => $materiaId,
+                'data_aula' => $data,
+                'horario_de' => (string) ($grade['horario_de'] ?? ''),
+                'horario_ate' => (string) ($grade['horario_ate'] ?? ''),
+                'turma_nome' => (string) ($grade['turma_nome'] ?? ''),
+                'materia_nome' => (string) ($grade['materia_nome'] ?? ''),
+                'professor_nome' => (string) ($grade['professor_nome'] ?? ''),
+                'status' => 'pendente',
+                'execucao' => 'conforme_planejado',
+                'tipo_aula' => 'regular',
+                'plano_aula_id' => $plano ? (int) $plano['id'] : 0,
+                'plano_titulo' => $plano['titulo'] ?? '',
+                'plano_conteudo' => $plano['conteudo'] ?? '',
+                'conteudo_realizado' => '',
+                'observacoes' => '',
+                'ano_letivo' => $ano,
+            ],
+            'alunos' => $this->absence->listAlunosByTurmas([$turmaId], $ano, $data),
+            'frequencias' => [],
+            'planos' => $this->diary->planosDoDiario($professorId, $turmaId, $materiaId),
+            'eventos' => $this->eventosNotaDoPeriodo($turmaId, $materiaId, $professorId, $ano . '-01-01', $ano . '-12-31'),
+        ];
+    }
+
+    /**
+     * @return array<string,mixed>
+     */
+    public static function entradaDaRequisicao(): array
+    {
+        $tipo = strtolower((string) ($_SERVER['CONTENT_TYPE'] ?? $_SERVER['HTTP_CONTENT_TYPE'] ?? ''));
+        if (str_contains($tipo, 'application/json')) {
+            $json = json_decode((string) file_get_contents('php://input'), true);
+            if (is_array($json)) {
+                $json['_json'] = true;
+                if (empty($json['csrf_token']) && !empty($_SERVER['HTTP_X_CSRF_TOKEN'])) {
+                    $json['csrf_token'] = (string) $_SERVER['HTTP_X_CSRF_TOKEN'];
+                }
+
+                return $json;
+            }
+        }
+
+        return $_POST;
+    }
+
     private function montarLancamento(int $aulaId): array
     {
         $aula = $this->diary->getAula($aulaId);

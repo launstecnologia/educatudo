@@ -45,8 +45,8 @@ $eventoAtual = (int) ($aula['evento_bloco_id'] ?? 0);
                 · Professor(a): <?= htmlspecialchars($aula['professor_nome'] ?? '—') ?>
             </p>
         </div>
-        <span class="px-3 py-1.5 rounded-full text-sm font-semibold <?= $statusAtual === 'finalizada' ? 'bg-green-100 text-green-800' : ($statusAtual === 'cancelada' ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-800') ?>">
-            <?= htmlspecialchars(['rascunho'=>'Rascunho','finalizada'=>'Finalizada','cancelada'=>'Não realizada'][$statusAtual] ?? $statusAtual) ?>
+        <span class="px-3 py-1.5 rounded-full text-sm font-semibold <?= $statusAtual === 'finalizada' ? 'bg-green-100 text-green-800' : ($statusAtual === 'cancelada' ? 'bg-red-100 text-red-800' : ($statusAtual === 'pendente' ? 'bg-gray-100 text-gray-700' : 'bg-amber-100 text-amber-800')) ?>">
+            <?= htmlspecialchars(['pendente'=>'Pendente','rascunho'=>'Rascunho','finalizada'=>'Finalizada','cancelada'=>'Não realizada'][$statusAtual] ?? $statusAtual) ?>
         </span>
     </div>
 
@@ -57,6 +57,8 @@ $eventoAtual = (int) ($aula['evento_bloco_id'] ?? 0);
     <form method="post" action="<?= URL ?>/admin/diario/salvar" id="formChamada" class="space-y-6">
         <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf_token) ?>">
         <input type="hidden" name="aula_id" value="<?= (int) $aula['id'] ?>">
+        <input type="hidden" name="grade_id" value="<?= (int) ($aula['grade_horaria_id'] ?? 0) ?>">
+        <input type="hidden" name="data_aula" value="<?= htmlspecialchars((string) ($aula['data_aula'] ?? '')) ?>">
 
         <section class="bg-white border border-gray-200 rounded-xl p-5 shadow-sm space-y-4">
             <h2 class="text-lg font-bold text-gray-900">Plano de aula</h2>
@@ -225,10 +227,47 @@ var quillObservacoes = new Quill('#editorObservacoes', {
 });
 
 // Sincroniza Quill → hidden inputs antes do submit
-document.getElementById('formChamada').addEventListener('submit', function() {
+document.getElementById('formChamada').addEventListener('submit', function (e) {
+    e.preventDefault();
     document.getElementById('hiddenConteudo').value    = quillConteudo.root.innerHTML;
     document.getElementById('hiddenObservacoes').value = quillObservacoes.root.innerHTML;
     sincronizarTodasObs();
+    var form = this;
+    var dados = new FormData(form);
+    var frequencias = {};
+    dados.forEach(function (valor, chave) {
+        var m = chave.match(/^frequencias\[(\d+)\]\[([a-z_]+)\]$/);
+        if (!m) return;
+        if (!frequencias[m[1]]) frequencias[m[1]] = {};
+        frequencias[m[1]][m[2]] = valor;
+    });
+    var botao = e.submitter;
+    if (botao) botao.disabled = true;
+    fetch(form.action, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': dados.get('csrf_token') || '' },
+        body: JSON.stringify({
+            csrf_token: dados.get('csrf_token') || '',
+            aula_id: dados.get('aula_id') || '0',
+            grade_id: dados.get('grade_id') || '0',
+            data_aula: dados.get('data_aula') || '',
+            acao: botao ? botao.value : 'rascunho',
+            execucao: dados.get('execucao') || '',
+            tipo_aula: dados.get('tipo_aula') || '',
+            plano_aula_id: dados.get('plano_aula_id') || '0',
+            evento_bloco_id: dados.get('evento_bloco_id') || '0',
+            conteudo_realizado: dados.get('conteudo_realizado') || '',
+            observacoes: dados.get('observacoes') || '',
+            frequencias: frequencias
+        })
+    }).then(function (resposta) { return resposta.json(); }).then(function (data) {
+        if (data.success && data.redirect) { window.location.href = data.redirect; return; }
+        window.alert(data.error || 'Não foi possível salvar a chamada.');
+        if (botao) botao.disabled = false;
+    }).catch(function () {
+        window.alert('Erro de conexão. A chamada não foi salva.');
+        if (botao) botao.disabled = false;
+    });
 });
 
 // ── Modal de observação por aluno ────────────────────────────────────────────

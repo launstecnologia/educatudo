@@ -65,7 +65,7 @@ class BoletimAssistenteWizard
         $series = [];
         $turmas = [];
         try {
-            $turmasRaw = $this->ferramentas->listarTurmas(300);
+            $turmasRaw = $this->ferramentas->listarTurmas(2000);
             $porSerie = [];
             foreach ($turmasRaw as $t) {
                 $sid = (int) ($t['serie_id'] ?? 0);
@@ -83,6 +83,14 @@ class BoletimAssistenteWizard
                     'serie_nome' => isset($t['serie_nome']) ? trim((string) $t['serie_nome']) : null,
                     'ano_letivo' => isset($t['ano_letivo']) ? (int) $t['ano_letivo'] : null,
                 ];
+            }
+            $series = array_values($porSerie);
+            foreach ($this->ferramentas->listarSeries(1000) as $serieCadastro) {
+                $sid = (int) ($serieCadastro['id'] ?? 0);
+                if ($sid <= 0 || isset($porSerie[$sid])) {
+                    continue;
+                }
+                $porSerie[$sid] = $serieCadastro;
             }
             $series = array_values($porSerie);
         } catch (\Throwable $e) {

@@ -78,9 +78,7 @@ class DiarioProfessorController extends \App\Core\BaseController
             if (!$grade || (int) date('N', strtotime($data)) !== (int) $grade['dia_semana']) {
                 throw new \RuntimeException('Aula não encontrada na grade para essa data.');
             }
-            $plano = $this->diary->findPlanoParaAula((int) $professor['id'], (int) $grade['turma_id'], (int) $grade['materia_id'], $data);
-            $aulaCriada = $this->diary->getOrCreateAula($grade, $data, $plano ? (int) $plano['id'] : null);
-            $dados = $this->service->abrirAulaExistente((int) $aulaCriada['id']);
+            $dados = $this->service->abrirParaLancamento($gradeId, $data);
             $this->viewWithLayout('professor', 'teacher/diario/chamada', array_merge($dados, [
                 'title' => 'Chamada - Diário de Classe', 'user' => $user,
                 'current_page' => $origem === 'diario' ? 'diarios_classe' : 'diario_classe',
@@ -99,46 +97,68 @@ class DiarioProfessorController extends \App\Core\BaseController
 
     public function salvar(): void
     {
-        $token = (string) ($_POST['csrf_token'] ?? '');
+        $entrada = ClassDiaryService::entradaDaRequisicao();
+        $viaJson = !empty($entrada['_json']);
+        $token = (string) ($entrada['csrf_token'] ?? '');
         if (!$this->validateCsrf($token)) {
+            if ($viaJson) {
+                $this->json(['success' => false, 'error' => 'Sessão expirada. Recarregue a página.'], 400);
+                return;
+            }
             $this->setFlashMessage('Sessão expirada. Tente novamente.', 'error');
             $this->redirect('/professor/diario');
             return;
         }
-        $aulaId = (int) ($_POST['aula_id'] ?? 0);
+        $aulaId = (int) ($entrada['aula_id'] ?? 0);
         try {
             $professor = $this->professor();
+            if ($aulaId <= 0) {
+                $grade = $this->diary->getGradeDoProfessor((int) ($entrada['grade_id'] ?? 0), (int) $professor['id']);
+                $data = $this->dataValida((string) ($entrada['data_aula'] ?? ''));
+                if (!$grade || (int) date('N', strtotime($data)) !== (int) $grade['dia_semana']) {
+                    throw new \RuntimeException('Aula não encontrada na grade para essa data.');
+                }
+                $criada = $this->diary->getOrCreateAula($grade, $data, null);
+                $aulaId = (int) ($criada['id'] ?? 0);
+            }
             $aula = $this->diary->getAula($aulaId);
             if (!$aula || (int) $aula['professor_id'] !== (int) $professor['id']) {
                 throw new \RuntimeException('Aula inválida ou sem permissão.');
             }
-            $execucao = (string) ($_POST['execucao'] ?? 'conforme_planejado');
+            $execucao = (string) ($entrada['execucao'] ?? 'conforme_planejado');
             if (!in_array($execucao, ['conforme_planejado', 'parcial', 'alterado', 'nao_realizada'], true)) {
                 $execucao = 'conforme_planejado';
             }
             $alunos = $this->absence->listAlunosByTurmas([(int) $aula['turma_id']], (int) date('Y', strtotime($aula['data_aula'])), (string) $aula['data_aula']);
             $permitidos = array_fill_keys(array_map(static fn($a) => (int) $a['id'], $alunos), true);
             $frequencias = [];
-            foreach ((array) ($_POST['frequencias'] ?? []) as $alunoId => $payload) {
+            foreach ((array) ($entrada['frequencias'] ?? []) as $alunoId => $payload) {
                 if (isset($permitidos[(int) $alunoId])) $frequencias[(int) $alunoId] = $payload;
             }
-            $finalizar = (string) ($_POST['acao'] ?? 'rascunho') === 'finalizar';
+            $finalizar = (string) ($entrada['acao'] ?? 'rascunho') === 'finalizar';
             $this->service->salvarLancamento(
                 $aulaId,
                 $execucao,
-                trim((string) ($_POST['conteudo_realizado'] ?? '')),
-                trim((string) ($_POST['observacoes'] ?? '')),
+                trim((string) ($entrada['conteudo_realizado'] ?? '')),
+                trim((string) ($entrada['observacoes'] ?? '')),
                 $frequencias,
                 $finalizar,
-                ClassDiaryService::extrasDoPost($_POST)
+                ClassDiaryService::extrasDoPost($entrada)
             );
             $this->setFlashMessage($finalizar ? 'Chamada finalizada com sucesso.' : 'Rascunho salvo.', 'success');
-            if ((string) ($_POST['origem'] ?? '') === 'diario') {
-                $this->redirect($this->urlAbrirDiario((int) $aula['turma_id'], (int) $aula['materia_id'], 'aulas'));
+            $destino = (string) ($entrada['origem'] ?? '') === 'diario'
+                ? $this->urlAbrirDiario((int) $aula['turma_id'], (int) $aula['materia_id'], 'aulas')
+                : '/professor/diario?data=' . urlencode((string) $aula['data_aula']);
+            if ($viaJson) {
+                $this->json(['success' => true, 'redirect' => rtrim((string) URL, '/') . $destino]);
                 return;
             }
-            $this->redirect('/professor/diario?data=' . urlencode((string) $aula['data_aula']));
+            $this->redirect($destino);
         } catch (Throwable $e) {
+            if ($viaJson) {
+                $this->json(['success' => false, 'error' => $e->getMessage()], 400);
+                return;
+            }
             $this->setFlashMessage($e->getMessage(), 'error');
             $this->redirect('/professor/diario');
         }

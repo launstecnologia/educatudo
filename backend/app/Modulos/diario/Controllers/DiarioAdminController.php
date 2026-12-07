@@ -172,30 +172,50 @@ class DiarioAdminController extends \App\Core\BaseController
 
     public function salvar(): void
     {
-        $token = (string) ($_POST['csrf_token'] ?? '');
+        $entrada = ClassDiaryService::entradaDaRequisicao();
+        $viaJson = !empty($entrada['_json']);
+        $token = (string) ($entrada['csrf_token'] ?? '');
         if (!$this->validateCsrf($token)) {
+            if ($viaJson) {
+                $this->json(['success' => false, 'error' => 'Sessão expirada. Recarregue a página.'], 400);
+                return;
+            }
             $this->setFlashMessage('Sessão expirada. Tente novamente.', 'error');
             $this->redirect('/admin/diario');
             return;
         }
-        $aulaId = (int) ($_POST['aula_id'] ?? 0);
+        $aulaId = (int) ($entrada['aula_id'] ?? 0);
         try {
-            $execucao = (string) ($_POST['execucao'] ?? 'conforme_planejado');
+            if ($aulaId <= 0) {
+                $aulaId = $this->service->garantirAulaDaGrade(
+                    (int) ($entrada['grade_id'] ?? 0),
+                    $this->data((string) ($entrada['data_aula'] ?? ''), '')
+                );
+            }
+            $execucao = (string) ($entrada['execucao'] ?? 'conforme_planejado');
             if (!in_array($execucao, ['conforme_planejado', 'parcial', 'alterado', 'nao_realizada'], true)) {
                 $execucao = 'conforme_planejado';
             }
-            $finalizar = (string) ($_POST['acao'] ?? 'rascunho') === 'finalizar';
+            $finalizar = (string) ($entrada['acao'] ?? 'rascunho') === 'finalizar';
             $this->service->salvarLancamento(
                 $aulaId, $execucao,
-                trim((string) ($_POST['conteudo_realizado'] ?? '')),
-                trim((string) ($_POST['observacoes'] ?? '')),
-                (array) ($_POST['frequencias'] ?? []),
+                trim((string) ($entrada['conteudo_realizado'] ?? '')),
+                trim((string) ($entrada['observacoes'] ?? '')),
+                (array) ($entrada['frequencias'] ?? []),
                 $finalizar,
-                ClassDiaryService::extrasDoPost($_POST)
+                ClassDiaryService::extrasDoPost($entrada)
             );
             $this->setFlashMessage($finalizar ? 'Chamada finalizada com sucesso.' : 'Rascunho salvo.', 'success');
+            if ($viaJson) {
+                $this->json(['success' => true, 'redirect' => rtrim((string) URL, '/') . '/admin/diario']);
+                return;
+            }
             $this->redirect('/admin/diario');
         } catch (Throwable $e) {
+            if ($viaJson) {
+                $this->json(['success' => false, 'error' => $e->getMessage()], 400);
+                return;
+            }
             $this->setFlashMessage($e->getMessage(), 'error');
             $this->redirect('/admin/diario');
         }

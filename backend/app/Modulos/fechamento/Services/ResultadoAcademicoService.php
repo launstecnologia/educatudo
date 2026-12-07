@@ -951,10 +951,9 @@ class ResultadoAcademicoService
                     $usouSubst = true;
                     continue;
                 }
-                throw new \RuntimeException(
-                    'PENDENTE: média ponderada — falta nota obrigatória em ' . $cod
-                    . ($substituta ? ' (sem substituta cobrindo)' : '')
-                );
+                // Falta obrigatória não derruba o max() em volta: o trecho fica pendente.
+                $expr = substr($expr, 0, $startFn) . '__sem_nota' . substr($expr, $closePos + 1);
+                continue 2;
             }
             if ($termos === [] || $somaPesos <= 0) {
                 throw new \RuntimeException('PENDENTE: média ponderada — nenhuma base com nota.');

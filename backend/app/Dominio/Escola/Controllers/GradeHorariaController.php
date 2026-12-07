@@ -386,6 +386,12 @@ class GradeHorariaController extends BaseController
             return;
         }
 
+        $choque = $this->mensagemChoqueHorario($dia_semana, $horario_de, $horario_ate, $turma_id, $professor_id, 0);
+        if ($choque !== null) {
+            $this->json(['error' => $choque], 400);
+            return;
+        }
+
         try {
             $this->db->insert(
                 "INSERT INTO grade_horaria (dia_semana, horario_de, horario_ate, turma_id, professor_id, materia_id, periodo)
@@ -433,6 +439,12 @@ class GradeHorariaController extends BaseController
 
         if ($dia_semana < 1 || $dia_semana > 7 || !$horario_de || !$horario_ate || !$turma_id || !$professor_id || !$materia_id) {
             $this->json(['error' => 'Preencha todos os campos obrigatórios.'], 400);
+            return;
+        }
+
+        $choque = $this->mensagemChoqueHorario($dia_semana, $horario_de, $horario_ate, $turma_id, $professor_id, (int) $id);
+        if ($choque !== null) {
+            $this->json(['error' => $choque], 400);
             return;
         }
 
@@ -589,19 +601,7 @@ class GradeHorariaController extends BaseController
                 continue;
             }
 
-            $choque = $this->db->fetch(
-                "SELECT id FROM grade_horaria
-                 WHERE dia_semana = :dia AND horario_de = :de
-                   AND (turma_id = :turma OR professor_id = :prof)
-                 LIMIT 1",
-                [
-                    'dia' => $dia_semana,
-                    'de' => $horario_de,
-                    'turma' => $turma_id,
-                    'prof' => $professor_id,
-                ]
-            );
-            if ($choque) {
+            if ($this->mensagemChoqueHorario($dia_semana, $horario_de, $horario_ate, $turma_id, $professor_id, 0) !== null) {
                 continue;
             }
 
@@ -826,6 +826,64 @@ class GradeHorariaController extends BaseController
         }
 
         $this->json(['success' => true, 'logs' => $logs]);
+    }
+
+    private function horaGrade(string $hora): string
+    {
+        $hora = preg_replace('/[^\d:]/', '', $hora) ?? '';
+        if (!preg_match('/^(\d{1,2}):(\d{2})/', $hora, $m)) {
+            return '';
+        }
+        $h = (int) $m[1];
+        $min = (int) $m[2];
+        if ($h > 23 || $min > 59) {
+            return '';
+        }
+
+        return sprintf('%02d:%02d:00', $h, $min);
+    }
+
+    /**
+     * Impede o mesmo professor, ou a mesma turma, em dois horários que se cruzam no mesmo dia.
+     */
+    private function mensagemChoqueHorario(int $dia, string $de, string $ate, int $turmaId, int $professorId, int $ignorarId): ?string
+    {
+        $de = $this->horaGrade($de);
+        $ate = $this->horaGrade($ate);
+        if ($dia < 1 || $de === '' || $ate === '' || $turmaId <= 0 || $professorId <= 0) {
+            return null;
+        }
+        $row = $this->db->fetch(
+            "SELECT g.turma_id, g.professor_id, t.nome AS turma_nome, p.nome AS professor_nome
+             FROM grade_horaria g
+             INNER JOIN turmas t ON t.id = g.turma_id
+             INNER JOIN professores p ON p.id = g.professor_id
+             WHERE g.dia_semana = :dia
+               AND g.id <> :ignorar
+               AND TIME(g.horario_de) < TIME(:ate)
+               AND TIME(g.horario_ate) > TIME(:de)
+               AND (g.turma_id = :turma OR g.professor_id = :prof)
+             LIMIT 1",
+            [
+                'dia' => $dia,
+                'ignorar' => $ignorarId,
+                'ate' => $ate,
+                'de' => $de,
+                'turma' => $turmaId,
+                'prof' => $professorId,
+            ]
+        );
+        if (!$row) {
+            return null;
+        }
+        $turmaNome = trim((string) ($row['turma_nome'] ?? 'outra turma'));
+        if ((int) ($row['professor_id'] ?? 0) === $professorId && (int) ($row['turma_id'] ?? 0) !== $turmaId) {
+            $professorNome = trim((string) ($row['professor_nome'] ?? 'Este professor'));
+
+            return $professorNome . ' já tem aula neste horário em ' . $turmaNome . '.';
+        }
+
+        return 'Esta turma já tem aula neste horário.';
     }
 }
 }

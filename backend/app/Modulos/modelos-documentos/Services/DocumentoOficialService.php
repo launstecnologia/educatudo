@@ -63,8 +63,19 @@ class DocumentoOficialService
         $payload['componentes_ficha'] = $this->montarComponentesFicha($alunoId, $turmaId, $anoLetivo, $payload);
         $cargas = $this->cargaDaMatriz((int) ($payload['turma']['matriz_curricular_id'] ?? 0));
         $payload['dias_letivos'] = (string) ((int) ($cargas['_dias'] ?? 200));
+        $infoPeriodo = \App\Core\PeriodoLetivo::doAno($anoLetivo);
+        $qtdPeriodos = max(1, (int) ($infoPeriodo['quantidade'] ?? 4));
+        $prefixoNota = match ((string) ($infoPeriodo['tipo'] ?? 'bimestre')) {
+            'trimestre' => 't',
+            'semestre' => 's',
+            default => 'b',
+        };
+        $rotuloPeriodo = (string) ($infoPeriodo['rotulo_campo'] ?? 'Bimestre');
         $payload['quadro_notas_html'] = \App\Modulos\ModelosDocumentos\Services\ModeloDocumentoService::htmlQuadroDeLinhasBimestrais(
-            $payload['componentes_ficha']
+            $payload['componentes_ficha'],
+            $qtdPeriodos,
+            ucfirst($rotuloPeriodo),
+            $prefixoNota
         );
         $payload['observacoes'] = $this->observacoesFicha($alunoId, $turmaId, $anoLetivo, $payload);
         $payload['proxima_serie'] = $this->proximaSerieRotulo($payload);
@@ -591,7 +602,7 @@ class DocumentoOficialService
             'aluno_rg' => $esc(trim((string) ($aluno['rg'] ?? '')) ?: '—'),
             'aluno_sexo' => $esc($this->rotuloSexoDocumento((string) ($aluno['sexo'] ?? ''))),
             'aluno_pais' => $esc(trim((string) ($aluno['pais'] ?? $aluno['pais_origem'] ?? '')) ?: 'Brasil'),
-            'aluno_cpf' => $esc($aluno['cpf'] ?? '—'),
+            'aluno_cpf' => $esc(\App\Helpers\StudentFormHelper::formatCpfDisplay((string) ($aluno['cpf'] ?? ''))),
             'aluno_data_nasc' => $this->fmtData($aluno['data_nasc'] ?? null),
             'aluno_filiacao' => $esc($filiacao !== '' ? $filiacao : '—'),
             'aluno_naturalidade' => $esc($aluno['naturalidade'] ?? '—'),
@@ -607,7 +618,7 @@ class DocumentoOficialService
             'situacao_matricula' => $esc($payload['situacao_matricula_label'] ?? '—'),
             'ano_letivo' => (string) $anoLetivo,
             'periodo_label' => $esc($periodo['label'] ?? 'Ano letivo'),
-            'situacao_final' => $esc($avaliado['rotulo'] ?? $payload['rotulo'] ?? '—'),
+            'situacao_final' => $esc($this->rotuloDocumento($avaliado, $payload)),
             'frequencia_percentual' => $esc($freqTxt),
             'quadro_notas_html' => is_string($quadro) ? $quadro : '',
             'tabela_html' => is_string($tabela) ? $tabela : '',
@@ -1184,7 +1195,7 @@ class DocumentoOficialService
     /**
      * @param list<array<string,mixed>> $linhas
      */
-    private function quadroFichaHtml(array $linhas): string
+    private function quadroFichaHtml(array $linhas, array $contexto = []): string
     {
         if ($linhas === []) {
             return '<p>Nenhum componente lançado neste período.</p>';
@@ -1212,7 +1223,7 @@ class DocumentoOficialService
                 . '<td>' . $esc(($c['carga_prevista'] ?? $c['carga_horaria'] ?? '—')) . '</td>'
                 . '<td>' . $esc($fmt($c['media_final'] ?? $c['media'] ?? null)) . '</td>'
                 . '<td>' . $esc($c['faltas'] ?? '—') . '</td>'
-                . '<td>' . $esc($c['rotulo'] ?? '—') . '</td></tr>';
+                . '<td>' . $esc($this->rotuloDocumento($c, $contexto)) . '</td></tr>';
         }
         return $html . '</table>';
     }
@@ -1376,10 +1387,10 @@ class DocumentoOficialService
                 . '<tr><td class="label">Turma</td><td>' . $esc($tituloCapa) . '</td>'
                 . '<td class="label">Etapa</td><td>' . $esc($etapa !== '' ? $etapa : '—') . '</td></tr>'
                 . '<tr><td class="label">Frequência</td><td>' . $esc($freqTxt) . '</td>'
-                . '<td class="label">Resultado</td><td>' . $esc($linha['rotulo'] ?? '—') . '</td></tr>'
+                . '<td class="label">Resultado</td><td>' . $esc($this->rotuloDocumento($linha, $linha)) . '</td></tr>'
                 . '</table>'
                 . '<h2>Componentes curriculares</h2>'
-                . $this->quadroFichaHtml($componentes)
+                . $this->quadroFichaHtml($componentes, $linha)
                 . '</section>';
         }
         if ($folhas === '') {
@@ -1421,7 +1432,7 @@ class DocumentoOficialService
                 . '<td>' . $esc($linha['aluno']['nome'] ?? '') . '</td>'
                 . '<td>' . $esc($mediaTxt) . '</td>'
                 . '<td>' . $esc($freqTxt) . '</td>'
-                . '<td>' . $esc($linha['rotulo'] ?? '—') . '</td>'
+                . '<td>' . $esc($this->rotuloDocumento($linha, $linha)) . '</td>'
                 . '<td>' . $esc(($linha['status'] ?? '') === 'homologado' ? 'Homologado' : 'Prévia') . '</td></tr>';
         }
         if ($i === 0) {
@@ -1554,10 +1565,14 @@ class DocumentoOficialService
         $aprovados = 0;
         $retidos = 0;
         $transferidos = 0;
+        $cursando = 0;
         foreach ($linhas as $linha) {
             $sit = (string) ($linha['situacao'] ?? '');
+            $rotulo = $this->rotuloDocumento($linha, $linha);
             if (!empty($linha['aluno']['transferido']) || $sit === 'transferencia') {
                 $transferidos++;
+            } elseif ($rotulo === 'Cursando') {
+                $cursando++;
             } elseif (in_array($sit, ['reprovado_rendimento', 'reprovado_frequencia'], true)) {
                 $retidos++;
             } else {
@@ -1565,14 +1580,18 @@ class DocumentoOficialService
             }
         }
         $total = count($linhas);
+        $texto = 'Total de alunos: ' . $total
+            . ' | Aprovados: ' . $aprovados
+            . ' | Retidos: ' . $retidos
+            . ' | Transferidos: ' . $transferidos;
+        if ($cursando > 0) {
+            $texto .= ' | Cursando: ' . $cursando;
+        }
         return [
             'aprovados' => $aprovados,
             'retidos' => $retidos,
             'transferidos' => $transferidos,
-            'texto' => 'Total de alunos: ' . $total
-                . ' | Aprovados: ' . $aprovados
-                . ' | Retidos: ' . $retidos
-                . ' | Transferidos: ' . $transferidos,
+            'texto' => $texto,
         ];
     }
 
@@ -1583,6 +1602,9 @@ class DocumentoOficialService
     {
         if (!empty($linha['aluno']['transferido']) || ($linha['situacao'] ?? '') === 'transferencia') {
             return 'Transferido';
+        }
+        if ($this->rotuloDocumento($linha, $linha) === 'Cursando') {
+            return 'Cursando';
         }
         $sit = (string) ($linha['situacao'] ?? '');
         if (in_array($sit, ['reprovado_rendimento', 'reprovado_frequencia'], true)) {
@@ -1619,6 +1641,11 @@ class DocumentoOficialService
     private function proximaSerieRotulo(array $payload): string
     {
         $sit = (string) ($payload['situacao'] ?? $payload['avaliado']['situacao'] ?? '');
+        $homologado = !empty($payload['_homologado'])
+            || (($payload['status'] ?? '') === 'homologado');
+        if (!$homologado && in_array($sit, ['reprovado_rendimento', 'reprovado_frequencia', 'reprovado'], true)) {
+            return 'Cursando';
+        }
         if (in_array($sit, ['reprovado_rendimento', 'reprovado_frequencia'], true)) {
             return (string) ($payload['turma']['serie_nome'] ?? $payload['turma']['serie'] ?? 'Retido');
         }
@@ -1661,6 +1688,26 @@ class DocumentoOficialService
                 . '<td>—</td></tr>';
         }
         return $html . '</tbody></table>';
+    }
+
+    /**
+     * Com o ano ainda aberto, reprovação preliminar sai como Cursando.
+     *
+     * @param array<string,mixed> $linha
+     * @param array<string,mixed> $payload
+     */
+    private function rotuloDocumento(array $linha, array $payload): string
+    {
+        $rotulo = (string) ($linha['rotulo'] ?? $payload['rotulo'] ?? '—');
+        $homologado = !empty($payload['_homologado'])
+            || (($payload['status'] ?? '') === 'homologado')
+            || (($linha['status'] ?? '') === 'homologado')
+            || !empty($linha['_persistido_homologado']);
+        if (!$homologado && preg_match('/reprov/i', $rotulo)) {
+            return 'Cursando';
+        }
+
+        return $rotulo !== '' ? $rotulo : '—';
     }
 
     private function rotuloSituacaoHistorico(string $situacao): string

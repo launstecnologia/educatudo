@@ -15642,8 +15642,13 @@ class BoletimConfigController extends BaseController
      */
     private function seriesIdsDasTurmasDaRegra(array $regra): array
     {
+        $turmasIds = $regra['turmas_ids'] ?? [];
+        if (is_string($turmasIds) && trim($turmasIds) !== '') {
+            $decTurmas = json_decode($turmasIds, true);
+            $turmasIds = is_array($decTurmas) ? $decTurmas : [];
+        }
         $turmas = [];
-        foreach ((array) ($regra['turmas_ids'] ?? []) as $id) {
+        foreach ((array) $turmasIds as $id) {
             $id = (int) $id;
             if ($id > 0) {
                 $turmas[$id] = $id;
@@ -15738,7 +15743,21 @@ class BoletimConfigController extends BaseController
                 $series = $this->seriesIdsDasTurmasDaRegra($regra);
             }
             if ($series === []) {
-                $bloqueios[] = 'Selecione a série deste boletim antes de gerar.';
+                $turmasEscolhidas = $regra['turmas_ids'] ?? [];
+                if (is_string($turmasEscolhidas) && trim($turmasEscolhidas) !== '') {
+                    $decTurmasEscolhidas = json_decode($turmasEscolhidas, true);
+                    $turmasEscolhidas = is_array($decTurmasEscolhidas) ? $decTurmasEscolhidas : [];
+                }
+                $temTurma = false;
+                foreach ((array) $turmasEscolhidas as $tid) {
+                    if ((int) $tid > 0) {
+                        $temTurma = true;
+                        break;
+                    }
+                }
+                $bloqueios[] = $temTurma
+                    ? 'As turmas escolhidas não têm série no cadastro. Vincule a série na turma antes de gerar.'
+                    : 'Selecione a série deste boletim antes de gerar.';
             }
 
             return [

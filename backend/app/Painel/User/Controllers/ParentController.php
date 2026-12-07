@@ -844,6 +844,7 @@ class ParentController extends BaseController
             'fichas' => [],
             'ficha_id' => 0,
             'observacao' => ['conteudo' => '', 'updated_at' => null],
+            'quadro_impressao_html' => '',
         ];
         if ($alunoId <= 0) {
             return $vazio;
@@ -901,11 +902,27 @@ class ParentController extends BaseController
                 $vida->recolherDesdobramentosSePrecisar($fichaIdEscolhida);
             }
 
+            $quadro = $fichaIdEscolhida > 0 ? $vida->quadro($fichaIdEscolhida, true) : null;
+            $quadroImpressaoHtml = '';
+            if ($fichaIdEscolhida > 0) {
+                $fichaAtual = is_array($quadro['ficha'] ?? null) ? $quadro['ficha'] : [];
+                if ((int) ($fichaAtual['id'] ?? 0) <= 0) {
+                    $fichaAtual['id'] = $fichaIdEscolhida;
+                }
+                try {
+                    $quadroImpressaoHtml = (new \App\Modulos\VidaEscolar\Services\ProntuarioVidaEscolarService())
+                        ->htmlQuadroImpressaoParaAluno($alunoId, $fichaAtual);
+                } catch (\Throwable $e) {
+                    error_log('Portal boletim quadro aluno #' . $alunoId . ': ' . $e->getMessage());
+                }
+            }
+
             return [
-                'quadro' => $fichaIdEscolhida > 0 ? $vida->quadro($fichaIdEscolhida, true) : null,
+                'quadro' => $quadro,
                 'fichas' => $fichas,
                 'ficha_id' => $fichaIdEscolhida,
                 'observacao' => $observacao,
+                'quadro_impressao_html' => $quadroImpressaoHtml,
             ];
         } catch (\Throwable $e) {
             error_log('Portal de boletim aluno #' . $alunoId . ': ' . $e->getMessage());

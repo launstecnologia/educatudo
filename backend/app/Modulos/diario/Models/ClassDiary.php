@@ -318,6 +318,19 @@ class ClassDiary
         return $map;
     }
 
+    public function buscarAulaDaGrade(int $gradeId, string $data): ?array
+    {
+        $existing = $this->db->fetch(
+            "SELECT id FROM diario_aulas WHERE grade_horaria_id = :grade_id AND data_aula = :data_aula LIMIT 1",
+            ['grade_id' => $gradeId, 'data_aula' => $data]
+        );
+        if (!$existing) {
+            return null;
+        }
+
+        return $this->getAula((int) $existing['id']);
+    }
+
     public function getOrCreateAula(array $grade, string $data, ?int $planoId): array
     {
         $existing = $this->db->fetch(

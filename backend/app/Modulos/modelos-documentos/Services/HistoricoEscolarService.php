@@ -766,7 +766,7 @@ class HistoricoEscolarService
                         'tem_nota' => true,
                     ], $regraLinha);
                     $sit = (string) ($avaliado['situacao'] ?? '');
-                    $resultadoAno = $this->mapearSituacaoHistorico($sit);
+                    $resultadoAno = $this->mapearSituacaoHistorico($sit, false);
                 }
 
                 $materiaId = isset($lin['materia_id']) ? (int) $lin['materia_id'] : 0;
@@ -866,7 +866,7 @@ class HistoricoEscolarService
                     continue;
                 }
                 $serie = $this->serieDoAno($alunoId, $ano, trim((string) ($doc['turma_serie'] ?? '')));
-                $resultadoAno = $this->mapearSituacaoHistorico((string) ($doc['situacao'] ?? ''));
+                $resultadoAno = $this->mapearSituacaoHistorico((string) ($doc['situacao'] ?? ''), true);
                 foreach ($model->listarItens((int) $doc['id']) as $item) {
                     $materia = trim((string) ($item['materia_nome'] ?? ''));
                     if ($materia === '') {
@@ -908,9 +908,9 @@ class HistoricoEscolarService
         }
     }
 
-    private function mapearSituacaoHistorico(string $sit): string
+    private function mapearSituacaoHistorico(string $sit, bool $homologado = false): string
     {
-        return match ($sit) {
+        $rotulo = match ($sit) {
             'aprovado', 'aprovado_recuperacao', 'aproveitamento', 'dispensado', 'progressao_parcial' => 'Aprovado',
             'aprovado_conselho' => 'Aprovado_Conselho',
             'reprovado_rendimento', 'reprovado_frequencia',
@@ -919,6 +919,11 @@ class HistoricoEscolarService
             'desistente' => 'Evadido',
             default => 'Cursando',
         };
+        if (!$homologado && $rotulo === 'Retido') {
+            return 'Cursando';
+        }
+
+        return $rotulo;
     }
 
     /**
