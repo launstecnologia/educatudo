@@ -30,7 +30,7 @@ class BibliotecaCirculacaoAdminController extends \App\Painel\Admin\Controllers\
             'turmas' => $model->turmas(),
             'filtros' => $filtros,
             'pagination' => $pagina,
-            'config' => $model->config(),
+            'config' => $model->config(\App\Modulos\Biblioteca\Services\BibliotecaContexto::id()),
             'prazo_sugerido' => $this->circulacao()->sugerirPrevistoPara(),
             'hoje' => date('Y-m-d'),
             'abrir_emprestimo' => !empty($_GET['novo']),
@@ -330,11 +330,49 @@ class BibliotecaCirculacaoAdminController extends \App\Painel\Admin\Controllers\
                 (int) $id,
                 (string) ($_POST['acao'] ?? ''),
                 (string) ($_POST['motivo'] ?? ''),
-                $this->operadorId()
+                $this->operadorId(),
+                (string) ($_POST['forma'] ?? '')
             ),
             'Pendência atualizada. O histórico foi mantido.',
             '/admin/biblioteca/pendencias'
         );
+    }
+
+    public function recibo($id): void
+    {
+        if (!$this->pronto('biblioteca_pendencias')) {
+            return;
+        }
+        $pendencia = $this->circulacao()->model()->obterPendencia((int) $id);
+        if ($pendencia === null || !in_array($pendencia['status'], ['regularizada', 'isentada'], true)) {
+            $this->setFlashMessage('O recibo fica disponível depois da regularização.', 'error');
+            $this->redirect('/admin/biblioteca/pendencias');
+            return;
+        }
+        $bibliotecaId = (int) ($pendencia['biblioteca_id'] ?? 0);
+        if (!\App\Modulos\Biblioteca\Services\BibliotecaContexto::aceita($bibliotecaId > 0 ? $bibliotecaId : null)) {
+            $this->setFlashMessage('Esta pendência pertence a outra biblioteca.', 'error');
+            $this->redirect('/admin/biblioteca/pendencias');
+            return;
+        }
+        $leitor = $this->circulacao()->model()->obterLeitor((int) $pendencia['leitor_id']);
+        $nome = htmlspecialchars((string) ($leitor['nome'] ?? 'Leitor'), ENT_QUOTES, 'UTF-8');
+        $valor = number_format((float) $pendencia['valor'], 2, ',', '.');
+        $forma = htmlspecialchars((string) ($pendencia['forma_pagamento'] ?? ''), ENT_QUOTES, 'UTF-8');
+        $motivo = htmlspecialchars((string) ($pendencia['motivo'] ?? ''), ENT_QUOTES, 'UTF-8');
+        $html = '<html><head><meta charset="UTF-8"></head><body style="font-family:DejaVu Sans,sans-serif">'
+            . '<h1>Recibo da biblioteca</h1><p>Leitor: ' . $nome . '</p>'
+            . '<p>Valor: R$ ' . $valor . '</p><p>Forma: ' . $forma . '</p><p>' . $motivo . '</p></body></html>';
+        $opcoes = new \Dompdf\Options();
+        $opcoes->set('isRemoteEnabled', false);
+        $pdf = new \Dompdf\Dompdf($opcoes);
+        $pdf->loadHtml($html, 'UTF-8');
+        $pdf->setPaper('A5');
+        $pdf->render();
+        header('Content-Type: application/pdf');
+        header('Content-Disposition: inline; filename="recibo-biblioteca.pdf"');
+        echo $pdf->output();
+        exit;
     }
 }
 }

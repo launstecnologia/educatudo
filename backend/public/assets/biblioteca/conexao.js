@@ -25,7 +25,8 @@
         if (ocupado || encerrado || !painel.open || document.hidden) return;
         ocupado = true;
         try {
-            if (Date.now() - inicio > 600000) throw Error('Conexão expirada. Atualize a página para gerar outro QR Code.');
+            const limite = painel.dataset.continuo === '1' ? 1800000 : 600000;
+            if (Date.now() - inicio > limite) throw Error('Conexão expirada. Atualize a página para gerar outro QR Code.');
             const acao = receptor === 'todos' ? 'consultar' : 'receber';
             const dados = await requisicao(raiz + '/captura', new URLSearchParams({
                 _token:token, canal, acao, modo:receptor
@@ -46,8 +47,9 @@
             const campo = document.getElementById(nome) || bloco.closest('form').elements.namedItem(nome);
             if (dados.foto) {
                 const bytes = Uint8Array.from(atob(dados.foto), c => c.charCodeAt(0));
-                const arquivo = new File([bytes], 'capa.jpg', {type:'image/jpeg'});
-                document.getElementById('identificar-livro').dispatchEvent(new CustomEvent('foto-celular',{detail:arquivo}));
+                const arquivo = new File([bytes], dados.tipo === 'ficha' ? 'ficha.jpg' : 'capa.jpg', {type:'image/jpeg'});
+                const evento = dados.tipo === 'ficha' ? 'ficha-celular' : 'foto-celular';
+                document.getElementById('identificar-livro').dispatchEvent(new CustomEvent(evento,{detail:arquivo}));
             } else {
                 campo.value = dados.codigo;
                 campo.dispatchEvent(new Event('input',{bubbles:true}));
@@ -63,6 +65,21 @@
         } finally { ocupado = false; }
     }
     painel.addEventListener('toggle', verificar);
+    painel.querySelector('[data-encerrar-captura]')?.addEventListener('click', async () => {
+        encerrado = true;
+        await requisicao(raiz + '/captura', new URLSearchParams({_token:token, canal, acao:'encerrar', modo:receptor}));
+        aviso.textContent = 'Conexão encerrada.';
+        painel.open = false;
+    });
     setInterval(verificar, 2000);
     verificar();
+    document.addEventListener('keydown', (evento) => {
+        if (evento.key !== 'Enter' || evento.repeat) return;
+        const campo = evento.target;
+        if (!(campo instanceof HTMLInputElement) || !campo.matches('[data-leitura]') || !campo.form) return;
+        evento.preventDefault();
+        const confirmar = campo.value.trim() === '' ? campo.form.querySelector('[data-confirmar]') : null;
+        if (confirmar instanceof HTMLElement) confirmar.click();
+        else campo.form.requestSubmit();
+    });
 })();

@@ -26,6 +26,24 @@ $consultaOrigem = array_filter($filtros ?? []) + ['page' => $paginaOrigem ?? $pa
             <a class="px-3 py-1.5 rounded-full <?= $aba === 'meus' ? 'bg-primary text-white' : 'bg-white border' ?>" href="<?= biblioteca_h($destino . '/meus') ?>">Reservas e empréstimos</a>
         </div>
     </div>
+    <?php if (!empty($pendencias_abertas)): ?>
+        <p class="mb-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">Há <?= (int) $pendencias_abertas ?> pendência(s) em aberto nesta biblioteca.</p>
+    <?php endif; ?>
+    <?php $escopoPortal = $biblioteca_escopo ?? []; ?>
+    <?php if (!empty($escopoPortal['sem_acesso'])): ?>
+        <div class="mb-4 rounded-lg px-4 py-3 text-sm bg-amber-50 text-amber-800">Não há biblioteca disponível para a sua turma.</div>
+    <?php elseif (!empty($escopoPortal['mostrar'])): ?>
+        <form method="post" action="<?= biblioteca_h($destino . '/ativa') ?>" class="mb-4 flex flex-wrap items-center gap-2">
+            <input type="hidden" name="_token" value="<?= biblioteca_h($csrf_token ?? '') ?>">
+            <label for="biblioteca_portal" class="text-sm font-medium text-gray-700">Biblioteca</label>
+            <select id="biblioteca_portal" name="biblioteca_id" class="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm" onchange="this.form.submit()">
+                <?php foreach ($escopoPortal['itens'] as $bibliotecaItem): ?>
+                    <option value="<?= (int) $bibliotecaItem['id'] ?>" <?= (int) ($escopoPortal['ativa_id'] ?? 0) === (int) $bibliotecaItem['id'] ? 'selected' : '' ?>><?= biblioteca_h($bibliotecaItem['nome'] ?? '') ?></option>
+                <?php endforeach; ?>
+            </select>
+            <button type="submit" class="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm">Usar</button>
+        </form>
+    <?php endif; ?>
     <?php if (!empty($leitor) && (int) ($leitor['ativo'] ?? 0) !== 1): ?>
         <div class="mb-4 rounded-lg px-4 py-3 text-sm bg-amber-50 text-amber-800">Seu cadastro de leitor está desativado. Procure a secretaria para voltar a reservar.</div>
     <?php endif; ?>

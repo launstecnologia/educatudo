@@ -8,7 +8,8 @@
     const aviso = painel.querySelector('[role=status]');
     const buscar = document.getElementById('buscar-isbn');
     const preenchidos = new Map();
-    const versoes = {foto:0, isbn:0};
+    const versoes = {foto:0, isbn:0, ficha:0};
+    let modoFoto = 'capa';
     const pendentes = new Set();
     const progresso = document.createElement('progress');
     progresso.hidden = true;
@@ -20,7 +21,7 @@
         progresso.hidden = !pendentes.size;
         painel.setAttribute('aria-busy', String(!!pendentes.size));
         aviso.textContent = pendentes.size
-            ? 'Buscando informações… ' + [...pendentes].map(k => k === 'foto' ? 'Analisando a capa com IA' : 'Consultando ISBN').join(' · ')
+            ? 'Buscando informações… ' + [...pendentes].map(k => k === 'foto' ? 'Analisando a capa com IA' : k === 'ficha' ? 'Lendo a ficha catalográfica' : 'Consultando ISBN').join(' · ')
             : Object.values(fontes).join(' ');
     }
     form.addEventListener('submit', e => {
@@ -65,10 +66,10 @@
     function mostrarPainel() {
         painel.closest('dialog')?.dispatchEvent(new Event('mostrar-identificacao'));
     }
-    async function consultar(arquivo) {
+    async function consultar(arquivo, modo = 'capa') {
         mostrarPainel();
         painel.querySelector("[data-edicao]")?.remove();
-        const tipo = arquivo ? 'foto' : 'isbn';
+        const tipo = arquivo ? (modo === 'ficha' ? 'ficha' : 'foto') : 'isbn';
         const atual = ++versoes[tipo];
         pendentes.add(tipo);
         atualizar();
@@ -78,13 +79,16 @@
             if (arquivo) {
                 const capa = await preparar(arquivo);
                 if (atual !== versoes[tipo]) return;
-                const lista = new DataTransfer();
-                lista.items.add(capa);
-                campos.capa.files = lista.files;
-                if (previa.src) URL.revokeObjectURL(previa.src);
-                previa.src = URL.createObjectURL(capa);
-                previa.hidden = false;
+                if (modo !== 'ficha') {
+                    const lista = new DataTransfer();
+                    lista.items.add(capa);
+                    campos.capa.files = lista.files;
+                    if (previa.src) URL.revokeObjectURL(previa.src);
+                    previa.src = URL.createObjectURL(capa);
+                    previa.hidden = false;
+                }
                 dados.set('foto', capa);
+                if (modo === 'ficha') dados.set('modo', 'ficha');
             } else {
                 dados.set('isbn', campos.isbn.value);
             }
@@ -128,10 +132,12 @@
             }
         }
     }
-    painel.querySelector('[data-foto]').onclick = () => { foto.setAttribute('capture','environment'); foto.click(); };
-    painel.querySelector('[data-arquivo]').onclick = () => { foto.removeAttribute('capture'); foto.click(); };
-    foto.onchange = () => { if (foto.files[0]) consultar(foto.files[0]); foto.value = ''; };
-    painel.addEventListener('foto-celular', e => consultar(e.detail));
+    painel.querySelector('[data-foto]').onclick = () => { modoFoto = 'capa'; foto.setAttribute('capture','environment'); foto.click(); };
+    painel.querySelector('[data-arquivo]').onclick = () => { modoFoto = 'capa'; foto.removeAttribute('capture'); foto.click(); };
+    painel.querySelector('[data-ficha]')?.addEventListener('click', () => { modoFoto = 'ficha'; foto.setAttribute('capture','environment'); foto.click(); });
+    foto.onchange = () => { if (foto.files[0]) consultar(foto.files[0], modoFoto); foto.value = ''; };
+    painel.addEventListener('foto-celular', e => consultar(e.detail, 'capa'));
+    painel.addEventListener('ficha-celular', e => consultar(e.detail, 'ficha'));
     buscar.onclick = () => consultar();
     campos.isbn.addEventListener('leitura-biblioteca', () => consultar());
     campos.isbn.addEventListener('keydown', e => {

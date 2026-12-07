@@ -38,6 +38,7 @@ $pessoas = $pessoas ?? [];
 <form method="get" class="mb-4 flex gap-3">
     <input name="q" value="<?= biblioteca_h($filtros['q'] ?? '') ?>" placeholder="Nome ou matrícula" class="flex-1 px-4 py-2 border border-gray-300 rounded-lg">
     <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="com_pendencia" value="1" <?= !empty($filtros['com_pendencia']) ? 'checked' : '' ?>> Com pendência</label>
+    <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="bloqueados" value="1" <?= !empty($filtros['bloqueados']) ? 'checked' : '' ?>> Bloqueados</label>
     <button class="px-4 border rounded-lg" type="submit">Filtrar</button>
 </form>
 <div class="bg-white rounded-xl shadow-lg overflow-x-auto">

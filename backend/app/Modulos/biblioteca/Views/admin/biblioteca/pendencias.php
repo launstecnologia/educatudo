@@ -32,9 +32,16 @@ include __DIR__ . '/_cabecalho.php';
                 <option value="regularizada">Regularizar</option>
                 <option value="isentada">Isentar</option>
             </select>
+            <select name="forma" class="px-3 py-2 border border-gray-300 rounded-lg bg-white text-sm">
+                <option value="dinheiro">Dinheiro</option>
+                <option value="pix">Pix</option>
+                <option value="outro">Outro</option>
+            </select>
             <input name="motivo" required minlength="5" placeholder="Motivo" class="px-3 py-2 border border-gray-300 rounded-lg text-sm">
             <button class="btn-primary-custom rounded-lg px-3 py-2 text-sm" type="submit">Confirmar</button>
         </form>
+        <?php else: ?>
+            <a class="text-sm text-accent" href="<?= biblioteca_h($base . '/admin/biblioteca/pendencias/' . (int) $pendencia['id'] . '/recibo') ?>">Recibo</a>
         <?php endif; ?>
     </div>
 <?php endforeach; endif; ?>

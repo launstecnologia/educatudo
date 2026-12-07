@@ -44,6 +44,9 @@ class BibliotecaGestaoAdminController extends \App\Painel\Admin\Controllers\Admi
             $this->redirect('/admin/biblioteca/inventario');
             return;
         }
+        if ($this->barrarOutraBiblioteca($sessao, '/admin/biblioteca/inventario')) {
+            return;
+        }
         $itens = [];
         foreach ($model->itensInventario((int) $id) as $item) {
             $itens[(int) $item['exemplar_id']] = $item;
@@ -118,7 +121,7 @@ class BibliotecaGestaoAdminController extends \App\Painel\Admin\Controllers\Admi
             return;
         }
         $this->viewWithLayout('admin', 'admin/biblioteca/configuracoes', $this->dados('Configurações da biblioteca', 'biblioteca_configuracoes') + [
-            'config' => $this->gestao()->model()->config(),
+            'config' => $this->gestao()->model()->config(\App\Modulos\Biblioteca\Services\BibliotecaContexto::id()),
         ]);
     }
 

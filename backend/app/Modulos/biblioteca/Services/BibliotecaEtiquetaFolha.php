@@ -1,0 +1,146 @@
+<?php
+
+namespace App\Modulos\Biblioteca\Services;
+
+/**
+ * Geometria da folha e o texto de cada etiqueta. Não acessa banco.
+ */
+class BibliotecaEtiquetaFolha
+{
+    public static function cc182(): array
+    {
+        return [
+            'nome' => 'Colacril CC182',
+            'papel_largura_mm' => 215.9,
+            'papel_altura_mm' => 279.4,
+            'colunas' => 2,
+            'linhas' => 7,
+            'etiqueta_largura_mm' => 101.6,
+            'etiqueta_altura_mm' => 33.9,
+            'margem_sup_mm' => 21.05,
+            'margem_esq_mm' => 3.95,
+            'espaco_col_mm' => 4.8,
+            'espaco_lin_mm' => 0.0,
+        ];
+    }
+
+    public static function porFolha(array $modelo): int
+    {
+        return max(1, (int) $modelo['colunas']) * max(1, (int) $modelo['linhas']);
+    }
+
+    /**
+     * @return array{x: float, y: float}
+     */
+    public static function canto(array $modelo, int $posicao): array
+    {
+        $colunas = max(1, (int) $modelo['colunas']);
+        $indice = max(1, $posicao) - 1;
+        $coluna = $indice % $colunas;
+        $linha = intdiv($indice, $colunas);
+
+        return [
+            'x' => (float) $modelo['margem_esq_mm'] + $coluna * ((float) $modelo['etiqueta_largura_mm'] + (float) $modelo['espaco_col_mm']),
+            'y' => (float) $modelo['margem_sup_mm'] + $linha * ((float) $modelo['etiqueta_altura_mm'] + (float) $modelo['espaco_lin_mm']),
+        ];
+    }
+
+    /**
+     * @param list<int> $ids
+     * @return list<list<int|null>>
+     */
+    public static function paginas(array $ids, int $inicio, int $porFolha): array
+    {
+        $porFolha = max(1, $porFolha);
+        $inicio = max(1, min($porFolha, $inicio));
+        $paginas = [];
+        $pagina = array_fill(0, $porFolha, null);
+        $cursor = $inicio;
+        foreach ($ids as $id) {
+            if ($cursor > $porFolha) {
+                $paginas[] = $pagina;
+                $pagina = array_fill(0, $porFolha, null);
+                $cursor = 1;
+            }
+            $pagina[$cursor - 1] = (int) $id;
+            $cursor++;
+        }
+        $paginas[] = $pagina;
+
+        return $paginas;
+    }
+
+    public static function cortar(string $texto, int $limite): string
+    {
+        $texto = trim(preg_replace('/\s+/u', ' ', $texto) ?? '');
+        if ($texto === '' || mb_strlen($texto) <= $limite) {
+            return $texto;
+        }
+
+        return rtrim(mb_substr($texto, 0, max(1, $limite - 1))) . '…';
+    }
+
+    /**
+     * @param array<string, mixed> $exemplar
+     * @param array<string, mixed> $config
+     * @return array<string, mixed>
+     */
+    public static function conteudo(array $exemplar, array $config): array
+    {
+        $codigo = trim((string) ($exemplar['classificacao_codigo'] ?? ''));
+        if ($codigo === '') {
+            $codigo = trim((string) ($exemplar['cdd'] ?? ''));
+        }
+        $lombada = [];
+        if ($codigo !== '') {
+            $lombada[] = $codigo;
+        }
+        $cutter = trim((string) ($exemplar['cutter'] ?? ''));
+        if ($cutter !== '') {
+            $lombada[] = $cutter;
+        }
+        $ano = trim((string) ($exemplar['ano_publicacao'] ?? ''));
+        if ($ano !== '') {
+            $lombada[] = $ano;
+        }
+        $lombada[] = 'EX:' . max(1, (int) ($exemplar['numero_exemplar'] ?? 1));
+        if ((int) ($config['imprimir_nome_cor'] ?? 0) === 1) {
+            $cor = trim((string) ($exemplar['classificacao_cor_nome'] ?? ''));
+            if ($cor !== '') {
+                $lombada[] = mb_strtoupper($cor);
+            }
+        }
+        $cabeca = [];
+        if ((int) ($config['mostrar_nome_escola'] ?? 1) === 1) {
+            $nome = trim((string) ($config['nome_escola'] ?? ''));
+            if ($nome !== '') {
+                $cabeca[] = $nome;
+            }
+        }
+        if ((int) ($config['mostrar_nome_biblioteca'] ?? 1) === 1) {
+            $nome = trim((string) ($config['nome_biblioteca'] ?? ''));
+            if ($nome !== '') {
+                $cabeca[] = $nome;
+            }
+        }
+        $faixa = '';
+        if ((int) ($config['mostrar_faixa_cor'] ?? 1) === 1 && preg_match('/^#[0-9A-F]{6}$/', strtoupper((string) ($exemplar['classificacao_cor_hex'] ?? '')))) {
+            $faixa = strtoupper((string) $exemplar['classificacao_cor_hex']);
+        }
+        $barras = trim((string) ($exemplar['codigo_barras'] ?? ''));
+        if ($barras === '') {
+            $barras = trim((string) ($exemplar['tombo'] ?? ''));
+        }
+
+        return [
+            'lombada' => $lombada,
+            'faixa' => $faixa,
+            'cabeca' => $cabeca,
+            'titulo' => self::cortar((string) ($exemplar['titulo'] ?? ''), 46),
+            'autor' => self::cortar((string) ($exemplar['autor_entrada'] ?? ''), 46),
+            'barras' => $barras,
+            'tombo' => (string) ($exemplar['tombo'] ?? ''),
+            'logo' => (int) ($config['mostrar_logo'] ?? 1) === 1,
+        ];
+    }
+}

@@ -22,7 +22,7 @@ class BibliotecaCirculacaoService
     {
         $inicio = new \DateTimeImmutable($hoje ?: 'today');
 
-        return $this->vencimento($inicio, $this->model->config());
+        return $this->vencimento($inicio, $this->model->config(BibliotecaContexto::id()));
     }
 
     public function liberarRetirada(int $reservaId, string $codigo, int $operadorId): array
@@ -61,7 +61,9 @@ class BibliotecaCirculacaoService
             if ((int) $exemplar['obra_ativa'] !== 1) {
                 throw new BibliotecaOperacaoException('A obra deste exemplar está desativada.');
             }
-            $config = $this->model->config();
+            $this->exigirBiblioteca($exemplar);
+            $bibliotecaId = $this->bibliotecaId($exemplar);
+            $config = $this->model->config($bibliotecaId);
             $bloqueio = BibliotecaRegras::bloqueioExemplar((string) $exemplar['status'], (int) ($config['danificado_empresta'] ?? 0) === 1);
             if ($bloqueio !== null) {
                 throw new BibliotecaOperacaoException($bloqueio);
@@ -77,7 +79,7 @@ class BibliotecaCirculacaoService
             $this->validarExcecao($excecao, $motivo);
             $hoje = date('Y-m-d');
             if (!$excecao) {
-                $this->validarLimites($leitor, $config, $hoje);
+                $this->validarLimites($leitor, $config, $hoje, $bibliotecaId);
             }
 
             $fila = $this->model->filaObra((int) $exemplar['obra_id'], true);
@@ -135,6 +137,7 @@ class BibliotecaCirculacaoService
                 'excecao_motivo' => $excecao ? $motivo : null,
                 'operador_id' => $operadorId,
                 'operador_tipo' => $operadorTipo,
+                'biblioteca_id' => $bibliotecaId,
             ]);
             $this->model->atualizarStatusExemplar($exemplarId, 'emprestado');
             if ($reservaParaAtender !== null) {
@@ -174,7 +177,9 @@ class BibliotecaCirculacaoService
             if (!in_array($condicao, ['bom', 'regular', 'danificado', 'perdido'], true)) {
                 throw new BibliotecaOperacaoException('Informe a condição do exemplar na devolução.');
             }
-            $config = $this->model->config();
+            $this->exigirBiblioteca($emprestimo);
+            $bibliotecaId = $this->bibliotecaId($emprestimo);
+            $config = $this->model->config($bibliotecaId);
             $hoje = date('Y-m-d');
             $status = $condicao === 'perdido' ? 'perdido' : 'devolvido';
             if (!BibliotecaRegras::transicaoEmprestimo('ativo', $status)) {
@@ -183,8 +188,18 @@ class BibliotecaCirculacaoService
             $this->model->encerrarEmprestimo($emprestimoId, $status, $condicao, $observacao !== '' ? $observacao : null);
 
             $dias = BibliotecaRegras::diasAtraso((string) $emprestimo['previsto_para'], $hoje);
+            $ate = BibliotecaRegras::fimSuspensao($hoje, $dias, (int) ($config['suspensao_dias_por_atraso'] ?? 0));
+            if ($ate !== null && $bibliotecaId !== null && $status === 'devolvido') {
+                $this->model->inserirSuspensao($bibliotecaId, (int) $emprestimo['leitor_id'], $ate, $dias . ' dia(s) de atraso');
+            }
             if ($dias > 0 && (int) ($config['multas_ativas'] ?? 0) === 1 && $status === 'devolvido') {
-                $valor = BibliotecaRegras::calcularMulta(true, (string) $config['valor_multa_dia'], $dias);
+                $valor = BibliotecaRegras::calcularMulta(
+                    true,
+                    (string) $config['valor_multa_dia'],
+                    $dias,
+                    (int) ($config['carencia_multa_dias'] ?? 0),
+                    isset($config['teto_multa']) ? (string) $config['teto_multa'] : null
+                );
                 if ($valor !== '0.00') {
                     $this->model->inserirPendencia([
                         'leitor_id' => (int) $emprestimo['leitor_id'],
@@ -192,6 +207,7 @@ class BibliotecaCirculacaoService
                         'tipo' => 'multa',
                         'valor' => $valor,
                         'motivo' => $dias . ' dia(s) de atraso',
+                        'biblioteca_id' => $bibliotecaId,
                     ]);
                 }
             }
@@ -202,6 +218,7 @@ class BibliotecaCirculacaoService
                     'tipo' => 'dano',
                     'valor' => '0.00',
                     'motivo' => $observacao !== '' ? $observacao : 'Exemplar devolvido danificado',
+                    'biblioteca_id' => $bibliotecaId,
                 ]);
                 $this->model->atualizarStatusExemplar((int) $emprestimo['exemplar_id'], 'danificado');
             } elseif ($condicao === 'perdido') {
@@ -211,6 +228,7 @@ class BibliotecaCirculacaoService
                     'tipo' => 'perda',
                     'valor' => '0.00',
                     'motivo' => $observacao !== '' ? $observacao : 'Exemplar declarado perdido',
+                    'biblioteca_id' => $bibliotecaId,
                 ]);
                 $this->model->atualizarStatusExemplar((int) $emprestimo['exemplar_id'], 'perdido');
             } else {
@@ -237,7 +255,8 @@ class BibliotecaCirculacaoService
             if ($emprestimo === null || $emprestimo['status'] !== 'ativo') {
                 throw new BibliotecaOperacaoException('Só um empréstimo ativo pode ser renovado.');
             }
-            $config = $this->model->config();
+            $this->exigirBiblioteca($emprestimo);
+            $config = $this->model->config($this->bibliotecaId($emprestimo));
             $hoje = date('Y-m-d');
             $fila = $this->model->filaObra((int) $emprestimo['obra_id'], true);
             $reservaDeOutro = false;
@@ -284,8 +303,9 @@ class BibliotecaCirculacaoService
             if ($emprestimo === null || !BibliotecaRegras::transicaoEmprestimo((string) $emprestimo['status'], 'cancelado')) {
                 throw new BibliotecaOperacaoException('Este empréstimo não pode ser cancelado.');
             }
+            $this->exigirBiblioteca($emprestimo);
             $this->model->encerrarEmprestimo($emprestimoId, 'cancelado', null, trim($motivo));
-            $this->entregarAFila((int) $emprestimo['obra_id'], (int) $emprestimo['exemplar_id'], $this->model->config());
+            $this->entregarAFila((int) $emprestimo['obra_id'], (int) $emprestimo['exemplar_id'], $this->model->config($this->bibliotecaId($emprestimo)));
             $this->model->auditar('emprestimo', $emprestimoId, 'cancelar', $operadorId, ['status' => 'ativo'], ['motivo' => trim($motivo)]);
 
             return ['ok' => true];
@@ -304,11 +324,15 @@ class BibliotecaCirculacaoService
             if (!is_array($obra) || (int) $obra['ativo'] !== 1) {
                 throw new BibliotecaOperacaoException('Obra não encontrada.');
             }
+            $bibliotecaId = $this->model->bibliotecaDaObra($obraId);
+            if (!BibliotecaContexto::aceita($bibliotecaId)) {
+                throw new BibliotecaOperacaoException('Esta obra pertence a outra biblioteca.');
+            }
             $leitor = $this->model->obterLeitor($leitorId, true);
             if ($leitor === null || (int) $leitor['ativo'] !== 1) {
                 throw new BibliotecaOperacaoException('Leitor inativo ou inexistente.');
             }
-            $config = $this->model->config();
+            $config = $this->model->config($bibliotecaId);
             if ($portal && !BibliotecaRegras::reservaHabilitada($config, (string) $leitor['tipo_referencia'])) {
                 throw new BibliotecaOperacaoException('Reservas não estão habilitadas para este perfil.');
             }
@@ -317,10 +341,17 @@ class BibliotecaCirculacaoService
             }
             if ($portal) {
                 $hoje = date('Y-m-d');
-                if ((int) ($config['bloquear_atrasados'] ?? 0) === 1 && $this->model->temAtraso($leitorId, $hoje)) {
-                    throw new BibliotecaOperacaoException('Reservas bloqueadas enquanto houver atraso.');
+                $motivoBloqueio = BibliotecaRegras::motivoBloqueio(
+                    (int) ($config['bloquear_atrasados'] ?? 0) === 1,
+                    $this->model->temAtraso($leitorId, $hoje, $bibliotecaId),
+                    $this->model->liberacaoVigente($leitorId, $bibliotecaId, $hoje),
+                    $this->model->suspensaoAte($leitorId, $bibliotecaId, $hoje),
+                    $hoje
+                );
+                if ($motivoBloqueio !== null) {
+                    throw new BibliotecaOperacaoException(str_starts_with($motivoBloqueio, 'Suspenso') ? $motivoBloqueio : 'Reservas bloqueadas enquanto houver atraso.');
                 }
-                if ($this->model->pendenciasAbertas($leitorId) > 0) {
+                if ($this->model->pendenciasAbertas($leitorId, $bibliotecaId) > 0) {
                     throw new BibliotecaOperacaoException('Reservas bloqueadas enquanto houver pendência.');
                 }
             }
@@ -354,6 +385,7 @@ class BibliotecaCirculacaoService
                 'disponibilizado_em' => $disponibilizado,
                 'expira_em' => $expira,
                 'operador_id' => $operadorId,
+                'biblioteca_id' => $bibliotecaId,
             ]);
             $this->model->auditar('reserva', $id, 'reservar', $operadorId, null, [
                 'obra_id' => $obraId,
@@ -372,6 +404,13 @@ class BibliotecaCirculacaoService
             if ($reserva === null || !BibliotecaRegras::reservaAtiva((string) $reserva['status'])) {
                 throw new BibliotecaOperacaoException('Esta reserva não está mais ativa.');
             }
+            $bibliotecaReserva = (int) ($reserva['biblioteca_id'] ?? 0);
+            if ($bibliotecaReserva <= 0) {
+                $bibliotecaReserva = (int) ($this->model->bibliotecaDaObra((int) $reserva['obra_id']) ?? 0);
+            }
+            if (!BibliotecaContexto::aceita($bibliotecaReserva > 0 ? $bibliotecaReserva : null)) {
+                throw new BibliotecaOperacaoException('Esta reserva pertence a outra biblioteca.');
+            }
             if ($somenteLeitorId !== null && !BibliotecaRegras::mesmoLeitor((int) $reserva['leitor_id'], $somenteLeitorId)) {
                 throw new BibliotecaOperacaoException('Você não pode cancelar a reserva de outro leitor.');
             }
@@ -386,7 +425,7 @@ class BibliotecaCirculacaoService
             if ($exemplarId > 0) {
                 $exemplar = $this->model->obterExemplar($exemplarId, true);
                 if ($exemplar !== null && $exemplar['status'] === 'reservado') {
-                    $this->entregarAFila((int) $reserva['obra_id'], $exemplarId, $this->model->config());
+                    $this->entregarAFila((int) $reserva['obra_id'], $exemplarId, $this->model->config($this->model->bibliotecaDaObra((int) $reserva['obra_id'])));
                 }
             }
             $this->model->auditar('reserva', $reservaId, 'cancelar', $operadorId, ['status' => $reserva['status']], ['status' => 'cancelada']);
@@ -418,7 +457,7 @@ class BibliotecaCirculacaoService
                 if ($exemplarId > 0) {
                     $exemplar = $this->model->obterExemplar($exemplarId, true);
                     if ($exemplar !== null && $exemplar['status'] === 'reservado') {
-                        $this->entregarAFila((int) $reserva['obra_id'], $exemplarId, $this->model->config());
+                        $this->entregarAFila((int) $reserva['obra_id'], $exemplarId, $this->model->config($this->model->bibliotecaDaObra((int) $reserva['obra_id'])));
                     }
                 }
                 $this->model->auditar('reserva', (int) $reserva['id'], 'expirar', null, ['status' => 'disponibilizada'], ['status' => 'expirada']);
@@ -428,7 +467,36 @@ class BibliotecaCirculacaoService
         }
     }
 
-    public function regularizarPendencia(int $id, string $acao, string $motivo, int $operadorId): array
+    public function liberarBloqueio(int $leitorId, string $justificativa, string $modo, string $ate, int $operadorId): array
+    {
+        $justificativa = trim($justificativa);
+        if (mb_strlen($justificativa) < 5) {
+            return ['ok' => false, 'erro' => 'A justificativa precisa de pelo menos 5 caracteres.'];
+        }
+        $bibliotecaId = BibliotecaContexto::id();
+        if ($bibliotecaId === null || $bibliotecaId <= 0 || !$this->model->temTabela('biblioteca_liberacoes_bloqueio')) {
+            return ['ok' => false, 'erro' => 'Atualize o banco e escolha a biblioteca para liberar o bloqueio.'];
+        }
+        $leitor = $this->model->obterLeitor($leitorId);
+        if ($leitor === null) {
+            return ['ok' => false, 'erro' => 'Leitor não encontrado.'];
+        }
+        $hoje = date('Y-m-d');
+        if ($modo === 'hoje') {
+            $ate = $hoje;
+        } elseif (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $ate) || $ate < $hoje) {
+            return ['ok' => false, 'erro' => 'Informe uma data de validade a partir de hoje.'];
+        }
+        $this->model->inserirLiberacao((int) $bibliotecaId, $leitorId, $ate, $justificativa, $operadorId);
+        $this->model->auditar('leitor', $leitorId, 'liberar_bloqueio', $operadorId, null, [
+            'valida_ate' => $ate,
+            'justificativa' => $justificativa,
+        ]);
+
+        return ['ok' => true];
+    }
+
+    public function regularizarPendencia(int $id, string $acao, string $motivo, int $operadorId, string $forma = ''): array
     {
         if (!in_array($acao, ['regularizada', 'isentada'], true)) {
             return ['ok' => false, 'erro' => 'Ação inválida.'];
@@ -440,7 +508,15 @@ class BibliotecaCirculacaoService
         if ($pendencia === null || $pendencia['status'] !== 'aberta') {
             return ['ok' => false, 'erro' => 'Pendência já regularizada.'];
         }
-        $this->model->regularizarPendencia($id, $acao, $operadorId, trim($motivo));
+        $bibliotecaPendencia = (int) ($pendencia['biblioteca_id'] ?? 0);
+        if (!BibliotecaContexto::aceita($bibliotecaPendencia > 0 ? $bibliotecaPendencia : null)) {
+            return ['ok' => false, 'erro' => 'Esta pendência pertence a outra biblioteca.'];
+        }
+        $forma = $acao === 'isentada' ? 'isento' : $forma;
+        if (!in_array($forma, ['dinheiro', 'pix', 'outro', 'isento'], true)) {
+            $forma = 'outro';
+        }
+        $this->model->regularizarPendencia($id, $acao, $operadorId, trim($motivo), $forma);
         $this->model->auditar('pendencia', $id, $acao, $operadorId, ['status' => 'aberta', 'valor' => $pendencia['valor']], [
             'status' => $acao,
             'motivo' => trim($motivo),
@@ -470,17 +546,38 @@ class BibliotecaCirculacaoService
         $this->model->atualizarStatusExemplar($exemplarId, 'disponivel');
     }
 
-    private function validarLimites(array $leitor, array $config, string $hoje): void
+    private function validarLimites(array $leitor, array $config, string $hoje, ?int $bibliotecaId = null): void
     {
         $limite = BibliotecaRegras::limiteDoPerfil($config, (string) $leitor['tipo_referencia']);
-        if (BibliotecaRegras::excedeLimite($this->model->contarEmprestimosAtivos((int) $leitor['id']), $limite)) {
+        if (BibliotecaRegras::excedeLimite($this->model->contarEmprestimosAtivos((int) $leitor['id'], $bibliotecaId), $limite)) {
             throw new BibliotecaOperacaoException('O leitor atingiu o limite de empréstimos simultâneos.');
         }
-        if ((int) ($config['bloquear_atrasados'] ?? 0) === 1 && $this->model->temAtraso((int) $leitor['id'], $hoje)) {
-            throw new BibliotecaOperacaoException('O leitor está bloqueado por atraso.');
+        $motivo = BibliotecaRegras::motivoBloqueio(
+            (int) ($config['bloquear_atrasados'] ?? 0) === 1,
+            $this->model->temAtraso((int) $leitor['id'], $hoje, $bibliotecaId),
+            $this->model->liberacaoVigente((int) $leitor['id'], $bibliotecaId, $hoje),
+            $this->model->suspensaoAte((int) $leitor['id'], $bibliotecaId, $hoje),
+            $hoje
+        );
+        if ($motivo !== null) {
+            throw new BibliotecaOperacaoException($motivo);
         }
-        if ($this->model->pendenciasAbertas((int) $leitor['id']) > 0) {
+        if ($this->model->pendenciasAbertas((int) $leitor['id'], $bibliotecaId) > 0) {
             throw new BibliotecaOperacaoException('O leitor tem pendência em aberto.');
+        }
+    }
+
+    private function bibliotecaId(array $row): ?int
+    {
+        $id = (int) ($row['biblioteca_id'] ?? 0);
+
+        return $id > 0 ? $id : null;
+    }
+
+    private function exigirBiblioteca(array $row): void
+    {
+        if (!BibliotecaContexto::aceita($this->bibliotecaId($row))) {
+            throw new BibliotecaOperacaoException('Este registro pertence a outra biblioteca.');
         }
     }
 

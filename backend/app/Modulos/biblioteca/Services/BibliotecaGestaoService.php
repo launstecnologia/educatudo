@@ -20,7 +20,11 @@ class BibliotecaGestaoService
 
     public function salvarConfig(array $post, int $operadorId): array
     {
-        $antes = $this->model->config();
+        $bibliotecaId = BibliotecaContexto::id();
+        if ($this->model->temEscopo() && ($bibliotecaId === null || $bibliotecaId <= 0)) {
+            return ['ok' => false, 'erro' => 'Selecione a biblioteca antes de salvar as regras.'];
+        }
+        $antes = $this->model->config($bibliotecaId);
         $prazo = (int) ($post['prazo_dias'] ?? 14);
         $retirada = (int) ($post['prazo_retirada_dias'] ?? 2);
         $renovacoes = (int) ($post['limite_renovacoes'] ?? 2);
@@ -51,8 +55,17 @@ class BibliotecaGestaoService
             'reserva_usuario' => !empty($post['reserva_usuario']) ? 1 : 0,
             'danificado_empresta' => !empty($post['danificado_empresta']) ? 1 : 0,
         ];
-        $this->model->salvarConfig($dados, $operadorId);
-        $this->model->auditar('configuracao', 1, 'atualizar', $operadorId, [
+        $carencia = max(0, min(60, (int) ($post['carencia_multa_dias'] ?? 0)));
+        $suspensao = max(0, min(30, (int) ($post['suspensao_dias_por_atraso'] ?? 0)));
+        $tetoBruto = str_replace(',', '.', trim((string) ($post['teto_multa'] ?? '')));
+        $teto = $tetoBruto === '' ? null : number_format(max(0, (float) $tetoBruto), 2, '.', '');
+        $this->model->salvarConfig($dados, $operadorId, $bibliotecaId);
+        $this->model->salvarAjustesCirculacao($bibliotecaId, [
+            'carencia_multa_dias' => $carencia,
+            'teto_multa' => $teto,
+            'suspensao_dias_por_atraso' => $suspensao,
+        ]);
+        $this->model->auditar('configuracao', ($bibliotecaId ?? 0) > 0 ? (int) $bibliotecaId : 1, 'atualizar', $operadorId, [
             'prazo_dias' => $antes['prazo_dias'] ?? null,
             'multas_ativas' => $antes['multas_ativas'] ?? null,
         ], $dados);
@@ -85,6 +98,10 @@ class BibliotecaGestaoService
         if ($sessao === null || $sessao['status'] !== 'aberta') {
             return ['ok' => false, 'erro' => 'Inventário fechado.'];
         }
+        $bibliotecaInventario = (int) ($sessao['biblioteca_id'] ?? 0);
+        if (!BibliotecaContexto::aceita($bibliotecaInventario > 0 ? $bibliotecaInventario : null)) {
+            return ['ok' => false, 'erro' => 'Este inventário pertence a outra biblioteca.'];
+        }
         foreach ($situacoes as $exemplarId => $situacao) {
             $exemplarId = (int) $exemplarId;
             if ($exemplarId <= 0 || !in_array($situacao, ['conferido', 'nao_localizado', 'divergente'], true)) {
@@ -107,6 +124,10 @@ class BibliotecaGestaoService
         $sessao = $this->model->obterInventario($id);
         if ($sessao === null || $sessao['status'] !== 'aberta') {
             return ['ok' => false, 'erro' => 'Inventário já fechado.'];
+        }
+        $bibliotecaInventario = (int) ($sessao['biblioteca_id'] ?? 0);
+        if (!BibliotecaContexto::aceita($bibliotecaInventario > 0 ? $bibliotecaInventario : null)) {
+            return ['ok' => false, 'erro' => 'Este inventário pertence a outra biblioteca.'];
         }
         $this->model->fecharInventario($id);
         $this->model->auditar('inventario', $id, 'fechar', $operadorId, ['status' => 'aberta'], ['status' => 'fechada']);

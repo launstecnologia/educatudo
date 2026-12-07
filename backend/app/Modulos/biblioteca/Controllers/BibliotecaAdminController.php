@@ -2,6 +2,11 @@
 
 namespace App\Modulos\Biblioteca\Controllers;
 
+use App\Core\AdminPermissionMatrix;
+use App\Modulos\Biblioteca\Services\BibliotecaClassificacaoService;
+use App\Modulos\Biblioteca\Services\BibliotecaContexto;
+use App\Modulos\Biblioteca\Services\BibliotecaEscopoService;
+use App\Modulos\Biblioteca\Services\BibliotecaSugestaoService;
 use App\Modulos\Biblioteca\Services\CapturaBiblioteca;
 
 require_once __DIR__ . '/BibliotecaAdminAjuda.php';
@@ -34,12 +39,20 @@ class BibliotecaAdminController extends \App\Painel\Admin\Controllers\AdminBaseC
         if (!$this->pronto('biblioteca_acervo')) {
             return;
         }
-        $filtros = ['q' => $this->termo('q'), 'categoria_id' => (int) ($_GET['categoria_id'] ?? 0)];
         $model = $this->catalogo()->model();
+        $usaClassificacao = $model->temClassificacao();
+        $filtros = [
+            'q' => $this->termo('q'),
+            'categoria_id' => $usaClassificacao ? 0 : (int) ($_GET['categoria_id'] ?? 0),
+            'classificacao_id' => $usaClassificacao ? (int) ($_GET['classificacao_id'] ?? 0) : 0,
+        ];
         $pagina = $this->paginaDe($model->contarObras($filtros));
+        $bibliotecaId = (int) (BibliotecaContexto::id() ?? 0);
         $this->viewWithLayout('admin', 'admin/biblioteca/acervo', $this->dados('Acervo', 'biblioteca_acervo') + [
             'obras' => $model->listarObras($filtros, $pagina['per_page'], $pagina['offset']),
-            'categorias' => $model->categorias(),
+            'categorias' => $usaClassificacao ? [] : $model->categorias(),
+            'classificacoes' => $usaClassificacao ? $model->listarClassificacoes($bibliotecaId, false) : [],
+            'usa_classificacao' => $usaClassificacao,
             'filtros' => $filtros,
             'pagination' => $pagina,
         ]);
@@ -55,7 +68,14 @@ class BibliotecaAdminController extends \App\Painel\Admin\Controllers\AdminBaseC
         $canal = (string) ($_POST['canal'] ?? '');
         $acao = (string) ($_POST['acao'] ?? '');
         $usuario = $this->operadorId();
-        $this->json(CapturaBiblioteca::consultar($usuario, $canal, $acao === 'receber' ? (string) ($_POST['modo'] ?? '') : 'todos'));
+        $modo = (string) ($_POST['modo'] ?? '');
+        if ($acao === 'encerrar') {
+            CapturaBiblioteca::encerrar($usuario, $canal);
+            unset($_SESSION['biblioteca_canal_' . $modo]);
+            $this->json(['ok' => true, 'fim' => true]);
+            return;
+        }
+        $this->json(CapturaBiblioteca::consultar($usuario, $canal, $acao === 'receber' ? $modo : 'todos'));
     }
 
     public function identificar(): void
@@ -68,8 +88,9 @@ class BibliotecaAdminController extends \App\Painel\Admin\Controllers\AdminBaseC
             if (session_status() === PHP_SESSION_ACTIVE) {
                 session_write_close();
             }
+            $modo = (string) ($_POST['modo'] ?? '') === 'ficha' ? 'ficha' : 'capa';
             $servico = new \App\Modulos\Biblioteca\Services\IdentificacaoLivro();
-            $this->json($servico->identificar(trim((string) ($_POST['isbn'] ?? '')), $_FILES['foto'] ?? null));
+            $this->json($servico->identificar(trim((string) ($_POST['isbn'] ?? '')), $_FILES['foto'] ?? null, $modo));
         } catch (\InvalidArgumentException $e) {
             $this->json(['erro' => $e->getMessage()], 422);
         } catch (\Throwable $e) {
@@ -90,11 +111,50 @@ class BibliotecaAdminController extends \App\Painel\Admin\Controllers\AdminBaseC
             $this->redirect('/admin/biblioteca/acervo');
             return;
         }
+        if ($obra !== null && $this->barrarOutraBiblioteca($obra, '/admin/biblioteca/acervo')) {
+            return;
+        }
+        $usaClassificacao = $model->temClassificacao();
+        $bibliotecaId = (int) (BibliotecaContexto::id() ?? 0);
+        $atual = 0;
+        if (is_array($obra)) {
+            if ((int) ($obra['biblioteca_id'] ?? 0) > 0) {
+                $bibliotecaId = (int) $obra['biblioteca_id'];
+            }
+            $atual = (int) ($obra['classificacao_id'] ?? 0);
+        }
         $this->viewWithLayout('admin', 'admin/biblioteca/obra_form', $this->dados($obra ? 'Editar obra' : 'Nova obra', 'biblioteca_acervo') + [
             'obra' => $obra,
-            'categorias' => $model->categorias(),
+            'categorias' => $usaClassificacao ? [] : $model->categorias(),
+            'classificacoes' => $usaClassificacao
+                ? (new BibliotecaClassificacaoService($model))->opcoesParaObra($bibliotecaId, $atual > 0 ? $atual : null)
+                : [],
+            'usa_classificacao' => $usaClassificacao,
+            'usa_ficha' => $model->temFicha(),
             'editoras' => $model->editoras(),
         ]);
+    }
+
+    public function sugerir(): void
+    {
+        header('Cache-Control: no-store');
+        $user = $this->auth->getUser() ?: [];
+        $permissoes = AdminPermissionMatrix::effectivePermissionsForUser($this->db, $user);
+        $pode = AdminPermissionMatrix::can($permissoes, 'biblioteca_acervo', 'cadastrar')
+            || AdminPermissionMatrix::can($permissoes, 'biblioteca_acervo', 'alterar');
+        if (!$pode || !$this->verifyCsrfToken($_POST['_token'] ?? '')) {
+            $this->json(['erro' => 'Atualize a página e tente de novo.'], 403);
+            return;
+        }
+        if (!$this->catalogo()->model()->esquemaPronto()) {
+            $this->json(['erro' => 'Biblioteca indisponível.'], 422);
+            return;
+        }
+        (new BibliotecaEscopoService($this->catalogo()->model()))->ligarAdmin($user);
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
+        $this->json((new BibliotecaSugestaoService($this->catalogo()->model()))->montar($_POST));
     }
 
     public function salvarObra($id = null): void
@@ -122,7 +182,20 @@ class BibliotecaAdminController extends \App\Painel\Admin\Controllers\AdminBaseC
             $this->redirect('/admin/biblioteca/acervo');
             return;
         }
-        $this->viewWithLayout('admin', 'admin/biblioteca/obra', $this->dados($obra['titulo'], 'biblioteca_acervo') + ['obra' => $obra]);
+        if ($this->barrarOutraBiblioteca($obra, '/admin/biblioteca/acervo')) {
+            return;
+        }
+        $criados = [];
+        foreach (explode(',', (string) ($_GET['criados'] ?? '')) as $parte) {
+            $exemplarId = (int) $parte;
+            if ($exemplarId > 0) {
+                $criados[] = $exemplarId;
+            }
+        }
+        $this->viewWithLayout('admin', 'admin/biblioteca/obra', $this->dados($obra['titulo'], 'biblioteca_acervo') + [
+            'obra' => $obra,
+            'criados' => $criados,
+        ]);
     }
 
     public function desativarObra($id): void
@@ -132,6 +205,23 @@ class BibliotecaAdminController extends \App\Painel\Admin\Controllers\AdminBaseC
             return;
         }
         $this->concluir($this->catalogo()->desativarObra((int) $id, $this->operadorId()), 'Obra desativada.', '/admin/biblioteca/acervo');
+    }
+
+    public function salvarExemplaresLote($id): void
+    {
+        $id = (int) $id;
+        if (!$this->pronto('biblioteca_exemplares', 'cadastrar') || !$this->csrfOk()) {
+            $this->redirect('/admin/biblioteca/acervo/' . $id);
+            return;
+        }
+        $resultado = $this->catalogo()->salvarExemplaresLote($id, $_POST, $this->operadorId());
+        if (!empty($resultado['ok'])) {
+            $ids = array_map('intval', $resultado['ids'] ?? []);
+            $this->setFlashMessage(count($ids) . ' exemplar(es) criado(s).', 'success');
+            $this->redirect('/admin/biblioteca/acervo/' . $id . '?criados=' . implode(',', $ids));
+            return;
+        }
+        $this->concluir($resultado, '', '/admin/biblioteca/acervo/' . $id);
     }
 
     public function exemplares(): void
@@ -166,10 +256,14 @@ class BibliotecaAdminController extends \App\Painel\Admin\Controllers\AdminBaseC
             $this->redirect('/admin/biblioteca/exemplares');
             return;
         }
+        if ($exemplar !== null && $this->barrarOutraBiblioteca($exemplar, '/admin/biblioteca/exemplares')) {
+            return;
+        }
         $this->viewWithLayout('admin', 'admin/biblioteca/exemplar_form', $this->dados($exemplar ? 'Editar exemplar' : 'Novo exemplar', 'biblioteca_exemplares') + [
             'exemplar' => $exemplar,
             'obras' => $model->listarObras([], 500, 0),
             'obra_id' => (int) ($_GET['obra_id'] ?? ($exemplar['obra_id'] ?? 0)),
+            'sugestao_tombo' => $exemplar ? '' : $this->catalogo()->sugestaoTombo(),
         ]);
     }
 
@@ -182,7 +276,12 @@ class BibliotecaAdminController extends \App\Painel\Admin\Controllers\AdminBaseC
             return;
         }
         $resultado = $this->catalogo()->salvarExemplar($_POST, $id > 0 ? $id : null, $this->operadorId());
-        $this->concluir($resultado, 'Exemplar salvo.', '/admin/biblioteca/exemplares');
+        if (!empty($resultado['ok']) && !empty($resultado['id'])) {
+            $this->setFlashMessage('Exemplar salvo.', 'success');
+            $this->redirect('/admin/biblioteca/exemplares/' . (int) $resultado['id'] . '/editar');
+            return;
+        }
+        $this->concluir($resultado, 'Exemplar salvo.', $destino);
     }
 
     public function baixarExemplar($id): void
@@ -203,7 +302,11 @@ class BibliotecaAdminController extends \App\Painel\Admin\Controllers\AdminBaseC
         if (!$this->pronto('biblioteca')) {
             return;
         }
-        $filtros = ['q' => $this->termo('q'), 'com_pendencia' => !empty($_GET['com_pendencia'])];
+        $filtros = [
+            'q' => $this->termo('q'),
+            'com_pendencia' => !empty($_GET['com_pendencia']),
+            'bloqueados' => !empty($_GET['bloqueados']),
+        ];
         $pessoa = $this->termo('pessoa');
         $model = $this->catalogo()->model();
         $pagina = $this->paginaDe($model->contarLeitores($filtros));
@@ -253,12 +356,41 @@ class BibliotecaAdminController extends \App\Painel\Admin\Controllers\AdminBaseC
             return;
         }
         $hoje = date('Y-m-d');
+        $bibliotecaId = \App\Modulos\Biblioteca\Services\BibliotecaContexto::id();
+        $config = $model->config($bibliotecaId);
+        $motivo = \App\Modulos\Biblioteca\Services\BibliotecaRegras::motivoBloqueio(
+            (int) ($config['bloquear_atrasados'] ?? 0) === 1,
+            $model->temAtraso((int) $id, $hoje, $bibliotecaId),
+            $model->liberacaoVigente((int) $id, $bibliotecaId, $hoje),
+            $model->suspensaoAte((int) $id, $bibliotecaId, $hoje),
+            $hoje
+        );
         $this->viewWithLayout('admin', 'admin/biblioteca/leitor', $this->dados($leitor['nome'], 'biblioteca_leitores') + [
             'leitor' => $leitor,
             'emprestimos' => $model->listarEmprestimos(['leitor_id' => (int) $id, 'hoje' => $hoje], 50, 0),
             'reservas' => $model->listarReservas(['leitor_id' => (int) $id], 30, 0),
             'hoje' => $hoje,
+            'bloqueio' => $motivo,
         ]);
+    }
+
+    public function liberarBloqueio($id): void
+    {
+        if (!$this->pronto('biblioteca', 'alterar') || !$this->csrfOk()) {
+            $this->redirect('/admin/biblioteca/leitores/' . (int) $id);
+            return;
+        }
+        $this->concluir(
+            $this->circulacao()->liberarBloqueio(
+                (int) $id,
+                (string) ($_POST['justificativa'] ?? ''),
+                (string) ($_POST['modo'] ?? 'hoje'),
+                (string) ($_POST['valida_ate'] ?? ''),
+                $this->operadorId()
+            ),
+            'Bloqueio liberado nesta biblioteca.',
+            '/admin/biblioteca/leitores/' . (int) $id
+        );
     }
 
     public function atualizarLeitor($id): void

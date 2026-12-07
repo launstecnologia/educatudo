@@ -4,6 +4,8 @@ namespace App\Modulos\Biblioteca\Controllers;
 
 use App\Modulos\Biblioteca\Services\BibliotecaCatalogoService;
 use App\Modulos\Biblioteca\Services\BibliotecaCirculacaoService;
+use App\Modulos\Biblioteca\Services\BibliotecaContexto;
+use App\Modulos\Biblioteca\Services\BibliotecaEscopoService;
 
 abstract class BibliotecaPortalController extends \App\Core\BaseController
 {
@@ -70,8 +72,9 @@ abstract class BibliotecaPortalController extends \App\Core\BaseController
             'pagination' => ['page' => $page, 'total_pages' => $paginas, 'total' => $total],
             'leitor' => $leitor,
             'ativas' => $leitor ? $model->reservasAtivasDoLeitor((int) $leitor['id']) : [],
-            'config' => $model->config(),
+            'config' => $model->config(BibliotecaContexto::id()),
             'aba' => 'catalogo',
+            'biblioteca_escopo' => $this->escopoPortal()->estado(),
         ] + $this->contextoLayout());
     }
 
@@ -95,9 +98,11 @@ abstract class BibliotecaPortalController extends \App\Core\BaseController
             'leitor' => $leitor,
             'emprestimos' => $leitor ? $model->listarEmprestimos(['leitor_id' => (int) $leitor['id'], 'hoje' => $hoje], 50, 0) : [],
             'reservas' => $leitor ? $model->listarReservas(['portal' => true, 'leitor_id' => (int) $leitor['id']], 30, 0) : [],
+            'pendencias_abertas' => $leitor ? $model->pendenciasAbertas((int) $leitor['id'], BibliotecaContexto::id()) : 0,
             'hoje' => $hoje,
-            'config' => $model->config(),
+            'config' => $model->config(BibliotecaContexto::id()),
             'aba' => 'meus',
+            'biblioteca_escopo' => $this->escopoPortal()->estado(),
         ] + $this->contextoLayout());
     }
 
@@ -143,6 +148,23 @@ abstract class BibliotecaPortalController extends \App\Core\BaseController
         $this->redirect($this->baseUrl() . '/meus');
     }
 
+    public function ativa(): void
+    {
+        if (!$this->moduloLigado() || !$this->verifyCsrfToken($_POST['_token'] ?? '')) {
+            $this->setFlashMessage('Não foi possível trocar a biblioteca.', 'error');
+            $this->redirect($this->baseUrl());
+            return;
+        }
+        $user = $this->auth->getUser();
+        $escopo = $this->escopoPortal();
+        $lista = $this->tipo() === 'professor'
+            ? $escopo->bibliotecasDoProfessor((int) ($user['id'] ?? 0))
+            : $escopo->bibliotecasDoAluno((int) ($user['id'] ?? 0));
+        $ok = $escopo->trocar((int) ($_POST['biblioteca_id'] ?? 0), $lista);
+        $this->setFlashMessage($ok ? 'Biblioteca alterada.' : 'Biblioteca indisponível.', $ok ? 'success' : 'error');
+        $this->redirect($this->baseUrl());
+    }
+
     private function contextoLayout(): array
     {
         $user = $this->auth->getUser();
@@ -184,8 +206,15 @@ abstract class BibliotecaPortalController extends \App\Core\BaseController
             $this->redirect($this->home());
             return false;
         }
+        $user = $this->auth->getUser();
+        $this->escopoPortal()->ligarPortal($this->tipo(), (int) ($user['id'] ?? 0));
 
         return true;
+    }
+
+    private function escopoPortal(): BibliotecaEscopoService
+    {
+        return new BibliotecaEscopoService($this->catalogo->model());
     }
 
     private function viewPortal(): string

@@ -1,0 +1,94 @@
+<?php
+require_once __DIR__ . '/_nav.php';
+$base = defined('URL') ? URL : '';
+$page_header_title = 'Etiquetas';
+$page_header_subtitle = 'Imprima em tamanho real (100%), sem ajustar à página.';
+$page_header_icon = 'fa-solid fa-tags';
+include __DIR__ . '/_cabecalho.php';
+$abaAtual = (string) ($aba ?? 'fila');
+$posicaoAtual = (int) ($posicao ?? 1);
+$marcados = array_fill_keys($selecionados ?? [], true);
+$queryPdf = http_build_query([
+    'exemplares' => implode(',', array_map('intval', $selecionados ?? [])),
+    'posicao' => $posicaoAtual,
+]);
+?>
+<?php if (empty($pronta)): ?>
+    <div class="mb-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800">A fila de etiquetas ainda não está no banco. Rode as migrations da biblioteca no Master.</div>
+<?php endif; ?>
+<div class="mb-4 flex flex-wrap gap-2 text-sm">
+    <?php foreach (['fila' => 'Fila de impressão', 'periodo' => 'Por período', 'tombo' => 'Por tombo', 'obra' => 'Por obra'] as $chave => $rotulo): ?>
+        <a class="rounded-full px-3 py-1 <?= $abaAtual === $chave ? 'bg-primary text-white' : 'bg-white border' ?>" href="<?= biblioteca_h($base . '/admin/biblioteca/etiquetas?aba=' . $chave) ?>"><?= biblioteca_h($rotulo) ?></a>
+    <?php endforeach; ?>
+</div>
+<form method="get" class="bg-white rounded-xl shadow-sm p-4 mb-4 grid grid-cols-1 md:grid-cols-4 gap-3">
+    <input type="hidden" name="aba" value="<?= biblioteca_h($abaAtual) ?>">
+    <?php if ($abaAtual === 'periodo'): ?>
+        <input type="date" name="inicio" value="<?= biblioteca_h($filtros['inicio'] ?? '') ?>" class="px-3 py-2 border border-gray-300 rounded-lg">
+        <input type="date" name="fim" value="<?= biblioteca_h($filtros['fim'] ?? '') ?>" class="px-3 py-2 border border-gray-300 rounded-lg">
+    <?php elseif ($abaAtual === 'tombo'): ?>
+        <input name="de" value="<?= biblioteca_h($filtros['de'] ?? '') ?>" placeholder="Tombo inicial" class="px-3 py-2 border border-gray-300 rounded-lg">
+        <input name="ate" value="<?= biblioteca_h($filtros['ate'] ?? '') ?>" placeholder="Tombo final" class="px-3 py-2 border border-gray-300 rounded-lg">
+    <?php elseif ($abaAtual === 'obra'): ?>
+        <input type="number" name="obra_id" value="<?= (int) ($filtros['obra_id'] ?? 0) ?>" placeholder="ID da obra" class="px-3 py-2 border border-gray-300 rounded-lg">
+    <?php endif; ?>
+    <?php if ($abaAtual !== 'fila'): ?>
+        <button class="btn-primary-custom rounded-lg px-4 py-2" type="submit">Buscar</button>
+    <?php endif; ?>
+</form>
+<form method="get" action="<?= biblioteca_h($base . '/admin/biblioteca/etiquetas/pdf') ?>" target="_blank" class="bg-white rounded-xl shadow-lg p-6 w-full">
+    <div class="overflow-x-auto mb-4">
+        <table class="min-w-full text-sm">
+            <thead class="bg-gray-50 text-left text-gray-500"><tr>
+                <th class="px-4 py-3"><input type="checkbox" onclick="document.querySelectorAll('[data-ex]').forEach(el => el.checked = this.checked)"></th>
+                <th class="px-4 py-3">Tombo</th><th class="px-4 py-3">Exemplar</th><th class="px-4 py-3">Obra</th>
+            </tr></thead>
+            <tbody>
+            <?php if (empty($itens)): ?>
+                <tr><td colspan="4" class="px-4 py-8 text-center text-gray-500">Nenhum exemplar nesta lista.</td></tr>
+            <?php else: foreach ($itens as $item): ?>
+                <tr class="border-t border-gray-100">
+                    <td class="px-4 py-3"><input data-ex type="checkbox" name="exemplares[]" value="<?= (int) $item['id'] ?>" <?= isset($marcados[(int) $item['id']]) ? 'checked' : '' ?>></td>
+                    <td class="px-4 py-3"><?= biblioteca_h($item['tombo']) ?></td>
+                    <td class="px-4 py-3"><?= !empty($item['numero_exemplar']) ? 'EX:' . (int) $item['numero_exemplar'] : '—' ?></td>
+                    <td class="px-4 py-3"><?= biblioteca_h($item['titulo']) ?></td>
+                </tr>
+            <?php endforeach; endif; ?>
+            </tbody>
+        </table>
+    </div>
+    <p class="text-sm font-medium mb-2">Posição inicial na folha</p>
+    <div class="grid grid-cols-2 gap-1 max-w-xs mb-4">
+        <?php for ($i = 1; $i <= 14; $i++): ?>
+            <label class="border rounded px-2 py-1 text-xs <?= $i < $posicaoAtual ? 'bg-gray-200 text-gray-500' : 'bg-white' ?>">
+                <input type="radio" name="posicao" value="<?= $i ?>" <?= $i === $posicaoAtual ? 'checked' : '' ?>> <?= $i ?>
+            </label>
+        <?php endfor; ?>
+    </div>
+    <div class="flex flex-wrap gap-2">
+        <button class="rounded-lg border px-4 py-2 text-sm" type="submit" formaction="<?= biblioteca_h($base . '/admin/biblioteca/etiquetas') ?>" formtarget="_self">Atualizar prévia</button>
+        <button class="btn-primary-custom rounded-lg px-4 py-2 text-sm" type="submit">Gerar PDF</button>
+    </div>
+</form>
+<?php if (!empty($selecionados)): ?>
+    <div class="bg-white rounded-xl shadow-lg p-4 mt-4">
+        <p class="text-sm text-gray-600 mb-2">Prévia igual ao PDF. Imprima em 100%.</p>
+        <iframe class="w-full border" style="height:640px" title="Prévia das etiquetas" src="<?= biblioteca_h($base . '/admin/biblioteca/etiquetas/pdf?' . $queryPdf) ?>"></iframe>
+        <form method="post" action="<?= biblioteca_h($base . '/admin/biblioteca/etiquetas/impresso') ?>" class="mt-3">
+            <input type="hidden" name="_token" value="<?= biblioteca_h($csrf_token) ?>">
+            <?php foreach ($selecionados as $exemplarId): ?>
+                <input type="hidden" name="exemplares[]" value="<?= (int) $exemplarId ?>">
+            <?php endforeach; ?>
+            <button class="rounded-lg border px-4 py-2 text-sm" type="submit">Imprimi</button>
+        </form>
+    </div>
+<?php endif; ?>
+<?php if ($abaAtual === 'fila' && !empty($itens)): ?>
+<form method="post" action="<?= biblioteca_h($base . '/admin/biblioteca/etiquetas/fila/remover') ?>" class="mt-4">
+    <input type="hidden" name="_token" value="<?= biblioteca_h($csrf_token) ?>">
+    <?php foreach ($itens as $item): if (empty($item['fila_id'])) continue; ?>
+        <input type="hidden" name="fila[]" value="<?= (int) $item['fila_id'] ?>">
+    <?php endforeach; ?>
+    <button class="text-sm text-red-700" type="submit">Esvaziar a fila ainda não impressa</button>
+</form>
+<?php endif; ?>

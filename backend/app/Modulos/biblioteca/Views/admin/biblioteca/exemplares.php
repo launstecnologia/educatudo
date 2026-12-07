@@ -2,7 +2,7 @@
 require_once __DIR__ . '/_nav.php';
 $base = defined('URL') ? URL : '';
 $page_header_title = 'Exemplares';
-$page_header_subtitle = 'Tombo único nesta escola. Código de barras é opcional.';
+$page_header_subtitle = 'Tombo único na biblioteca ativa. O código de barras, se vazio, repete o tombo.';
 $page_header_icon = 'fa-solid fa-barcode';
 $page_header_actions = '<a href="' . biblioteca_h($base . '/admin/biblioteca/exemplares/novo') . '" class="btn-primary-custom px-4 py-2 rounded-lg text-sm">Novo exemplar</a>';
 include __DIR__ . '/_cabecalho.php';

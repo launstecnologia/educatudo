@@ -21,6 +21,16 @@ if (!function_exists('biblioteca_h')) {
         return '<img src="' . biblioteca_h($url) . '" alt="" loading="lazy" width="42" height="60" class="rounded object-cover" style="width:42px;height:60px">';
     }
 
+    function biblioteca_cor_bolinha(string $hex, string $nome = ''): string
+    {
+        $hex = strtoupper(trim($hex));
+        if (!preg_match('/^#[0-9A-F]{6}$/', $hex)) {
+            return '';
+        }
+
+        return '<span class="inline-block h-3 w-3 shrink-0 rounded-full border border-black/10 align-middle" style="background-color:' . biblioteca_h($hex) . '" title="' . biblioteca_h($nome) . '" aria-hidden="true"></span>';
+    }
+
     function biblioteca_data($valor): string
     {
         $texto = trim((string) $valor);
@@ -94,14 +104,18 @@ if (!function_exists('biblioteca_h')) {
         $secoes = [
             '/admin/biblioteca/acervo' => 'Acervo',
             '/admin/biblioteca/exemplares' => 'Exemplares',
+            '/admin/biblioteca/etiquetas' => 'Etiquetas',
             '/admin/biblioteca/leitores' => 'Leitores',
             '/admin/biblioteca/emprestimos' => 'Empréstimos',
+            '/admin/biblioteca/balcao' => 'Balcão',
             '/admin/biblioteca/devolucoes' => 'Devoluções',
             '/admin/biblioteca/reservas' => 'Reservas',
             '/admin/biblioteca/pendencias' => 'Pendências',
             '/admin/biblioteca/inventario' => 'Inventário',
             '/admin/biblioteca/relatorios' => 'Relatórios',
             '/admin/biblioteca/configuracoes' => 'Configurações',
+            '/admin/biblioteca/bibliotecas' => 'Bibliotecas',
+            '/admin/biblioteca/classificacoes' => 'Classificação',
         ];
         $itens = [
             ['rotulo' => 'Biblioteca', 'url' => '/admin/biblioteca'],

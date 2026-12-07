@@ -54,12 +54,13 @@ $action = $editando ? $base . '/admin/biblioteca/acervo/' . (int) $obra['id'] . 
                         <div class="flex flex-wrap gap-3">
                             <button type="button" class="btn-primary-custom rounded-lg px-4 py-2" data-foto>Tirar foto da capa</button>
                             <button type="button" class="bg-white border rounded-lg px-4 py-2" data-arquivo>Escolher foto</button>
+                            <button type="button" class="bg-white border rounded-lg px-4 py-2" data-ficha>Fotografar ficha catalográfica</button>
                         </div>
                         <input type="file" accept="image/*" capture="environment" hidden>
                         <img hidden width="104" alt="Prévia da capa" class="rounded-lg">
                         <p role="status" class="text-sm"></p>
                     </section>
-                    <script defer src="<?= biblioteca_h($base) ?>/assets/biblioteca/cadastro.js?v=5"></script>
+                    <script defer src="<?= biblioteca_h($base) ?>/assets/biblioteca/cadastro.js?v=6"></script>
                     <?php endif; ?>
                 </div>
                 <footer class="border-t p-4 flex justify-end">
@@ -98,14 +99,28 @@ $action = $editando ? $base . '/admin/biblioteca/acervo/' . (int) $obra['id'] . 
             <input name="paginas" value="<?= biblioteca_h($obra['paginas'] ?? '') ?>" class="w-full px-4 py-2 border border-gray-300 rounded-lg">
         </div>
         <div>
-            <label class="block text-sm font-medium mb-1">Categoria</label>
-            <select name="categoria_id" class="w-full px-4 py-2 border border-gray-300 rounded-lg bg-white">
-                <option value="">Sem categoria</option>
-                <?php foreach ($categorias as $categoria): ?>
-                    <option value="<?= (int) $categoria['id'] ?>" <?= (int) ($obra['categoria_id'] ?? 0) === (int) $categoria['id'] ? 'selected' : '' ?>><?= biblioteca_h($categoria['nome']) ?></option>
-                <?php endforeach; ?>
-            </select>
-            <input name="categoria_nome" placeholder="Ou crie uma categoria" class="mt-2 w-full px-4 py-2 border border-gray-300 rounded-lg">
+            <?php if (!empty($usa_classificacao)): ?>
+                <label class="block text-sm font-medium mb-1" for="classificacao_id">Classificação</label>
+                <select id="classificacao_id" name="classificacao_id" class="w-full px-4 py-2 border border-gray-300 rounded-lg bg-white">
+                    <option value="">Sem classificação</option>
+                    <?php foreach ($classificacoes as $classificacao):
+                        $rotulo = \App\Modulos\Biblioteca\Services\BibliotecaClassificacaoLista::rotulo($classificacao);
+                        if ((int) ($classificacao['ativo'] ?? 1) !== 1) {
+                            $rotulo .= ' (inativa)';
+                        } ?>
+                        <option value="<?= (int) $classificacao['id'] ?>" <?= (int) ($obra['classificacao_id'] ?? 0) === (int) $classificacao['id'] ? 'selected' : '' ?>><?= biblioteca_h($rotulo) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            <?php else: ?>
+                <label class="block text-sm font-medium mb-1">Categoria</label>
+                <select name="categoria_id" class="w-full px-4 py-2 border border-gray-300 rounded-lg bg-white">
+                    <option value="">Sem categoria</option>
+                    <?php foreach ($categorias as $categoria): ?>
+                        <option value="<?= (int) $categoria['id'] ?>" <?= (int) ($obra['categoria_id'] ?? 0) === (int) $categoria['id'] ? 'selected' : '' ?>><?= biblioteca_h($categoria['nome']) ?></option>
+                    <?php endforeach; ?>
+                </select>
+                <input name="categoria_nome" placeholder="Ou crie uma categoria" class="mt-2 w-full px-4 py-2 border border-gray-300 rounded-lg">
+            <?php endif; ?>
         </div>
         <div>
             <label class="block text-sm font-medium mb-1">Editora</label>
@@ -129,6 +144,34 @@ $action = $editando ? $base . '/admin/biblioteca/acervo/' . (int) $obra['id'] . 
             <label class="block text-sm font-medium mb-1">Autores</label>
             <textarea name="autores" rows="3" class="w-full px-4 py-2 border border-gray-300 rounded-lg" placeholder="Um autor por linha"><?= biblioteca_h(str_replace(', ', "\n", (string) ($obra['autores'] ?? ''))) ?></textarea>
         </div>
+        <?php if (!empty($usa_ficha)):
+            $origemFicha = (string) ($obra['origem_classificacao'] ?? '');
+            $rotuloOrigem = \App\Modulos\Biblioteca\Services\BibliotecaFichaCampos::rotulo($origemFicha); ?>
+        <div class="md:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-6" id="ficha-catalogo" data-url="<?= biblioteca_h($base . '/admin/biblioteca/sugerir-classificacao') ?>">
+            <div>
+                <label class="block text-sm font-medium mb-1" for="autor_entrada">Entrada do autor</label>
+                <input id="autor_entrada" name="autor_entrada" value="<?= biblioteca_h($obra['autor_entrada'] ?? '') ?>" class="w-full px-4 py-2 border border-gray-300 rounded-lg" placeholder="Assis, Joaquim Maria Machado de">
+            </div>
+            <div>
+                <label class="block text-sm font-medium mb-1" for="cdd">CDD</label>
+                <input id="cdd" name="cdd" value="<?= biblioteca_h($obra['cdd'] ?? '') ?>" class="w-full px-4 py-2 border border-gray-300 rounded-lg" placeholder="028.5">
+            </div>
+            <div>
+                <label class="block text-sm font-medium mb-1" for="cdu">CDU</label>
+                <input id="cdu" name="cdu" value="<?= biblioteca_h($obra['cdu'] ?? '') ?>" class="w-full px-4 py-2 border border-gray-300 rounded-lg">
+            </div>
+            <div>
+                <label class="block text-sm font-medium mb-1" for="cutter">Cutter</label>
+                <input id="cutter" name="cutter" value="<?= biblioteca_h($obra['cutter'] ?? '') ?>" class="w-full px-4 py-2 border border-gray-300 rounded-lg" placeholder="O58p">
+            </div>
+            <div class="md:col-span-2 flex flex-wrap items-center gap-3">
+                <input type="hidden" name="origem_classificacao" value="<?= biblioteca_h($origemFicha) ?>">
+                <button type="button" id="sugerir-classificacao" class="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm">Sugerir Cutter e classificação</button>
+                <p id="origem-classificacao" class="text-sm text-gray-500"><?= $rotuloOrigem !== '' ? biblioteca_h($rotuloOrigem) : 'Campo preenchido à mão não é substituído.' ?></p>
+            </div>
+        </div>
+        <script defer src="<?= biblioteca_h($base) ?>/assets/biblioteca/sugestao.js?v=1"></script>
+        <?php endif; ?>
         <div class="md:col-span-2">
             <label class="block text-sm font-medium mb-1">Sinopse</label>
             <textarea name="descricao" rows="4" class="w-full px-4 py-2 border border-gray-300 rounded-lg"><?= biblioteca_h($obra['descricao'] ?? '') ?></textarea>

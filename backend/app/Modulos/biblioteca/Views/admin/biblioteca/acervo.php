@@ -19,12 +19,25 @@ include __DIR__ . '/_cabecalho.php';
 <form method="get" class="bg-white rounded-xl shadow-sm p-4 mb-4 grid grid-cols-1 md:grid-cols-4 gap-3">
     <input type="hidden" name="visual" value="<?= $filtros['visual'] ?>">
     <input name="q" value="<?= biblioteca_h($filtros['q'] ?? '') ?>" placeholder="Título, autor, ISBN ou tombo" class="md:col-span-2 w-full px-4 py-2 border border-gray-300 rounded-lg">
-    <select name="categoria_id" class="w-full px-4 py-2 border border-gray-300 rounded-lg bg-white">
-        <option value="">Todas as categorias</option>
-        <?php foreach ($categorias as $categoria): ?>
-            <option value="<?= (int) $categoria['id'] ?>" <?= (int) ($filtros['categoria_id'] ?? 0) === (int) $categoria['id'] ? 'selected' : '' ?>><?= biblioteca_h($categoria['nome']) ?></option>
-        <?php endforeach; ?>
-    </select>
+    <?php if (!empty($usa_classificacao)): ?>
+        <select name="classificacao_id" class="w-full px-4 py-2 border border-gray-300 rounded-lg bg-white">
+            <option value="">Todas as classificações</option>
+            <?php foreach ($classificacoes as $classificacao):
+                $rotulo = \App\Modulos\Biblioteca\Services\BibliotecaClassificacaoLista::rotulo($classificacao);
+                if ((int) ($classificacao['ativo'] ?? 1) !== 1) {
+                    $rotulo .= ' (inativa)';
+                } ?>
+                <option value="<?= (int) $classificacao['id'] ?>" <?= (int) ($filtros['classificacao_id'] ?? 0) === (int) $classificacao['id'] ? 'selected' : '' ?>><?= biblioteca_h($rotulo) ?></option>
+            <?php endforeach; ?>
+        </select>
+    <?php else: ?>
+        <select name="categoria_id" class="w-full px-4 py-2 border border-gray-300 rounded-lg bg-white">
+            <option value="">Todas as categorias</option>
+            <?php foreach ($categorias as $categoria): ?>
+                <option value="<?= (int) $categoria['id'] ?>" <?= (int) ($filtros['categoria_id'] ?? 0) === (int) $categoria['id'] ? 'selected' : '' ?>><?= biblioteca_h($categoria['nome']) ?></option>
+            <?php endforeach; ?>
+        </select>
+    <?php endif; ?>
     <button class="btn-primary-custom rounded-lg px-4 py-2" type="submit">Filtrar</button>
 </form>
 <div class="bg-white rounded-xl shadow-lg overflow-x-auto">
@@ -34,7 +47,7 @@ include __DIR__ . '/_cabecalho.php';
                 <th class="px-4 py-3">Título</th>
                 <th class="px-4 py-3">Autores</th>
                 <th class="px-4 py-3">ISBN</th>
-                <th class="px-4 py-3">Categoria</th>
+                <th class="px-4 py-3"><?= !empty($usa_classificacao) ? 'Classificação' : 'Categoria' ?></th>
                 <th class="px-4 py-3">Exemplares</th>
             </tr>
         </thead>
@@ -49,7 +62,20 @@ include __DIR__ . '/_cabecalho.php';
                 </a></td>
                 <td class="px-4 py-3"><?= biblioteca_h($obra['autores']) ?></td>
                 <td class="px-4 py-3"><?= biblioteca_h($obra['isbn']) ?></td>
-                <td class="px-4 py-3"><?= biblioteca_h($obra['categoria_nome']) ?></td>
+                <td class="px-4 py-3"><?php if (!empty($usa_classificacao)):
+                    $rotulo = \App\Modulos\Biblioteca\Services\BibliotecaClassificacaoLista::rotulo($obra);
+                    if ($rotulo !== '' && (int) ($obra['classificacao_ativa'] ?? 1) !== 1) {
+                        $rotulo .= ' (inativa)';
+                    }
+                    if ($rotulo === '') {
+                        echo '—';
+                    } else {
+                        echo biblioteca_cor_bolinha((string) ($obra['classificacao_cor_hex'] ?? ''), (string) ($obra['classificacao_cor_nome'] ?? ''));
+                        echo ' ' . biblioteca_h($rotulo);
+                    }
+                else: ?>
+                    <?= biblioteca_h($obra['categoria_nome']) ?>
+                <?php endif; ?></td>
                 <td class="px-4 py-3"><?= (int) $obra['disponiveis'] ?>/<?= (int) $obra['exemplares'] ?></td>
             </tr>
         <?php endforeach; endif; ?>

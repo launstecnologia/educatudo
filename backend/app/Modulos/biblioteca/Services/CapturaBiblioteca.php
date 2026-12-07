@@ -11,7 +11,17 @@ final class CapturaBiblioteca
         'obra' => ['Cadastrar por foto ou ISBN', '/acervo/nova', 'biblioteca_acervo'],
         'exemplar' => ['Cadastrar exemplar', '/exemplares/novo', 'biblioteca_exemplares'],
         'emprestimo' => ['Novo empréstimo', '/emprestimos?novo=1', 'biblioteca_circulacao'],
+        'devolucao' => ['Devolução', '/devolucoes', 'biblioteca_devolucoes'],
+        'balcao' => ['Balcão', '/balcao', 'biblioteca_balcao'],
+        'inventario' => ['Inventário', '/inventario', 'biblioteca_inventario'],
     ];
+
+    public const CONTINUOS = ['exemplar', 'devolucao', 'balcao', 'inventario'];
+
+    public static function continuo(string $modo): bool
+    {
+        return in_array($modo, self::CONTINUOS, true);
+    }
 
     private static function chave(int $usuario, string $canal): string
     {
@@ -22,7 +32,20 @@ final class CapturaBiblioteca
     public static function abrir(int $usuario, string $modo = 'todos'): ?string
     {
         $canal = bin2hex(random_bytes(20));
-        return RedisCache::set(self::chave($usuario, $canal), $modo, 600) ? $canal : null;
+        $ttl = self::continuo($modo) ? 1800 : 600;
+
+        return RedisCache::set(self::chave($usuario, $canal), $modo, $ttl) ? $canal : null;
+    }
+
+    public static function encerrar(int $usuario, string $canal): void
+    {
+        if (!preg_match('/^[a-f0-9]{40}$/D', $canal)) {
+            return;
+        }
+        $chave = self::chave($usuario, $canal);
+        foreach (['', ':modo', ':fila', ':codigo', ':foto', ':ficha', ':codigo:entregue', ':foto:entregue', ':ficha:entregue'] as $sufixo) {
+            RedisCache::delete($chave . $sufixo);
+        }
     }
 
     public static function autorizado(int $usuario, string $canal, string $modo): bool
@@ -52,7 +75,7 @@ final class CapturaBiblioteca
         return $dados && self::autorizado($dados['usuario'], $dados['canal'], $dados['modo']) ? $dados : null;
     }
 
-    public static function enviar(int $usuario, string $canal, string $modo, string $codigo, ?array $foto): bool
+    public static function enviar(int $usuario, string $canal, string $modo, string $codigo, ?array $foto, string $tipo = ''): bool
     {
         if (!self::autorizado($usuario, $canal, $modo)) {
             return false;
@@ -60,7 +83,11 @@ final class CapturaBiblioteca
         if ($foto && $modo !== 'obra') {
             return false;
         }
+        $ficha = $tipo === 'ficha';
         $dados = ['modo' => $modo];
+        if ($ficha) {
+            $dados['tipo'] = 'ficha';
+        }
         if ($modo === 'obra' && $foto) {
             $tmp = $foto['tmp_name'] ?? '';
             if (!is_uploaded_file($tmp) || filesize($tmp) > 2097152 || (getimagesize($tmp)[2] ?? 0) !== IMAGETYPE_JPEG) {
@@ -75,11 +102,26 @@ final class CapturaBiblioteca
             $dados['codigo'] = $codigo;
         }
         $chave = self::chave($usuario, $canal);
+        if (self::continuo($modo) && isset($dados['codigo'])) {
+            $fila = json_decode((string) (RedisCache::get($chave . ':fila') ?: '[]'), true);
+            if (!is_array($fila)) {
+                $fila = [];
+            }
+            if (count($fila) >= 40) {
+                return false;
+            }
+            $fila[] = $dados['codigo'];
+            RedisCache::set($chave . ':fila', json_encode(array_values($fila), JSON_THROW_ON_ERROR), 1800);
+            RedisCache::set($chave, $modo, 1800);
+            RedisCache::set($chave . ':modo', $modo, 1800);
+
+            return true;
+        }
         RedisCache::gravarSeAusente($chave . ':modo', $modo, 600);
         if (RedisCache::get($chave . ':modo') !== $modo) {
             return false;
         }
-        $slot = $foto ? ':foto' : ':codigo';
+        $slot = $foto ? ($ficha ? ':ficha' : ':foto') : ':codigo';
         return RedisCache::gravarSeAusente($chave . $slot, json_encode($dados, JSON_THROW_ON_ERROR), 600);
     }
 
@@ -99,14 +141,32 @@ final class CapturaBiblioteca
         if ($modo !== $origem) {
             return ['erro' => 'Leitura destinada a outro formulário.'];
         }
-        foreach ([':codigo', ':foto'] as $slot) {
+        if (self::continuo($modo)) {
+            $fila = json_decode((string) (RedisCache::get($chave . ':fila') ?: '[]'), true);
+            if (!is_array($fila) || $fila === []) {
+                return [];
+            }
+            $codigo = (string) array_shift($fila);
+            RedisCache::set($chave . ':fila', json_encode(array_values($fila), JSON_THROW_ON_ERROR), 1800);
+
+            return ['modo' => $modo, 'codigo' => $codigo, 'fim' => false];
+        }
+        foreach ([':codigo', ':foto', ':ficha'] as $slot) {
             $item = RedisCache::get($chave . $slot);
             if (!$item || $item === 'recebido' || !RedisCache::gravarSeAusente($chave . $slot . ':entregue', '1', 600)) {
                 continue;
             }
             RedisCache::set($chave . $slot, 'recebido', 600);
             $dados = json_decode($item, true);
-            $dados['fim'] = $modo !== 'obra' || RedisCache::get($chave . ($slot === ':foto' ? ':codigo' : ':foto')) === 'recebido';
+            if (!is_array($dados)) {
+                continue;
+            }
+            if ($slot === ':ficha') {
+                $dados['fim'] = false;
+                $dados['tipo'] = 'ficha';
+            } else {
+                $dados['fim'] = $modo !== 'obra' || RedisCache::get($chave . ($slot === ':foto' ? ':codigo' : ':foto')) === 'recebido';
+            }
             if ($dados['fim']) {
                 RedisCache::delete($chave);
             }

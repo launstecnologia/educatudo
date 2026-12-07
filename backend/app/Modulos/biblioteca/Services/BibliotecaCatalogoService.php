@@ -41,7 +41,7 @@ class BibliotecaCatalogoService
 
         $categoriaId = (int) ($post['categoria_id'] ?? 0);
         $categoriaNova = trim((string) ($post['categoria_nome'] ?? ''));
-        if ($categoriaNova !== '') {
+        if (!$this->model->temClassificacao() && $categoriaNova !== '') {
             $categoriaId = $this->model->acharOuCriarCategoria($categoriaNova);
         }
         $editoraId = (int) ($post['editora_id'] ?? 0);
@@ -53,6 +53,27 @@ class BibliotecaCatalogoService
         $antes = $id ? $this->model->obterObra($id) : null;
         if ($id && $antes === null) {
             return ['ok' => false, 'erro' => 'Obra não encontrada.'];
+        }
+        if ($antes !== null && !$this->naBibliotecaAtiva($antes)) {
+            return ['ok' => false, 'erro' => 'Esta obra pertence a outra biblioteca.'];
+        }
+        $classificacaoId = null;
+        if ($this->model->temClassificacao()) {
+            $bibliotecaDaObra = (int) (BibliotecaContexto::id() ?? 0);
+            if (is_array($antes) && (int) ($antes['biblioteca_id'] ?? 0) > 0) {
+                $bibliotecaDaObra = (int) $antes['biblioteca_id'];
+            }
+            $atual = is_array($antes) ? (int) ($antes['classificacao_id'] ?? 0) : 0;
+            $classificacao = (new BibliotecaClassificacaoService($this->model))->aceitarNaObra(
+                (int) ($post['classificacao_id'] ?? 0),
+                $bibliotecaDaObra,
+                $atual > 0 ? $atual : null
+            );
+            if (!$classificacao['ok']) {
+                return ['ok' => false, 'erro' => (string) ($classificacao['erro'] ?? 'Classificação inválida.')];
+            }
+            $classificacaoId = $classificacao['id'];
+            $categoriaId = is_array($antes) ? (int) ($antes['categoria_id'] ?? 0) : 0;
         }
         $capaPath = $antes['capa'] ?? null;
         if ($capa !== null && (int) ($capa['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
@@ -80,11 +101,28 @@ class BibliotecaCatalogoService
             'localizacao_padrao' => $this->nulo($post['localizacao_padrao'] ?? ''),
             'observacoes' => $this->nulo($post['observacoes'] ?? ''),
         ];
+        if ($this->model->temClassificacao()) {
+            $dados['classificacao_id'] = $classificacaoId;
+        }
+        if ($this->model->temFicha()) {
+            $ficha = BibliotecaFichaCampos::normalizar($post);
+            if (!$ficha['ok']) {
+                return ['ok' => false, 'erro' => (string) ($ficha['erro'] ?? 'Revise CDD, CDU ou Cutter.')];
+            }
+            $dados += $ficha['campos'];
+        }
 
         if ($id) {
             $this->model->atualizarObra($id, $dados);
         } else {
+            $bibliotecaId = BibliotecaContexto::id();
+            if ($this->model->temEscopo() && ($bibliotecaId === null || $bibliotecaId <= 0)) {
+                return ['ok' => false, 'erro' => 'Selecione a biblioteca antes de cadastrar a obra.'];
+            }
             $dados['criado_por'] = $operadorId;
+            if ($bibliotecaId !== null && $bibliotecaId > 0) {
+                $dados['biblioteca_id'] = $bibliotecaId;
+            }
             $id = $this->model->inserirObra($dados);
         }
         $this->model->sincronizarAutores($id, $this->idsAutores((string) ($post['autores'] ?? '')));
@@ -99,6 +137,9 @@ class BibliotecaCatalogoService
         if ($obra === null) {
             return ['ok' => false, 'erro' => 'Obra não encontrada.'];
         }
+        if (!$this->naBibliotecaAtiva($obra)) {
+            return ['ok' => false, 'erro' => 'Esta obra pertence a outra biblioteca.'];
+        }
         if ($this->model->obraTemEmprestimoAtivo($id)) {
             return ['ok' => false, 'erro' => 'Há exemplar emprestado. Resolva a circulação antes de desativar a obra.'];
         }
@@ -108,65 +149,117 @@ class BibliotecaCatalogoService
         return ['ok' => true];
     }
 
+    public function sugestaoTombo(): string
+    {
+        if (!$this->model->temEscopo()) {
+            return '';
+        }
+        $bibliotecaId = (int) (BibliotecaContexto::id() ?? 0);
+        if ($bibliotecaId <= 0) {
+            return '';
+        }
+        $biblioteca = $this->model->obterBiblioteca($bibliotecaId);
+        if ($biblioteca === null) {
+            return '';
+        }
+
+        return BibliotecaTombo::montar((string) ($biblioteca['tombo_prefixo'] ?? ''), (int) ($biblioteca['tombo_proximo'] ?? 1));
+    }
+
     public function salvarExemplar(array $post, ?int $id, int $operadorId): array
     {
-        $obraId = (int) ($post['obra_id'] ?? 0);
-        $obra = $this->model->obterObra($obraId);
-        if ($obra === null || (int) $obra['ativo'] !== 1) {
-            return ['ok' => false, 'erro' => 'Escolha uma obra ativa.'];
+        $preparado = $this->prepararExemplar($post, $id);
+        if (empty($preparado['ok'])) {
+            return $preparado;
         }
-        $tombo = strtoupper(trim((string) ($post['tombo'] ?? '')));
-        if ($tombo === '') {
-            return ['ok' => false, 'erro' => 'Informe o tombo.'];
-        }
-        if ($this->model->tomboExiste($tombo, (int) $id)) {
-            return ['ok' => false, 'erro' => 'Já existe um exemplar com este tombo.'];
-        }
-        $barras = trim((string) ($post['codigo_barras'] ?? ''));
-        $condicao = (string) ($post['condicao'] ?? 'bom');
-        if (!in_array($condicao, ['novo', 'bom', 'regular', 'danificado'], true)) {
-            $condicao = 'bom';
-        }
-        $status = (string) ($post['status'] ?? 'disponivel');
-        $antes = $id ? $this->model->obterExemplar($id) : null;
-        if ($id && $antes === null) {
-            return ['ok' => false, 'erro' => 'Exemplar não encontrado.'];
-        }
-        if ($antes !== null) {
-            $erro = BibliotecaRegras::podeAlterarStatusManual((string) $antes['status'], $status);
-            if ($erro !== null) {
-                return ['ok' => false, 'erro' => $erro];
-            }
-            $status = $status;
-        } else {
-            $status = $status === 'danificado' || $status === 'perdido' ? $status : 'disponivel';
-        }
-        $dados = [
-            'obra_id' => $obraId,
-            'tombo' => $tombo,
-            'codigo_barras' => $barras !== '' ? $barras : null,
-            'localizacao' => $this->nulo($post['localizacao'] ?? ($obra['localizacao_padrao'] ?? '')),
-            'data_entrada' => $this->data($post['data_entrada'] ?? ''),
-            'origem' => $this->nulo($post['origem'] ?? ''),
-            'condicao' => $condicao,
-            'status' => $status,
-            'observacoes' => $this->nulo($post['observacoes'] ?? ''),
-        ];
-        try {
-            if ($id) {
-                $this->model->atualizarExemplar($id, $dados);
-            } else {
-                $id = $this->model->inserirExemplar($dados);
-            }
-        } catch (\Throwable $e) {
-            if (str_contains($e->getMessage(), '1062')) {
-                return ['ok' => false, 'erro' => 'Tombo ou código de barras já cadastrado.'];
-            }
-            throw $e;
-        }
-        $this->model->auditar('exemplar', $id, $antes ? 'atualizar' : 'criar', $operadorId, $antes ? ['tombo' => $antes['tombo'], 'status' => $antes['status']] : null, $dados);
 
-        return ['ok' => true, 'id' => $id];
+        return $this->transacao(function () use ($preparado, $id, $operadorId, $post) {
+            $obra = $preparado['obra'];
+            $antes = $preparado['antes'];
+            $bibliotecaId = (int) ($obra['biblioteca_id'] ?? 0);
+            $tombo = strtoupper(trim((string) ($post['tombo'] ?? '')));
+            if ($id === null && $this->model->temEscopo() && $bibliotecaId > 0) {
+                $this->model->travarObra((int) $obra['id']);
+                $alocado = $this->alocarTombo($bibliotecaId, $tombo, (string) ($post['tombo_sugerido'] ?? ''));
+                if (empty($alocado['ok'])) {
+                    throw new BibliotecaOperacaoException((string) $alocado['erro']);
+                }
+                $tombo = (string) $alocado['tombo'];
+            } elseif ($tombo === '') {
+                throw new BibliotecaOperacaoException('Informe o tombo.');
+            } elseif ($this->model->tomboExiste($tombo, (int) $id, $bibliotecaId > 0 ? $bibliotecaId : null)) {
+                throw new BibliotecaOperacaoException('Já existe um exemplar com este tombo nesta biblioteca.');
+            }
+            $barras = trim((string) ($post['codigo_barras'] ?? ''));
+            if ($barras === '' && $id === null) {
+                $barras = $tombo;
+            }
+            if ($barras !== '' && $this->model->codigoBarrasExiste($barras, (int) $id, $bibliotecaId > 0 ? $bibliotecaId : null)) {
+                throw new BibliotecaOperacaoException('Já existe um exemplar com este código de barras nesta biblioteca.');
+            }
+            $dados = $preparado['dados'];
+            $dados['tombo'] = $tombo;
+            $dados['codigo_barras'] = $barras !== '' ? $barras : null;
+            if ($id === null) {
+                $dados['numero_exemplar'] = BibliotecaTombo::proximoNumero($this->model->maiorNumeroExemplar((int) $obra['id']));
+                if ($bibliotecaId > 0) {
+                    $dados['biblioteca_id'] = $bibliotecaId;
+                }
+                $id = $this->model->inserirExemplar($dados);
+            } else {
+                $this->model->atualizarExemplar((int) $id, $dados);
+                if ($this->model->temEscopo() && $bibliotecaId > 0) {
+                    $this->avancarSequenciaSeMaior($bibliotecaId, $tombo);
+                }
+            }
+            $this->model->auditar('exemplar', (int) $id, $antes ? 'atualizar' : 'criar', $operadorId, $antes ? ['tombo' => $antes['tombo'], 'status' => $antes['status']] : null, $dados);
+
+            return ['ok' => true, 'id' => (int) $id, 'ids' => [(int) $id]];
+        });
+    }
+
+    public function salvarExemplaresLote(int $obraId, array $post, int $operadorId): array
+    {
+        $quantidade = (int) ($post['quantidade'] ?? 0);
+        if ($quantidade < 1 || $quantidade > 30) {
+            return ['ok' => false, 'erro' => 'Informe de 1 a 30 exemplares.'];
+        }
+        $post['obra_id'] = $obraId;
+        $preparado = $this->prepararExemplar($post, null);
+        if (empty($preparado['ok'])) {
+            return $preparado;
+        }
+
+        return $this->transacao(function () use ($preparado, $quantidade, $operadorId) {
+            $obra = $preparado['obra'];
+            $bibliotecaId = (int) ($obra['biblioteca_id'] ?? 0);
+            if (!$this->model->temEscopo() || $bibliotecaId <= 0) {
+                throw new BibliotecaOperacaoException('O lote usa o tombo automático da biblioteca. Atualize o banco antes.');
+            }
+            $this->model->travarObra((int) $obra['id']);
+            $numero = $this->model->maiorNumeroExemplar((int) $obra['id']);
+            $ids = [];
+            for ($i = 0; $i < $quantidade; $i++) {
+                $alocado = $this->alocarTombo($bibliotecaId, '', '');
+                if (empty($alocado['ok'])) {
+                    throw new BibliotecaOperacaoException((string) $alocado['erro']);
+                }
+                $numero = BibliotecaTombo::proximoNumero($numero);
+                $dados = $preparado['dados'];
+                $dados['tombo'] = (string) $alocado['tombo'];
+                $dados['codigo_barras'] = (string) $alocado['tombo'];
+                $dados['numero_exemplar'] = $numero;
+                $dados['biblioteca_id'] = $bibliotecaId;
+                $dados['status'] = 'disponivel';
+                $ids[] = $this->model->inserirExemplar($dados);
+            }
+            $this->model->auditar('obra', (int) $obra['id'], 'exemplares_lote', $operadorId, null, [
+                'quantidade' => $quantidade,
+                'ids' => $ids,
+            ]);
+
+            return ['ok' => true, 'id' => (int) $obra['id'], 'ids' => $ids];
+        });
     }
 
     public function baixarExemplar(int $id, string $motivo, int $operadorId): array
@@ -180,6 +273,9 @@ class BibliotecaCatalogoService
             $exemplar = $this->model->obterExemplar($id, true);
             if ($exemplar === null) {
                 throw new BibliotecaOperacaoException('Exemplar não encontrado.');
+            }
+            if (!$this->naBibliotecaAtiva($exemplar)) {
+                throw new BibliotecaOperacaoException('Este exemplar pertence a outra biblioteca.');
             }
             if (in_array($exemplar['status'], ['emprestado', 'reservado'], true) || $this->model->emprestimoAtivoDoExemplar($id, true) !== null) {
                 throw new BibliotecaOperacaoException('Resolva o empréstimo ou a reserva antes da baixa.');
@@ -272,6 +368,13 @@ class BibliotecaCatalogoService
         return ['ok' => true, 'caminho' => $chave];
     }
 
+    private function naBibliotecaAtiva(array $row): bool
+    {
+        $id = (int) ($row['biblioteca_id'] ?? 0);
+
+        return BibliotecaContexto::aceita($id > 0 ? $id : null);
+    }
+
     private function transacao(callable $fn): array
     {
         $db = $this->model->db();
@@ -293,7 +396,101 @@ class BibliotecaCatalogoService
             if ($db->inTransaction()) {
                 $db->rollback();
             }
+            if (str_contains($e->getMessage(), '1062')) {
+                return ['ok' => false, 'erro' => 'Tombo ou código de barras já cadastrado.'];
+            }
             throw $e;
+        }
+    }
+
+    /**
+     * @return array{ok: bool, erro?: string, obra?: array, antes?: ?array, dados?: array}
+     */
+    private function prepararExemplar(array $post, ?int $id): array
+    {
+        $obraId = (int) ($post['obra_id'] ?? 0);
+        $obra = $this->model->obterObra($obraId);
+        if ($obra === null || (int) $obra['ativo'] !== 1) {
+            return ['ok' => false, 'erro' => 'Escolha uma obra ativa.'];
+        }
+        if (!$this->naBibliotecaAtiva($obra)) {
+            return ['ok' => false, 'erro' => 'Esta obra pertence a outra biblioteca.'];
+        }
+        $condicao = (string) ($post['condicao'] ?? 'bom');
+        if (!in_array($condicao, ['novo', 'bom', 'regular', 'danificado'], true)) {
+            $condicao = 'bom';
+        }
+        $status = (string) ($post['status'] ?? 'disponivel');
+        $antes = $id ? $this->model->obterExemplar($id) : null;
+        if ($id && $antes === null) {
+            return ['ok' => false, 'erro' => 'Exemplar não encontrado.'];
+        }
+        if ($antes !== null && !$this->naBibliotecaAtiva($antes)) {
+            return ['ok' => false, 'erro' => 'Este exemplar pertence a outra biblioteca.'];
+        }
+        if ($antes !== null) {
+            $erro = BibliotecaRegras::podeAlterarStatusManual((string) $antes['status'], $status);
+            if ($erro !== null) {
+                return ['ok' => false, 'erro' => $erro];
+            }
+        } else {
+            $status = $status === 'danificado' || $status === 'perdido' ? $status : 'disponivel';
+        }
+
+        return [
+            'ok' => true,
+            'obra' => $obra,
+            'antes' => $antes,
+            'dados' => [
+                'obra_id' => $obraId,
+                'localizacao' => $this->nulo($post['localizacao'] ?? ($obra['localizacao_padrao'] ?? '')),
+                'data_entrada' => $this->data($post['data_entrada'] ?? ''),
+                'origem' => $this->nulo($post['origem'] ?? ''),
+                'condicao' => $condicao,
+                'status' => $status,
+                'observacoes' => $this->nulo($post['observacoes'] ?? ''),
+            ],
+        ];
+    }
+
+    /**
+     * @return array{ok: bool, tombo?: string, proximo?: int, erro?: string}
+     */
+    private function alocarTombo(int $bibliotecaId, string $pedido, string $sugerido): array
+    {
+        $biblioteca = $this->model->travarBiblioteca($bibliotecaId);
+        if ($biblioteca === null) {
+            return ['ok' => false, 'erro' => 'Biblioteca não encontrada.'];
+        }
+        $prefixo = (string) ($biblioteca['tombo_prefixo'] ?? '');
+        $cursor = (int) ($biblioteca['tombo_proximo'] ?? 1);
+        $reserva = BibliotecaTombo::reservar(
+            $pedido,
+            $sugerido,
+            $prefixo,
+            $cursor,
+            fn (string $tombo): bool => $this->model->tomboExiste($tombo, 0, $bibliotecaId)
+        );
+        if (empty($reserva['ok'])) {
+            return $reserva;
+        }
+        $this->model->definirProximoTombo($bibliotecaId, (int) $reserva['proximo']);
+
+        return $reserva;
+    }
+
+    private function avancarSequenciaSeMaior(int $bibliotecaId, string $tombo): void
+    {
+        $biblioteca = $this->model->travarBiblioteca($bibliotecaId);
+        if ($biblioteca === null) {
+            return;
+        }
+        $proximo = BibliotecaTombo::avancar(
+            (int) ($biblioteca['tombo_proximo'] ?? 1),
+            BibliotecaTombo::numeroDe($tombo, (string) ($biblioteca['tombo_prefixo'] ?? ''))
+        );
+        if ($proximo !== (int) ($biblioteca['tombo_proximo'] ?? 1)) {
+            $this->model->definirProximoTombo($bibliotecaId, $proximo);
         }
     }
 

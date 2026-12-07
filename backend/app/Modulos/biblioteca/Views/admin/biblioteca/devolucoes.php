@@ -7,7 +7,7 @@ $page_header_icon = 'fa-solid fa-rotate-left';
 include __DIR__ . '/_cabecalho.php';
 ?>
 <form method="get" class="bg-white rounded-xl shadow-sm p-4 mb-4 flex gap-3">
-    <input name="codigo" value="<?= biblioteca_h($codigo ?? '') ?>" placeholder="Tombo ou código de barras" class="flex-1 px-4 py-2 border border-gray-300 rounded-lg">
+    <input data-leitura name="codigo" value="<?= biblioteca_h($codigo ?? '') ?>" placeholder="Tombo ou código de barras" autofocus class="flex-1 px-4 py-2 border border-gray-300 rounded-lg">
     <button class="btn-primary-custom rounded-lg px-4" type="submit">Buscar</button>
 </form>
 <?php if (($codigo ?? '') !== '' && empty($emprestimo)): ?>
@@ -32,3 +32,4 @@ include __DIR__ . '/_cabecalho.php';
     <button class="btn-primary-custom px-5 py-2 rounded-lg" type="submit">Confirmar devolução</button>
 </form>
 <?php endif; ?>
+<?php $modoCaptura = 'devolucao'; require __DIR__ . '/_conexao.php'; ?>

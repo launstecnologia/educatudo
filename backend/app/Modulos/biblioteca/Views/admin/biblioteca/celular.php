@@ -22,7 +22,7 @@ section label[hidden]{display:none}
 <p>Atualize a página no computador e escaneie o novo QR Code.</p>
 <?php else: ?>
 <p>Confira cada foto e toque em Enviar. Os dados aparecem no computador.</p>
-<?php foreach ($modo === 'obra' ? ['codigo' => '1. Código de barras (ISBN)', 'foto' => '2. Capa do livro'] : ['codigo' => 'Etiqueta do exemplar'] as $tipo => $titulo): ?>
+<?php foreach ($modo === 'obra' ? ['codigo' => '1. Código de barras (ISBN)', 'foto' => '2. Capa do livro', 'ficha' => '3. Ficha catalográfica'] : ['codigo' => 'Etiqueta do exemplar'] as $tipo => $titulo): ?>
 <section data-tipo="<?= $tipo ?>">
     <strong><?= $titulo ?></strong>
     <label class="tirar">
@@ -35,14 +35,27 @@ section label[hidden]{display:none}
     <img hidden alt="Prévia da foto">
     <?php if ($tipo === 'codigo'): ?>
         <input type="text" aria-label="Código lido" placeholder="Código lido ou digitado" autocomplete="off" maxlength="128">
+    <?php elseif ($tipo === 'ficha'): ?>
+        <small>Fotografe a ficha catalográfica, no verso da folha de rosto.</small>
     <?php else: ?>
         <small>Envie apenas a capa. A IA vai identificar o livro.</small>
     <?php endif; ?>
-    <button type="button" class="enviar" disabled>Enviar <?= $tipo === 'codigo' ? 'código' : 'capa' ?></button>
+    <button type="button" class="enviar" disabled>Enviar <?= $tipo === 'codigo' ? 'código' : ($tipo === 'ficha' ? 'ficha' : 'capa') ?></button>
     <p role="status"></p>
 </section>
 <?php endforeach; ?>
 <script <?= \App\Core\CspPolitica::attrNonce() ?> defer src="<?= htmlspecialchars(URL) ?>/assets/zxing-browser/zxing-browser.min.js"></script>
-<script <?= \App\Core\CspPolitica::attrNonce() ?> defer src="<?= htmlspecialchars(URL) ?>/assets/biblioteca/celular.js?v=2"></script>
+<?php if (\App\Modulos\Biblioteca\Services\CapturaBiblioteca::continuo((string) $modo)): ?>
+<button type="button" id="encerrar-captura" class="mt-4 text-sm text-red-700">Encerrar</button>
+<script <?= \App\Core\CspPolitica::attrNonce() ?>>
+document.getElementById('encerrar-captura').onclick = async () => {
+    const dados = new FormData();
+    dados.set('acao', 'encerrar');
+    await fetch(location.pathname, {method:'POST', body:dados, credentials:'omit'});
+    document.body.insertAdjacentHTML('beforeend', '<p>Conexão encerrada.</p>');
+};
+</script>
+<?php endif; ?>
+<script <?= \App\Core\CspPolitica::attrNonce() ?> defer src="<?= htmlspecialchars(URL) ?>/assets/biblioteca/celular.js?v=4"></script>
 <?php endif; ?>
 </main></body></html>

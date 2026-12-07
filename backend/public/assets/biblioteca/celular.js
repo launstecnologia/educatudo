@@ -40,7 +40,7 @@ document.querySelectorAll('section[data-tipo]').forEach(secao => {
             enviar.disabled = false;
             aviso.textContent = 'Confira antes de enviar.';
         } catch {
-            aviso.textContent = codigo ? 'Não consegui ler. Fotografe o código na horizontal ou digite os números.' : 'Tente outra foto da capa.';
+            aviso.textContent = codigo ? 'Não consegui ler. Fotografe o código na horizontal ou digite os números.' : (secao.dataset.tipo === 'ficha' ? 'Tente outra foto da ficha.' : 'Tente outra foto da capa.');
         } finally {
             seletores.forEach(campo => { campo.disabled = false; });
             tirar.querySelector('span').textContent = 'Tirar outra foto';
@@ -51,13 +51,23 @@ document.querySelectorAll('section[data-tipo]').forEach(secao => {
     enviar.onclick = async () => {
         const dados = new FormData();
         if (codigo) dados.set('codigo', codigo.value.trim());
-        else dados.set('foto', foto, 'capa.jpg');
+        else {
+            dados.set('foto', foto, 'capa.jpg');
+            if (secao.dataset.tipo === 'ficha') dados.set('tipo', 'ficha');
+        }
         bloquear(true);
         aviso.textContent = 'Enviando…';
         try {
             const r = await fetch(location.pathname, {method:'POST', body:dados, credentials:'omit'});
             const json = await r.json();
             if (!json.ok) throw Error(json.erro);
+            if (json.continuo && codigo) {
+                aviso.textContent = 'Recebido. Pode ler o próximo.';
+                codigo.value = '';
+                bloquear(false);
+                enviar.textContent = 'Enviar';
+                return;
+            }
             aviso.textContent = 'Enviado. Acompanhe o processamento no computador.';
             enviar.textContent = 'Enviado ✓';
             seletores.forEach(campo => { campo.closest('label').hidden = true; });

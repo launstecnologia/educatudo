@@ -4,6 +4,8 @@ namespace App\Modulos\Biblioteca\Controllers;
 
 use App\Modulos\Biblioteca\Services\BibliotecaCatalogoService;
 use App\Modulos\Biblioteca\Services\BibliotecaCirculacaoService;
+use App\Modulos\Biblioteca\Services\BibliotecaContexto;
+use App\Modulos\Biblioteca\Services\BibliotecaEscopoService;
 use App\Modulos\Biblioteca\Services\BibliotecaGestaoService;
 
 trait BibliotecaAdminAjuda
@@ -37,6 +39,7 @@ trait BibliotecaAdminAjuda
 
             return false;
         }
+        (new BibliotecaEscopoService($this->catalogo()->model()))->ligarAdmin($this->auth->getUser() ?: []);
 
         return true;
     }
@@ -53,7 +56,23 @@ trait BibliotecaAdminAjuda
             'flash_message' => $flash['message'] ?? '',
             'flash_type' => $flash['type'] ?? 'info',
             'biblioteca_nav' => $pagina,
+            'biblioteca_escopo' => (new BibliotecaEscopoService($this->catalogo()->model()))->estado(),
         ];
+    }
+
+    protected function barrarOutraBiblioteca(?array $row, string $destino): bool
+    {
+        if ($row === null) {
+            return false;
+        }
+        $id = (int) ($row['biblioteca_id'] ?? 0);
+        if (BibliotecaContexto::aceita($id > 0 ? $id : null)) {
+            return false;
+        }
+        $this->setFlashMessage('Este registro pertence a outra biblioteca.', 'error');
+        $this->redirect($destino);
+
+        return true;
     }
 
     protected function csrfOk(): bool

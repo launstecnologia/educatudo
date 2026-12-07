@@ -3,7 +3,7 @@ require_once __DIR__ . '/_nav.php';
 $base = defined('URL') ? URL : '';
 $editando = !empty($exemplar['id']);
 $page_header_title = $editando ? 'Exemplar ' . $exemplar['tombo'] : 'Novo exemplar';
-$page_header_subtitle = 'O tombo identifica o volume físico nesta escola.';
+$page_header_subtitle = ($sugestao_tombo ?? '') !== '' ? 'O tombo é único nesta biblioteca. O sugerido pode ser alterado.' : 'O tombo identifica o volume físico.';
 $page_header_icon = 'fa-solid fa-barcode';
 include __DIR__ . '/_cabecalho.php';
 $action = $editando ? $base . '/admin/biblioteca/exemplares/' . (int) $exemplar['id'] . '/atualizar' : $base . '/admin/biblioteca/exemplares/salvar';
@@ -16,6 +16,18 @@ $manual = in_array($statusAtual, ['disponivel', 'danificado', 'perdido'], true) 
     <p class="text-xs uppercase tracking-wide text-gray-500">Tombo</p>
     <p class="text-4xl font-bold text-gray-900"><?= biblioteca_h($exemplar['tombo']) ?></p>
     <p class="text-gray-600 mt-1"><?= biblioteca_h($exemplar['obra_titulo'] ?? '') ?></p>
+    <?php if (!empty($exemplar['numero_exemplar'])): ?>
+        <p class="mt-2 text-sm text-gray-600">Exemplar EX:<?= (int) $exemplar['numero_exemplar'] ?></p>
+    <?php endif; ?>
+    <div class="mt-4 flex flex-wrap gap-2">
+        <a class="btn-primary-custom px-4 py-2 rounded-lg text-sm" href="<?= biblioteca_h($base . '/admin/biblioteca/etiquetas?exemplares=' . (int) $exemplar['id']) ?>">Imprimir etiqueta</a>
+        <form method="post" action="<?= biblioteca_h($base . '/admin/biblioteca/etiquetas/fila') ?>">
+            <input type="hidden" name="_token" value="<?= biblioteca_h($csrf_token) ?>">
+            <input type="hidden" name="exemplares[]" value="<?= (int) $exemplar['id'] ?>">
+            <input type="hidden" name="voltar" value="<?= biblioteca_h('/admin/biblioteca/exemplares/' . (int) $exemplar['id'] . '/editar') ?>">
+            <button class="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm" type="submit">Adicionar à fila de impressão</button>
+        </form>
+    </div>
 </div>
 <?php endif; ?>
 <form method="post" action="<?= biblioteca_h($action) ?>" class="bg-white rounded-xl shadow-lg p-6 w-full">
@@ -32,7 +44,13 @@ $manual = in_array($statusAtual, ['disponivel', 'danificado', 'perdido'], true) 
         </div>
         <div>
             <label class="block text-sm font-medium mb-1">Tombo</label>
-            <input name="tombo" required value="<?= biblioteca_h($exemplar['tombo'] ?? '') ?>" class="w-full px-4 py-2 border border-gray-300 rounded-lg">
+            <?php if (!$editando && ($sugestao_tombo ?? '') !== ''): ?>
+                <input type="hidden" name="tombo_sugerido" value="<?= biblioteca_h($sugestao_tombo) ?>">
+            <?php endif; ?>
+            <input name="tombo" <?= $editando || ($sugestao_tombo ?? '') === '' ? 'required' : '' ?> value="<?= biblioteca_h($exemplar['tombo'] ?? ($sugestao_tombo ?? '')) ?>" class="w-full px-4 py-2 border border-gray-300 rounded-lg">
+            <?php if (!$editando && ($sugestao_tombo ?? '') !== ''): ?>
+                <p class="mt-1 text-xs text-gray-500">Sugestão da sequência desta biblioteca. O código de barras, se vazio, fica igual ao tombo.</p>
+            <?php endif; ?>
         </div>
         <div>
             <label class="block text-sm font-medium mb-1">Código de barras</label>

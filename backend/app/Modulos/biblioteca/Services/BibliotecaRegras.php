@@ -122,8 +122,9 @@ class BibliotecaRegras
         return (int) $inicio->diff($fim)->days;
     }
 
-    public static function calcularMulta(bool $ativas, string $valorDia, int $dias): string
+    public static function calcularMulta(bool $ativas, string $valorDia, int $dias, int $carencia = 0, ?string $teto = null): string
     {
+        $dias = $dias - max(0, $carencia);
         if (!$ativas || $dias <= 0) {
             return '0.00';
         }
@@ -131,8 +132,66 @@ class BibliotecaRegras
         if ($centavos < 0) {
             $centavos = 0;
         }
+        $total = $centavos * $dias;
+        if ($teto !== null && trim($teto) !== '') {
+            $tetoCentavos = (int) round(((float) str_replace(',', '.', $teto)) * 100);
+            if ($tetoCentavos >= 0 && $total > $tetoCentavos) {
+                $total = $tetoCentavos;
+            }
+        }
 
-        return number_format(($centavos * $dias) / 100, 2, '.', '');
+        return number_format($total / 100, 2, '.', '');
+    }
+
+    public static function liberacaoVigente(?string $validaAte, string $hoje): bool
+    {
+        return $validaAte !== null && $validaAte !== '' && $hoje <= $validaAte;
+    }
+
+    public static function motivoBloqueio(bool $bloquearAtraso, bool $atrasado, bool $liberado, ?string $suspensoAte, string $hoje): ?string
+    {
+        if ($suspensoAte !== null && $suspensoAte !== '' && $hoje <= $suspensoAte) {
+            return 'Suspenso até ' . $suspensoAte . '.';
+        }
+        if ($bloquearAtraso && $atrasado && !$liberado) {
+            return 'Bloqueado por atraso.';
+        }
+
+        return null;
+    }
+
+    public static function fimSuspensao(string $hoje, int $diasAtraso, int $diasPorAtraso): ?string
+    {
+        $total = max(0, $diasAtraso) * max(0, $diasPorAtraso);
+        if ($total <= 0) {
+            return null;
+        }
+
+        return (new \DateTimeImmutable($hoje))->modify('+' . $total . ' days')->format('Y-m-d');
+    }
+
+    /**
+     * @return array{acao: string, erro: string}
+     */
+    public static function decidirBalcao(string $status, ?int $leitorId, ?int $emprestadoPara, ?int $reservaPara): array
+    {
+        if ($status === 'emprestado') {
+            return ['acao' => 'devolver', 'erro' => ''];
+        }
+        if ($leitorId === null || $leitorId <= 0) {
+            return ['acao' => '', 'erro' => 'Leia a carteirinha antes do exemplar.'];
+        }
+        if ($status === 'reservado' && $reservaPara !== null && $reservaPara !== $leitorId) {
+            return ['acao' => '', 'erro' => 'Este exemplar está reservado para outro leitor.'];
+        }
+        if ($status === 'reservado' && $reservaPara === $leitorId) {
+            return ['acao' => 'retirar', 'erro' => ''];
+        }
+        if ($status === 'disponivel') {
+            return ['acao' => 'sair', 'erro' => ''];
+        }
+
+        return ['acao' => '', 'erro' => 'Este exemplar não pode sair nem voltar agora.'];
     }
 
     public static function bloqueioExemplar(string $status, bool $danificadoEmpresta): ?string
