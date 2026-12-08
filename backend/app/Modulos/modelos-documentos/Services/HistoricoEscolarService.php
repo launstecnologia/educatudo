@@ -971,10 +971,10 @@ class HistoricoEscolarService
             }
         }
 
-        // Média dos períodos (1 por trimestre/bimestre) ANTES de media_final.
+        // Média dos períodos só no quadro anual (trimestre isolado não vira MA).
         // No boletim oficial EM 2020, media_final/media_3 são MT II/III — não a MA.
         $periodos = $this->mediasPorPeriodoDasNotas($porCodigo);
-        if (count($periodos) >= 2) {
+        if ($quadroAnual && count($periodos) >= 2) {
             return array_sum($periodos) / count($periodos);
         }
 
