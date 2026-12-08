@@ -135,4 +135,35 @@ class HistoricoFichaMaDoBoletimTest extends TestCase
         $this->assertSame(6.5, $p[2] ?? null);
         $this->assertEqualsWithDelta(7.0, (float) $media->invoke($svc, $notas, 6.5), 0.01);
     }
+
+    public function testHistoricoEFichaLeemMtDoBoletimOficialEm2020(): void
+    {
+        [$svc, $m] = $this->historicoNotaAnual();
+        // Ref 453: colunas AP/PT/TA/FAL/MT por trimestre — sem b1_media.
+        $historia = $m->invoke($svc, [
+            'b1_ap' => 7.5,
+            'b1_pt' => 7.5,
+            'b1_ta' => 7.5,
+            'b1_mt' => 7.5,
+            'b2_ap' => 6.5,
+            'b2_pt' => 6.0,
+            'b2_mt' => 6.5,
+            'media_final' => 6.5,
+        ], ['media_final', 'ma'], [], true);
+        $this->assertEqualsWithDelta(7.0, (float) $historia, 0.01, 'MA = média de b1_mt/b2_mt');
+
+        [$ficha, $periodos, $media] = $this->fichaHelpers();
+        $notas = [
+            'b1_ap' => 5.0,
+            'b1_mt' => 5.0,
+            'b2_ap' => 6.0,
+            'b2_mt' => 6.0,
+            'rec1' => 6.5,
+            'media_final' => 6.0,
+        ];
+        $p = $periodos->invoke($ficha, $notas);
+        $this->assertSame(5.0, $p[1] ?? null);
+        $this->assertSame(6.0, $p[2] ?? null);
+        $this->assertEqualsWithDelta(5.5, (float) $media->invoke($ficha, $notas, 6.0), 0.01);
+    }
 }

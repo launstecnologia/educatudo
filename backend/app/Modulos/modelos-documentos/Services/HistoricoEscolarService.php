@@ -970,26 +970,21 @@ class HistoricoEscolarService
         }
 
         // Média dos períodos (1 por trimestre/bimestre) ANTES de media_final.
-        // Não misturar peças do quadro (b1_pp/b1_pu) nem faltas — isso virava ~6,9 em vez de MA 7,0.
+        // Não misturar peças do quadro (b1_pp/b1_ap) nem faltas — isso virava ~6,9 em vez de MA 7,0.
         $periodos = $this->mediasPorPeriodoDasNotas($porCodigo);
         if (count($periodos) >= 2) {
             return array_sum($periodos) / count($periodos);
         }
 
-        // media_final só no quadro anual e só se não houver períodos reconhecidos.
         if ($quadroAnual) {
-            if (isset($porCodigo['media_final']) && $periodos === []) {
-                return $porCodigo['media_final'];
-            }
-            if (isset($lin['media_final']) && is_numeric($lin['media_final']) && $periodos === []) {
-                return $lin['media_final'];
-            }
+            // Colunas do grupo FINAL (ex.: codigo ma/media_3) antes de media_final (= MT no quadro).
+            $mtAliases = ['media_final', 'media_bim', 'media'];
             foreach ($finalCodes as $code) {
                 $cod = strtolower(trim((string) $code));
-                if ($this->codigoEhDePeriodo($cod) || $this->codigoEhDeRecuperacao($cod)) {
+                if ($cod === '' || $this->codigoEhDePeriodo($cod) || $this->codigoEhDeRecuperacao($cod)) {
                     continue;
                 }
-                if (in_array($cod, ['media_final', 'media_bim', 'media'], true) && $periodos !== []) {
+                if (in_array($cod, $mtAliases, true)) {
                     continue;
                 }
                 if (isset($porCodigo[$cod])) {
@@ -1001,6 +996,21 @@ class HistoricoEscolarService
             }
             if (count($periodos) === 1) {
                 return reset($periodos);
+            }
+            if (isset($porCodigo['media_final'])) {
+                return $porCodigo['media_final'];
+            }
+            if (isset($lin['media_final']) && is_numeric($lin['media_final'])) {
+                return $lin['media_final'];
+            }
+            foreach ($finalCodes as $code) {
+                $cod = strtolower(trim((string) $code));
+                if (!in_array($cod, $mtAliases, true)) {
+                    continue;
+                }
+                if (isset($porCodigo[$cod])) {
+                    return $porCodigo[$cod];
+                }
             }
         }
 
@@ -1034,8 +1044,8 @@ class HistoricoEscolarService
     }
 
     /**
-     * Uma média por período (1..4). Prefere bN_media/mtN; se faltar, usa bN_mu.
-     * Ignora peças (_pp/_pu), faltas e recuperação.
+     * Uma média por período (1..4). Prefere bN_mt/bN_media/mtN; se faltar, usa bN_mu.
+     * Ignora peças (_pp/_pu/_ap/_pt), faltas e recuperação.
      *
      * @param array<string,mixed> $porCodigo
      * @return array<int,float>
@@ -1075,15 +1085,16 @@ class HistoricoEscolarService
     {
         $cod = strtolower(trim($code));
         $mapa = [
-            't1' => 1, 'mt1' => 1, 'media_t1' => 1, 'b1' => 1, 'media_b1' => 1, 'b1_media' => 1, 'b1_mu' => 1,
-            't2' => 2, 'mt2' => 2, 'media_t2' => 2, 'b2' => 2, 'media_b2' => 2, 'b2_media' => 2, 'b2_mu' => 2,
-            't3' => 3, 'mt3' => 3, 'media_t3' => 3, 'b3' => 3, 'media_b3' => 3, 'b3_media' => 3, 'b3_mu' => 3,
-            't4' => 4, 'mt4' => 4, 'media_t4' => 4, 'b4' => 4, 'media_b4' => 4, 'b4_media' => 4, 'b4_mu' => 4,
+            't1' => 1, 'mt1' => 1, 'media_t1' => 1, 'b1' => 1, 'media_b1' => 1, 'b1_media' => 1, 'b1_mt' => 1, 'b1_mu' => 1,
+            't2' => 2, 'mt2' => 2, 'media_t2' => 2, 'b2' => 2, 'media_b2' => 2, 'b2_media' => 2, 'b2_mt' => 2, 'b2_mu' => 2,
+            't3' => 3, 'mt3' => 3, 'media_t3' => 3, 'b3' => 3, 'media_b3' => 3, 'b3_media' => 3, 'b3_mt' => 3, 'b3_mu' => 3,
+            't4' => 4, 'mt4' => 4, 'media_t4' => 4, 'b4' => 4, 'media_b4' => 4, 'b4_media' => 4, 'b4_mt' => 4, 'b4_mu' => 4,
         ];
         if (isset($mapa[$cod])) {
             return $mapa[$cod];
         }
-        if (preg_match('/^b([1-4])_(?:media|mu)$/', $cod, $m) === 1) {
+        // MT do período no boletim oficial EM (AP/PT/TA/FAL/MT) — não confundir com peças.
+        if (preg_match('/^b([1-4])_(?:media|mt|mu)$/', $cod, $m) === 1) {
             return (int) $m[1];
         }
         if (preg_match('/^(?:mt|media_t|media_b|t|s)[_\-]?([1-4])$/', $cod, $m) === 1) {
