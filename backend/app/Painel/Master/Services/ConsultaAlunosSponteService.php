@@ -13,6 +13,12 @@ class ConsultaAlunosSponteService
         'TurmaAtual' => 'Turma atual',
         'Sexo' => 'Sexo',
         'DataNascimento' => 'Nascimento',
+        'MatrizCurricularID' => 'ID da matriz',
+        'DisciplinasNome' => 'Disciplina',
+        'DisciplinasFilhasNome' => 'Disciplina filha',
+        'DisciplinaID' => 'ID da disciplina',
+        'Modulo' => 'Módulo',
+        'CH' => 'Carga horária',
     ];
 
     /**
@@ -29,6 +35,18 @@ class ConsultaAlunosSponteService
             ['nome' => 'Colégio Santa Maria Reserva do Paiva', 'codigo' => 413366],
             ['nome' => 'Colégio Santa Maria Ltda', 'codigo' => 413242],
         ];
+    }
+
+    public static function exemploDeBusca(string $operacao): string
+    {
+        if (preg_match('/^Get(Alunos|Responsav|Funcion|Clientes|CursosFuncionarios|ValoresProfessores)/', $operacao)) {
+            return 'Nome=Maria';
+        }
+        if (str_starts_with($operacao, 'GetMatrizCurricular')) {
+            return 'CursoID=';
+        }
+
+        return '';
     }
 
     public function parametrosValidos(string $parametros): bool
@@ -143,47 +161,28 @@ class ConsultaAlunosSponteService
         $total = 0;
         $colunas = [];
         foreach ($linhas as $no) {
-            $campos = [];
-            foreach ($no->childNodes as $filho) {
-                if (!$filho instanceof \DOMElement || $this->temElementoFilho($filho)) {
+            foreach ($this->linhasExibidas($no, [], '') as $campos) {
+                $util = false;
+                foreach ($campos as $valor) {
+                    if ($valor !== '0') {
+                        $util = true;
+                        break;
+                    }
+                }
+                if (!$util) {
                     continue;
                 }
-                $nome = $filho->localName;
-                if ($nome === 'RetornoOperacao') {
+                $total++;
+                if (count($alunos) >= $quantidade) {
                     continue;
                 }
-                if ($this->sensivel($nome)) {
-                    continue;
+                foreach (array_keys($campos) as $nome) {
+                    if (!in_array($nome, $colunas, true)) {
+                        $colunas[] = $nome;
+                    }
                 }
-                $texto = trim($filho->textContent);
-                if ($texto === '') {
-                    continue;
-                }
-                if (strlen($texto) > 300) {
-                    $texto = substr($texto, 0, 300) . '…';
-                }
-                $campos[$nome] = $texto;
+                $alunos[] = $campos;
             }
-            $util = false;
-            foreach ($campos as $valor) {
-                if ($valor !== '0') {
-                    $util = true;
-                    break;
-                }
-            }
-            if (!$util) {
-                continue;
-            }
-            $total++;
-            if (count($alunos) >= $quantidade) {
-                continue;
-            }
-            foreach (array_keys($campos) as $nome) {
-                if (!in_array($nome, $colunas, true)) {
-                    $colunas[] = $nome;
-                }
-            }
-            $alunos[] = $campos;
         }
 
         if ($total > 0) {
@@ -209,6 +208,87 @@ class ConsultaAlunosSponteService
     private function falha(string $mensagem): array
     {
         return ['ok' => false, 'mensagem' => $mensagem, 'alunos' => [], 'colunas' => []];
+    }
+
+    /**
+     * @param array<string, string> $heranca
+     * @return list<array<string, string>>
+     */
+    private function linhasExibidas(\DOMElement $registro, array $heranca, string $prefixo): array
+    {
+        $campos = $heranca;
+        foreach ($this->folhas($registro) as $nome => $valor) {
+            $chave = array_key_exists($nome, $campos)
+                ? ($prefixo !== '' ? $prefixo : $registro->localName) . $nome
+                : $nome;
+            if (array_key_exists($chave, $campos)) {
+                continue;
+            }
+            $campos[$chave] = $valor;
+        }
+        $linhas = [];
+        foreach ($this->listasInternas($registro) as $nomeLista => $itens) {
+            foreach ($itens as $item) {
+                foreach ($this->linhasExibidas($item, $campos, $nomeLista) as $linha) {
+                    $linhas[] = $linha;
+                }
+            }
+        }
+
+        return $linhas !== [] ? $linhas : [$campos];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function folhas(\DOMElement $registro): array
+    {
+        $campos = [];
+        foreach ($registro->childNodes as $filho) {
+            if (!$filho instanceof \DOMElement || $this->temElementoFilho($filho)) {
+                continue;
+            }
+            $nome = $filho->localName;
+            if ($nome === 'RetornoOperacao' || $this->sensivel($nome)) {
+                continue;
+            }
+            $texto = trim($filho->textContent);
+            if ($texto === '') {
+                continue;
+            }
+            if (strlen($texto) > 300) {
+                $texto = substr($texto, 0, 300) . '…';
+            }
+            $campos[$nome] = $texto;
+        }
+
+        return $campos;
+    }
+
+    /**
+     * @return array<string, list<\DOMElement>>
+     */
+    private function listasInternas(\DOMElement $registro): array
+    {
+        $listas = [];
+        foreach ($registro->childNodes as $filho) {
+            if (!$filho instanceof \DOMElement || !$this->temElementoFilho($filho)) {
+                continue;
+            }
+            $grupos = [];
+            foreach ($filho->childNodes as $neto) {
+                if ($neto instanceof \DOMElement) {
+                    $grupos[$neto->localName][] = $neto;
+                }
+            }
+            foreach ($grupos as $itens) {
+                if ($itens !== [] && $this->ehRegistro($itens[0])) {
+                    $listas[$filho->localName] = $itens;
+                }
+            }
+        }
+
+        return $listas;
     }
 
     private function sensivel(string $nome): bool

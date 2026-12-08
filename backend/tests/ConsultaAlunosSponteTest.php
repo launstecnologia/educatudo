@@ -202,6 +202,85 @@ XML;
         $this->assertSame(['param[sParametrosBusca]'], $visiveis['GetAlunos']);
     }
 
+    public function testMatrizViraUmaLinhaPorDisciplina(): void
+    {
+        $xml = <<<'XML'
+<?xml version="1.0" encoding="utf-8"?>
+<ArrayOfWsMatriz xmlns="http://api.sponteeducacional.net.br/">
+  <wsMatrizCurricular>
+    <RetornoOperacao>01 - Operação Realizada com Sucesso.</RetornoOperacao>
+    <MatrizCurricularID>10</MatrizCurricularID>
+    <Nome>1ª Série</Nome>
+    <Disciplinas>
+      <Disciplinas>
+        <DisciplinaID>1</DisciplinaID>
+        <Nome>Arte</Nome>
+        <Modulo>1</Modulo>
+        <CH>0040:00</CH>
+      </Disciplinas>
+      <Disciplinas>
+        <DisciplinaID>2</DisciplinaID>
+        <Nome>Matemática</Nome>
+        <Modulo>1</Modulo>
+        <CH>0160:00</CH>
+      </Disciplinas>
+    </Disciplinas>
+  </wsMatrizCurricular>
+</ArrayOfWsMatriz>
+XML;
+        $resultado = (new ConsultaAlunosSponteService())->interpretar($xml, 5);
+
+        $this->assertTrue($resultado['ok']);
+        $this->assertCount(2, $resultado['alunos']);
+        $this->assertSame('1ª Série', $resultado['alunos'][0]['Nome']);
+        $this->assertSame('Arte', $resultado['alunos'][0]['DisciplinasNome']);
+        $this->assertSame('0040:00', $resultado['alunos'][0]['CH']);
+        $this->assertSame('Matemática', $resultado['alunos'][1]['DisciplinasNome']);
+        $this->assertSame('2 registros encontrados.', $resultado['mensagem']);
+    }
+
+    public function testDisciplinaFilhaNaoApagaADisciplinaPai(): void
+    {
+        $xml = <<<'XML'
+<?xml version="1.0" encoding="utf-8"?>
+<ArrayOfWsMatriz xmlns="http://api.sponteeducacional.net.br/">
+  <wsMatrizCurricular>
+    <MatrizCurricularID>10</MatrizCurricularID>
+    <Nome>9º Ano</Nome>
+    <Disciplinas>
+      <Disciplinas>
+        <DisciplinaID>3</DisciplinaID>
+        <Nome>Ciências</Nome>
+        <Modulo>1</Modulo>
+        <CH>0080:00</CH>
+        <DisciplinasFilhas>
+          <Disciplinas>
+            <DisciplinaID>4</DisciplinaID>
+            <Nome>Química</Nome>
+            <Modulo>1</Modulo>
+            <CH>0040:00</CH>
+          </Disciplinas>
+        </DisciplinasFilhas>
+      </Disciplinas>
+    </Disciplinas>
+  </wsMatrizCurricular>
+</ArrayOfWsMatriz>
+XML;
+        $resultado = (new ConsultaAlunosSponteService())->interpretar($xml, 5);
+
+        $this->assertCount(1, $resultado['alunos']);
+        $this->assertSame('Ciências', $resultado['alunos'][0]['DisciplinasNome']);
+        $this->assertSame('Química', $resultado['alunos'][0]['DisciplinasFilhasNome']);
+    }
+
+    public function testMatrizNaoSugereBuscaPorNome(): void
+    {
+        $campo = $this->campoDeBusca($this->htmlDaPrevia('GetMatrizCurricular'), 'GetMatrizCurricular');
+
+        $this->assertSame('', $campo['value']);
+        $this->assertSame('CursoID=', $campo['placeholder']);
+    }
+
     public function testGetBoletimMostraSoOsCamposDessaChamada(): void
     {
         $visiveis = $this->blocosVisiveis($this->htmlDaPrevia('GetBoletim'));
@@ -261,5 +340,32 @@ XML;
         }
 
         return $visiveis;
+    }
+
+    /**
+     * @return array{value:string,placeholder:string}
+     */
+    private function campoDeBusca(string $html, string $operacao): array
+    {
+        $dom = new DOMDocument();
+        $anterior = libxml_use_internal_errors(true);
+        $dom->loadHTML('<!DOCTYPE html><meta charset="utf-8">' . $html);
+        libxml_clear_errors();
+        libxml_use_internal_errors($anterior);
+        foreach ($dom->getElementsByTagName('div') as $bloco) {
+            if ($bloco->getAttribute('data-sponte-op') !== $operacao) {
+                continue;
+            }
+            foreach ($bloco->getElementsByTagName('input') as $campo) {
+                if ($campo->getAttribute('name') === 'param[sParametrosBusca]') {
+                    return [
+                        'value' => $campo->getAttribute('value'),
+                        'placeholder' => $campo->getAttribute('placeholder'),
+                    ];
+                }
+            }
+        }
+
+        return ['value' => '', 'placeholder' => ''];
     }
 }

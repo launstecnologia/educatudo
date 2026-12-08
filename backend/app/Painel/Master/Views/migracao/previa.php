@@ -54,12 +54,15 @@ $quantidade = (int) ($quantidade ?? 5);
                     <?php $chamadaAtiva = $operacao === $nome; ?>
                     <div class="flex flex-wrap items-end gap-4" data-sponte-op="<?= $esc($nome) ?>" style="display:<?= $chamadaAtiva ? 'flex' : 'none' ?>">
                         <?php foreach ($params as $param):
+                            $exemplo = $param === 'sParametrosBusca'
+                                ? \App\Painel\Master\Services\ConsultaAlunosSponteService::exemploDeBusca($nome)
+                                : '';
                             $valor = $jaConsultou
                                 ? (string) ($parametrosEnviados[$param] ?? '')
-                                : ($param === 'sParametrosBusca' ? 'Nome=Maria' : '');
+                                : ($exemplo !== '' && !str_ends_with($exemplo, '=') ? $exemplo : '');
                         ?>
                             <label class="text-sm text-slate-700"><?= $esc($param) ?>
-                                <input class="mt-1 block rounded-lg border border-slate-300 px-3 py-2" type="text" name="param[<?= $esc($param) ?>]" value="<?= $esc($valor) ?>" <?= $param === 'sParametrosBusca' ? 'placeholder="Nome=Maria"' : '' ?><?= $chamadaAtiva ? '' : ' disabled' ?>>
+                                <input class="mt-1 block rounded-lg border border-slate-300 px-3 py-2" type="text" name="param[<?= $esc($param) ?>]" value="<?= $esc($valor) ?>" <?= $exemplo !== '' ? 'placeholder="' . $esc($exemplo) . '"' : '' ?><?= $chamadaAtiva ? '' : ' disabled' ?>>
                             </label>
                         <?php endforeach; ?>
                     </div>
