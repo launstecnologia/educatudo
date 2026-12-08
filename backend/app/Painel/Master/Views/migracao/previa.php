@@ -1,37 +1,96 @@
 <?php
 $esc = static fn($valor) => htmlspecialchars(is_scalar($valor) ? (string) $valor : '', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+$alunos = $alunos ?? null;
+$erroAlunos = (string) ($erro_alunos ?? '');
+$resumoAlunos = (string) ($resumo_alunos ?? '');
+$parametros = (string) ($parametros ?? 'Nome=Maria');
+$codigo = (int) ($codigo ?? 0);
+$unidades = $unidades ?? [];
+$colunas = $colunas ?? [];
 ?>
-<section class="w-full space-y-4 rounded-lg border bg-white p-6">
-    <h1 class="text-xl font-semibold">Prévia dos dados Sponte BI</h1>
-    <p>Consulte até 25 registros por página. A chave é usada somente nesta consulta. A data filtra a extração na origem. A base BI tem defasagem de um dia.</p>
-    <form method="post" action="<?= URL ?>/master/migracao-dados" class="flex flex-wrap items-end gap-4">
-        <input type="hidden" name="_token" value="<?= $esc($csrf_token) ?>">
-        <label>Chave BI <input class="block rounded border p-2" type="password" name="chave" autocomplete="off" required></label>
-        <label>Código da unidade Sponte <input class="block rounded border p-2" type="number" name="unidade" min="1" required value="<?= $esc($_POST['unidade'] ?? '') ?>"></label>
-        <label>Recurso <select class="block rounded border p-2" name="recurso">
-            <?php foreach ($recursos as $nome): ?>
-                <option <?= $nome === ($_POST['recurso'] ?? 'notas') ? 'selected' : '' ?>><?= $esc($nome) ?></option>
-            <?php endforeach; ?>
-        </select></label>
-        <label>Data de extração <input class="block rounded border p-2" type="date" name="data" required value="<?= $esc($_POST['data'] ?? '') ?>"></label>
-        <label>Página <input class="block w-24 rounded border p-2" type="number" min="1" name="pagina" required value="<?= $esc($_POST['pagina'] ?? 1) ?>"></label>
-        <button class="rounded bg-blue-700 px-4 py-2 text-white">Consultar</button>
-    </form>
-    <?php if ($erro !== ''): ?><p role="alert"><?= $esc($erro) ?></p><?php endif; ?>
-    <?php if ($resultado !== null): ?>
-        <p>Página <?= $esc($resultado['currentPage'] ?? '') ?> de <?= $esc($resultado['totalPages'] ?? '') ?> · <?= $esc($resultado['totalCount'] ?? '') ?> registros na consulta</p>
-        <?php if (!$resultado['items']): ?><p>Nenhum registro para os filtros selecionados.</p>
-        <?php else:
-            $colunas = array_keys($resultado['items'][0]); ?>
-            <div class="overflow-x-auto"><table class="text-sm"><thead><tr>
-                <?php foreach ($colunas as $campo): ?><th class="p-2 text-left"><?= $esc($campo) ?></th><?php endforeach; ?>
-            </tr></thead><tbody>
-                <?php foreach ($resultado['items'] as $linha): ?><tr class="border-t">
-                    <?php foreach ($colunas as $campo):
-                        $valor = $linha[$campo] ?? null;
-                    ?><td class="whitespace-nowrap p-2"><?= $esc(is_bool($valor) ? ($valor ? 'Sim' : 'Não') : ($valor ?? '—')) ?></td><?php endforeach; ?>
-                </tr><?php endforeach; ?>
-            </tbody></table></div>
+<div class="space-y-6">
+    <section class="w-full rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+        <h2 class="text-lg font-semibold text-slate-900">Alunos na Sponte</h2>
+        <p class="mt-1 text-sm text-slate-600">Consulta <span class="font-medium">GetAlunos2</span> da unidade escolhida. O token vale só para esta consulta e não fica gravado. Senha do portal, CPF, e-mail e telefone não aparecem na lista.</p>
+        <form method="post" action="<?= URL ?>/master/migracao-dados" class="mt-4 flex flex-wrap items-end gap-4">
+            <input type="hidden" name="_token" value="<?= $esc($csrf_token) ?>">
+            <input type="hidden" name="consulta" value="alunos">
+            <label class="text-sm text-slate-700">Unidade
+                <select class="mt-1 block min-w-64 rounded-lg border border-slate-300 bg-white px-3 py-2" name="codigo" required>
+                    <option value="">Selecione</option>
+                    <?php foreach ($unidades as $unidade): ?>
+                        <option value="<?= $esc($unidade['codigo']) ?>" <?= $codigo === (int) $unidade['codigo'] ? 'selected' : '' ?>><?= $esc($unidade['nome']) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </label>
+            <label class="text-sm text-slate-700">Token
+                <input class="mt-1 block rounded-lg border border-slate-300 px-3 py-2" type="password" name="token" autocomplete="off" required>
+            </label>
+            <label class="text-sm text-slate-700">Filtro
+                <input class="mt-1 block rounded-lg border border-slate-300 px-3 py-2" type="text" name="parametros" required value="<?= $esc($parametros) ?>">
+            </label>
+            <button class="rounded-lg bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800">Consultar alunos</button>
+        </form>
+        <?php if ($erroAlunos !== ''): ?><p class="mt-4 text-sm text-red-700" role="alert"><?= $esc($erroAlunos) ?></p><?php endif; ?>
+        <?php if ($alunos !== null): ?>
+            <?php if ($resumoAlunos !== ''): ?><p class="mt-4 text-sm text-slate-700"><?= $esc($resumoAlunos) ?></p><?php endif; ?>
+            <?php if ($alunos === []): ?>
+                <?php if ($resumoAlunos === '' && $erroAlunos === ''): ?><p class="mt-2 text-sm text-slate-600">Nenhum aluno para esse filtro.</p><?php endif; ?>
+            <?php else: ?>
+                <div class="mt-3 max-h-[32rem] overflow-auto rounded-lg border border-slate-200">
+                    <table class="min-w-full text-sm">
+                        <thead class="sticky top-0 bg-slate-50 text-left text-slate-600">
+                            <tr>
+                                <?php foreach ($colunas as $rotulo): ?><th class="px-3 py-2 font-medium"><?= $esc($rotulo) ?></th><?php endforeach; ?>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach ($alunos as $linha): ?><tr class="border-t border-slate-100">
+                                <?php foreach (array_keys($colunas) as $campo):
+                                    $texto = (string) ($linha[$campo] ?? '');
+                                ?>
+                                    <td class="whitespace-nowrap px-3 py-2"><?= $texto !== '' ? $esc($texto) : '—' ?></td>
+                                <?php endforeach; ?>
+                            </tr><?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            <?php endif; ?>
         <?php endif; ?>
-    <?php endif; ?>
-</section>
+    </section>
+
+    <section class="w-full rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+        <h2 class="text-lg font-semibold text-slate-900">Prévia dos dados Sponte BI</h2>
+        <p class="mt-1 text-sm text-slate-600">Consulte até 25 registros por página. A chave é usada somente nesta consulta. A data filtra a extração na origem. A base BI tem defasagem de um dia.</p>
+        <form method="post" action="<?= URL ?>/master/migracao-dados" class="mt-4 flex flex-wrap items-end gap-4">
+            <input type="hidden" name="_token" value="<?= $esc($csrf_token) ?>">
+            <label class="text-sm text-slate-700">Chave BI <input class="mt-1 block rounded-lg border border-slate-300 px-3 py-2" type="password" name="chave" autocomplete="off" required></label>
+            <label class="text-sm text-slate-700">Código da unidade Sponte <input class="mt-1 block rounded-lg border border-slate-300 px-3 py-2" type="number" name="unidade" min="1" required value="<?= $esc($_POST['unidade'] ?? '') ?>"></label>
+            <label class="text-sm text-slate-700">Recurso <select class="mt-1 block rounded-lg border border-slate-300 bg-white px-3 py-2" name="recurso">
+                <?php foreach ($recursos as $nome): ?>
+                    <option <?= $nome === ($_POST['recurso'] ?? 'notas') ? 'selected' : '' ?>><?= $esc($nome) ?></option>
+                <?php endforeach; ?>
+            </select></label>
+            <label class="text-sm text-slate-700">Data de extração <input class="mt-1 block rounded-lg border border-slate-300 px-3 py-2" type="date" name="data" required value="<?= $esc($_POST['data'] ?? '') ?>"></label>
+            <label class="text-sm text-slate-700">Página <input class="mt-1 block w-24 rounded-lg border border-slate-300 px-3 py-2" type="number" min="1" name="pagina" required value="<?= $esc($_POST['pagina'] ?? 1) ?>"></label>
+            <button class="rounded-lg bg-slate-800 px-4 py-2 text-sm font-medium text-white hover:bg-slate-900">Consultar</button>
+        </form>
+        <?php if ($erro !== ''): ?><p class="mt-4 text-sm text-red-700" role="alert"><?= $esc($erro) ?></p><?php endif; ?>
+        <?php if ($resultado !== null): ?>
+            <p class="mt-4 text-sm text-slate-700">Página <?= $esc($resultado['currentPage'] ?? '') ?> de <?= $esc($resultado['totalPages'] ?? '') ?> · <?= $esc($resultado['totalCount'] ?? '') ?> registros na consulta</p>
+            <?php if (!$resultado['items']): ?><p class="mt-2 text-sm text-slate-600">Nenhum registro para os filtros selecionados.</p>
+            <?php else:
+                $colunasBi = array_keys($resultado['items'][0]); ?>
+                <div class="mt-3 overflow-x-auto rounded-lg border border-slate-200"><table class="min-w-full text-sm"><thead class="bg-slate-50"><tr>
+                    <?php foreach ($colunasBi as $campo): ?><th class="px-3 py-2 text-left font-medium text-slate-600"><?= $esc($campo) ?></th><?php endforeach; ?>
+                </tr></thead><tbody>
+                    <?php foreach ($resultado['items'] as $linha): ?><tr class="border-t border-slate-100">
+                        <?php foreach ($colunasBi as $campo):
+                            $valor = $linha[$campo] ?? null;
+                        ?><td class="whitespace-nowrap px-3 py-2"><?= $esc(is_bool($valor) ? ($valor ? 'Sim' : 'Não') : ($valor ?? '—')) ?></td><?php endforeach; ?>
+                    </tr><?php endforeach; ?>
+                </tbody></table></div>
+            <?php endif; ?>
+        <?php endif; ?>
+    </section>
+</div>

@@ -3,6 +3,7 @@
 namespace App\Painel\Master\Controllers;
 
 use App\Core\BaseController;
+use App\Painel\Master\Services\ConsultaAlunosSponteService;
 
 class PreviaSponteController extends BaseController
 {
@@ -18,16 +19,41 @@ class PreviaSponteController extends BaseController
 
     public function index(): void
     {
-        $this->mostrar();
+        $this->exibir();
     }
 
     public function consultar(): void
     {
         if (!is_string($_POST['_token'] ?? null) || !$this->verifyCsrfToken($_POST['_token'])) {
             http_response_code(403);
-            $this->mostrar('Sessão expirada. Reenvie a consulta.');
+            $this->exibir(['erro' => 'Sessão expirada. Reenvie a consulta.']);
             return;
         }
+        if (($_POST['consulta'] ?? '') === 'alunos') {
+            $this->consultarAlunos();
+            return;
+        }
+        $this->consultarBi();
+    }
+
+    private function consultarAlunos(): void
+    {
+        $servico = new ConsultaAlunosSponteService();
+        $codigo = filter_input(INPUT_POST, 'codigo', FILTER_VALIDATE_INT);
+        $token = $_POST['token'] ?? '';
+        $parametros = trim((string) ($_POST['parametros'] ?? ''));
+        $resultado = $servico->buscar(is_int($codigo) ? $codigo : 0, is_string($token) ? $token : '', $parametros);
+        $this->exibir([
+            'erro_alunos' => $resultado['ok'] ? '' : $resultado['mensagem'],
+            'alunos' => $resultado['alunos'],
+            'resumo_alunos' => $resultado['ok'] ? $resultado['mensagem'] : '',
+            'parametros' => $parametros !== '' ? $parametros : 'Nome=Maria',
+            'codigo' => is_int($codigo) ? $codigo : 0,
+        ]);
+    }
+
+    private function consultarBi(): void
+    {
         $chave = $_POST['chave'] ?? '';
         $unidade = filter_input(INPUT_POST, 'unidade', FILTER_VALIDATE_INT);
         $pagina = filter_input(INPUT_POST, 'pagina', FILTER_VALIDATE_INT);
@@ -37,7 +63,7 @@ class PreviaSponteController extends BaseController
         if (!is_string($chave) || !preg_match('/^[!-~]{1,1024}$/D', $chave)
             || $unidade < 1 || $pagina < 1 || !$dia || $dia->format('Y-m-d') !== $data
             || !in_array($recurso, $this->recursos(), true)) {
-            $this->mostrar('Confira a chave, a unidade, o recurso, a data e a página.');
+            $this->exibir(['erro' => 'Confira a chave, a unidade, o recurso, a data e a página.']);
             return;
         }
         $consulta = http_build_query(['CodCliSponte' => $unidade, 'PageNumber' => $pagina,
@@ -49,12 +75,12 @@ class PreviaSponteController extends BaseController
         $status = curl_getinfo($http, CURLINFO_RESPONSE_CODE);
         $resultado = is_string($corpo) ? json_decode($corpo, true) : null;
         if ($status !== 200 || !is_array($resultado['items'] ?? null)) {
-            $this->mostrar(match ($status) {
+            $this->exibir(['erro' => match ($status) {
                 401, 403 => 'A Sponte recusou o acesso. Confira a chave BI e a autorização da unidade.',
                 429 => 'Limite de consultas atingido. Aguarde antes de tentar novamente.',
                 400 => 'A Sponte recusou os filtros da consulta.',
                 default => 'Não foi possível obter uma página válida da Sponte.'
-            });
+            }]);
             return;
         }
         $campos = array_flip([
@@ -68,12 +94,12 @@ class PreviaSponteController extends BaseController
         ]);
         foreach ($resultado['items'] as $indice => $linha) {
             if (!is_array($linha) || (string) ($linha['codCliSponte'] ?? '') !== (string) $unidade) {
-                $this->mostrar('A resposta não confirmou a unidade solicitada.');
+                $this->exibir(['erro' => 'A resposta não confirmou a unidade solicitada.']);
                 return;
             }
             $resultado['items'][$indice] = array_intersect_key($linha, $campos);
         }
-        $this->mostrar('', $resultado);
+        $this->exibir(['resultado' => $resultado]);
     }
 
     private function recursos(): array
@@ -82,12 +108,24 @@ class PreviaSponteController extends BaseController
         return array_map('basename', array_keys($contrato['paths']));
     }
 
-    private function mostrar(string $erro = '', ?array $resultado = null): void
+    private function exibir(array $dados = []): void
     {
-        $this->viewWithLayout('master', 'master/migracao/previa', [
-            'title' => 'Migração de dados', 'page_title' => 'Migração de dados',
-            'current_page' => 'migracao-dados', 'csrf_token' => $this->generateCsrfToken(),
-            'recursos' => $this->recursos(), 'erro' => $erro, 'resultado' => $resultado,
-        ]);
+        $servico = new ConsultaAlunosSponteService();
+        $this->viewWithLayout('master', 'master/migracao/previa', array_merge([
+            'title' => 'Migração de dados',
+            'page_title' => 'Migração de dados',
+            'current_page' => 'migracao-dados',
+            'csrf_token' => $this->generateCsrfToken(),
+            'recursos' => $this->recursos(),
+            'erro' => '',
+            'resultado' => null,
+            'erro_alunos' => '',
+            'alunos' => null,
+            'resumo_alunos' => '',
+            'parametros' => 'Nome=Maria',
+            'codigo' => 0,
+            'unidades' => $servico->unidades(),
+            'colunas' => ConsultaAlunosSponteService::COLUNAS,
+        ], $dados));
     }
 }
