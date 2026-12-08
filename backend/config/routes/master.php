@@ -38,6 +38,9 @@ $router->get('/master/infraestrutura/fluxo', 'Master/MasterInfraestruturaControl
 $router->get('/master/infraestrutura/dados', 'Master/MasterInfraestruturaController@dados');
 $router->get('/master/infraestrutura/consultas', 'Master/MasterInfraestruturaController@consultas');
 $router->get('/master/infraestrutura/trafego', 'Master/MasterInfraestruturaController@trafego');
+$router->get('/master/infraestrutura/bloqueios', 'Master/MasterInfraestruturaController@bloqueios');
+$router->post('/master/infraestrutura/bloqueios', 'Master/MasterInfraestruturaController@bloquearIp');
+$router->post('/master/infraestrutura/bloqueios/remover', 'Master/MasterInfraestruturaController@desbloquearIp');
 
 // Wiki documentação (doc_sistema/)
 $router->get('/master/documentacao', 'Master/MasterDocSistemaController@index');

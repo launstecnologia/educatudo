@@ -147,6 +147,17 @@ $nonce = \App\Core\CspPolitica::attrNonce();
 .infra-trafego-item{position:relative;display:flex;justify-content:space-between;gap:8px;font-size:11.5px;padding:3px 0}
 .infra-trafego-item code{font-family:ui-monospace,Menlo,monospace;color:#c7d2fe;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .infra-trafego-item .num{font-family:ui-monospace,Menlo,monospace;white-space:nowrap}
+.infra-trafego-acoes{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.infra-botao.perigo{background:#3a1d1d;border-color:#b91c1c;color:#fecaca}
+.infra-botao.perigo:hover{background:#4c1f1f}
+.infra-botao:disabled{opacity:.5;cursor:not-allowed}
+.infra-bloqueados{margin-top:12px}
+.infra-bloqueado{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:6px 0;border-top:1px solid var(--borda)}
+.infra-bloqueado:first-of-type{border-top:0}
+.infra-bloqueado code{font-family:ui-monospace,Menlo,monospace;color:#fca5a5;font-size:12px}
+.infra-bloqueado small{display:block;color:var(--fraco);font-size:11px;margin-top:2px}
+.infra-msg-ok{border-color:#166534!important;background:#0f2a1c!important;color:#bbf7d0!important;margin-bottom:10px}
+.infra-msg-erro{margin-bottom:10px}
 .infra-trafego-item i{position:absolute;left:0;bottom:0;height:2px;background:#7c6cf6;opacity:.6;border-radius:2px}
 .infra-vigia{margin-top:12px;padding-top:10px;border-top:1px solid var(--borda)}
 .infra-vigia h5{margin:0 0 6px;font-size:12px;font-weight:600}
@@ -674,7 +685,46 @@ $nonce = \App\Core\CspPolitica::attrNonce();
         var painel = document.getElementById('infra-trafego'), n = nos[selecionado];
         var mostrar = !!(n && n.id === 'cloudflare' && n.status !== 'sem_dados');
         painel.hidden = !mostrar;
-        if (mostrar && !trafego.buscando && Date.now() - trafego.buscadoEm > 60000) buscarTrafego();
+        if (mostrar && !trafego.buscando && Date.now() - trafego.buscadoEm > 60000) { buscarTrafego(); buscarBloqueios(); }
+    }
+    // IPs bloqueados na Cloudflare (regras de acesso por IP). Escrita só com confirmação.
+    var bloqueios = { lista: null, erro: null, msg: null, enviando: {} };
+    function porIpBloqueado() {
+        var m = {};
+        (bloqueios.lista || []).forEach(function (b) { m[b.ip] = b; });
+        return m;
+    }
+    function buscarBloqueios() {
+        return fetch(BASE + '/bloqueios', { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+            .then(function (r) { return r.json(); })
+            .then(function (d) { bloqueios.lista = d.bloqueios || []; bloqueios.erro = d.erro || null; })
+            .catch(function () { bloqueios.erro = 'Não foi possível ler os bloqueios da Cloudflare.'; })
+            .then(function () { if (trafego.dados) desenharTrafego(); });
+    }
+    function enviarBloqueio(caminho, corpo, chave) {
+        var meta = document.querySelector('meta[name="csrf-token"]');
+        bloqueios.enviando[chave] = true; bloqueios.msg = null; desenharTrafego();
+        return fetch(BASE + caminho, {
+            method: 'POST', credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': meta ? meta.getAttribute('content') : '' },
+            body: JSON.stringify(corpo)
+        })
+            .then(function (r) { return r.json().catch(function () { return { ok: false, erro: 'Resposta inválida (HTTP ' + r.status + ').' }; }); })
+            .catch(function () { return { ok: false, erro: 'Falha de rede ao falar com o servidor.' }; })
+            .then(function (d) {
+                delete bloqueios.enviando[chave];
+                bloqueios.msg = d.ok ? [d.erro || (caminho.indexOf('remover') >= 0 ? 'Bloqueio removido.' : 'IP ' + corpo.ip + ' bloqueado na Cloudflare.'), 'ok'] : [d.erro || 'Não foi possível concluir.', 'erro'];
+                return buscarBloqueios();
+            });
+    }
+    function bloquearIp(ip) {
+        var texto = 'Bloquear ' + ip.ip + ' na Cloudflare?\n\nO IP fica impedido de acessar todos os subdomínios do educatudo.com até você desbloquear.';
+        if (!window.confirm(texto)) return;
+        enviarBloqueio('/bloqueios', { ip: ip.ip, motivo: (ip.motivos || []).join('; ') }, ip.ip);
+    }
+    function desbloquearIp(b) {
+        if (!window.confirm('Desbloquear ' + b.ip + '? Ele volta a acessar a plataforma.')) return;
+        enviarBloqueio('/bloqueios/remover', { id: b.id }, b.id);
     }
     function buscarTrafego() {
         trafego.buscando = true;
@@ -726,6 +776,11 @@ $nonce = \App\Core\CspPolitica::attrNonce();
         if (!d) { painel.appendChild(el('p', 'infra-vazio', 'Consultando a Cloudflare…')); return; }
         if (d.erro) { painel.appendChild(el('div', 'infra-msg', d.erro)); return; }
 
+        if (bloqueios.msg) {
+            var aviso = el('div', 'infra-msg infra-msg-' + bloqueios.msg[1], bloqueios.msg[0]);
+            painel.appendChild(aviso);
+        }
+        var bloq = porIpBloqueado();
         var r = d.resumo || {}, tp = d.tipos || {}, chips = el('div', 'infra-trafego-chips');
         [
             [num(d.total) + ' pedidos', ''],
@@ -761,7 +816,9 @@ $nonce = \App\Core\CspPolitica::attrNonce();
             var c1 = el('td'); c1.appendChild(el('code', '', ip.ip)); c1.appendChild(document.createTextNode(' '));
             c1.appendChild(el('span', 'infra-tag', ip.pais || '?')); tr.appendChild(c1);
             var tipo = TIPOS_IP[ip.tipo] || [ip.tipo, ''];
-            var c2 = el('td'); c2.appendChild(el('span', 'infra-tag ' + tipo[1], tipo[0])); tr.appendChild(c2);
+            var c2 = el('td'); c2.appendChild(el('span', 'infra-tag ' + tipo[1], tipo[0]));
+            if (bloq[ip.ip]) { c2.appendChild(document.createTextNode(' ')); c2.appendChild(el('span', 'infra-tag ruim', '⛔ Bloqueado')); }
+            tr.appendChild(c2);
             var c3 = el('td'), top = (ip.caminhos || [])[0];
             c3.appendChild(el('code', '', top ? top.host.replace('.educatudo.com', '') + ' ' + top.caminho : '—'));
             (ip.motivos || []).slice(0, 3).forEach(function (m) { c3.appendChild(el('span', 'dica', '→ ' + m)); });
@@ -787,8 +844,21 @@ $nonce = \App\Core\CspPolitica::attrNonce();
                 ev.stopPropagation();
                 if (navigator.clipboard) navigator.clipboard.writeText(ip.ip).then(function () { copiar.textContent = 'Copiado'; });
             });
-            td.appendChild(copiar);
-            var como = el('p', 'infra-vazio', 'Para bloquear: Cloudflare → Security → WAF → Tools (IP Access Rules), ou uma regra personalizada por caminho/user-agent.');
+            var acoes = el('div', 'infra-trafego-acoes');
+            acoes.appendChild(copiar);
+            var daCf = (ip.motivos || []).some(function (m) { return m.indexOf('rede da própria Cloudflare') >= 0; });
+            var ja = bloq[ip.ip], ocupado = bloqueios.enviando[ip.ip] || (ja && bloqueios.enviando[ja.id]);
+            var acao = el('button', 'infra-botao ' + (ja ? '' : 'perigo'), ocupado ? 'Enviando…' : (ja ? 'Desbloquear' : '⛔ Bloquear na Cloudflare'));
+            acao.type = 'button';
+            acao.disabled = !!ocupado || (!ja && daCf) || bloqueios.lista === null;
+            if (!ja && daCf) acao.title = 'IP compartilhado da Cloudflare: bloquear derruba gente legítima.';
+            acao.addEventListener('click', function (ev) { ev.stopPropagation(); if (ja) desbloquearIp(ja); else bloquearIp(ip); });
+            acoes.appendChild(acao);
+            td.appendChild(acoes);
+            var como = el('p', 'infra-vazio', ja
+                ? 'Bloqueado em ' + new Date(ja.criado_em).toLocaleString('pt-BR') + (ja.nota ? ' · ' + ja.nota : '')
+                : (daCf ? 'IP compartilhado da Cloudflare (Worker/WARP): para barrar esse tráfego, crie uma regra no WAF por caminho (/wp-admin, /.env) ou user-agent.'
+                        : 'O bloqueio vale para todos os subdomínios e pode ser desfeito aqui mesmo.'));
             como.style.margin = '6px 0 0';
             td.appendChild(como);
             det.appendChild(td);
@@ -797,6 +867,25 @@ $nonce = \App\Core\CspPolitica::attrNonce();
         t.appendChild(tb);
         if (!ips.length) painel.appendChild(el('p', 'infra-vazio', 'Nenhum IP nesta categoria no período.'));
         else painel.appendChild(t);
+
+        var caixa = el('div', 'infra-trafego-lista infra-bloqueados');
+        caixa.appendChild(el('h5', '', 'IPs bloqueados na Cloudflare' + (bloqueios.lista ? ' (' + bloqueios.lista.length + ')' : '')));
+        if (bloqueios.erro) caixa.appendChild(el('div', 'infra-msg', bloqueios.erro));
+        else if (bloqueios.lista === null) caixa.appendChild(el('p', 'infra-vazio', 'Lendo os bloqueios…'));
+        else if (!bloqueios.lista.length) caixa.appendChild(el('p', 'infra-vazio', 'Nenhum IP bloqueado.'));
+        (bloqueios.lista || []).forEach(function (b) {
+            var linha = el('div', 'infra-bloqueado');
+            var info = el('div');
+            info.appendChild(el('code', '', b.ip));
+            info.appendChild(el('small', '', new Date(b.criado_em).toLocaleString('pt-BR') + (b.nota ? ' · ' + b.nota : '')));
+            linha.appendChild(info);
+            var bt = el('button', 'infra-botao', bloqueios.enviando[b.id] ? 'Enviando…' : 'Desbloquear');
+            bt.type = 'button'; bt.disabled = !!bloqueios.enviando[b.id];
+            bt.addEventListener('click', function () { desbloquearIp(b); });
+            linha.appendChild(bt);
+            caixa.appendChild(linha);
+        });
+        painel.appendChild(caixa);
 
         var grade = el('div', 'infra-trafego-grade');
         grade.appendChild(listaSimples('Caminhos mais acessados', (d.caminhos || []).slice(0, 12), function (c) { return c.host.replace('.educatudo.com', '') + ' ' + c.caminho; }));

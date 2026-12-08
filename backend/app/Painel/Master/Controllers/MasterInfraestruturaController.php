@@ -3,6 +3,7 @@
 namespace App\Painel\Master\Controllers;
 
 use App\Core\BaseController;
+use App\Painel\Master\Services\Infraestrutura\BloqueiosCloudflareService;
 use App\Painel\Master\Services\Infraestrutura\ConsultasLentasService;
 use App\Painel\Master\Services\Infraestrutura\MapaInfraestruturaService;
 use App\Painel\Master\Services\Infraestrutura\SuporteInfraestrutura;
@@ -17,6 +18,9 @@ use App\Painel\Master\Services\Infraestrutura\TrafegoCloudflareService;
  * GET /master/infraestrutura/dados  snapshot único em JSON (fallback quando SSE é bloqueado)
  * GET /master/infraestrutura/consultas?ordem=total|media|vezes|linhas  consultas mais pesadas do MySQL
  * GET /master/infraestrutura/trafego?periodo=1h|24h|7d  IPs, caminhos e erros na borda da Cloudflare
+ * GET  /master/infraestrutura/bloqueios          IPs bloqueados na Cloudflare
+ * POST /master/infraestrutura/bloqueios          bloqueia um IP {ip, motivo}
+ * POST /master/infraestrutura/bloqueios/remover  desbloqueia {id}
  */
 class MasterInfraestruturaController extends BaseController
 {
@@ -41,6 +45,8 @@ class MasterInfraestruturaController extends BaseController
     public function index()
     {
         $this->requireMaster();
+        // O botão de bloqueio faz POST: garante o token CSRF na meta do layout.
+        $this->generateCsrf();
 
         $this->viewWithLayout('master', 'master/infraestrutura/index', [
             'title' => 'Infraestrutura - Painel Master',
@@ -112,6 +118,69 @@ class MasterInfraestruturaController extends BaseController
         header('Content-Type: application/json; charset=utf-8');
         echo $json;
         exit;
+    }
+
+
+    /** IPs bloqueados na Cloudflare (regras de acesso por IP da zona). */
+    public function bloqueios()
+    {
+        $this->requireMaster(true);
+        session_write_close();
+        $servico = BloqueiosCloudflareService::padrao();
+        if ($servico === null) {
+            $this->json(['erro' => 'Defina CLOUDFLARE_API_TOKEN e CLOUDFLARE_ZONE_ID no .env.'], 503);
+            return;
+        }
+        $this->json($servico->listar());
+    }
+
+    /** Bloqueia um IP na Cloudflare. Corpo JSON {ip, motivo}. */
+    public function bloquearIp()
+    {
+        $servico = $this->servicoBloqueioParaEscrita();
+        $corpo = (array) json_decode((string) file_get_contents('php://input'), true);
+        $ip = (string) ($corpo['ip'] ?? '');
+        $quem = (string) ($_SESSION['master_user_nome'] ?? 'master');
+        session_write_close();
+
+        $protegidos = array_filter([
+            (string) ($_SERVER['HTTP_CF_CONNECTING_IP'] ?? ''),
+            (string) ($_SERVER['REMOTE_ADDR'] ?? ''),
+            SuporteInfraestrutura::env('INFRA_IP_ORIGEM'),
+        ]);
+        $r = $servico->bloquear($ip, mb_substr((string) ($corpo['motivo'] ?? ''), 0, 300), $quem, $protegidos);
+        error_log('[MapaInfraestrutura] bloqueio de IP ' . $ip . ' por ' . $quem . ': ' . ($r['ok'] ? 'ok' : ($r['erro'] ?? 'falhou')));
+        $this->json($r, $r['ok'] ? 200 : 422);
+    }
+
+    /** Remove um bloqueio de IP. Corpo JSON {id}. */
+    public function desbloquearIp()
+    {
+        $servico = $this->servicoBloqueioParaEscrita();
+        $corpo = (array) json_decode((string) file_get_contents('php://input'), true);
+        $quem = (string) ($_SESSION['master_user_nome'] ?? 'master');
+        session_write_close();
+        $id = (string) ($corpo['id'] ?? '');
+        $r = $servico->desbloquear($id);
+        error_log('[MapaInfraestrutura] desbloqueio da regra ' . $id . ' por ' . $quem . ': ' . ($r['ok'] ? 'ok' : ($r['erro'] ?? 'falhou')));
+        $this->json($r, $r['ok'] ? 200 : 422);
+    }
+
+    /** Master logado + CSRF válido (header X-CSRF-TOKEN) + Cloudflare configurada. */
+    private function servicoBloqueioParaEscrita(): BloqueiosCloudflareService
+    {
+        $this->requireMaster(true);
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST'
+            || !$this->validateCsrf((string) ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? ''))) {
+            $this->json(['ok' => false, 'erro' => 'Sessão expirada: recarregue a página e tente de novo.'], 419);
+            exit;
+        }
+        $servico = BloqueiosCloudflareService::padrao();
+        if ($servico === null) {
+            $this->json(['ok' => false, 'erro' => 'Defina CLOUDFLARE_API_TOKEN e CLOUDFLARE_ZONE_ID no .env.'], 503);
+            exit;
+        }
+        return $servico;
     }
 
     public function dados()
