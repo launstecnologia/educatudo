@@ -11,6 +11,7 @@ use App\Core\AuthManager;
 use App\Core\BaseController;
 use App\Core\Database;
 use App\Models\User\Student;
+use App\Dominio\Escola\Services\GeradorRaImportacao;
 use App\Painel\Admin\Services\TrilhaCadastroService;
 
 if (!class_exists(__NAMESPACE__ . '\\CursoController', false)) {
@@ -607,6 +608,7 @@ class CursoController extends BaseController
 
         $studentModel = new Student();
         $movimentacao = new \App\Services\AlunoMovimentacaoService();
+        $geradorRaImportacao = new GeradorRaImportacao($this->db);
 
         $cadastrados = 0;
         $matriculados = 0;
@@ -665,7 +667,7 @@ class CursoController extends BaseController
 
             if (count($alunos) === 0) {
                 $nickname = $this->gerarNicknameUnico($nome, $studentModel);
-                $raGerado = $this->gerarRaImportacao($studentModel, $rowNum, (int) $anoLetivo);
+                $raGerado = $geradorRaImportacao->gerarParaImportacao($studentModel, (int) $anoLetivo);
                 $senhaTemporaria = \App\Helpers\SenhaTemporaria::gerar();
                 try {
                     $alunoId = $studentModel->create([
@@ -751,23 +753,6 @@ class CursoController extends BaseController
         }
 
         return $this->db->fetchAll('SELECT id, nome, ano_letivo FROM turmas WHERE ativo = 1 ORDER BY ano_letivo DESC, nome ASC') ?: [];
-    }
-
-    private function gerarRaImportacao(Student $studentModel, int $linha, int $anoLetivo = 0): string
-    {
-        $ano = $anoLetivo > 0 ? $anoLetivo : (int) date('Y');
-        $base = 'IMP' . substr((string) $ano, -2) . str_pad((string) max(1, $linha), 3, '0', STR_PAD_LEFT);
-        $ra = $base;
-        $n = 0;
-        while ($studentModel->raExists($ra)) {
-            $n++;
-            $ra = $base . $n;
-            if ($n > 50) {
-                $ra = $base . substr(uniqid(), -4);
-                break;
-            }
-        }
-        return substr($ra, 0, 50);
     }
 
     private function gerarNicknameUnico($nome, Student $studentModel)

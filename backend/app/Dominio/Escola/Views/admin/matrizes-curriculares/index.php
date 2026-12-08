@@ -276,7 +276,6 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                     <div>
                         <label for="mz_duracao_padrao_aula_minutos" class="block text-sm font-medium text-gray-700 mb-1">Duração padrão da aula (min) <span class="text-red-500">*</span></label>
                         <input type="number" id="mz_duracao_padrao_aula_minutos" name="duracao_padrao_aula_minutos" min="1" required value="50"
-                               oninput="matrizRecalcularCargaHoraria()"
                                class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500">
                     </div>
                     <div>
@@ -402,7 +401,7 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
             </select>
         </td>
         <td class="px-3 py-2 align-top">
-            <input type="number" class="matriz-aulas-semana w-full px-2 py-1.5 border border-gray-300 rounded-lg text-sm" min="1" value="1" oninput="matrizRecalcularCargaHoraria()" required>
+            <input type="number" class="matriz-aulas-semana w-full px-2 py-1.5 border border-gray-300 rounded-lg text-sm" min="1" value="1" required>
         </td>
         <td class="px-3 py-2 align-top text-sm text-gray-600 matriz-ch-semanal">—</td>
         <td class="px-3 py-2 align-top">
@@ -463,7 +462,7 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
             </span>
         </td>
         <td class="px-3 py-2 align-middle">
-            <input type="number" class="matriz-aulas-semana w-full px-2 py-1.5 border border-gray-300 rounded-lg text-sm" min="0" value="1" oninput="matrizRecalcularCargaHoraria()" required>
+            <input type="number" class="matriz-aulas-semana w-full px-2 py-1.5 border border-gray-300 rounded-lg text-sm" min="0" value="1" required>
         </td>
         <td class="px-3 py-2 align-middle text-sm text-gray-600 matriz-ch-semanal">—</td>
         <td class="px-3 py-2 align-middle text-center text-xs text-gray-400">
@@ -809,35 +808,62 @@ function matrizFormatarHoras(minutos) {
 function matrizRecalcularCargaHoraria() {
     var duracaoAula = parseInt(document.getElementById('mz_duracao_padrao_aula_minutos').value, 10) || 0;
     var totalMinutos = 0;
+    var totalAulas = 0;
 
-    document.querySelectorAll('.matriz-componente-row').forEach(function (row) {
+    // Linhas avulsas (não são desdobramento de área)
+    document.querySelectorAll('.matriz-componente-row:not(.matriz-filho-row)').forEach(function (row) {
         var aulas = parseInt(row.querySelector('.matriz-aulas-semana').value, 10) || 0;
         var minutos = aulas * duracaoAula;
         totalMinutos += minutos;
+        totalAulas += aulas;
         var cel = row.querySelector('.matriz-ch-semanal');
         if (cel) cel.textContent = matrizFormatarHoras(minutos);
     });
 
+    // Áreas: soma das partes → CH da área; partes entram no total
     document.querySelectorAll('.matriz-grupo-header').forEach(function (header) {
         var paiId = header.getAttribute('data-pai-id');
         var aulas = 0;
         document.querySelectorAll('.matriz-filho-row[data-pai-id="' + paiId + '"]').forEach(function (row) {
-            aulas += parseInt(row.querySelector('.matriz-aulas-semana').value, 10) || 0;
+            var aulasFilho = parseInt(row.querySelector('.matriz-aulas-semana').value, 10) || 0;
+            aulas += aulasFilho;
+            var minutosFilho = aulasFilho * duracaoAula;
+            totalMinutos += minutosFilho;
+            totalAulas += aulasFilho;
+            var celFilho = row.querySelector('.matriz-ch-semanal');
+            if (celFilho) celFilho.textContent = matrizFormatarHoras(minutosFilho);
         });
         var aulasCampo = header.querySelector('.matriz-grupo-aulas');
         if (aulasCampo) {
             if (aulasCampo.tagName === 'INPUT') aulasCampo.value = String(aulas);
             else aulasCampo.textContent = String(aulas);
         }
-        header.querySelector('.matriz-grupo-ch').textContent = matrizFormatarHoras(aulas * duracaoAula);
+        var chGrupo = header.querySelector('.matriz-grupo-ch');
+        if (chGrupo) chGrupo.textContent = matrizFormatarHoras(aulas * duracaoAula);
     });
 
-    document.getElementById('matriz-total-semanal').textContent = matrizFormatarHoras(totalMinutos);
+    var totalEl = document.getElementById('matriz-total-semanal');
+    if (totalEl) {
+        totalEl.textContent = matrizFormatarHoras(totalMinutos);
+        totalEl.setAttribute('data-aulas-total', String(totalAulas));
+    }
 
     var vazio = document.getElementById('matriz-componentes-vazio');
     var qtd = document.querySelectorAll('.matriz-componente-row, .matriz-grupo-header').length;
-    vazio.style.display = qtd === 0 ? '' : 'none';
+    if (vazio) vazio.style.display = qtd === 0 ? '' : 'none';
 }
+
+(function matrizLigarRecalculoCarga() {
+    function aoMudarAulas(ev) {
+        var t = ev.target;
+        if (!t) return;
+        if (t.id === 'mz_duracao_padrao_aula_minutos' || (t.classList && t.classList.contains('matriz-aulas-semana'))) {
+            matrizRecalcularCargaHoraria();
+        }
+    }
+    document.addEventListener('input', aoMudarAulas, true);
+    document.addEventListener('change', aoMudarAulas, true);
+})();
 
 function matrizLimparComponentes() {
     document.getElementById('matriz-componentes-body').innerHTML = '';

@@ -242,9 +242,9 @@ class StudentAdminController extends AdminBaseController
         }
         
         if ($filtros['ra'] !== '') {
-            $where_clause .= " AND (a.ra LIKE :ra OR a.codigo_aluno LIKE :ra_codigo)";
-            $params['ra'] = '%' . $filtros['ra'] . '%';
-            $params['ra_codigo'] = '%' . $filtros['ra'] . '%';
+            $where_clause .= ' AND (a.ra = :ra OR a.codigo_aluno = :ra_codigo)';
+            $params['ra'] = $filtros['ra'];
+            $params['ra_codigo'] = $filtros['ra'];
         }
 
         if ($filtros['cpf'] !== '') {
@@ -651,8 +651,9 @@ class StudentAdminController extends AdminBaseController
         }
 
         if (!empty($filtros['ra'])) {
-            $where_clause .= " AND a.ra LIKE :ra";
-            $params['ra'] = '%' . $filtros['ra'] . '%';
+            $where_clause .= ' AND (a.ra = :ra OR a.codigo_aluno = :ra_codigo)';
+            $params['ra'] = $filtros['ra'];
+            $params['ra_codigo'] = $filtros['ra'];
         }
 
         if (!empty($filtros['turma_id'])) {
