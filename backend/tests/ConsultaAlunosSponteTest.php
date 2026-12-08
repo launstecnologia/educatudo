@@ -90,4 +90,89 @@ XML;
         $this->assertSame([], $vazio['alunos']);
         $this->assertNotSame('', $vazio['mensagem']);
     }
+
+    public function testCatalogoListaLeiturasERecusaGravacao(): void
+    {
+        $this->assertNotNull(\App\Painel\Master\Services\CatalogoConsultasSponte::parametros('GetAlunos2'));
+        $this->assertContains('nAlunoID', \App\Painel\Master\Services\CatalogoConsultasSponte::parametros('GetBoletim'));
+        $this->assertContains('sParametrosBusca', \App\Painel\Master\Services\CatalogoConsultasSponte::parametros('GetTurmas'));
+        $this->assertNull(\App\Painel\Master\Services\CatalogoConsultasSponte::parametros('InsertAlunos'));
+        $this->assertNull(\App\Painel\Master\Services\CatalogoConsultasSponte::parametros('QuitarParcelas'));
+        $this->assertNull(\App\Painel\Master\Services\CatalogoConsultasSponte::parametros('SetNota'));
+
+        $recusa = (new ConsultaAlunosSponteService())->consultar(1, 'token-valido', 'UpdateSenhaPortal', []);
+        $this->assertFalse($recusa['ok']);
+        $this->assertSame([], $recusa['alunos']);
+    }
+
+    public function testBoletimETurmaEntramNaMesmaLeitura(): void
+    {
+        $servico = new ConsultaAlunosSponteService();
+        $turmas = $servico->interpretar(<<<'XML'
+<?xml version="1.0" encoding="utf-8"?>
+<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
+  <soap:Body>
+    <GetTurmasResponse xmlns="http://api.sponteeducacional.net.br/">
+      <GetTurmasResult>
+        <wsTurma><TurmaID>10</TurmaID><Nome>5º Ano A</Nome><Situacao>Aberta</Situacao></wsTurma>
+        <wsTurma><TurmaID>11</TurmaID><Nome>6º Ano B</Nome><Situacao>Encerrada</Situacao></wsTurma>
+      </GetTurmasResult>
+    </GetTurmasResponse>
+  </soap:Body>
+</soap:Envelope>
+XML);
+        $boletim = $servico->interpretar(<<<'XML'
+<?xml version="1.0" encoding="utf-8"?>
+<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
+  <soap:Body>
+    <GetBoletimResponse xmlns="http://api.sponteeducacional.net.br/">
+      <GetBoletimResult>
+        <wsBoletim>
+          <AlunoID>7</AlunoID>
+          <Disciplina>Português</Disciplina>
+          <MediaFinal>8,5</MediaFinal>
+          <SenhaPortal>nao-mostrar</SenhaPortal>
+        </wsBoletim>
+      </GetBoletimResult>
+    </GetBoletimResponse>
+  </soap:Body>
+</soap:Envelope>
+XML);
+
+        $this->assertTrue($turmas['ok']);
+        $this->assertSame('5º Ano A', $turmas['alunos'][0]['Nome']);
+        $this->assertSame('Encerrada', $turmas['alunos'][1]['Situacao']);
+        $this->assertTrue($boletim['ok']);
+        $this->assertSame('Português', $boletim['alunos'][0]['Disciplina']);
+        $this->assertSame('8,5', $boletim['alunos'][0]['MediaFinal']);
+        $this->assertStringNotContainsString('nao-mostrar', json_encode($boletim));
+    }
+
+    public function testListaAninhadaComRetornoDeSucesso(): void
+    {
+        $xml = <<<'XML'
+<?xml version="1.0" encoding="utf-8"?>
+<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
+  <soap:Body>
+    <GetSituacoesAlunosResponse xmlns="http://api.sponteeducacional.net.br/">
+      <GetSituacoesAlunosResult>
+        <wsSituacoesAlunos>
+          <RetornoOperacao>01 - Operação Realizada com Sucesso.</RetornoOperacao>
+          <SituacoesAlunos>
+            <SituacoesAlunos><SituacaoAlunoID>1</SituacaoAlunoID><Nome>Ativo</Nome></SituacoesAlunos>
+            <SituacoesAlunos><SituacaoAlunoID>2</SituacaoAlunoID><Nome>Inativo</Nome></SituacoesAlunos>
+          </SituacoesAlunos>
+        </wsSituacoesAlunos>
+      </GetSituacoesAlunosResult>
+    </GetSituacoesAlunosResponse>
+  </soap:Body>
+</soap:Envelope>
+XML;
+        $resultado = (new ConsultaAlunosSponteService())->interpretar($xml);
+
+        $this->assertTrue($resultado['ok']);
+        $this->assertCount(2, $resultado['alunos']);
+        $this->assertSame('Ativo', $resultado['alunos'][0]['Nome']);
+        $this->assertSame('Inativo', $resultado['alunos'][1]['Nome']);
+    }
 }

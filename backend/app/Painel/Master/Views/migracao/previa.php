@@ -3,15 +3,19 @@ $esc = static fn($valor) => htmlspecialchars(is_scalar($valor) ? (string) $valor
 $alunos = $alunos ?? null;
 $erroAlunos = (string) ($erro_alunos ?? '');
 $resumoAlunos = (string) ($resumo_alunos ?? '');
-$parametros = (string) ($parametros ?? 'Nome=Maria');
 $codigo = (int) ($codigo ?? 0);
 $unidades = $unidades ?? [];
-$colunas = $colunas ?? [];
+$colunas = is_array($colunas ?? null) ? $colunas : [];
+$operacao = (string) ($operacao ?? 'GetAlunos2');
+$parametrosEnviados = is_array($parametros_enviados ?? null) ? $parametros_enviados : [];
+$gruposSponte = is_array($grupos_sponte ?? null) ? $grupos_sponte : [];
+$rotulos = \App\Painel\Master\Services\ConsultaAlunosSponteService::COLUNAS;
+$jaConsultou = $alunos !== null || $erroAlunos !== '';
 ?>
 <div class="space-y-6">
     <section class="w-full rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h2 class="text-lg font-semibold text-slate-900">Alunos na Sponte</h2>
-        <p class="mt-1 text-sm text-slate-600">Consulta <span class="font-medium">GetAlunos2</span> da unidade escolhida. O token vale só para esta consulta e não fica gravado. Senha do portal, CPF, e-mail e telefone não aparecem na lista.</p>
+        <h2 class="text-lg font-semibold text-slate-900">Sponte educacional</h2>
+        <p class="mt-1 text-sm text-slate-600">As 88 consultas de leitura do WSAPIEdu. O token vale só para esta consulta e não fica gravado. Senha, CPF, e-mail, telefone e foto não aparecem. Chamadas que gravam nota, parcela ou cadastro não estão nesta tela.</p>
         <form method="post" action="<?= URL ?>/master/migracao-dados" class="mt-4 flex flex-wrap items-end gap-4">
             <input type="hidden" name="_token" value="<?= $esc($csrf_token) ?>">
             <input type="hidden" name="consulta" value="alunos">
@@ -26,27 +30,67 @@ $colunas = $colunas ?? [];
             <label class="text-sm text-slate-700">Token
                 <input class="mt-1 block rounded-lg border border-slate-300 px-3 py-2" type="password" name="token" autocomplete="off" required>
             </label>
-            <label class="text-sm text-slate-700">Filtro
-                <input class="mt-1 block rounded-lg border border-slate-300 px-3 py-2" type="text" name="parametros" required value="<?= $esc($parametros) ?>">
+            <label class="text-sm text-slate-700">Chamada
+                <select id="sponte-operacao" class="mt-1 block min-w-64 rounded-lg border border-slate-300 bg-white px-3 py-2" name="operacao" required>
+                    <?php foreach ($gruposSponte as $grupo => $operacoes): ?>
+                        <optgroup label="<?= $esc($grupo) ?>">
+                            <?php foreach ($operacoes as $nome => $_params): ?>
+                                <option value="<?= $esc($nome) ?>" <?= $operacao === $nome ? 'selected' : '' ?>><?= $esc($nome) ?></option>
+                            <?php endforeach; ?>
+                        </optgroup>
+                    <?php endforeach; ?>
+                </select>
             </label>
-            <button class="rounded-lg bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800">Consultar alunos</button>
+            <?php foreach ($gruposSponte as $operacoes): ?>
+                <?php foreach ($operacoes as $nome => $params): ?>
+                    <?php if ($params === []): continue; endif; ?>
+                    <div class="flex flex-wrap items-end gap-4" data-sponte-op="<?= $esc($nome) ?>" hidden>
+                        <?php foreach ($params as $param):
+                            $valor = $jaConsultou
+                                ? (string) ($parametrosEnviados[$param] ?? '')
+                                : ($param === 'sParametrosBusca' ? 'Nome=Maria' : '');
+                        ?>
+                            <label class="text-sm text-slate-700"><?= $esc($param) ?>
+                                <input class="mt-1 block rounded-lg border border-slate-300 px-3 py-2" type="text" name="param[<?= $esc($param) ?>]" value="<?= $esc($valor) ?>" <?= $param === 'sParametrosBusca' ? 'placeholder="Nome=Maria"' : '' ?>>
+                            </label>
+                        <?php endforeach; ?>
+                    </div>
+                <?php endforeach; ?>
+            <?php endforeach; ?>
+            <button class="rounded-lg bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800">Consultar</button>
         </form>
+        <script <?= $csp_nonce_attr ?? '' ?>>
+            (function () {
+                var select = document.getElementById('sponte-operacao');
+                if (!select) return;
+                var sincronizar = function () {
+                    var atual = select.value;
+                    document.querySelectorAll('[data-sponte-op]').forEach(function (bloco) {
+                        var ativo = bloco.getAttribute('data-sponte-op') === atual;
+                        bloco.hidden = !ativo;
+                        bloco.querySelectorAll('input').forEach(function (campo) { campo.disabled = !ativo; });
+                    });
+                };
+                select.addEventListener('change', sincronizar);
+                sincronizar();
+            })();
+        </script>
         <?php if ($erroAlunos !== ''): ?><p class="mt-4 text-sm text-red-700" role="alert"><?= $esc($erroAlunos) ?></p><?php endif; ?>
         <?php if ($alunos !== null): ?>
             <?php if ($resumoAlunos !== ''): ?><p class="mt-4 text-sm text-slate-700"><?= $esc($resumoAlunos) ?></p><?php endif; ?>
             <?php if ($alunos === []): ?>
-                <?php if ($resumoAlunos === '' && $erroAlunos === ''): ?><p class="mt-2 text-sm text-slate-600">Nenhum aluno para esse filtro.</p><?php endif; ?>
+                <?php if ($resumoAlunos === '' && $erroAlunos === ''): ?><p class="mt-2 text-sm text-slate-600">Nenhum registro para essa consulta.</p><?php endif; ?>
             <?php else: ?>
                 <div class="mt-3 max-h-[32rem] overflow-auto rounded-lg border border-slate-200">
                     <table class="min-w-full text-sm">
                         <thead class="sticky top-0 bg-slate-50 text-left text-slate-600">
                             <tr>
-                                <?php foreach ($colunas as $rotulo): ?><th class="px-3 py-2 font-medium"><?= $esc($rotulo) ?></th><?php endforeach; ?>
+                                <?php foreach ($colunas as $campo): ?><th class="px-3 py-2 font-medium"><?= $esc($rotulos[$campo] ?? $campo) ?></th><?php endforeach; ?>
                             </tr>
                         </thead>
                         <tbody>
                             <?php foreach ($alunos as $linha): ?><tr class="border-t border-slate-100">
-                                <?php foreach (array_keys($colunas) as $campo):
+                                <?php foreach ($colunas as $campo):
                                     $texto = (string) ($linha[$campo] ?? '');
                                 ?>
                                     <td class="whitespace-nowrap px-3 py-2"><?= $texto !== '' ? $esc($texto) : '—' ?></td>

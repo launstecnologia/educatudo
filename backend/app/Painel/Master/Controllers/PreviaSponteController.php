@@ -3,6 +3,7 @@
 namespace App\Painel\Master\Controllers;
 
 use App\Core\BaseController;
+use App\Painel\Master\Services\CatalogoConsultasSponte;
 use App\Painel\Master\Services\ConsultaAlunosSponteService;
 
 class PreviaSponteController extends BaseController
@@ -41,14 +42,22 @@ class PreviaSponteController extends BaseController
         $servico = new ConsultaAlunosSponteService();
         $codigo = filter_input(INPUT_POST, 'codigo', FILTER_VALIDATE_INT);
         $token = $_POST['token'] ?? '';
-        $parametros = trim((string) ($_POST['parametros'] ?? ''));
-        $resultado = $servico->buscar(is_int($codigo) ? $codigo : 0, is_string($token) ? $token : '', $parametros);
+        $operacao = is_string($_POST['operacao'] ?? null) ? $_POST['operacao'] : '';
+        $parametros = [];
+        foreach (is_array($_POST['param'] ?? null) ? $_POST['param'] : [] as $nome => $valor) {
+            if (is_string($nome) && is_string($valor)) {
+                $parametros[$nome] = trim($valor);
+            }
+        }
+        $resultado = $servico->consultar(is_int($codigo) ? $codigo : 0, is_string($token) ? $token : '', $operacao, $parametros);
         $this->exibir([
             'erro_alunos' => $resultado['ok'] ? '' : $resultado['mensagem'],
             'alunos' => $resultado['alunos'],
             'resumo_alunos' => $resultado['ok'] ? $resultado['mensagem'] : '',
-            'parametros' => $parametros !== '' ? $parametros : 'Nome=Maria',
             'codigo' => is_int($codigo) ? $codigo : 0,
+            'operacao' => $operacao !== '' ? $operacao : 'GetAlunos2',
+            'parametros_enviados' => $parametros,
+            'colunas' => $resultado['colunas'],
         ]);
     }
 
@@ -124,8 +133,11 @@ class PreviaSponteController extends BaseController
             'resumo_alunos' => '',
             'parametros' => 'Nome=Maria',
             'codigo' => 0,
+            'operacao' => 'GetAlunos2',
+            'parametros_enviados' => [],
+            'grupos_sponte' => CatalogoConsultasSponte::grupos(),
             'unidades' => $servico->unidades(),
-            'colunas' => ConsultaAlunosSponteService::COLUNAS,
+            'colunas' => [],
         ], $dados));
     }
 }
