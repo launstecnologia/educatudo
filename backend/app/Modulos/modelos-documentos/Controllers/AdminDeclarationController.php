@@ -168,19 +168,29 @@ class AdminDeclarationController extends AdminBaseController
             'usuario_nome' => (string) ($user['nome'] ?? ''),
         ];
         if (is_array($viaModelo) && ($viaModelo['html'] ?? '') !== '') {
-            // HTML editável pelo admin: sem fetch remoto (SSRF). Logos já entram como data-URI.
-            $this->outputPdf(
-                (string) $viaModelo['html'],
-                $filename,
-                (string) ($viaModelo['orientacao'] ?? 'portrait'),
-                false,
-                (string) ($viaModelo['papel'] ?? 'A4')
-            );
-            return;
+            try {
+                // HTML editável pelo admin: sem fetch remoto (SSRF). Logos já entram como data-URI.
+                $this->outputPdf(
+                    (string) $viaModelo['html'],
+                    $filename,
+                    (string) ($viaModelo['orientacao'] ?? 'portrait'),
+                    false,
+                    (string) ($viaModelo['papel'] ?? 'A4')
+                );
+                return;
+            } catch (\Throwable $e) {
+                error_log('AdminDeclarationController viaModelo PDF: ' . $e->getMessage());
+                // Modelo/timbrado quebrado: cai no template PHP legado.
+            }
         }
-        $html = $this->renderTemplatePhp($tipo, $viewData);
-        $orientacao = DeclarationService::isLandscape($tipo) ? 'landscape' : 'portrait';
-        $this->outputPdf($html, $filename, $orientacao, true);
+        try {
+            $html = $this->renderTemplatePhp($tipo, $viewData);
+            $orientacao = DeclarationService::isLandscape($tipo) ? 'landscape' : 'portrait';
+            $this->outputPdf($html, $filename, $orientacao, true);
+        } catch (\Throwable $e) {
+            error_log('AdminDeclarationController template PDF: ' . $e->getMessage());
+            throw $e;
+        }
     }
 
     /** Template PHP legado (quando não há modelo HTML ativo). */
@@ -242,6 +252,9 @@ class AdminDeclarationController extends AdminBaseController
             while (ob_get_level() > 0) {
                 ob_end_clean();
             }
+            if (!class_exists(\Dompdf\Dompdf::class)) {
+                throw new \RuntimeException('Biblioteca Dompdf indisponível para gerar o PDF.');
+            }
             $options = new \Dompdf\Options();
             $options->set('isHtml5ParserEnabled', true);
             $options->set('isRemoteEnabled', $allowRemote);
@@ -270,6 +283,12 @@ class AdminDeclarationController extends AdminBaseController
             $this->arquivarPdfAluno($bin);
             echo $bin;
             exit;
+        } catch (\Throwable $e) {
+            throw new \RuntimeException(
+                'Falha ao gerar PDF da declaração: ' . $e->getMessage(),
+                0,
+                $e
+            );
         } finally {
             ini_set('display_errors', (string) $oldDisplayErrors);
         }

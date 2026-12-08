@@ -1791,6 +1791,55 @@ $boletimWizardSteps = [
                 opts.blocos_ids = limpos;
             }
         });
+        sanitizarPecasDeOutroAno();
+    }
+
+    /**
+     * Remove peças de seed/outro ano (ex.: SM24 CH/PP/PU) quando a identidade é 2020.
+     * Critério: rótulo SMxx com ano ≠ identidade, ou todos os eventos do tipo só em outro ano.
+     */
+    function pecaEhDeOutroAno(key) {
+        var ano = Number((estado && estado.ano_letivo) || 0);
+        if (!(ano > 0) || !key || key === 'jornada') return false;
+        var label = String(pecaLabel(key) || '').toLowerCase();
+        var mSm = label.match(/\bsm(\d{2})\b/);
+        if (mSm) {
+            var anoSeed = 2000 + parseInt(mSm[1], 10);
+            if (anoSeed !== ano) return true;
+        }
+        if (/santa\s*maria/.test(label) && ano !== 2024) return true;
+
+        var tipoId = 0;
+        var mTipo = String(key).match(/^tipo_(\d+)$/);
+        if (mTipo) tipoId = Number(mTipo[1]);
+        var opts = (estado.pecas_opcoes && estado.pecas_opcoes[key]) || {};
+        if (!tipoId) tipoId = Number(opts.tipo_avaliacao_id || 0);
+        if (!(tipoId > 0)) return false;
+
+        var evs = (catalogo.eventos_prova || []).filter(function (ev) {
+            return Number(ev.tipo_avaliacao_id || ev.tipo_id || 0) === tipoId;
+        });
+        if (!evs.length) return false;
+        var noAno = evs.filter(function (ev) {
+            var ea = Number(ev.ano_letivo || 0);
+            return ea <= 0 || ea === ano;
+        });
+        return noAno.length === 0;
+    }
+
+    function sanitizarPecasDeOutroAno() {
+        if (!estado || !Array.isArray(estado.pecas)) return;
+        var ano = Number(estado.ano_letivo || 0);
+        if (!(ano > 0)) return;
+        var antes = estado.pecas.slice();
+        estado.pecas = antes.filter(function (key) { return !pecaEhDeOutroAno(key); });
+        if (estado.pecas_opcoes) {
+            Object.keys(estado.pecas_opcoes).forEach(function (key) {
+                if (pecaEhDeOutroAno(key)) {
+                    delete estado.pecas_opcoes[key];
+                }
+            });
+        }
     }
 
     function htmlEscopoPecasSelecionadas() {

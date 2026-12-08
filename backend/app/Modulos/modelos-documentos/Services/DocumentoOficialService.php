@@ -983,19 +983,18 @@ class DocumentoOficialService
         $fallbackMu = [];
         $mediaFinalPeriodo = null;
         $temMa = false;
+        $chavesAnuais = $this->chavesAnuaisNasNotas($notas);
         foreach ($notas as $codigo => $val) {
             if (!is_numeric($val)) {
                 continue;
             }
             $chave = strtolower(trim((string) $codigo));
-            if (in_array($chave, ['ma', 'media_anual', 'mf', 'media_4'], true)) {
+            if (isset($chavesAnuais[$chave])) {
                 $temMa = true;
+                continue;
             }
             if ($chave === 'media_final') {
                 $mediaFinalPeriodo = (float) $val;
-                continue;
-            }
-            if ($chave === 'media_4') {
                 continue;
             }
             if (isset($mapaMu[$chave])) {
@@ -1032,6 +1031,42 @@ class DocumentoOficialService
 
     /**
      * @param array<string,mixed> $notas
+     * @return array<string,true>
+     */
+    private function chavesAnuaisNasNotas(array $notas): array
+    {
+        $out = [];
+        foreach (['ma', 'media_anual', 'mf', 'resultado_final'] as $codigo) {
+            if (array_key_exists($codigo, $notas)) {
+                $out[$codigo] = true;
+            }
+        }
+        // media_N com N>=4 só é anual se o quadro também tiver MT de período (ex.: media_bim).
+        // Evita engessar escola: sem indício de período, media_4 não é tratado como MA.
+        $temPeriodo = false;
+        foreach ($notas as $codigo => $_) {
+            $chave = strtolower(trim((string) $codigo));
+            if (in_array($chave, ['media_bim', 'b1_media', 'b1_mt', 'b2_media', 'b2_mt', 'media_1', 'media_2', 'media_3', 'mt'], true)
+                || preg_match('/^b[1-4]_(?:media|mt)$/', $chave) === 1
+            ) {
+                $temPeriodo = true;
+                break;
+            }
+        }
+        if ($temPeriodo) {
+            foreach ($notas as $codigo => $_) {
+                $chave = strtolower(trim((string) $codigo));
+                if (preg_match('/^media_([4-9]|[1-9]\d+)$/', $chave) === 1) {
+                    $out[$chave] = true;
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param array<string,mixed> $notas
      */
     private function mediaAnualDeNotasJson(array $notas, mixed $mediaFinal): ?float
     {
@@ -1042,12 +1077,11 @@ class DocumentoOficialService
             }
             $porCodigo[strtolower(trim((string) $codigo))] = (float) $val;
         }
-        foreach (['ma', 'media_anual', 'mf', 'resultado_final', 'media_4'] as $codigo) {
+        foreach ($this->chavesAnuaisNasNotas($notas) as $codigo => $_) {
             if (isset($porCodigo[$codigo])) {
                 return $porCodigo[$codigo];
             }
         }
-        // Períodos (b1_mt/b1_media = MT I…) antes de media_final — este último costuma ser o MT.
         $periodos = $this->periodosDeNotasJson($notas);
         if (count($periodos) >= 2) {
             return round(array_sum($periodos) / count($periodos), 2);
@@ -1056,7 +1090,6 @@ class DocumentoOficialService
             return $porCodigo['media_final'];
         }
         if (is_numeric($mediaFinal)) {
-            // Coluna media_final de um trimestre isolado não vira MA.
             if (count($periodos) === 1) {
                 return null;
             }

@@ -87,13 +87,17 @@ class App
         $acceptsJson = isset($_SERVER['HTTP_ACCEPT']) && strpos($_SERVER['HTTP_ACCEPT'], 'application/json') !== false;
         $isPostJson = $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['CONTENT_TYPE']) && strpos($_SERVER['CONTENT_TYPE'], 'application/json') !== false;
         
+        $mostrarDetalhe = function_exists('deveExibirDetalheErroNaTela')
+            ? deveExibirDetalheErroNaTela()
+            : (defined('DEBUG') && DEBUG);
+
         if ($isAjax || $acceptsJson || $isPostJson) {
             http_response_code(500);
             header('Content-Type: application/json');
             echo json_encode([
                 'success' => false,
-                'error' => defined('DEBUG') && DEBUG ? $e->getMessage() : 'Ocorreu um erro inesperado. Tente novamente mais tarde.',
-                'debug' => defined('DEBUG') && DEBUG ? [
+                'error' => $mostrarDetalhe && $e ? $e->getMessage() : 'Ocorreu um erro inesperado. Tente novamente mais tarde.',
+                'debug' => $mostrarDetalhe && $e ? [
                     'file' => $e->getFile(),
                     'line' => $e->getLine(),
                     'trace' => $e->getTraceAsString()
@@ -103,7 +107,7 @@ class App
         }
         
         http_response_code(500);
-        $html500 = $this->renderErrorPage($e);
+        $html500 = $this->renderErrorPage($e, $mostrarDetalhe);
         echo class_exists(CspPolitica::class)
             ? CspPolitica::prepararHtmlCsp($html500)
             : $html500;
@@ -175,13 +179,17 @@ class App
     /**
      * Renderiza página de erro
      */
-    private function renderErrorPage($e = null)
+    private function renderErrorPage($e = null, ?bool $mostrarDetalhe = null)
     {
-        $debug = defined('DEBUG') && DEBUG;
+        if ($mostrarDetalhe === null) {
+            $mostrarDetalhe = function_exists('deveExibirDetalheErroNaTela')
+                ? deveExibirDetalheErroNaTela()
+                : (defined('DEBUG') && DEBUG);
+        }
         $errorMessage = 'Ocorreu um erro inesperado. Tente novamente mais tarde.';
         $errorDetails = '';
         
-        if ($debug && $e) {
+        if ($mostrarDetalhe && $e) {
             $errorMessage = htmlspecialchars($e->getMessage());
             $errorDetails = '<div class="mt-4 text-left bg-gray-50 p-4 rounded border border-gray-200">
                 <p class="font-semibold text-sm text-gray-700 mb-2">Detalhes do Erro:</p>

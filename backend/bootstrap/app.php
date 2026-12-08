@@ -458,7 +458,8 @@ if (!function_exists('deveExibirDetalheErroNaTela')) {
             return true;
         }
         $tipo = strtolower((string) inferUserTypeForErrorLog());
-        return in_array($tipo, ['admin', 'admin_escola', 'professor', 'monitor'], true);
+        // Stack na tela/JSON só para quem opera a escola (não professor/monitor).
+        return in_array($tipo, ['admin', 'admin_escola', 'dev'], true);
     }
 }
 

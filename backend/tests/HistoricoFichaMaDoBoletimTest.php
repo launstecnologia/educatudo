@@ -139,7 +139,13 @@ class HistoricoFichaMaDoBoletimTest extends TestCase
     public function testHistoricoEFichaLeemMtDoBoletimOficialEm2020(): void
     {
         [$svc, $m] = $this->historicoNotaAnual();
-        // Ref 453 real: MT I=media_bim, MT II=media_final, MT III=media_3, MA=media_4.
+        // Colunas genéricas: nome MA/MT + layout_group — não depende de escola nem de media_4 fixo.
+        $cols = [
+            ['codigo' => 'media_bim', 'nome' => 'MT', 'layout_group' => 'b1', 'layout_type' => 'media'],
+            ['codigo' => 'media_final', 'nome' => 'MT', 'layout_group' => 'b2', 'layout_type' => 'media'],
+            ['codigo' => 'media_3', 'nome' => 'MT', 'layout_group' => 'b3', 'layout_type' => 'media'],
+            ['codigo' => 'media_4', 'nome' => 'MA', 'layout_group' => 'final', 'layout_type' => 'media'],
+        ];
         $historia = $m->invoke($svc, [
             'b1_ap' => 7.5,
             'media_bim' => 7.5,
@@ -148,14 +154,23 @@ class HistoricoFichaMaDoBoletimTest extends TestCase
             'b3_ap' => 6.0,
             'media_3' => null,
             'media_4' => 7.0,
-        ], ['media_bim', 'media_final', 'media_3', 'media_4'], [], true);
-        $this->assertEqualsWithDelta(7.0, (float) $historia, 0.01, 'Prefere media_4 (MA)');
+        ], ['media_bim', 'media_final', 'media_3', 'media_4'], [], true, $cols);
+        $this->assertEqualsWithDelta(7.0, (float) $historia, 0.01, 'Prefere coluna com nome MA');
 
         $semMa = $m->invoke($svc, [
             'media_bim' => 7.5,
             'media_final' => 6.5,
-        ], ['media_bim', 'media_final', 'media_4'], [], true);
-        $this->assertEqualsWithDelta(7.0, (float) $semMa, 0.01, 'Sem media_4: média media_bim + media_final');
+        ], ['media_bim', 'media_final', 'media_4'], [], true, $cols);
+        $this->assertEqualsWithDelta(7.0, (float) $semMa, 0.01, 'Sem valor MA: média dos MTs de período');
+
+        // Código ma explícito em qualquer layout
+        $comMa = $m->invoke($svc, [
+            'b1_media' => 7.5,
+            'b2_media' => 6.5,
+            'ma' => 7.0,
+            'media_final' => 6.5,
+        ], ['b1_media', 'b2_media', 'ma'], [], true);
+        $this->assertEqualsWithDelta(7.0, (float) $comMa, 0.001);
 
         [$ficha, $periodos, $media] = $this->fichaHelpers();
         $notas = [

@@ -759,7 +759,7 @@ class HistoricoEscolarService
                 }
 
                 $notas = is_array($lin['notas'] ?? null) ? $lin['notas'] : [];
-                $valor = $this->notaAnualDaLinha($notas, $finalCodes, $lin, $ehQuadroAnual);
+                $valor = $this->notaAnualDaLinha($notas, $finalCodes, $lin, $ehQuadroAnual, $cols);
                 // Período isolado sem MA: não trava o ano — espera o quadro anual.
                 if (!$ehQuadroAnual && !is_numeric($valor)) {
                     continue;
@@ -947,16 +947,20 @@ class HistoricoEscolarService
     }
 
     /**
-     * Média anual (MA). Prefere ma/media_anual; em período isolado não usa media_final (= MT).
+     * Média anual (MA). Prefere colunas cujo nome/layout é anual; em período isolado não usa MT.
      *
      * @param array<string,mixed> $notas
      * @param list<string> $finalCodes
      * @param array<string,mixed> $lin
+     * @param list<array<string,mixed>> $cols
      */
-    private function notaAnualDaLinha(array $notas, array $finalCodes, array $lin, bool $quadroAnual = true): mixed
-    {
-        // media_4 = MA no boletim oficial EM 2020 (MT I/II/III = media_bim/media_final/media_3).
-        $anuaisFortes = ['ma', 'media_anual', 'mf', 'resultado_final', 'media_4'];
+    private function notaAnualDaLinha(
+        array $notas,
+        array $finalCodes,
+        array $lin,
+        bool $quadroAnual = true,
+        array $cols = []
+    ): mixed {
         $porCodigo = [];
         foreach ($notas as $codigo => $valor) {
             $num = $this->valorNumericoNota($valor);
@@ -965,27 +969,30 @@ class HistoricoEscolarService
             }
             $porCodigo[strtolower(trim((string) $codigo))] = $num;
         }
+
+        // Códigos semânticos + colunas detectadas por nome/layout (ex.: coluna "MA" com codigo media_4).
+        $anuaisFortes = array_values(array_unique(array_merge(
+            ['ma', 'media_anual', 'mf', 'resultado_final'],
+            $this->codigosAnuaisDasColunas($cols)
+        )));
         foreach ($anuaisFortes as $codigo) {
             if (isset($porCodigo[$codigo])) {
                 return $porCodigo[$codigo];
             }
         }
 
-        // Média dos períodos só no quadro anual (trimestre isolado não vira MA).
-        // No boletim oficial EM 2020, media_final/media_3 são MT II/III — não a MA.
-        $periodos = $this->mediasPorPeriodoDasNotas($porCodigo);
+        $periodos = $this->mediasPorPeriodoDasNotas($porCodigo, $cols);
         if ($quadroAnual && count($periodos) >= 2) {
             return array_sum($periodos) / count($periodos);
         }
 
         if ($quadroAnual) {
-            // Colunas do grupo FINAL (ma) — nunca devolver mt/media_final de período como anual.
             foreach ($finalCodes as $code) {
                 $cod = strtolower(trim((string) $code));
                 if ($cod === '' || $this->codigoEhDePeriodo($cod) || $this->codigoEhDeRecuperacao($cod)) {
                     continue;
                 }
-                if ($this->codigoPareceMtDePeriodo($cod)) {
+                if ($this->codigoPareceMtDePeriodo($cod) || in_array($cod, $this->codigosPeriodoDasColunas($cols), true)) {
                     continue;
                 }
                 if (isset($porCodigo[$cod])) {
@@ -999,16 +1006,132 @@ class HistoricoEscolarService
             if (count($periodos) === 1) {
                 return reset($periodos);
             }
-            if (isset($porCodigo['media_final'])) {
+            if (isset($porCodigo['media_final']) && !$this->colunaCodigoEhPeriodo($cols, 'media_final')) {
                 return $porCodigo['media_final'];
             }
             $linMf = $this->valorNumericoNota($lin['media_final'] ?? null);
-            if ($linMf !== null) {
+            if ($linMf !== null && !$this->colunaCodigoEhPeriodo($cols, 'media_final')) {
                 return $linMf;
             }
         }
 
         return null;
+    }
+
+    /**
+     * Códigos de coluna cuja etiqueta/layout indica média anual (qualquer escola/layout).
+     *
+     * @param list<array<string,mixed>> $cols
+     * @return list<string>
+     */
+    private function codigosAnuaisDasColunas(array $cols): array
+    {
+        $out = [];
+        foreach ($cols as $c) {
+            $code = strtolower(trim((string) ($c['codigo'] ?? '')));
+            if ($code === '') {
+                continue;
+            }
+            $nome = $this->normalizarRotuloColuna((string) ($c['nome'] ?? ''));
+            $group = strtolower(trim((string) ($c['layout_group'] ?? '')));
+            $type = strtolower(trim((string) ($c['layout_type'] ?? '')));
+            if ($this->rotuloPareceMediaAnual($nome)) {
+                $out[] = $code;
+                continue;
+            }
+            if ($group === 'final' && in_array($type, ['media', ''], true) && !$this->rotuloPareceMediaPeriodo($nome)) {
+                $out[] = $code;
+            }
+        }
+
+        return array_values(array_unique($out));
+    }
+
+    /**
+     * @param list<array<string,mixed>> $cols
+     * @return list<string>
+     */
+    private function codigosPeriodoDasColunas(array $cols): array
+    {
+        $out = [];
+        foreach ($cols as $c) {
+            $code = strtolower(trim((string) ($c['codigo'] ?? '')));
+            if ($code === '') {
+                continue;
+            }
+            $nome = $this->normalizarRotuloColuna((string) ($c['nome'] ?? ''));
+            $group = strtolower(trim((string) ($c['layout_group'] ?? '')));
+            if ($this->rotuloPareceMediaPeriodo($nome) || preg_match('/^b[1-4]$/', $group) === 1) {
+                if ($this->rotuloPareceMediaPeriodo($nome) || $this->codigoPareceMtDePeriodo($code) || $this->numeroPeriodoDoCodigo($code) !== null) {
+                    $out[] = $code;
+                }
+            }
+        }
+
+        return array_values(array_unique($out));
+    }
+
+    /** @param list<array<string,mixed>> $cols */
+    private function colunaCodigoEhPeriodo(array $cols, string $codigo): bool
+    {
+        $codigo = strtolower(trim($codigo));
+        foreach ($cols as $c) {
+            if (strtolower(trim((string) ($c['codigo'] ?? ''))) !== $codigo) {
+                continue;
+            }
+            $nome = $this->normalizarRotuloColuna((string) ($c['nome'] ?? ''));
+            if ($this->rotuloPareceMediaPeriodo($nome)) {
+                return true;
+            }
+            $group = strtolower(trim((string) ($c['layout_group'] ?? '')));
+            if (preg_match('/^b[1-4]$/', $group) === 1) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function normalizarRotuloColuna(string $nome): string
+    {
+        $n = function_exists('mb_strtolower') ? mb_strtolower(trim($nome), 'UTF-8') : strtolower(trim($nome));
+        $n = preg_replace('/\s+/u', ' ', $n) ?? $n;
+
+        return $n;
+    }
+
+    private function rotuloPareceMediaAnual(string $nome): bool
+    {
+        if ($nome === '') {
+            return false;
+        }
+        // "média final" sozinho costuma ser MT do período — só MA / média anual / MF.
+        if (in_array($nome, ['ma', 'mf', 'média anual', 'media anual', 'media final anual', 'média final anual'], true)) {
+            return true;
+        }
+        if (preg_match('/^(ma|mf|m\.?\s*a\.?)$/u', $nome) === 1) {
+            return true;
+        }
+
+        return preg_match('/m[eé]dia\s+anual/u', $nome) === 1;
+    }
+
+    private function rotuloPareceMediaPeriodo(string $nome): bool
+    {
+        if ($nome === '') {
+            return false;
+        }
+        if (preg_match('/^(mt|mu|m\.?\s*t\.?)(\s*[i1-4ºª.]*)?$/u', $nome) === 1) {
+            return true;
+        }
+        if (preg_match('/\b(mt|mu)\b/u', $nome) === 1) {
+            return true;
+        }
+        if (preg_match('/m[eé]dia\s+(do\s+)?([1-4]|[ií]+|[ºª]|bim|trim|sem)/u', $nome) === 1) {
+            return true;
+        }
+
+        return false;
     }
 
     private function valorNumericoNota(mixed $valor): ?float
@@ -1076,21 +1199,55 @@ class HistoricoEscolarService
 
     /**
      * Uma média por período (1..4). Prefere bN_mt/bN_media/mtN; se faltar, usa bN_mu.
-     * Ignora peças (_pp/_pu/_ap/_pt), faltas e recuperação.
+     * Usa nome/layout das colunas quando existir (MT em b1..b4).
      *
      * @param array<string,mixed> $porCodigo
+     * @param list<array<string,mixed>> $cols
      * @return array<int,float>
      */
-    private function mediasPorPeriodoDasNotas(array $porCodigo): array
+    private function mediasPorPeriodoDasNotas(array $porCodigo, array $cols = []): array
     {
         $medias = [];
         $fallbackMu = [];
+        $anuais = array_fill_keys($this->codigosAnuaisDasColunas($cols), true);
+
+        foreach ($cols as $c) {
+            $code = strtolower(trim((string) ($c['codigo'] ?? '')));
+            if ($code === '' || !isset($porCodigo[$code]) || isset($anuais[$code])) {
+                continue;
+            }
+            $nome = $this->normalizarRotuloColuna((string) ($c['nome'] ?? ''));
+            $group = strtolower(trim((string) ($c['layout_group'] ?? '')));
+            $numero = null;
+            if (preg_match('/^b([1-4])$/', $group, $m) === 1) {
+                $numero = (int) $m[1];
+            }
+            if ($numero === null) {
+                $numero = $this->numeroPeriodoDoCodigo($code);
+            }
+            if ($numero === null || $numero < 1 || $numero > 4) {
+                continue;
+            }
+            if (!$this->rotuloPareceMediaPeriodo($nome) && !$this->codigoPareceMtDePeriodo($code) && $this->numeroPeriodoDoCodigo($code) === null) {
+                continue;
+            }
+            if (preg_match('/(^|_)mu$/', $code) === 1 || $nome === 'mu') {
+                $fallbackMu[$numero] = (float) $porCodigo[$code];
+                continue;
+            }
+            if (!isset($medias[$numero])) {
+                $medias[$numero] = (float) $porCodigo[$code];
+            }
+        }
+
         foreach ($porCodigo as $cod => $valor) {
             if (!is_numeric($valor) || $this->codigoEhDeRecuperacao((string) $cod)) {
                 continue;
             }
             $chave = strtolower(trim((string) $cod));
-            // media_final só conta como MT II quando o quadro tem MA ou outros MTs de período.
+            if (isset($anuais[$chave])) {
+                continue;
+            }
             if ($chave === 'media_final') {
                 continue;
             }
@@ -1106,11 +1263,21 @@ class HistoricoEscolarService
                 $medias[$numero] = (float) $valor;
             }
         }
+
         $temMa = isset($porCodigo['ma']) || isset($porCodigo['media_anual']) || isset($porCodigo['mf']);
+        foreach ($anuais as $codAnual => $_) {
+            if (isset($porCodigo[$codAnual])) {
+                $temMa = true;
+                break;
+            }
+        }
         $temOutroPeriodo = $medias !== [] || $fallbackMu !== [];
+        $mediaFinalEhPeriodo = $this->colunaCodigoEhPeriodo($cols, 'media_final')
+            || ($cols === [] && ($temMa || $temOutroPeriodo));
         if (
             isset($porCodigo['media_final'])
             && is_numeric($porCodigo['media_final'])
+            && $mediaFinalEhPeriodo
             && ($temMa || $temOutroPeriodo)
             && !isset($medias[2])
         ) {
@@ -1130,7 +1297,6 @@ class HistoricoEscolarService
     {
         $cod = strtolower(trim($code));
         $mapa = [
-            // media_bim = MT I no EM 2020 oficial; media_4 é MA (não período).
             't1' => 1, 'mt1' => 1, 'media_t1' => 1, 'b1' => 1, 'media_b1' => 1, 'b1_media' => 1, 'b1_mt' => 1, 'b1_mu' => 1, 'mt' => 1, 'media_1' => 1, 'media_bim' => 1,
             't2' => 2, 'mt2' => 2, 'media_t2' => 2, 'b2' => 2, 'media_b2' => 2, 'b2_media' => 2, 'b2_mt' => 2, 'b2_mu' => 2, 'media_2' => 2,
             't3' => 3, 'mt3' => 3, 'media_t3' => 3, 'b3' => 3, 'media_b3' => 3, 'b3_media' => 3, 'b3_mt' => 3, 'b3_mu' => 3, 'media_3' => 3,
@@ -1139,11 +1305,10 @@ class HistoricoEscolarService
         if (isset($mapa[$cod])) {
             return $mapa[$cod];
         }
-        // MT do período no boletim oficial EM (AP/PT/TA/FAL/MT) — não confundir com peças.
         if (preg_match('/^b([1-4])_(?:media|mt|mu)$/', $cod, $m) === 1) {
             return (int) $m[1];
         }
-        // media_4 é MA no layout EM 2020; media_1..3 são MTs. Não mapear media_4 como período.
+        // media_N só é período 1..3 por convenção de quadro; N=4 costuma ser anual (ver cols/nome).
         if (preg_match('/^media_([1-3])$/', $cod, $m) === 1) {
             return (int) $m[1];
         }
