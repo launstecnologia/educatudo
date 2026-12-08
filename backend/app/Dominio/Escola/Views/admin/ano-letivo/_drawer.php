@@ -474,13 +474,14 @@ function tipoPeriodoPadraoNovoAno() {
 
 function openAnoLetivoDrawer(id) {
     var form = document.getElementById('ano-letivo-form');
-    form.reset();
-    document.getElementById('al_id').value = '';
-    document.getElementById('al_ativo').checked = true;
     anoLetivoEdicao.usados = [];
-    prepararDivisao(tipoPeriodoPadraoNovoAno(), false, []);
+    limparMapeamento();
 
     if (!id) {
+        form.reset();
+        document.getElementById('al_id').value = '';
+        document.getElementById('al_ativo').checked = true;
+        prepararDivisao(tipoPeriodoPadraoNovoAno(), false, []);
         form.dataset.mode = 'create';
         document.getElementById('anoLetivoDrawerTitle').textContent = 'Novo Ano Letivo';
         document.getElementById('al-form-submit-label').textContent = 'Salvar';
@@ -492,9 +493,15 @@ function openAnoLetivoDrawer(id) {
         return;
     }
 
+    document.getElementById('al_id').value = '';
     form.dataset.mode = 'edit';
     document.getElementById('anoLetivoDrawerTitle').textContent = 'Editar Ano Letivo';
     document.getElementById('al-form-submit-label').textContent = 'Salvar Alterações';
+    var avisoTipo = document.getElementById('al_periodo_tipo_aviso');
+    if (avisoTipo) {
+        avisoTipo.textContent = '';
+        avisoTipo.classList.add('hidden');
+    }
     showAnoLetivoDrawer();
 
     fetch('<?= URL ?>/admin/ano-letivo/' + id + '/dados')

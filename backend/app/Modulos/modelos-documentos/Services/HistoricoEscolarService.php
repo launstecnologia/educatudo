@@ -949,22 +949,28 @@ class HistoricoEscolarService
         if (isset($lin['media_final']) && is_numeric($lin['media_final'])) {
             return $lin['media_final'];
         }
-        foreach ($notas as $codigo => $valor) {
-            if (!is_numeric($valor)) {
-                continue;
-            }
-            $cod = strtolower(trim((string) $codigo));
-            if (preg_match('/^(rec\d*|recuperacao)/', $cod) === 1) {
-                return $valor;
-            }
-        }
         foreach ($finalCodes as $code) {
-            if ($this->codigoEhDePeriodo((string) $code)) {
+            $cod = strtolower(trim((string) $code));
+            if ($this->codigoEhDePeriodo($cod) || $this->codigoEhDeRecuperacao($cod)) {
                 continue;
+            }
+            if (isset($porCodigo[$cod])) {
+                return $porCodigo[$cod];
             }
             if (isset($notas[$code]) && is_numeric($notas[$code])) {
                 return $notas[$code];
             }
+        }
+
+        // Sem MA explícita: média dos períodos (mt/t/b/s), nunca REC nem o último trimestre sozinho.
+        $periodos = [];
+        foreach ($porCodigo as $cod => $valor) {
+            if ($this->codigoEhDePeriodo((string) $cod) && !$this->codigoEhDeRecuperacao((string) $cod)) {
+                $periodos[] = (float) $valor;
+            }
+        }
+        if ($periodos !== []) {
+            return array_sum($periodos) / count($periodos);
         }
 
         return null;
@@ -974,7 +980,17 @@ class HistoricoEscolarService
     {
         $cod = strtolower(trim($code));
 
-        return preg_match('/^(b|t|s)\d|bimestre|trimestre|semestre|_mu$|_pp$|_pu$/', $cod) === 1;
+        return preg_match(
+            '/^(mt|media_t|media_b|b|t|s)\d|^(bimestre|trimestre|semestre)\d?|_mu$|_pp$|_pu$/',
+            $cod
+        ) === 1;
+    }
+
+    private function codigoEhDeRecuperacao(string $code): bool
+    {
+        $cod = strtolower(trim($code));
+
+        return preg_match('/^(rec\d*|recuperacao)/', $cod) === 1;
     }
 
     /**

@@ -59,6 +59,13 @@ if ($filtroAnoId > 0) {
 } elseif ($anoTodos) {
     $limparFiltrosHref .= '?ano_letivo_id=0';
 }
+$periodoTipoPorAnoLetivoId = [];
+foreach (array_merge($anosFiltro, $anosLetivo) as $alMapa) {
+    $idMapa = (int) ($alMapa['id'] ?? 0);
+    if ($idMapa > 0 && !empty($alMapa['periodo_tipo'])) {
+        $periodoTipoPorAnoLetivoId[$idMapa] = (string) $alMapa['periodo_tipo'];
+    }
+}
 
 $turnos = [
     'manha' => 'Manhã',
@@ -488,11 +495,15 @@ $page_header_actions = ob_get_clean();
                             <option value="<?= (int) $ano_letivo_id ?>"><?= (int) date('Y') ?></option>
                             <?php endif; ?>
                             <?php foreach ($anosLetivo as $al): ?>
-                            <option value="<?= (int) $al['id'] ?>" <?= (int) $ano_letivo_id === (int) $al['id'] ? 'selected' : '' ?>>
+                            <?php $periodoTipoAno = $periodoTipoPorAnoLetivoId[(int) $al['id']] ?? ($al['periodo_tipo'] ?? 'bimestre'); ?>
+                            <option value="<?= (int) $al['id'] ?>"
+                                    data-periodo-tipo="<?= htmlspecialchars((string) $periodoTipoAno, ENT_QUOTES, 'UTF-8') ?>"
+                                    <?= (int) $ano_letivo_id === (int) $al['id'] ? 'selected' : '' ?>>
                                 <?= (int) $al['ano'] ?>
                             </option>
                             <?php endforeach; ?>
                         </select>
+                        <p id="tu_organizacao_ano" class="text-xs text-gray-600 mt-1 hidden" aria-live="polite"></p>
                         <?php if ($podeCriarAnoLetivo): ?>
                         <button type="button" data-csp-click="abrirCriacaoAnoLetivo" class="mt-1 text-xs font-medium text-blue-700 hover:text-blue-800">
                             Criar ano letivo
@@ -654,6 +665,28 @@ var turmaMatrizesPorSerie = <?= json_encode($matrizesPorSerie, JSON_UNESCAPED_UN
 var turmaAnoLetivoIdPadrao = <?= (int) $ano_letivo_id ?>;
 var turmaSerieIdAlvo = 0;
 var turmaMatrizIdAlvo = 0;
+var TURMA_ORGANIZACAO_ANO = <?= json_encode([
+    'bimestre' => 'Bimestral',
+    'trimestre' => 'Trimestral',
+    'semestre' => 'Semestral',
+    'etapa_unica' => 'Anual',
+], JSON_UNESCAPED_UNICODE) ?>;
+
+function turmaAtualizarOrganizacaoAno() {
+    var sel = document.getElementById('tu_ano_letivo_id');
+    var info = document.getElementById('tu_organizacao_ano');
+    if (!sel || !info) return;
+    var opt = sel.options[sel.selectedIndex];
+    if (!opt || !opt.value) {
+        info.textContent = '';
+        info.classList.add('hidden');
+        return;
+    }
+    var tipo = opt.getAttribute('data-periodo-tipo') || 'bimestre';
+    var rotulo = TURMA_ORGANIZACAO_ANO[tipo] || tipo;
+    info.textContent = 'Organização deste ano letivo: ' + rotulo + ' (períodos letivos, boletim e provas).';
+    info.classList.remove('hidden');
+}
 
 function turmaAvisar(texto, tipo) {
     var aviso = document.getElementById('turma-aviso');
@@ -727,6 +760,12 @@ function turmaAtualizarSerie() {
     selSerie.addEventListener('change', function () { turmaMatrizIdAlvo = 0; turmaAtualizarMatriz(); });
 })();
 
+(function () {
+    var selAno = document.getElementById('tu_ano_letivo_id');
+    if (!selAno) return;
+    selAno.addEventListener('change', turmaAtualizarOrganizacaoAno);
+})();
+
 function turmaSetLegacyHiddenFields(cursoId, serie) {
     var wrap = document.getElementById('tu-legacy-hidden-fields');
     wrap.innerHTML = '';
@@ -758,12 +797,14 @@ function openTurmaDrawer(id) {
         var anoLetivoInput = document.getElementById('tu_ano_letivo_id');
         if (anoLetivoInput) anoLetivoInput.value = turmaAnoLetivoIdPadrao;
         turmaAtualizarSerie();
+        turmaAtualizarOrganizacaoAno();
     }
 
     if (!id) {
         form.dataset.mode = 'create';
         document.getElementById('turmaDrawerTitle').textContent = 'Nova Turma';
         document.getElementById('tu-form-submit-label').textContent = 'Salvar';
+        turmaAtualizarOrganizacaoAno();
         showTurmaDrawer();
         return;
     }
@@ -794,6 +835,7 @@ function openTurmaDrawer(id) {
             if (cursoNovoSel) {
                 var anoLetivoInput = document.getElementById('tu_ano_letivo_id');
                 if (anoLetivoInput) anoLetivoInput.value = item.ano_letivo_id || turmaAnoLetivoIdPadrao;
+                turmaAtualizarOrganizacaoAno();
                 turmaSerieIdAlvo = parseInt(item.serie_id, 10) || 0;
                 turmaMatrizIdAlvo = parseInt(item.matriz_curricular_id, 10) || 0;
                 if (item.curso_novo_id) {

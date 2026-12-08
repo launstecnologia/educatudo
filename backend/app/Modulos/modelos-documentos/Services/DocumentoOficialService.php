@@ -813,13 +813,17 @@ class DocumentoOficialService
                     $rec = (float) $bims[$b]['recuperacao'];
                 }
             }
-            $mediaAnual = $mediasBim !== [] ? round(array_sum($mediasBim) / count($mediasBim), 2) : null;
+            $mediaAnual = null;
             if (isset($notas[$mid]['media_anual']) && is_numeric($notas[$mid]['media_anual'])) {
                 $mediaAnual = (float) $notas[$mid]['media_anual'];
+            } elseif ($mediasBim !== []) {
+                $mediaAnual = round(array_sum($mediasBim) / count($mediasBim), 2);
             }
-            $recAno = ($mediaAnual !== null && $mediaAnual < 6.0) ? $rec : null;
-            if ($recAno === null && isset($notas[$mid]['recuperacao_anual']) && is_numeric($notas[$mid]['recuperacao_anual'])) {
+            $recAno = null;
+            if (isset($notas[$mid]['recuperacao_anual']) && is_numeric($notas[$mid]['recuperacao_anual'])) {
                 $recAno = (float) $notas[$mid]['recuperacao_anual'];
+            } elseif ($rec !== null) {
+                $recAno = $rec;
             }
             $freq = $freqs[$mid] ?? null;
             $temAulaFreq = is_array($freq) && (int) ($freq['total_aulas'] ?? 0) > 0;
@@ -894,7 +898,7 @@ class DocumentoOficialService
                         FROM matricula m
                         INNER JOIN ano_letivo al ON al.id = m.ano_letivo_id
                         WHERE m.aluno_id = :aluno_mat AND m.turma_id = :turma AND al.ano = :ano_matricula
-                          AND m.status IN ('ativa', 'concluido', 'transferido')
+                          AND m.status IN ('ativa', 'concluido', 'transferido', 'encerrada')
                    )
                  ORDER BY r.bimestre ASC, g.ordem_linha ASC, g.id ASC",
                 [
@@ -923,16 +927,20 @@ class DocumentoOficialService
             $notas = is_array($notas) ? $notas : [];
             if ($bim < 1 || $bim > 4) {
                 foreach ($this->periodosDeNotasJson($notas) as $numero => $valor) {
-                    if (!isset($out[$mid]['bimestres'][$numero])) {
-                        $out[$mid]['bimestres'][$numero] = ['media' => $valor, 'recuperacao' => null];
+                    $atual = $out[$mid]['bimestres'][$numero]['media'] ?? null;
+                    if (!is_numeric($atual)) {
+                        $out[$mid]['bimestres'][$numero] = [
+                            'media' => $valor,
+                            'recuperacao' => $out[$mid]['bimestres'][$numero]['recuperacao'] ?? null,
+                        ];
                     }
                 }
                 $anual = $this->mediaAnualDeNotasJson($notas, $row['media_final'] ?? null);
-                if ($anual !== null && !isset($out[$mid]['media_anual'])) {
+                if ($anual !== null) {
                     $out[$mid]['media_anual'] = $anual;
                 }
                 $recAnual = $this->recDeNotasJson($notas);
-                if ($recAnual !== null && !isset($out[$mid]['recuperacao_anual'])) {
+                if ($recAnual !== null) {
                     $out[$mid]['recuperacao_anual'] = $recAnual;
                 }
                 continue;
@@ -954,21 +962,25 @@ class DocumentoOficialService
     private function periodosDeNotasJson(array $notas): array
     {
         $mapa = [
-            't1' => 1, 'mt1' => 1, 'media_t1' => 1, 'b1' => 1,
-            't2' => 2, 'mt2' => 2, 'media_t2' => 2, 'b2' => 2,
-            't3' => 3, 'mt3' => 3, 'media_t3' => 3, 'b3' => 3,
-            't4' => 4, 'mt4' => 4, 'media_t4' => 4, 'b4' => 4,
+            't1' => 1, 'mt1' => 1, 'media_t1' => 1, 'b1' => 1, 'media_b1' => 1,
+            't2' => 2, 'mt2' => 2, 'media_t2' => 2, 'b2' => 2, 'media_b2' => 2,
+            't3' => 3, 'mt3' => 3, 'media_t3' => 3, 'b3' => 3, 'media_b3' => 3,
+            't4' => 4, 'mt4' => 4, 'media_t4' => 4, 'b4' => 4, 'media_b4' => 4,
         ];
         $out = [];
         foreach ($notas as $codigo => $val) {
             if (!is_numeric($val)) {
                 continue;
             }
-            $chave = strtolower((string) $codigo);
-            if (!isset($mapa[$chave]) || isset($out[$mapa[$chave]])) {
+            $chave = strtolower(trim((string) $codigo));
+            $numero = $mapa[$chave] ?? null;
+            if ($numero === null && preg_match('/^(?:mt|media_t|media_b|t|b|s)[_\-]?(\d+)$/', $chave, $m) === 1) {
+                $numero = (int) $m[1];
+            }
+            if ($numero === null || $numero < 1 || $numero > 4 || isset($out[$numero])) {
                 continue;
             }
-            $out[$mapa[$chave]] = (float) $val;
+            $out[$numero] = (float) $val;
         }
 
         return $out;
@@ -1019,8 +1031,8 @@ class DocumentoOficialService
             if (!is_numeric($val)) {
                 continue;
             }
-            $c = strtolower((string) $codigo);
-            if ($c === 'rec' || $c === 'rec_final' || str_contains($c, 'recup')) {
+            $c = strtolower(trim((string) $codigo));
+            if ($c === 'rec' || $c === 'rec_final' || preg_match('/^rec\d*$/', $c) === 1 || str_contains($c, 'recup')) {
                 return (float) $val;
             }
         }
@@ -1243,7 +1255,25 @@ class DocumentoOficialService
                 'recuperacao' => $recs !== [] ? round(array_sum($recs) / count($recs), 2) : null,
             ];
         }
-        return ['nome' => $nome, 'bimestres' => $bims];
+        $anuais = [];
+        $recsAnuais = [];
+        foreach ($infos as $info) {
+            if (isset($info['media_anual']) && is_numeric($info['media_anual'])) {
+                $anuais[] = (float) $info['media_anual'];
+            }
+            if (isset($info['recuperacao_anual']) && is_numeric($info['recuperacao_anual'])) {
+                $recsAnuais[] = (float) $info['recuperacao_anual'];
+            }
+        }
+        $out = ['nome' => $nome, 'bimestres' => $bims];
+        if ($anuais !== []) {
+            $out['media_anual'] = round(array_sum($anuais) / count($anuais), 2);
+        }
+        if ($recsAnuais !== []) {
+            $out['recuperacao_anual'] = round(array_sum($recsAnuais) / count($recsAnuais), 2);
+        }
+
+        return $out;
     }
 
     /**

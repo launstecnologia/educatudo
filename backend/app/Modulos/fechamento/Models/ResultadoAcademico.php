@@ -901,8 +901,13 @@ class ResultadoAcademico
                 ? 'ORDER BY COALESCE(c.numero_chamada, 99999) ASC, a.nome ASC'
                 : 'ORDER BY a.nome ASC';
             $porMatricula = $this->db->fetchAll(
-                "SELECT a.id, a.nome, a.ra, a.ativo, m.status AS matricula_status,
-                        CASE WHEN m.status = 'transferido' THEN 1 ELSE 0 END AS transferido,
+                "SELECT a.id, a.nome, a.ra, a.ativo, m.status AS matricula_status, m.data_saida,
+                        CASE
+                            WHEN m.status = 'transferido' THEN 1
+                            WHEN m.status IN ('concluido', 'encerrada', 'cancelado') AND m.data_saida IS NOT NULL THEN 1
+                            WHEN m.data_saida IS NOT NULL AND m.status <> 'ativa' THEN 1
+                            ELSE 0
+                        END AS transferido,
                         {$selectChamada}
                  FROM matricula m
                  INNER JOIN ano_letivo al ON al.id = m.ano_letivo_id
@@ -910,7 +915,7 @@ class ResultadoAcademico
                  {$joinChamada}
                  WHERE m.turma_id = :turma_id
                    AND CAST(al.ano AS UNSIGNED) = :ano
-                   AND m.status IN ('ativa', 'concluido', 'transferido')
+                   AND m.status IN ('ativa', 'concluido', 'transferido', 'encerrada')
                  {$ordem}",
                 ['turma_id' => $turmaId, 'ano' => $anoFiltro]
             ) ?: [];
@@ -973,7 +978,12 @@ class ResultadoAcademico
             $transferidoExpr = $this->tabelaExiste('matricula')
                 ? "CASE WHEN EXISTS (
                         SELECT 1 FROM matricula mt
-                        WHERE mt.aluno_id = a.id AND mt.turma_id = :turma_tr AND mt.status = 'transferido'
+                        WHERE mt.aluno_id = a.id AND mt.turma_id = :turma_tr
+                          AND (
+                            mt.status = 'transferido'
+                            OR (mt.status IN ('concluido', 'encerrada', 'cancelado') AND mt.data_saida IS NOT NULL)
+                            OR (mt.data_saida IS NOT NULL AND mt.status <> 'ativa')
+                          )
                    ) THEN 1 ELSE 0 END"
                 : '1';
             $paramsSaidos = ['turma_id' => $turmaId, 'turma_id2' => $turmaId];

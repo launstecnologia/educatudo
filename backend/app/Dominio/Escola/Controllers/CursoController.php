@@ -847,8 +847,8 @@ class CursoController extends BaseController
         header('Content-Disposition: attachment; filename="modelo_importacao_alunos.csv"');
         echo "\xEF\xBB\xBF";
         echo "nome,email,data_nasc,serie\n";
-        echo "João Silva,joao@email.com,2010-05-15,6º ano\n";
-        echo "Maria Santos,,,7º ano\n";
+        echo "João Silva,joao@email.com,2010-05-15,1ª série\n";
+        echo "Maria Santos,,,2ª série\n";
         exit;
     }
 }

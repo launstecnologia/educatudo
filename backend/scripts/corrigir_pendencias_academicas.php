@@ -7,6 +7,7 @@
  *   php scripts/corrigir_pendencias_academicas.php
  *   php scripts/corrigir_pendencias_academicas.php --aplicar
  *   php scripts/corrigir_pendencias_academicas.php --escola=3
+ *   php scripts/corrigir_pendencias_academicas.php --escola=educa
  *
  * Corrige, em cada escola ativa:
  * - matrícula cuja data de entrada está fora do ano letivo
@@ -38,10 +39,10 @@ foreach (file(BASE_PATH . '/.env') as $line) {
 }
 
 $aplicar = in_array('--aplicar', $argv, true);
-$escolaFiltro = 0;
+$escolaFiltro = '';
 foreach ($argv as $arg) {
     if (str_starts_with($arg, '--escola=')) {
-        $escolaFiltro = (int) substr($arg, 9);
+        $escolaFiltro = trim(substr($arg, 9));
     }
 }
 
@@ -58,20 +59,30 @@ $master = new PDO(
 );
 
 $sqlEscolas = "
-    SELECT e.id, e.nome, b.host, b.porta, b.nome_banco, b.usuario, b.senha_criptografada
+    SELECT e.id, e.nome, e.slug, b.host, b.porta, b.nome_banco, b.usuario, b.senha_criptografada
     FROM escolas e
     INNER JOIN config_escolas_banco b ON b.escola_id = e.id
     WHERE e.ativo = 1
 ";
 $paramsEscola = [];
-if ($escolaFiltro > 0) {
-    $sqlEscolas .= ' AND e.id = :id';
-    $paramsEscola['id'] = $escolaFiltro;
+if ($escolaFiltro !== '') {
+    if (ctype_digit($escolaFiltro)) {
+        $sqlEscolas .= ' AND e.id = :id';
+        $paramsEscola['id'] = (int) $escolaFiltro;
+    } else {
+        $sqlEscolas .= ' AND e.slug = :slug';
+        $paramsEscola['slug'] = $escolaFiltro;
+    }
 }
 $sqlEscolas .= ' ORDER BY e.nome';
 $st = $master->prepare($sqlEscolas);
 $st->execute($paramsEscola);
 $escolas = $st->fetchAll();
+
+if ($escolaFiltro !== '' && $escolas === []) {
+    fwrite(STDERR, "Nenhuma escola ativa encontrada para --escola={$escolaFiltro} (id ou slug).\n");
+    exit(1);
+}
 
 echo $aplicar ? "Modo aplicar: grava nas escolas.\n" : "Modo dry-run: não grava. Use --aplicar para gravar.\n";
 

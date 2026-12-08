@@ -1552,10 +1552,15 @@ if (!class_exists(__NAMESPACE__ . '\\StudentController', false)) {
             if (!class_exists(\App\Models\System\BoletimConfig::class)) {
                 return [];
             }
+            $anosAluno = $this->anosLetivosDoAlunoPortal($alunoId);
             $cfg = new \App\Models\System\BoletimConfig();
             $lista = [];
             foreach ($cfg->getGeneratedBoletinsByAluno($alunoId, $perfil, $exibir) as $ev) {
                 if (!is_array($ev)) {
+                    continue;
+                }
+                $anoEv = (int) ($ev['ano_letivo'] ?? $ev['ano'] ?? 0);
+                if ($anosAluno !== [] && $anoEv > 0 && !in_array($anoEv, $anosAluno, true)) {
                     continue;
                 }
                 // Complementar/itinerário também entra no portal (ficha + snapshot legado).
@@ -1568,6 +1573,40 @@ if (!class_exists(__NAMESPACE__ . '\\StudentController', false)) {
 
             return [];
         }
+    }
+
+    /**
+     * Anos das matrículas do aluno (ativa/concluída/transferida). Lista vazia = sem filtro.
+     *
+     * @return list<int>
+     */
+    private function anosLetivosDoAlunoPortal(int $alunoId): array
+    {
+        if ($alunoId <= 0) {
+            return [];
+        }
+        try {
+            $rows = $this->db->fetchAll(
+                "SELECT DISTINCT CAST(al.ano AS UNSIGNED) AS ano
+                 FROM matricula m
+                 INNER JOIN ano_letivo al ON al.id = m.ano_letivo_id
+                 WHERE m.aluno_id = :aluno
+                   AND m.status IN ('ativa', 'concluido', 'transferido', 'encerrada')
+                 ORDER BY ano ASC",
+                ['aluno' => $alunoId]
+            ) ?: [];
+        } catch (\Throwable $e) {
+            return [];
+        }
+        $anos = [];
+        foreach ($rows as $row) {
+            $ano = (int) ($row['ano'] ?? 0);
+            if ($ano > 0) {
+                $anos[$ano] = $ano;
+            }
+        }
+
+        return array_values($anos);
     }
 
     /**
@@ -1753,8 +1792,22 @@ if (!class_exists(__NAMESPACE__ . '\\StudentController', false)) {
             error_log('Notas ao vivo do aluno #' . (int) ($aluno['id'] ?? 0) . ': ' . $e->getMessage());
             return [];
         }
+        if (!is_array($periodos)) {
+            $periodos = [];
+        }
+        $anosAluno = $this->anosLetivosDoAlunoPortal((int) ($aluno['id'] ?? 0));
+        if ($anosAluno !== []) {
+            $periodos = array_values(array_filter($periodos, static function ($periodo) use ($anosAluno): bool {
+                if (!is_array($periodo)) {
+                    return false;
+                }
+                $ano = (int) ($periodo['ano'] ?? $periodo['ano_letivo'] ?? 0);
+
+                return $ano <= 0 || in_array($ano, $anosAluno, true);
+            }));
+        }
         if ($boletinsVisiveis === []) {
-            return is_array($periodos) ? $periodos : [];
+            return $periodos;
         }
         $fechados = [];
         foreach ($boletinsVisiveis as $boletim) {

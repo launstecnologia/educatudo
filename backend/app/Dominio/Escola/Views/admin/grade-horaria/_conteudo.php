@@ -313,6 +313,12 @@ function closeFilterDrawer() {
                                     <form action="<?= URL ?>/admin/grade-horaria/<?= (int) $item['id'] ?>" method="post" data-csp-confirm="Remover esta aula da grade?">
                                         <input type="hidden" name="_token" value="<?= htmlspecialchars($csrf_token) ?>">
                                         <input type="hidden" name="_method" value="DELETE">
+                                        <?php if ((int) ($filtros['turma_id'] ?? 0) > 0): ?>
+                                        <input type="hidden" name="turma_id" value="<?= (int) $filtros['turma_id'] ?>">
+                                        <?php endif; ?>
+                                        <?php if ($filtroAnoTurma > 0): ?>
+                                        <input type="hidden" name="ano_letivo" value="<?= $filtroAnoTurma ?>">
+                                        <?php endif; ?>
                                         <button type="submit" class="flex items-center gap-2 w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-red-50">
                                             <i class="fa-solid fa-trash-can text-red-400 w-4 text-center"></i> Excluir
                                         </button>
@@ -450,6 +456,12 @@ function closeFilterDrawer() {
                                                                                 <form action="<?= URL ?>/admin/grade-horaria/<?= (int) $aula['id'] ?>" method="post" data-csp-confirm="Remover esta aula da grade?">
                                                                                     <input type="hidden" name="_token" value="<?= htmlspecialchars($csrf_token) ?>">
                                                                                     <input type="hidden" name="_method" value="DELETE">
+                                                                                    <?php if ((int) ($filtros['turma_id'] ?? 0) > 0): ?>
+                                                                                    <input type="hidden" name="turma_id" value="<?= (int) $filtros['turma_id'] ?>">
+                                                                                    <?php endif; ?>
+                                                                                    <?php if ($filtroAnoTurma > 0): ?>
+                                                                                    <input type="hidden" name="ano_letivo" value="<?= $filtroAnoTurma ?>">
+                                                                                    <?php endif; ?>
                                                                                     <button type="submit" class="flex items-center gap-2 w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-red-50">
                                                                                         <i class="fa-solid fa-trash-can text-red-400 w-4 text-center"></i> Excluir
                                                                                     </button>

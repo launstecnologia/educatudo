@@ -392,7 +392,7 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
 <template id="matriz-componente-row-template">
     <tr class="matriz-componente-row">
         <td class="px-3 py-2 align-top">
-            <select class="matriz-materia-select w-full px-2 py-1.5 border border-gray-300 rounded-lg text-sm bg-white" onchange="matrizAoTrocarComponente(this)" required>
+            <select class="matriz-materia-select w-full px-2 py-1.5 border border-gray-300 rounded-lg text-sm bg-white" required>
                 <option value="">Selecione…</option>
                 <?php foreach ($componentes_disponiveis as $comp): ?>
                 <option value="<?= (int) $comp['id'] ?>" data-rotulo="<?= !empty($comp['eh_rotulo']) ? '1' : '0' ?>">
@@ -424,7 +424,7 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
     <tr class="matriz-grupo-header bg-slate-50/80">
         <td class="px-3 py-2 align-middle">
             <div class="flex items-center gap-2 min-w-0">
-                <select class="matriz-materia-select flex-1 min-w-0 px-2 py-1.5 border border-gray-300 rounded-lg text-sm bg-white" onchange="matrizAoTrocarComponente(this)" required>
+                <select class="matriz-materia-select flex-1 min-w-0 px-2 py-1.5 border border-gray-300 rounded-lg text-sm bg-white" required>
                     <option value="">Selecione…</option>
                     <?php foreach ($componentes_disponiveis as $comp): ?>
                     <option value="<?= (int) $comp['id'] ?>" data-rotulo="<?= !empty($comp['eh_rotulo']) ? '1' : '0' ?>">
@@ -902,6 +902,17 @@ function openMatrizDrawer(id) {
     cursoSelect.addEventListener('change', function () {
         matrizSerieAlvo = parseInt(document.getElementById('mz_serie_id').value, 10) || 0;
         matrizAtualizarSeries();
+    });
+})();
+
+(function () {
+    var body = document.getElementById('matriz-componentes-body');
+    if (!body) return;
+    body.addEventListener('change', function (ev) {
+        var alvo = ev.target;
+        if (!alvo || !alvo.classList || !alvo.classList.contains('matriz-materia-select')) return;
+        if (alvo.tagName !== 'SELECT') return;
+        matrizAoTrocarComponente(alvo);
     });
 })();
 

@@ -9165,18 +9165,22 @@ class BoletimConfigController extends BaseController
                 return $ka <=> $kb;
             });
 
-            // Cada coluna usa o modo da própria peça (média na semanal, soma na bimestral).
+            // Área (várias matérias) consolida em média. Soma só no Colag (frentes da mesma matéria).
             $arredGrupo = $this->normalizarArredondamentoGrupo($g['arredondamento'] ?? 'todos');
             $roundModeGrupo = $this->normalizeRoundMode((string) ($regra['round_mode'] ?? 'none'));
+            $modoAgregar = strtolower(trim((string) ($g['mode'] ?? 'media'))) === 'soma' ? 'soma' : 'media';
+            if ($modoAgregar === 'soma' && !$this->colagSomaProvaDasFrentes()) {
+                $modoAgregar = 'media';
+            }
             $paiNotas = $this->agregarNotasLinhasFilhosGrupo(
                 $filhosLinhas,
-                $g['mode'],
+                $modoAgregar,
                 $modoPorCodigo,
                 $modoPorPeca,
                 $roundModeGrupo,
                 $arredGrupo
             );
-            $modoFormulaGrupo = (string) ($g['mode'] ?? 'media');
+            $modoFormulaGrupo = $modoAgregar;
             if ($this->maeDePortuguesNoColag((string) ($g['label'] ?? ''))) {
                 $paiNotas = $this->mediaSemanalMaePorAcertos($paiNotas, $roundModeGrupo, $arredGrupo);
                 $modoFormulaGrupo = 'media';

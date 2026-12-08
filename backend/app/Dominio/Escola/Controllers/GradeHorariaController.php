@@ -476,19 +476,38 @@ class GradeHorariaController extends BaseController
      */
     public function destroy($id)
     {
+        $id = (int) $id;
+        $filtrosVolta = $this->filtrosDaRequest();
+        $turmaPost = (int) ($_POST['turma_id'] ?? 0);
+        if ($turmaPost > 0) {
+            $filtrosVolta['turma_id'] = $turmaPost;
+        }
+        $voltar = '/admin/grade-horaria' . $this->queryFiltrosGrade($filtrosVolta);
+
         if (!$this->verifyCsrfToken($_POST['_token'] ?? $_GET['_token'] ?? '')) {
             $_SESSION['error_message'] = 'Token inválido.';
-            $this->redirect('/admin/grade-horaria');
+            $this->redirect($voltar);
             return;
         }
 
         try {
-            $this->db->delete("DELETE FROM grade_horaria WHERE id = :id", ['id' => $id]);
+            if ((int) ($filtrosVolta['turma_id'] ?? 0) <= 0) {
+                $aula = $this->db->fetch(
+                    'SELECT turma_id FROM grade_horaria WHERE id = :id LIMIT 1',
+                    ['id' => $id]
+                );
+                $turmaAula = (int) ($aula['turma_id'] ?? 0);
+                if ($turmaAula > 0) {
+                    $filtrosVolta['turma_id'] = $turmaAula;
+                    $voltar = '/admin/grade-horaria' . $this->queryFiltrosGrade($filtrosVolta);
+                }
+            }
+            $this->db->delete('DELETE FROM grade_horaria WHERE id = :id', ['id' => $id]);
             $_SESSION['success_message'] = 'Aula removida da grade.';
         } catch (\Exception $e) {
             $_SESSION['error_message'] = 'Erro ao remover.';
         }
-        $this->redirect('/admin/grade-horaria');
+        $this->redirect($voltar);
     }
 
     /**

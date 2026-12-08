@@ -7268,11 +7268,8 @@ $boletimWizardSteps = [
                 return;
             }
             var total = vals.reduce(function (a, b) { return a + b; }, 0);
+            // Área: uma escolha só (média ou soma). Não deixa peça antiga forçar soma.
             var modoCol = modo === 'soma' ? 'soma' : 'media';
-            if (!forcarSoma && gl) {
-                var peca = pecaDoCodigoGrupo(codigo);
-                if (peca) modoCol = modoEfetivoPecaGrupo(gl, peca);
-            }
             if (forcarSoma) {
                 notas[codigo] = Math.round(total * 100) / 100;
             } else if (modoCol === 'soma') {
@@ -8112,7 +8109,8 @@ $boletimWizardSteps = [
         membros.sort(function (a, b) {
             return chaveNomeMateria(a.materia_nome).localeCompare(chaveNomeMateria(b.materia_nome));
         });
-        var notasPai = agregarNotasLinhas(membros, outras, gl.modo === 'soma' ? 'soma' : 'media', semanas, gl);
+        // Área com várias matérias: média (igual ao gerador fora do Colag).
+        var notasPai = agregarNotasLinhas(membros, outras, 'media', semanas, gl);
         if (notasMae) {
             Object.keys(notasMae).forEach(function (cod) {
                 var atual = notasPai[cod];
@@ -8261,7 +8259,7 @@ $boletimWizardSteps = [
         out[pos] = {
             materia_id: 0,
             materia_nome: String(gl.nome || 'Grupo').trim() || 'Grupo',
-            notas: aplicarFormulasNaLinhaGrupo(agregarNotasLinhas(membros, outras, gl.modo === 'soma' ? 'soma' : 'media', [], gl), gl)
+            notas: aplicarFormulasNaLinhaGrupo(agregarNotasLinhas(membros, outras, 'media', [], gl), gl)
         };
         return ordenarLinhasPorNome(out);
     }

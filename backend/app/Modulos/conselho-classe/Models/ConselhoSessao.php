@@ -254,10 +254,15 @@ class ConselhoSessao
             try {
                 $matriculados = $this->db->fetchAll(
                     "SELECT a.id, a.nome, a.ra, a.ativo, a.foto_url,
-                            IF(m.status = 'transferido', 1, 0) AS transferido
+                            CASE
+                                WHEN m.status = 'transferido' THEN 1
+                                WHEN m.status IN ('concluido', 'encerrada', 'cancelado') AND m.data_saida IS NOT NULL THEN 1
+                                WHEN m.data_saida IS NOT NULL AND m.status <> 'ativa' THEN 1
+                                ELSE 0
+                            END AS transferido
                      FROM matricula m
                      INNER JOIN alunos a ON a.id = m.aluno_id
-                     WHERE m.turma_id = :turma_id AND m.status IN ('ativa', 'concluido', 'transferido')
+                     WHERE m.turma_id = :turma_id AND m.status IN ('ativa', 'concluido', 'transferido', 'encerrada')
                      ORDER BY a.nome ASC",
                     ['turma_id' => $turmaId]
                 ) ?: [];
@@ -272,7 +277,12 @@ class ConselhoSessao
             $transferidoExpr = $temMatricula
                 ? "CASE WHEN EXISTS (
                         SELECT 1 FROM matricula mt
-                        WHERE mt.aluno_id = a.id AND mt.turma_id = :turma_tr AND mt.status = 'transferido'
+                        WHERE mt.aluno_id = a.id AND mt.turma_id = :turma_tr
+                          AND (
+                            mt.status = 'transferido'
+                            OR (mt.status IN ('concluido', 'encerrada', 'cancelado') AND mt.data_saida IS NOT NULL)
+                            OR (mt.data_saida IS NOT NULL AND mt.status <> 'ativa')
+                          )
                    ) THEN 1 ELSE 0 END"
                 : '1';
             $paramsSaidos = ['turma_id' => $turmaId, 'turma_id2' => $turmaId];
@@ -727,14 +737,20 @@ class ConselhoSessao
         }
         if ($this->tabelaExiste('matricula')) {
             $mat = $this->db->fetch(
-                "SELECT m.status FROM matricula m
+                "SELECT m.status, m.data_saida FROM matricula m
                  WHERE m.aluno_id = :aluno_id AND m.turma_id = :turma_id
-                   AND m.status IN ('ativa', 'concluido', 'transferido')
+                   AND m.status IN ('ativa', 'concluido', 'transferido', 'encerrada')
                  ORDER BY m.id DESC LIMIT 1",
                 ['aluno_id' => $alunoId, 'turma_id' => $turmaId]
             );
             if ($mat) {
-                $row['transferido'] = ((string) ($mat['status'] ?? '')) === 'transferido' ? 1 : 0;
+                $statusMat = (string) ($mat['status'] ?? '');
+                $temSaida = !empty($mat['data_saida']);
+                $row['transferido'] = (
+                    $statusMat === 'transferido'
+                    || (in_array($statusMat, ['concluido', 'encerrada', 'cancelado'], true) && $temSaida)
+                    || ($temSaida && $statusMat !== 'ativa')
+                ) ? 1 : 0;
                 return $row;
             }
         }

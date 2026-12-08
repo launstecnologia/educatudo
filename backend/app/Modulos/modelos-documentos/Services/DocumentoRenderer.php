@@ -409,6 +409,8 @@ class DocumentoRenderer
             $atributo = $estilo === '' ? '' : ' style="max-width:100%;height:auto;' . $estilo . '"';
             return '<img src="' . htmlspecialchars($src, ENT_QUOTES, 'UTF-8') . '" alt=""' . $atributo . '>';
         }, $html) ?? $html;
+        // Remove espaço órfão antes de vírgula (ex.: "RA IMP123 , está...").
+        $html = preg_replace('/\s+,/u', ',', $html) ?? $html;
         return $html;
     }
 

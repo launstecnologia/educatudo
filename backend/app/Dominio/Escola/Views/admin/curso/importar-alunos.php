@@ -11,6 +11,11 @@ if (!$curso) {
 }
 
 $cursoExtra = (isset($curso['tipo']) && $curso['tipo'] === 'extra');
+$nomeCursoLc = mb_strtolower((string) ($curso['nome'] ?? ''));
+$cursoEnsinoMedio = (str_contains($nomeCursoLc, 'médio') || str_contains($nomeCursoLc, 'medio') || preg_match('/\bem\b/u', $nomeCursoLc) === 1);
+$exemploLinhaCsv = $cursoEnsinoMedio
+    ? 'João Silva,joao@email.com,2010-05-15,1ª série'
+    : 'João Silva,joao@email.com,2010-05-15,6º ano';
 $inputClass = 'w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500';
 
 $page_header_back_url = URL . '/admin/curso';
@@ -122,6 +127,7 @@ $senhasDownloadUrl = (string) ($senhas_download_url ?? '');
                     <input type="file" id="arquivo" name="arquivo" accept=".csv" required
                            class="<?= $inputClass ?> file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-medium file:bg-gray-100 file:text-gray-700 hover:file:bg-gray-200">
                     <p class="text-xs text-gray-500 mt-1">Colunas: nome (obrigatório), email, data_nasc, série. A primeira linha pode ser cabeçalho.</p>
+                    <p class="text-xs text-gray-500 mt-1">Exemplo de linha: <span class="font-mono text-gray-600"><?= htmlspecialchars($exemploLinhaCsv) ?></span></p>
                 </div>
             </div>
 

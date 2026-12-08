@@ -2032,7 +2032,13 @@ class StudentAdminController extends AdminBaseController
                 $dt = \DateTime::createFromFormat('!Y-m-d', $bruto);
                 return $dt instanceof \DateTime && $dt->format('Y-m-d') === $bruto;
             };
-            if (!$dataValida($data_saida) || !$dataValida($inicioAno) || !$dataValida($fimAno)) {
+            if (!$dataValida($inicioAno) || !$dataValida($fimAno)) {
+                throw new \Exception('Corrija a data de entrada primeiro: o ano letivo desta matrícula está sem início ou fim.');
+            }
+            if ($dataValida($entrada) && ($entrada < $inicioAno || $entrada > $fimAno)) {
+                throw new \Exception('Corrija a data de entrada primeiro: ela está fora do ano letivo.');
+            }
+            if (!$dataValida($data_saida)) {
                 throw new \Exception('A data de saída deve ficar entre a entrada e o fim do ano letivo.');
             }
             $piso = $inicioAno;

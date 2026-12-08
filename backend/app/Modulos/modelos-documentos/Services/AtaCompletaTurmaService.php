@@ -48,7 +48,7 @@ class AtaCompletaTurmaService
         if ($linhas === []) {
             $partes[] = $this->folhaVazia($contexto, 1, 1);
 
-            return $this->documento(implode('', $partes));
+            return $this->documento(implode('', $partes), $this->tituloAta($contexto));
         }
 
         $ultimoGrupo = count($grupos) - 1;
@@ -71,7 +71,7 @@ class AtaCompletaTurmaService
             }
         }
 
-        return $this->documento(implode('', $partes));
+        return $this->documento(implode('', $partes), $this->tituloAta($contexto));
     }
 
     /**
@@ -98,12 +98,28 @@ class AtaCompletaTurmaService
             $secoes[] = $html;
         }
 
-        return $this->documento($this->css() . implode('', $secoes));
+        $tituloLista = 'Ata conselho';
+        foreach ($contextos as $ctxTitulo) {
+            if (!is_array($ctxTitulo)) {
+                continue;
+            }
+            if (self::temPrevia(is_array($ctxTitulo['linhas'] ?? null) ? $ctxTitulo['linhas'] : [])) {
+                $ctxTitulo['marca_previa'] = true;
+            }
+            $tituloLista = $this->tituloAta($ctxTitulo);
+            break;
+        }
+
+        return $this->documento($this->css() . implode('', $secoes), $tituloLista);
     }
 
-    private function documento(string $miolo): string
+    private function documento(string $miolo, string $titulo = 'Ata conselho'): string
     {
-        return '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>Ata conselho final</title></head><body>'
+        $titulo = trim($titulo) !== '' ? $titulo : 'Ata conselho';
+
+        return '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>'
+            . htmlspecialchars($titulo, ENT_QUOTES, 'UTF-8')
+            . '</title></head><body>'
             . $miolo
             . '</body></html>';
     }

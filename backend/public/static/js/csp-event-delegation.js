@@ -49,9 +49,11 @@
     var formId = el.getAttribute('data-form');
     var form = formId ? document.getElementById(formId) : null;
     if (!form) return;
+    var entrada = el.getAttribute('data-entrada') || '';
+    var fim = el.getAttribute('data-fim') || '';
     abrirEncerrarMatricula(form, {
-      entrada: el.getAttribute('data-entrada') || '',
-      fim: el.getAttribute('data-fim') || '',
+      entrada: entrada,
+      fim: fim,
       sugerida: el.getAttribute('data-sugerida') || ''
     });
   };
@@ -93,8 +95,22 @@
     data.value = limites.sugerida || '';
     motivo.value = '';
     erro.style.display = 'none';
+    var entradaInvalida = !!(limites.entrada && limites.fim && limites.entrada > limites.fim);
+    data.disabled = entradaInvalida;
+    motivo.disabled = entradaInvalida;
+    var btnEncerrar = dialogForm.querySelector('button[type="submit"]');
+    if (btnEncerrar) btnEncerrar.disabled = entradaInvalida;
+    if (entradaInvalida) {
+      erro.textContent = 'Corrija a data de entrada primeiro.';
+      erro.style.display = 'block';
+    }
     dialogForm.onsubmit = function (ev) {
       ev.preventDefault();
+      if (entradaInvalida) {
+        erro.textContent = 'Corrija a data de entrada primeiro.';
+        erro.style.display = 'block';
+        return;
+      }
       var saida = data.value;
       var texto = (motivo.value || '').trim();
       if (!saida || !texto) {
@@ -184,6 +200,50 @@
     return el && el.getAttribute('data-csp-confirmed') === '1';
   }
 
+  function serializarFormulario(form) {
+    if (!form) return null;
+    var fd = new FormData(form);
+    var pares = [];
+    fd.forEach(function (value, name) {
+      pares.push({ name: name, value: value });
+    });
+    return {
+      action: form.getAttribute('action') || '',
+      method: (form.getAttribute('method') || 'get').toLowerCase(),
+      pares: pares
+    };
+  }
+
+  function submeterFormularioConfirmado(snapshot, formRef, submitter) {
+    if (formRef && document.body.contains(formRef)) {
+      formRef.setAttribute('data-csp-confirmed', '1');
+      if (typeof formRef.requestSubmit === 'function') {
+        if (submitter && document.body.contains(submitter)) {
+          formRef.requestSubmit(submitter);
+        } else {
+          formRef.requestSubmit();
+        }
+      } else {
+        formRef.submit();
+      }
+      return;
+    }
+    if (!snapshot || !snapshot.action) return;
+    var temp = document.createElement('form');
+    temp.method = snapshot.method === 'get' ? 'get' : 'post';
+    temp.action = snapshot.action;
+    temp.style.display = 'none';
+    snapshot.pares.forEach(function (par) {
+      var input = document.createElement('input');
+      input.type = 'hidden';
+      input.name = par.name;
+      input.value = par.value;
+      temp.appendChild(input);
+    });
+    document.body.appendChild(temp);
+    temp.submit();
+  }
+
   document.addEventListener('click', function (e) {
     var el = e.target && e.target.closest
       ? e.target.closest('[data-csp-action],[data-csp-click],[data-csp-confirm],[data-csp-href],[data-csp-click-id]')
@@ -197,12 +257,18 @@
         var msg = el.getAttribute('data-csp-confirm') || 'Confirmar?';
         e.preventDefault();
         e.stopPropagation();
+        var formRefBtn = el.form || null;
+        var snapshotBtn = formRefBtn ? serializarFormulario(formRefBtn) : null;
         pedirConfirmacao(msg, function () {
-          el.setAttribute('data-csp-confirmed', '1');
-          if (el.form && typeof el.form.requestSubmit === 'function' && (el.type === 'submit' || el.tagName === 'BUTTON')) {
-            el.form.requestSubmit(el);
+          if (formRefBtn && (el.type === 'submit' || el.tagName === 'BUTTON')) {
+            submeterFormularioConfirmado(snapshotBtn, formRefBtn, el);
             return;
           }
+          if (snapshotBtn) {
+            submeterFormularioConfirmado(snapshotBtn, null, null);
+            return;
+          }
+          el.setAttribute('data-csp-confirmed', '1');
           el.click();
         });
         return;
@@ -269,10 +335,9 @@
         var cmsg = form.getAttribute('data-csp-confirm') || 'Confirmar?';
         e.preventDefault();
         e.stopPropagation();
+        var snapshotForm = serializarFormulario(form);
         pedirConfirmacao(cmsg, function () {
-          form.setAttribute('data-csp-confirmed', '1');
-          if (typeof form.requestSubmit === 'function') form.requestSubmit();
-          else form.submit();
+          submeterFormularioConfirmado(snapshotForm, form, null);
         });
         return;
       }
