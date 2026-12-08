@@ -11,11 +11,17 @@
         <?php if (!empty($acesso_assistido)): ?>
         <h1 class="text-2xl font-bold text-gray-900 mb-4">Acesso assistido</h1>
         <p class="text-sm text-gray-700 mb-2">Você está acessando como coordenação. Só o próprio aluno pode aceitar os termos.</p>
-        <p class="text-sm text-gray-700 mb-6">O aceite não é gravado neste modo — o 1º acesso do aluno continua pendente.</p>
-        <a href="<?= URL ?>/logout?portal=aluno"
-           class="inline-flex w-full items-center justify-center bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-4 rounded-lg">
-            Voltar ao admin
-        </a>
+        <p class="text-sm text-gray-700 mb-6">O aceite não é gravado neste modo — o 1º acesso do aluno continua pendente. Você pode navegar o portal normalmente.</p>
+        <div class="flex flex-col gap-2">
+            <a href="<?= URL ?>/dashboard"
+               class="inline-flex w-full items-center justify-center bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-4 rounded-lg">
+                Continuar no portal
+            </a>
+            <a href="<?= URL ?>/logout?portal=aluno"
+               class="inline-flex w-full items-center justify-center border border-gray-300 text-gray-700 font-medium py-3 px-4 rounded-lg hover:bg-gray-50">
+                Voltar ao admin
+            </a>
+        </div>
         <?php else: ?>
         <h1 class="text-2xl font-bold text-gray-900 mb-4">Aceite obrigatório</h1>
         <p class="text-sm text-gray-600 mb-6">Para continuar, é necessário registrar seu aceite.</p>

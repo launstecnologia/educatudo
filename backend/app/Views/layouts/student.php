@@ -1858,28 +1858,22 @@
     }
     ?>
 
-    <?php if ($bannerVoltarAdmin): ?>
+    <?php if ($bannerVoltarAdmin || ($acessoAssistido && $needsConsent)): ?>
     <div class="sticky top-0 inset-x-0 z-[9998] bg-amber-50 border-b border-amber-200 px-4 py-2 flex items-center justify-between gap-3 text-sm text-amber-950">
-        <span>Acesso assistido — você está vendo o portal como este aluno.</span>
+        <span>
+            Acesso assistido — você está vendo o portal como este aluno.
+            <?php if ($needsConsent): ?>
+            <span class="block sm:inline sm:before:content-['·_'] text-amber-800">1º acesso pendente: só o aluno pode aceitar os termos (não grava neste modo).</span>
+            <?php endif; ?>
+        </span>
+        <?php if ($bannerVoltarAdmin): ?>
         <a href="<?= URL ?>/logout?portal=aluno" class="shrink-0 px-3 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-medium">Voltar ao admin</a>
+        <?php else: ?>
+        <a href="<?= URL ?>/logout?portal=aluno" class="shrink-0 px-3 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-medium">Encerrar acesso assistido</a>
+        <?php endif; ?>
     </div>
     <?php endif; ?>
-    <?php if ($acessoAssistido && $needsConsent): ?>
-    <div id="consentOverlay" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-[9999]">
-        <div class="bg-white rounded-lg max-w-lg w-full p-6 shadow-lg">
-            <h3 class="text-lg font-semibold mb-3 text-gray-900">Acesso assistido</h3>
-            <p class="text-sm text-gray-700 mb-2">Você está acessando como coordenação. Só o próprio aluno pode aceitar os termos.</p>
-            <p class="text-sm text-gray-700">O 1º acesso deste aluno continua pendente — o aceite não é gravado neste modo.</p>
-            <div class="mt-5 flex items-center justify-end gap-2">
-                <?php if ($bannerVoltarAdmin): ?>
-                <a href="<?= URL ?>/logout?portal=aluno" class="px-3 py-2 bg-blue-600 text-white rounded-lg text-xs font-medium">Voltar ao admin</a>
-                <?php else: ?>
-                <a href="<?= URL ?>/logout?portal=aluno" class="px-3 py-2 bg-blue-600 text-white rounded-lg text-xs font-medium">Encerrar acesso assistido</a>
-                <?php endif; ?>
-            </div>
-        </div>
-    </div>
-    <?php elseif (!$acessoAssistido && $needsConsent): ?>
+    <?php if (!$acessoAssistido && $needsConsent): ?>
     <div id="consentOverlay" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-[9999]">
         <div class="bg-white rounded-lg max-w-lg w-full p-6 shadow-lg">
             <h3 class="text-lg font-semibold mb-3 text-gray-900">Declaração de Ciência do Aluno</h3>
