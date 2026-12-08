@@ -100,8 +100,12 @@ final class ColetorMysql implements ColetorInfraestrutura
                 'id' => $id,
                 'titulo' => $rotulo,
                 'status' => $status,
-                'resumo' => sprintf('%s queries/s · %d conexões', $qps === null ? '…' : ResultadoColeta::numero($qps), $conectadas),
-                'barras' => $max > 0 ? [['Conexões', $conectadas, $max, '']] : [],
+                'resumo' => sprintf('%d %s · %s queries/s · %d conexões', $g['escolas'], $g['escolas'] === 1 ? 'escola' : 'escolas', $qps === null ? '…' : ResultadoColeta::numero($qps), $conectadas),
+                // Capacidade planejada: cada servidor MySQL recebe até INFRA_ESCOLAS_POR_BANCO escolas (padrão 10).
+                'barras' => array_merge(
+                    [['Escolas', $g['escolas'], max(1, (int) SuporteInfraestrutura::env('INFRA_ESCOLAS_POR_BANCO', '10')), '']],
+                    $max > 0 ? [['Conexões', $conectadas, $max, '']] : []
+                ),
                 'linhas' => [
                     ['Host', $g['host']],
                     ['Versão', trim(($s['version'] ?? '') . ' ' . ($s['version_comment'] ?? ''))],

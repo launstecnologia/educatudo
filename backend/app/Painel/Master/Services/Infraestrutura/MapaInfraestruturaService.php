@@ -45,6 +45,7 @@ final class MapaInfraestruturaService
             new ColetorFilaIa(),
             new ColetorCloudflare(),
             new ColetorOci(),
+            new ColetorBackupBanco(),
         ]);
     }
 
@@ -137,6 +138,7 @@ final class MapaInfraestruturaService
             'fila_ia' => $no('fila_ia', 'Fila de IA', $f['fila_ia']),
             's3' => $no('s3', 'Arquivos (S3)', $f['s3']),
             'oci' => $no('oci', 'OCI Monitoring', $f['oci']),
+            'backup_banco' => $no('backup_banco', 'Backup do banco', $f['backup_banco'], ['rodando' => !empty($f['backup_banco']['metricas']['rodando'])]),
         ];
 
         // Métricas da OCI entram também no detalhe da VM e do MySQL (o que a Oracle mede por fora).
@@ -186,6 +188,12 @@ final class MapaInfraestruturaService
         }
         $arestas[] = ['de' => 'crons', 'para' => $idsMysql[0], 'fluxo' => null, 'rotulo' => 'cron'];
         $arestas[] = ['de' => 'fila_ia', 'para' => $idsMysql[0], 'fluxo' => null, 'rotulo' => 'ai_jobs'];
+        $bk = $f['backup_banco']['metricas'] ?? [];
+        $arestas[] = [
+            'de' => $idsMysql[0], 'para' => 'backup_banco', 'fluxo' => !empty($bk['rodando']) ? 600 : null,
+            'parada' => empty($bk['rodando']),
+            'rotulo' => !empty($bk['rodando']) ? 'backup ' . ($bk['feitos'] ?? 0) . '/' . ($bk['total'] ?? '?') : 'backup 02h',
+        ];
 
         $contagem = [ResultadoColeta::OK => 0, ResultadoColeta::ALERTA => 0, ResultadoColeta::CRITICO => 0, ResultadoColeta::SEM_DADOS => 0];
         $alertas = [];

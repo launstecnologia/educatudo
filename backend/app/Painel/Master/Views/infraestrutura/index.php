@@ -29,7 +29,7 @@ $nonce = \App\Core\CspPolitica::attrNonce();
 .infra-card b{display:block;font-size:24px;font-weight:700;margin-top:4px;white-space:nowrap}
 .infra-card span{display:block;font-size:11.5px;color:var(--fraco);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .infra-card svg.spark{position:absolute;right:12px;top:30px;width:38%;height:26px;opacity:.75}
-.infra-mapa{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.1fr) minmax(0,1.15fr);gap:40px;align-items:start}
+.infra-mapa{position:relative;display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,2.7fr) minmax(0,1.1fr);gap:40px;align-items:start}
 .infra-mapa>div,.infra-vm-grade>*,.infra-pilha>*{min-width:0}
 .infra-col-dir .infra-grupo+.infra-grupo{margin-top:18px}
 .infra-arestas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1;overflow:visible}
@@ -39,6 +39,15 @@ $nonce = \App\Core\CspPolitica::attrNonce();
 .infra-grupo h3 em{font-style:normal;font-weight:500;color:var(--fraco);letter-spacing:0;text-transform:none;font-size:12px}
 .infra-pilha{display:flex;flex-direction:column;gap:14px}
 .infra-col-esq .infra-pilha{gap:30px}
+.infra-oci-grade{display:grid;grid-template-columns:minmax(170px,.75fr) minmax(0,2fr);gap:36px;align-items:center}
+.infra-oci-vms{display:flex;flex-direction:column;gap:18px}
+.infra-sub{border:1px solid var(--borda);border-radius:14px;padding:12px}
+.infra-sub h4{margin:0 0 10px;font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#9fb3d6}
+.infra-sub h4 em{font-style:normal;font-weight:500;color:var(--fraco);letter-spacing:0;text-transform:none}
+.infra-sub.infra-futuro h4{color:var(--fraco)}
+.infra-oci-base{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px 24px;margin-top:26px}
+.infra-faixa{grid-column:1/-1}
+.infra-faixa-grade{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px 120px}
 .infra-vm-grade{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px 40px}
 .infra-no{position:relative;z-index:2;background:var(--no);border:1px solid var(--borda);border-radius:12px;padding:10px 12px;cursor:pointer;transition:border-color .2s,transform .2s}
 .infra-no:hover{border-color:#3b5486}
@@ -61,6 +70,15 @@ $nonce = \App\Core\CspPolitica::attrNonce();
 [data-status=ok]>.infra-no-cab .infra-ponto{background:var(--ok)}
 [data-status=alerta]>.infra-no-cab .infra-ponto{background:var(--alerta)}
 [data-status=critico]>.infra-no-cab .infra-ponto{background:var(--critico)}
+/* Peças futuras (ainda não existem): tracejadas e apagadas. */
+.infra-no[data-status=desligado]{border-style:dashed;background:transparent;opacity:.6}
+.infra-no[data-status=desligado] .infra-ico{filter:grayscale(1)}
+[data-status=desligado]>.infra-no-cab .infra-ponto{background:transparent;box-shadow:inset 0 0 0 1.5px var(--sem)}
+.infra-futuro{background:transparent;border-style:dashed}
+.infra-futuro h3{opacity:.7}
+.infra-no.rodando{border-color:#7c6cf6;animation:infra-rodando 1.6s ease-in-out infinite}
+@keyframes infra-rodando{50%{box-shadow:0 0 16px rgba(124,108,246,.45)}}
+.infra-aresta.futura{animation:none;stroke-dasharray:3 6;opacity:.45}
 .infra-barras{margin-top:8px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px 12px}
 .infra-barra-item{font-family:ui-monospace,Menlo,monospace;font-size:10.5px;color:var(--fraco)}
 .infra-barra-item div{display:flex;justify-content:space-between}
@@ -100,17 +118,20 @@ $nonce = \App\Core\CspPolitica::attrNonce();
   .infra-mapa{grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:44px 40px}
   .infra-col-esq{grid-column:1/-1}
   .infra-col-esq .infra-pilha{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.2fr);gap:14px 40px;align-items:start}
+  .infra-oci-base{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+@container infra (max-width:1180px){.infra-oci-grade{grid-template-columns:minmax(0,1fr)}.infra-oci-lb{max-width:320px}}
 @container infra (max-width:1100px){.infra-cards{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @container infra (max-width:880px){
   .infra-mapa{grid-template-columns:minmax(0,1fr);gap:18px}
   .infra-col-esq .infra-pilha{grid-template-columns:minmax(0,1fr)}
+  .infra-faixa-grade{grid-template-columns:minmax(0,1fr)}
   .infra-arestas{display:none}
   .infra-baixo{grid-template-columns:1fr}
   .infra-vm-cab{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @container infra (max-width:560px){.infra-vm-grade{grid-template-columns:minmax(0,1fr)}.infra-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (prefers-reduced-motion:reduce){.infra-aresta,.infra-ao-vivo.ligado i,.infra-no[data-status=critico]{animation:none}}
+@media (prefers-reduced-motion:reduce){.infra-no.rodando,.infra-aresta,.infra-ao-vivo.ligado i,.infra-no[data-status=critico]{animation:none}}
 </style>
 
 <div class="infra" id="infra">
@@ -136,7 +157,7 @@ $nonce = \App\Core\CspPolitica::attrNonce();
 
         <div class="infra-col-esq">
             <section class="infra-grupo">
-                <h3>Internet</h3>
+                <h3>Acesso público</h3>
                 <div class="infra-pilha">
                     <div class="infra-no" data-no="visitantes"></div>
                     <div class="infra-no" data-no="cloudflare"></div>
@@ -145,33 +166,69 @@ $nonce = \App\Core\CspPolitica::attrNonce();
             </section>
         </div>
 
-        <div>
+        <div class="infra-col-meio">
             <section class="infra-grupo">
-                <h3><span class="infra-h3-logo" data-logo="oracle"></span>OCI · <?= $e($nomeVm) ?> <em id="infra-vm-resumo"></em></h3>
-                <div class="infra-vm-cab" id="infra-vm-cab"></div>
-                <div class="infra-vm-grade">
-                    <div class="infra-no" data-no="nginx"></div>
-                    <div class="infra-no" data-no="php"></div>
-                    <div class="infra-no" data-no="presenca"></div>
+                <h3><span class="infra-h3-logo" data-logo="oracle"></span>Oracle Cloud Infrastructure <em>OCI</em></h3>
+                <div class="infra-oci-grade">
+                    <div class="infra-oci-lb">
+                        <div class="infra-no" data-no="lb_futuro"></div>
+                    </div>
+                    <div class="infra-oci-vms">
+                        <section class="infra-sub">
+                            <h4>VM 01 · ativa · <?= $e($nomeVm) ?> <em id="infra-vm-resumo"></em></h4>
+                            <div class="infra-vm-cab" id="infra-vm-cab"></div>
+                            <div class="infra-vm-grade">
+                                <div class="infra-no" data-no="nginx"></div>
+                                <div class="infra-no" data-no="php"></div>
+                                <div class="infra-no" data-no="presenca"></div>
+                                <div class="infra-no" data-no="proxysql_futuro"></div>
+                                <div class="infra-no" data-no="crons"></div>
+                                <div class="infra-no" data-no="fila_ia"></div>
+                            </div>
+                        </section>
+                        <section class="infra-sub infra-futuro">
+                            <h4>VM 02 · desabilitada</h4>
+                            <div class="infra-vm-grade">
+                                <div class="infra-no" data-no="vm2_futuro"></div>
+                                <div class="infra-no" data-no="proxysql2_futuro"></div>
+                            </div>
+                        </section>
+                        <section class="infra-sub infra-futuro">
+                            <h4>VM 03 · desabilitada</h4>
+                            <div class="infra-vm-grade">
+                                <div class="infra-no" data-no="vm3_futuro"></div>
+                                <div class="infra-no" data-no="proxysql3_futuro"></div>
+                            </div>
+                        </section>
+                    </div>
+                </div>
+                <div class="infra-oci-base">
+                    <div class="infra-no" data-no="cron_vm_futuro"></div>
                     <div class="infra-no" data-no="redis"></div>
-                    <div class="infra-no" data-no="crons"></div>
-                    <div class="infra-no" data-no="fila_ia"></div>
+                    <div class="infra-no" data-no="s3"></div>
+                    <div class="infra-no" data-no="fss_futuro"></div>
                 </div>
             </section>
         </div>
 
         <div class="infra-col-dir">
             <section class="infra-grupo">
-                <h3><span class="infra-h3-logo" data-logo="mysql"></span>Banco <em>MySQL gerenciado OCI</em></h3>
+                <h3><span class="infra-h3-logo" data-logo="mysql"></span>MySQL HeatWave <em>gerenciado pela OCI</em></h3>
                 <div class="infra-pilha" id="infra-bancos"></div>
                 <div class="infra-pilha" style="margin-top:14px">
+                    <div class="infra-no" data-no="celula2_futuro"></div>
+                    <div class="infra-no" data-no="celula3_futuro"></div>
                     <div class="infra-no" data-no="oci"></div>
                 </div>
             </section>
+        </div>
+
+        <div class="infra-faixa">
             <section class="infra-grupo">
-                <h3><span class="infra-h3-logo" data-logo="s3"></span>Arquivos <em>AWS S3</em></h3>
-                <div class="infra-pilha">
-                    <div class="infra-no" data-no="s3"></div>
+                <h3>Proteção dos dados</h3>
+                <div class="infra-faixa-grade">
+                    <div class="infra-no" data-no="backup_oci_futuro"></div>
+                    <div class="infra-no" data-no="backup_banco"></div>
                 </div>
             </section>
         </div>
@@ -236,7 +293,7 @@ $nonce = \App\Core\CspPolitica::attrNonce();
         "mysql":["#5B9BD5","M16.405 5.501c-.115 0-.193.014-.274.033v.013h.014c.054.104.146.18.214.273.054.107.1.214.154.32l.014-.015c.094-.066.14-.172.14-.333-.04-.047-.046-.094-.08-.14-.04-.067-.126-.1-.18-.153zM5.77 18.695h-.927a50.854 50.854 0 00-.27-4.41h-.008l-1.41 4.41H2.45l-1.4-4.41h-.01a72.892 72.892 0 00-.195 4.41H0c.055-1.966.192-3.81.41-5.53h1.15l1.335 4.064h.008l1.347-4.064h1.095c.242 2.015.384 3.86.428 5.53zm4.017-4.08c-.378 2.045-.876 3.533-1.492 4.46-.482.716-1.01 1.073-1.583 1.073-.153 0-.34-.046-.566-.138v-.494c.11.017.24.026.386.026.268 0 .483-.075.647-.222.197-.18.295-.382.295-.605 0-.155-.077-.47-.23-.944L6.23 14.615h.91l.727 2.36c.164.536.233.91.205 1.123.4-1.064.678-2.227.835-3.483zm12.325 4.08h-2.63v-5.53h.885v4.85h1.745zm-3.32.135l-1.016-.5c.09-.076.177-.158.255-.25.433-.506.648-1.258.648-2.253 0-1.83-.718-2.746-2.155-2.746-.704 0-1.254.232-1.65.697-.43.508-.646 1.256-.646 2.245 0 .972.19 1.686.574 2.14.35.41.877.615 1.583.615.264 0 .506-.033.725-.098l1.325.772.36-.622zM15.5 17.588c-.225-.36-.337-.94-.337-1.736 0-1.393.424-2.09 1.27-2.09.443 0 .77.167.977.5.224.362.336.936.336 1.723 0 1.404-.424 2.108-1.27 2.108-.445 0-.77-.167-.978-.5zm-1.658-.425c0 .47-.172.856-.516 1.156-.344.3-.803.45-1.384.45-.543 0-1.064-.172-1.573-.515l.237-.476c.438.22.833.328 1.19.328.332 0 .593-.073.783-.22a.754.754 0 00.3-.615c0-.33-.23-.61-.648-.845-.388-.213-1.163-.657-1.163-.657-.422-.307-.632-.636-.632-1.177 0-.45.157-.81.47-1.085.315-.278.72-.415 1.22-.415.512 0 .98.136 1.4.41l-.213.476a2.726 2.726 0 00-1.064-.23c-.283 0-.502.068-.654.206a.685.685 0 00-.248.524c0 .328.234.61.666.85.393.215 1.187.67 1.187.67.433.305.648.63.648 1.168zm9.382-5.852c-.535-.014-.95.04-1.297.188-.1.04-.26.04-.274.167.055.053.063.14.11.214.08.134.218.313.346.407.14.11.28.216.427.31.26.16.555.255.81.416.145.094.293.213.44.313.073.05.12.14.214.172v-.02c-.046-.06-.06-.147-.105-.214-.067-.067-.134-.127-.2-.193a3.223 3.223 0 00-.695-.675c-.214-.146-.682-.35-.77-.595l-.013-.014c.146-.013.32-.066.46-.106.227-.06.435-.047.67-.106.106-.027.213-.06.32-.094v-.06c-.12-.12-.21-.283-.334-.395a8.867 8.867 0 00-1.104-.823c-.21-.134-.476-.22-.697-.334-.08-.04-.214-.06-.26-.127-.12-.146-.19-.34-.275-.514a17.69 17.69 0 01-.547-1.163c-.12-.262-.193-.523-.34-.763-.69-1.137-1.437-1.826-2.586-2.5-.247-.14-.543-.2-.856-.274-.167-.008-.334-.02-.5-.027-.11-.047-.216-.174-.31-.235-.38-.24-1.364-.76-1.644-.072-.18.434.267.862.422 1.082.115.153.26.328.34.5.047.116.06.235.107.356.106.294.207.622.347.897.073.14.153.287.247.413.054.073.146.107.167.227-.094.136-.1.334-.154.5-.24.757-.146 1.693.194 2.25.107.166.362.534.703.393.3-.12.234-.5.32-.835.02-.08.007-.133.048-.187v.015c.094.188.188.367.274.555.206.328.566.668.867.895.16.12.287.328.487.402v-.02h-.015c-.043-.058-.1-.086-.154-.133a3.445 3.445 0 01-.35-.4 8.76 8.76 0 01-.747-1.218c-.11-.21-.202-.436-.29-.643-.04-.08-.04-.2-.107-.24-.1.146-.247.273-.32.453-.127.288-.14.642-.188 1.01-.027.007-.014 0-.027.014-.214-.052-.287-.274-.367-.46-.2-.475-.233-1.238-.06-1.785.047-.14.247-.582.167-.716-.042-.127-.174-.2-.247-.303a2.478 2.478 0 01-.24-.427c-.16-.374-.24-.788-.414-1.162-.08-.173-.22-.354-.334-.513-.127-.18-.267-.307-.368-.52-.033-.073-.08-.194-.027-.274.014-.054.042-.075.094-.09.088-.072.335.022.422.062.247.1.455.194.662.334.094.066.195.193.315.226h.14c.214.047.455.014.655.073.355.114.675.28.962.46a5.953 5.953 0 012.085 2.286c.08.154.115.295.188.455.14.33.313.663.455.982.14.315.275.636.476.897.1.14.502.213.682.286.133.06.34.115.46.188.23.14.454.3.67.454.11.076.443.243.463.378z"],
         "oracle":["#F80000","M16.412 4.412h-8.82a7.588 7.588 0 0 0-.008 15.176h8.828a7.588 7.588 0 0 0 0-15.176zm-.193 12.502H7.786a4.915 4.915 0 0 1 0-9.828h8.433a4.914 4.914 0 1 1 0 9.828z"],
         "s3":["#569A31","M20.913 13.147l.12-.895c.947.576 1.258.922 1.354 1.071-.16.031-.562.046-1.474-.176zm-2.174 7.988a.547.547 0 0 0-.005.073c0 .084-.207.405-1.124.768a10.28 10.28 0 0 1-1.438.432c-1.405.325-3.128.504-4.853.504-4.612 0-7.412-1.184-7.412-1.704a.547.547 0 0 0-.005-.073L1.81 5.602c.135.078.28.154.432.227.042.02.086.038.128.057.134.062.272.122.417.18l.179.069c.154.058.314.114.478.168.043.013.084.029.13.043.207.065.423.127.646.187l.176.044c.175.044.353.087.534.127a23.414 23.414 0 0 0 .843.17l.121.023c.252.045.508.085.768.122.071.011.144.02.216.03.2.027.4.053.604.077l.24.027c.245.026.49.05.74.07l.081.009c.275.022.552.04.83.056l.233.012c.21.01.422.018.633.025a33.088 33.088 0 0 0 2.795-.026l.232-.011c.278-.016.555-.034.83-.056l.08-.008c.25-.02.497-.045.742-.072l.238-.026c.205-.024.408-.05.609-.077.07-.01.141-.019.211-.03.261-.037.519-.078.772-.122l.111-.02c.215-.04.427-.082.634-.125l.212-.047c.186-.041.368-.085.546-.13l.166-.042c.225-.06.444-.122.654-.189.04-.012.077-.026.115-.038a10.6 10.6 0 0 0 .493-.173c.058-.021.114-.044.17-.066.15-.06.293-.12.43-.185.038-.017.079-.034.116-.052.153-.073.3-.15.436-.228l-.976 7.245c-2.488-.78-5.805-2.292-7.311-3a1.09 1.09 0 0 0-1.088-1.085c-.6 0-1.088.489-1.088 1.088 0 .6.488 1.089 1.088 1.089.196 0 .378-.056.537-.148 1.72.812 5.144 2.367 7.715 3.15zm-7.42-20.047c5.677 0 9.676 1.759 9.75 2.736l-.014.113c-.01.033-.031.067-.048.101-.015.028-.026.057-.047.087-.024.033-.058.068-.09.102-.028.03-.051.06-.084.09-.038.035-.087.07-.133.105-.04.03-.074.06-.119.091-.053.036-.116.071-.177.107-.05.03-.095.06-.15.09-.068.036-.147.073-.222.11-.059.028-.114.057-.177.085-.084.038-.177.074-.268.111-.068.027-.13.054-.203.082-.097.036-.205.072-.31.107-.075.026-.148.053-.228.079-.111.035-.233.069-.35.103-.085.024-.165.05-.253.073-.124.034-.258.065-.389.098-.093.022-.181.046-.278.068-.139.032-.287.061-.433.091-.098.02-.191.041-.293.06-.155.03-.32.057-.482.084-.1.018-.198.036-.302.052-.166.026-.342.048-.515.072-.11.014-.213.03-.325.044-.181.023-.372.041-.56.06-.11.012-.218.025-.332.036-.188.016-.386.029-.58.043-.122.009-.24.02-.364.028-.207.012-.422.02-.635.028-.12.005-.234.012-.354.016a35.605 35.605 0 0 1-2.069 0c-.12-.004-.234-.011-.352-.016-.214-.008-.43-.016-.637-.028-.122-.008-.238-.02-.36-.027-.195-.015-.394-.028-.584-.044-.11-.01-.215-.024-.324-.035-.19-.02-.384-.038-.568-.06l-.315-.044c-.176-.024-.355-.046-.525-.073-.1-.015-.192-.033-.29-.05-.167-.028-.335-.055-.494-.086-.096-.018-.183-.038-.276-.056-.151-.032-.305-.062-.45-.095-.09-.02-.173-.043-.26-.064-.138-.034-.277-.067-.407-.102-.082-.022-.157-.046-.235-.069a11.75 11.75 0 0 1-.368-.108c-.075-.024-.141-.049-.213-.073-.11-.037-.223-.075-.325-.113-.067-.025-.125-.051-.188-.077-.096-.038-.195-.076-.282-.115-.06-.027-.11-.054-.166-.08-.08-.039-.162-.077-.233-.116-.052-.028-.094-.055-.142-.084-.063-.038-.13-.075-.185-.113-.043-.029-.075-.058-.113-.086-.048-.037-.098-.073-.139-.11-.032-.029-.054-.057-.08-.087-.033-.035-.069-.07-.093-.104-.02-.03-.031-.058-.046-.086-.018-.035-.039-.068-.049-.102l-.015-.113c.076-.977 4.074-2.736 9.748-2.736zm12.182 12.124c-.118-.628-.84-1.291-2.31-2.128l.963-7.16a.531.531 0 0 0 .005-.073C22.16 1.581 16.447 0 11.32 0 6.194 0 .482 1.581.482 3.851a.58.58 0 0 0 .005.072L2.819 21.25c.071 2.002 5.236 2.75 8.5 2.75 1.805 0 3.615-.188 5.098-.531.598-.138 1.133-.3 1.592-.48 1.18-.467 1.789-1.053 1.813-1.739l.945-7.018c.557.131 1.016.197 1.389.197.54 0 .902-.137 1.134-.413a.956.956 0 0 0 .21-.804Z"]};
-    var LOGO_NO = { cloudflare: 'cloudflare', nginx: 'nginx', php: 'php', redis: 'redis', presenca: 'node', s3: 's3', oci: 'oracle' };
+    var LOGO_NO = { backup_banco: 's3', cloudflare: 'cloudflare', nginx: 'nginx', php: 'php', redis: 'redis', presenca: 'node', s3: 's3', oci: 'oracle' };
     function svgLogo(nome) { var l = LOGOS[nome]; return l ? '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="' + l[1] + '"/></svg>' : ''; }
 
     function noPresenca() {
@@ -255,19 +312,56 @@ $nonce = \App\Core\CspPolitica::attrNonce();
         };
     }
 
+    // Peças planejadas para quando o sistema escalar. Aparecem desligadas, com ligações tracejadas.
+    var desligado = function (id, titulo, resumo, papel, extra) {
+        return Object.assign({ id: id, titulo: titulo, status: 'desligado', resumo: resumo, linhas: [['Situação', 'Desabilitado · expansão prevista'], ['Papel', papel]] }, extra || {});
+    };
+    var FUTUROS = {
+        lb_futuro: desligado('lb_futuro', 'OCI Load Balancer', 'desligado · entre VMs', 'Distribui os pedidos da Cloudflare entre as VMs de aplicação.', { logo: 'oracle' }),
+        vm2_futuro: desligado('vm2_futuro', 'Aplicação 02', 'Nginx + PHP', 'Cópia da VM 01 atrás do balanceador.', { logo: 'nginx' }),
+        vm3_futuro: desligado('vm3_futuro', 'Aplicação 03', 'Nginx + PHP', 'Cópia da VM 01 atrás do balanceador.', { logo: 'nginx' }),
+        proxysql_futuro: desligado('proxysql_futuro', 'ProxySQL', 'desligado · roteia escolas', 'Fica entre o PHP e o MySQL: reaproveita conexões e manda cada escola para a célula dela.'),
+        proxysql2_futuro: desligado('proxysql2_futuro', 'ProxySQL', 'desligado', 'Mesmo papel do ProxySQL da VM 01.'),
+        proxysql3_futuro: desligado('proxysql3_futuro', 'ProxySQL', 'desligado', 'Mesmo papel do ProxySQL da VM 01.'),
+        cron_vm_futuro: desligado('cron_vm_futuro', 'VM de cron', 'desligada', 'Tira os crons das VMs de aplicação quando houver mais de uma.', { logo: 'oracle' }),
+        fss_futuro: desligado('fss_futuro', 'OCI File Storage', 'desligado · FSS', 'Disco de arquivos compartilhado entre as VMs.', { logo: 'oracle' }),
+        celula2_futuro: desligado('celula2_futuro', 'Célula 02', 'desligada · próximas escolas', 'Segundo servidor de escolas: entra quando a célula 01 encher.', { grupo: 'banco' }),
+        celula3_futuro: desligado('celula3_futuro', 'Célula 03', 'desligada · próximas escolas', 'Terceiro servidor de escolas.', { grupo: 'banco' }),
+        backup_oci_futuro: desligado('backup_oci_futuro', 'Backup por escola', 'desligado · outra região OCI', 'Cópia de cada escola em outra região da Oracle Cloud.', { logo: 'oracle' })
+    };
+    function arestasTodas() {
+        var reais = (estado && estado.arestas) || [], principal = null;
+        Object.keys((estado && estado.nos) || {}).forEach(function (id) { if (!principal && estado.nos[id].grupo === 'banco') principal = id; });
+        var f = function (de, para, rotulo) { return { de: de, para: para, futura: true, rotulo: rotulo }; };
+        var futuras = [
+            f('cloudflare', 'lb_futuro'), f('lb_futuro', 'nginx'), f('lb_futuro', 'vm2_futuro'), f('lb_futuro', 'vm3_futuro'),
+            f('php', 'proxysql_futuro'), f('vm2_futuro', 'proxysql2_futuro'), f('vm3_futuro', 'proxysql3_futuro'),
+            f('proxysql_futuro', 'celula2_futuro'), f('proxysql_futuro', 'celula3_futuro'),
+            f('php', 'fss_futuro')
+        ];
+        if (principal) {
+            futuras.push(f('proxysql_futuro', principal), f('proxysql2_futuro', principal), f('proxysql3_futuro', principal),
+                f('cron_vm_futuro', principal), f(principal, 'backup_oci_futuro', 'outra região'));
+        }
+        futuras.push(f('backup_oci_futuro', 'backup_banco', 'cópia externa'));
+        return reais.concat(futuras);
+    }
+
     function todosNos() {
         if (!estado) return {};
         var nos = Object.assign({}, estado.nos), p = noPresenca();
         nos.visitantes = p.visitantes; nos.presenca = p.presenca;
+        Object.keys(FUTUROS).forEach(function (id) { nos[id] = FUTUROS[id]; });
         return nos;
     }
 
     function pintarNo(caixa, no) {
         caixa.setAttribute('data-status', no.status || 'sem_dados');
         caixa.classList.toggle('selecionado', selecionado === no.id);
+        caixa.classList.toggle('rodando', !!no.rodando);
         caixa.innerHTML = '';
         var cab = el('div', 'infra-no-cab');
-        var ico = el('span', 'infra-ico'), marca = LOGO_NO[no.id] || (no.grupo === 'banco' ? 'mysql' : '');
+        var ico = el('span', 'infra-ico'), marca = no.logo || LOGO_NO[no.id] || (no.grupo === 'banco' ? 'mysql' : '');
         if (LOGOS[marca]) {
             ico.className = 'infra-ico logo';
             ico.style.setProperty('--marca', LOGOS[marca][0]);
@@ -549,11 +643,11 @@ $nonce = \App\Core\CspPolitica::attrNonce();
 
     function calcularRotas(base) {
         var obst = [];
-        mapaEl.querySelectorAll('.infra-no, .infra-bloqueios:not([hidden]), .infra-grupo > h3, #infra-vm-cab').forEach(function (n) {
+        mapaEl.querySelectorAll('.infra-no, .infra-bloqueios:not([hidden]), .infra-grupo > h3, .infra-sub > h4, #infra-vm-cab').forEach(function (n) {
             var r = relativo(n, base);
             if (r.w && r.h) obst.push(r);
         });
-        var arestas = estado.arestas || [];
+        var arestas = arestasTodas();
         var chave = Math.round(base.width) + 'x' + Math.round(base.height) + '|' + obst.map(function (o) { return [Math.round(o.x), Math.round(o.y), Math.round(o.w), Math.round(o.h)].join(','); }).join(';')
             + '|' + arestas.map(function (a) { return a.de + '>' + a.para; }).join(',');
         if (cacheRotas.chave === chave) return cacheRotas.rotas;
@@ -599,7 +693,7 @@ $nonce = \App\Core\CspPolitica::attrNonce();
         var base = mapaEl.getBoundingClientRect();
         svg.setAttribute('viewBox', '0 0 ' + base.width + ' ' + base.height);
         var nos = todosNos(), partes = [], textos = [], rotulos = [], rotas = calcularRotas(base);
-        (estado.arestas || []).forEach(function (a, i) {
+        arestasTodas().forEach(function (a, i) {
             var pts = rotas[i];
             if (!pts) return;
             var d = tracado(pts);
@@ -611,7 +705,9 @@ $nonce = \App\Core\CspPolitica::attrNonce();
             var dur = fluxo ? Math.max(0.35, Math.min(2.6, 2.6 - lg * 0.55)) : 2.8;
             var larg = 1.6 + Math.min(2.6, lg * 0.7);
             partes.push('<path class="infra-aresta-base" d="' + d + '"/>');
-            partes.push('<path class="infra-aresta' + (ativo ? '' : ' parada') + '" d="' + d + '" stroke="' + cor + '" stroke-width="' + larg.toFixed(1) + '" style="animation-duration:' + dur.toFixed(2) + 's"/>');
+            if (a.futura) { cor = COR.sem_dados; larg = 1.4; }
+            if (a.parada) ativo = false;
+            partes.push('<path class="infra-aresta' + (a.futura ? ' futura' : (ativo ? '' : ' parada')) + '" d="' + d + '" stroke="' + cor + '" stroke-width="' + larg.toFixed(1) + '" style="animation-duration:' + dur.toFixed(2) + 's"/>');
             if (a.rotulo) {
                 // Rótulo no meio do trecho mais longo; desliza ao longo dele se bater em outro rótulo.
                 var maior = 1, tam = 0;
@@ -620,6 +716,7 @@ $nonce = \App\Core\CspPolitica::attrNonce();
                 var bate = function (x, y) { return rotulos.some(function (r) { return Math.abs(r[0] - x) < (r[2] + w) / 2 + 2 && Math.abs(r[1] - y) < 18; }); };
                 var opcoes = [0.5, 0.35, 0.65, 0.22, 0.78, 0.12, 0.88];
                 for (var o = 0; o < opcoes.length; o++) { pos = opcoes[o]; mx = A[0] + (B[0] - A[0]) * pos; my = A[1] + (B[1] - A[1]) * pos; if (!bate(mx, my)) break; }
+                mx = Math.max(w / 2 + 2, Math.min(base.width - w / 2 - 2, mx)); // não corta na borda do mapa
                 rotulos.push([mx, my, w]);
                 textos.push('<rect class="infra-rotulo-fundo" x="' + (mx - w / 2).toFixed(1) + '" y="' + (my - 8).toFixed(1) + '" width="' + w.toFixed(1) + '" height="16" rx="8"/><text class="infra-rotulo" x="' + mx.toFixed(1) + '" y="' + (my + 3.5).toFixed(1) + '" text-anchor="middle">' + a.rotulo.replace(/[<&]/g, '') + '</text>');
             }
