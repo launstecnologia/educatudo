@@ -681,7 +681,10 @@ if ($path === 'service-worker.js') {
     $file = BASE_PATH . '/public/service-worker.js';
     if (file_exists($file)) {
         header('Content-Type: application/javascript; charset=utf-8');
-        header('Cache-Control: public, max-age=86400');
+        // SW não pode ficar 30d no CDN: senão o portal continua com versão antiga (v6).
+        header('Cache-Control: no-cache, no-store, must-revalidate, max-age=0');
+        header('Pragma: no-cache');
+        header('Expires: 0');
         readfile($file);
         exit;
     }

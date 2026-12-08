@@ -40,5 +40,16 @@ final class ServiceWorkerPrivacidadeTest extends TestCase
         $this->assertNotFalse($register);
         $this->assertStringContainsString('CLEAR_AUTH_CACHES', $register);
         $this->assertMatchesRegularExpression('/logout/i', $register);
+        $this->assertStringContainsString('?v=8', $register);
+    }
+
+    public function testServiceWorkerNaoTemCacheLongoNoBootstrap(): void
+    {
+        $src = file_get_contents($this->path('bootstrap/app.php'));
+        $this->assertNotFalse($src);
+        $this->assertMatchesRegularExpression(
+            "/path === 'service-worker\\.js'[\s\S]*Cache-Control: no-cache/",
+            $src
+        );
     }
 }

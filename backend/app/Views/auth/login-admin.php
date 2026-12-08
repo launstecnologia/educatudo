@@ -138,7 +138,7 @@
         }
 
         if ('serviceWorker' in navigator) {
-            navigator.serviceWorker.register('<?= URL ?>/service-worker.js').catch(() => {});
+            navigator.serviceWorker.register('<?= URL ?>/service-worker.js?v=8').catch(() => {});
         }
     </script>
     <?= \App\Core\CspPolitica::tagDelegacaoEventos() ?>

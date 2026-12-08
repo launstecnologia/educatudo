@@ -9,6 +9,10 @@
   if (!('serviceWorker' in navigator)) return;
   var script = document.currentScript;
   var url = (script && script.getAttribute('data-sw-url')) || '/service-worker.js';
+  // Query string evita CDN/browser servir SW antigo (ex.: v6 no Cloudflare).
+  if (url.indexOf('?') === -1) {
+    url += '?v=8';
+  }
 
   function limparCachesAuth() {
     return navigator.serviceWorker.getRegistrations().then(function (regs) {

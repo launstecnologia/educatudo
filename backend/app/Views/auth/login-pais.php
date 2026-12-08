@@ -135,7 +135,7 @@
     </script>
     <script <?= $csp_nonce_attr ?? \App\Core\CspPolitica::attrNonce() ?>>
         if ('serviceWorker' in navigator) {
-            navigator.serviceWorker.register('<?= URL ?>/service-worker.js').catch(function() {});
+            navigator.serviceWorker.register('<?= URL ?>/service-worker.js?v=8').catch(function() {});
         }
     </script>
     <?= \App\Core\CspPolitica::tagDelegacaoEventos() ?>

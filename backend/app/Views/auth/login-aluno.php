@@ -147,7 +147,7 @@ $system_subtitle = \App\Core\LayoutHelper::getSystemSubtitle();
         }
 
         if ('serviceWorker' in navigator) {
-            navigator.serviceWorker.register('<?= URL ?>/service-worker.js').then(function (reg) {
+            navigator.serviceWorker.register('<?= URL ?>/service-worker.js?v=8').then(function (reg) {
                 if (reg.active) {
                     reg.active.postMessage({ type: 'CLEAR_AUTH_CACHES' });
                 }

@@ -334,7 +334,7 @@ $system_subtitle = \App\Core\LayoutHelper::getSystemSubtitle();
         }
 
         if ('serviceWorker' in navigator) {
-            navigator.serviceWorker.register('<?= URL ?>/service-worker.js').catch(() => {});
+            navigator.serviceWorker.register('<?= URL ?>/service-worker.js?v=8').catch(() => {});
         }
 
         // Event listeners para formulário de alteração de senha
