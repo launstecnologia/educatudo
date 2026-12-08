@@ -176,7 +176,7 @@ final class MapaInfraestruturaService
         $arestas = [
             ['de' => 'visitantes', 'para' => 'cloudflare', 'fluxo' => $cfMin, 'rotulo' => 'https'],
             ['de' => 'cloudflare', 'para' => 'nginx', 'fluxo' => $origemMin, 'rotulo' => 'origem'],
-            ['de' => 'visitantes', 'para' => 'presenca', 'fluxo' => null, 'rotulo' => 'wss'],
+            ['de' => 'cloudflare', 'para' => 'presenca', 'fluxo' => null, 'rotulo' => 'wss'],
             ['de' => 'nginx', 'para' => 'php', 'fluxo' => $phpMin, 'rotulo' => 'fastcgi'],
             ['de' => 'php', 'para' => 'redis', 'fluxo' => isset($f['redis']['metricas']['ops']) ? $f['redis']['metricas']['ops'] * 60 : null, 'rotulo' => 'cache'],
             ['de' => 'php', 'para' => 's3', 'fluxo' => null, 'rotulo' => 'arquivos'],

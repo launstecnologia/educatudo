@@ -38,6 +38,7 @@ $nonce = \App\Core\CspPolitica::attrNonce();
 .infra-grupo h3{margin:0 0 12px;font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#cbd5e1;display:flex;align-items:center;gap:8px}
 .infra-grupo h3 em{font-style:normal;font-weight:500;color:var(--fraco);letter-spacing:0;text-transform:none;font-size:12px}
 .infra-pilha{display:flex;flex-direction:column;gap:14px}
+.infra-col-esq .infra-pilha{gap:30px}
 .infra-vm-grade{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px 40px}
 .infra-no{position:relative;z-index:2;background:var(--no);border:1px solid var(--borda);border-radius:12px;padding:10px 12px;cursor:pointer;transition:border-color .2s,transform .2s}
 .infra-no:hover{border-color:#3b5486}
@@ -48,6 +49,11 @@ $nonce = \App\Core\CspPolitica::attrNonce();
 .infra-no-cab{display:flex;align-items:center;gap:10px}
 .infra-ico{flex:none;width:32px;height:32px;border-radius:9px;background:#18294a;display:flex;align-items:center;justify-content:center;color:#7aa2ff}
 .infra-ico svg{width:17px;height:17px}
+.infra-ico.logo{background:#18294a;background:color-mix(in srgb,var(--marca) 14%,#111c31);color:var(--marca);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--marca) 30%,transparent)}
+.infra-ico.logo svg{width:18px;height:18px}
+.infra-h3-logo{display:inline-flex;width:16px;height:16px}
+.infra-h3-logo svg,.infra-card-logo svg{width:100%;height:100%}
+.infra-card-logo{display:inline-block;width:11px;height:11px;margin-right:6px;vertical-align:-1px}
 .infra-no-txt{min-width:0;flex:1}
 .infra-no-txt b{display:block;font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .infra-no-txt small{display:block;font-family:ui-monospace,Menlo,monospace;font-size:11px;color:var(--fraco);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -117,9 +123,9 @@ $nonce = \App\Core\CspPolitica::attrNonce();
     </div>
 
     <div class="infra-cards">
-        <div class="infra-card" id="card-cloudflare"><small>Cloudflare</small><b>—</b><span>pedidos/min na borda</span><svg class="spark" viewBox="0 0 100 26" preserveAspectRatio="none"></svg></div>
-        <div class="infra-card" id="card-origem"><small>VM (origem)</small><b>—</b><span>pedidos/min no Nginx</span><svg class="spark" viewBox="0 0 100 26" preserveAspectRatio="none"></svg></div>
-        <div class="infra-card" id="card-banco"><small>Banco</small><b>—</b><span>queries/s</span><svg class="spark" viewBox="0 0 100 26" preserveAspectRatio="none"></svg></div>
+        <div class="infra-card" id="card-cloudflare"><small><i class="infra-card-logo" data-logo="cloudflare"></i>Cloudflare</small><b>—</b><span>pedidos/min na borda</span><svg class="spark" viewBox="0 0 100 26" preserveAspectRatio="none"></svg></div>
+        <div class="infra-card" id="card-origem"><small><i class="infra-card-logo" data-logo="oracle"></i>VM (origem)</small><b>—</b><span>pedidos/min no Nginx</span><svg class="spark" viewBox="0 0 100 26" preserveAspectRatio="none"></svg></div>
+        <div class="infra-card" id="card-banco"><small><i class="infra-card-logo" data-logo="mysql"></i>Banco</small><b>—</b><span>queries/s</span><svg class="spark" viewBox="0 0 100 26" preserveAspectRatio="none"></svg></div>
         <div class="infra-card" id="card-pecas"><small>Peças</small><b>—</b><span>—</span></div>
         <div class="infra-card" id="card-barrados"><small>Cloudflare barrou</small><b>—</b><span>na última hora</span></div>
         <div class="infra-card" id="card-realtime"><small>Realtime</small><b>—</b><span>usuários online</span></div>
@@ -141,7 +147,7 @@ $nonce = \App\Core\CspPolitica::attrNonce();
 
         <div>
             <section class="infra-grupo">
-                <h3>OCI · <?= $e($nomeVm) ?> <em id="infra-vm-resumo"></em></h3>
+                <h3><span class="infra-h3-logo" data-logo="oracle"></span>OCI · <?= $e($nomeVm) ?> <em id="infra-vm-resumo"></em></h3>
                 <div class="infra-vm-cab" id="infra-vm-cab"></div>
                 <div class="infra-vm-grade">
                     <div class="infra-no" data-no="nginx"></div>
@@ -156,14 +162,14 @@ $nonce = \App\Core\CspPolitica::attrNonce();
 
         <div class="infra-col-dir">
             <section class="infra-grupo">
-                <h3>Banco <em>MySQL gerenciado OCI</em></h3>
+                <h3><span class="infra-h3-logo" data-logo="mysql"></span>Banco <em>MySQL gerenciado OCI</em></h3>
                 <div class="infra-pilha" id="infra-bancos"></div>
                 <div class="infra-pilha" style="margin-top:14px">
                     <div class="infra-no" data-no="oci"></div>
                 </div>
             </section>
             <section class="infra-grupo">
-                <h3>Arquivos</h3>
+                <h3><span class="infra-h3-logo" data-logo="s3"></span>Arquivos <em>AWS S3</em></h3>
                 <div class="infra-pilha">
                     <div class="infra-no" data-no="s3"></div>
                 </div>
@@ -220,6 +226,19 @@ $nonce = \App\Core\CspPolitica::attrNonce();
     };
     var ICONE_NO = { visitantes: 'pessoas', cloudflare: 'nuvem', nginx: 'servidor', php: 'servidor', redis: 'camadas', crons: 'relogio', fila_ia: 'robo', presenca: 'pulso', s3: 'pasta', oci: 'olho' };
 
+    // Logos das tecnologias (Simple Icons, CC0). Peças sem logo seguem com o ícone de linha.
+    var LOGOS = {
+        "cloudflare":["#F38020","M16.5088 16.8447c.1475-.5068.0908-.9707-.1553-1.3154-.2246-.3164-.6045-.499-1.0615-.5205l-8.6592-.1123a.1559.1559 0 0 1-.1333-.0713c-.0283-.042-.0351-.0986-.021-.1553.0278-.084.1123-.1484.2036-.1562l8.7359-.1123c1.0351-.0489 2.1601-.8868 2.5537-1.9136l.499-1.3013c.0215-.0561.0293-.1128.0147-.168-.5625-2.5463-2.835-4.4453-5.5499-4.4453-2.5039 0-4.6284 1.6177-5.3876 3.8614-.4927-.3658-1.1187-.5625-1.794-.499-1.2026.119-2.1665 1.083-2.2861 2.2856-.0283.31-.0069.6128.0635.894C1.5683 13.171 0 14.7754 0 16.752c0 .1748.0142.3515.0352.5273.0141.083.0844.1475.1689.1475h15.9814c.0909 0 .1758-.0645.2032-.1553l.12-.4268zm2.7568-5.5634c-.0771 0-.1611 0-.2383.0112-.0566 0-.1054.0415-.127.0976l-.3378 1.1744c-.1475.5068-.0918.9707.1543 1.3164.2256.3164.6055.498 1.0625.5195l1.8437.1133c.0557 0 .1055.0263.1329.0703.0283.043.0351.1074.0214.1562-.0283.084-.1132.1485-.204.1553l-1.921.1123c-1.041.0488-2.1582.8867-2.5527 1.914l-.1406.3585c-.0283.0713.0215.1416.0986.1416h6.5977c.0771 0 .1474-.0489.169-.126.1122-.4082.1757-.837.1757-1.2803 0-2.6025-2.125-4.727-4.7344-4.727"],
+        "nginx":["#009639","M12 0L1.605 6v12L12 24l10.395-6V6L12 0zm6 16.59c0 .705-.646 1.29-1.529 1.29-.631 0-1.351-.255-1.801-.81l-6-7.141v6.66c0 .721-.57 1.29-1.274 1.29H7.32c-.721 0-1.29-.6-1.29-1.29V7.41c0-.705.63-1.29 1.5-1.29.646 0 1.38.255 1.83.81l5.97 7.141V7.41c0-.721.6-1.29 1.29-1.29h.075c.72 0 1.29.6 1.29 1.29v9.18H18z"],
+        "php":["#8B8FD8","M7.01 10.207h-.944l-.515 2.648h.838c.556 0 .97-.105 1.242-.314.272-.21.455-.559.55-1.049.092-.47.05-.802-.124-.995-.175-.193-.523-.29-1.047-.29zM12 5.688C5.373 5.688 0 8.514 0 12s5.373 6.313 12 6.313S24 15.486 24 12c0-3.486-5.373-6.312-12-6.312zm-3.26 7.451c-.261.25-.575.438-.917.551-.336.108-.765.164-1.285.164H5.357l-.327 1.681H3.652l1.23-6.326h2.65c.797 0 1.378.209 1.744.628.366.418.476 1.002.33 1.752a2.836 2.836 0 0 1-.305.847c-.143.255-.33.49-.561.703zm4.024.715l.543-2.799c.063-.318.039-.536-.068-.651-.107-.116-.336-.174-.687-.174H11.46l-.704 3.625H9.388l1.23-6.327h1.367l-.327 1.682h1.218c.767 0 1.295.134 1.586.401s.378.7.263 1.299l-.572 2.944h-1.389zm7.597-2.265a2.782 2.782 0 0 1-.305.847c-.143.255-.33.49-.561.703a2.44 2.44 0 0 1-.917.551c-.336.108-.765.164-1.286.164h-1.18l-.327 1.682h-1.378l1.23-6.326h2.649c.797 0 1.378.209 1.744.628.366.417.477 1.001.331 1.751zM17.766 10.207h-.943l-.516 2.648h.838c.557 0 .971-.105 1.242-.314.272-.21.455-.559.551-1.049.092-.47.049-.802-.125-.995s-.524-.29-1.047-.29z"],
+        "redis":["#FF4438","M22.71 13.145c-1.66 2.092-3.452 4.483-7.038 4.483-3.203 0-4.397-2.825-4.48-5.12.701 1.484 2.073 2.685 4.214 2.63 4.117-.133 6.94-3.852 6.94-7.239 0-4.05-3.022-6.972-8.268-6.972-3.752 0-8.4 1.428-11.455 3.685C2.59 6.937 3.885 9.958 4.35 9.626c2.648-1.904 4.748-3.13 6.784-3.744C8.12 9.244.886 17.05 0 18.425c.1 1.261 1.66 4.648 2.424 4.648.232 0 .431-.133.664-.365a100.49 100.49 0 0 0 5.54-6.765c.222 3.104 1.748 6.898 6.014 6.898 3.819 0 7.604-2.756 9.33-8.965.2-.764-.73-1.361-1.261-.73zm-4.349-5.013c0 1.959-1.926 2.922-3.685 2.922-.941 0-1.664-.247-2.235-.568 1.051-1.592 2.092-3.225 3.21-4.973 1.972.334 2.71 1.43 2.71 2.619z"],
+        "node":["#5FA04E","M11.998,24c-0.321,0-0.641-0.084-0.922-0.247l-2.936-1.737c-0.438-0.245-0.224-0.332-0.08-0.383 c0.585-0.203,0.703-0.25,1.328-0.604c0.065-0.037,0.151-0.023,0.218,0.017l2.256,1.339c0.082,0.045,0.197,0.045,0.272,0l8.795-5.076 c0.082-0.047,0.134-0.141,0.134-0.238V6.921c0-0.099-0.053-0.192-0.137-0.242l-8.791-5.072c-0.081-0.047-0.189-0.047-0.271,0 L3.075,6.68C2.99,6.729,2.936,6.825,2.936,6.921v10.15c0,0.097,0.054,0.189,0.139,0.235l2.409,1.392 c1.307,0.654,2.108-0.116,2.108-0.89V7.787c0-0.142,0.114-0.253,0.256-0.253h1.115c0.139,0,0.255,0.112,0.255,0.253v10.021 c0,1.745-0.95,2.745-2.604,2.745c-0.508,0-0.909,0-2.026-0.551L2.28,18.675c-0.57-0.329-0.922-0.945-0.922-1.604V6.921 c0-0.659,0.353-1.275,0.922-1.603l8.795-5.082c0.557-0.315,1.296-0.315,1.848,0l8.794,5.082c0.57,0.329,0.924,0.944,0.924,1.603 v10.15c0,0.659-0.354,1.273-0.924,1.604l-8.794,5.078C12.643,23.916,12.324,24,11.998,24z M19.099,13.993 c0-1.9-1.284-2.406-3.987-2.763c-2.731-0.361-3.009-0.548-3.009-1.187c0-0.528,0.235-1.233,2.258-1.233 c1.807,0,2.473,0.389,2.747,1.607c0.024,0.115,0.129,0.199,0.247,0.199h1.141c0.071,0,0.138-0.031,0.186-0.081 c0.048-0.054,0.074-0.123,0.067-0.196c-0.177-2.098-1.571-3.076-4.388-3.076c-2.508,0-4.004,1.058-4.004,2.833 c0,1.925,1.488,2.457,3.895,2.695c2.88,0.282,3.103,0.703,3.103,1.269c0,0.983-0.789,1.402-2.642,1.402 c-2.327,0-2.839-0.584-3.011-1.742c-0.02-0.124-0.126-0.215-0.253-0.215h-1.137c-0.141,0-0.254,0.112-0.254,0.253 c0,1.482,0.806,3.248,4.655,3.248C17.501,17.007,19.099,15.91,19.099,13.993z"],
+        "mysql":["#5B9BD5","M16.405 5.501c-.115 0-.193.014-.274.033v.013h.014c.054.104.146.18.214.273.054.107.1.214.154.32l.014-.015c.094-.066.14-.172.14-.333-.04-.047-.046-.094-.08-.14-.04-.067-.126-.1-.18-.153zM5.77 18.695h-.927a50.854 50.854 0 00-.27-4.41h-.008l-1.41 4.41H2.45l-1.4-4.41h-.01a72.892 72.892 0 00-.195 4.41H0c.055-1.966.192-3.81.41-5.53h1.15l1.335 4.064h.008l1.347-4.064h1.095c.242 2.015.384 3.86.428 5.53zm4.017-4.08c-.378 2.045-.876 3.533-1.492 4.46-.482.716-1.01 1.073-1.583 1.073-.153 0-.34-.046-.566-.138v-.494c.11.017.24.026.386.026.268 0 .483-.075.647-.222.197-.18.295-.382.295-.605 0-.155-.077-.47-.23-.944L6.23 14.615h.91l.727 2.36c.164.536.233.91.205 1.123.4-1.064.678-2.227.835-3.483zm12.325 4.08h-2.63v-5.53h.885v4.85h1.745zm-3.32.135l-1.016-.5c.09-.076.177-.158.255-.25.433-.506.648-1.258.648-2.253 0-1.83-.718-2.746-2.155-2.746-.704 0-1.254.232-1.65.697-.43.508-.646 1.256-.646 2.245 0 .972.19 1.686.574 2.14.35.41.877.615 1.583.615.264 0 .506-.033.725-.098l1.325.772.36-.622zM15.5 17.588c-.225-.36-.337-.94-.337-1.736 0-1.393.424-2.09 1.27-2.09.443 0 .77.167.977.5.224.362.336.936.336 1.723 0 1.404-.424 2.108-1.27 2.108-.445 0-.77-.167-.978-.5zm-1.658-.425c0 .47-.172.856-.516 1.156-.344.3-.803.45-1.384.45-.543 0-1.064-.172-1.573-.515l.237-.476c.438.22.833.328 1.19.328.332 0 .593-.073.783-.22a.754.754 0 00.3-.615c0-.33-.23-.61-.648-.845-.388-.213-1.163-.657-1.163-.657-.422-.307-.632-.636-.632-1.177 0-.45.157-.81.47-1.085.315-.278.72-.415 1.22-.415.512 0 .98.136 1.4.41l-.213.476a2.726 2.726 0 00-1.064-.23c-.283 0-.502.068-.654.206a.685.685 0 00-.248.524c0 .328.234.61.666.85.393.215 1.187.67 1.187.67.433.305.648.63.648 1.168zm9.382-5.852c-.535-.014-.95.04-1.297.188-.1.04-.26.04-.274.167.055.053.063.14.11.214.08.134.218.313.346.407.14.11.28.216.427.31.26.16.555.255.81.416.145.094.293.213.44.313.073.05.12.14.214.172v-.02c-.046-.06-.06-.147-.105-.214-.067-.067-.134-.127-.2-.193a3.223 3.223 0 00-.695-.675c-.214-.146-.682-.35-.77-.595l-.013-.014c.146-.013.32-.066.46-.106.227-.06.435-.047.67-.106.106-.027.213-.06.32-.094v-.06c-.12-.12-.21-.283-.334-.395a8.867 8.867 0 00-1.104-.823c-.21-.134-.476-.22-.697-.334-.08-.04-.214-.06-.26-.127-.12-.146-.19-.34-.275-.514a17.69 17.69 0 01-.547-1.163c-.12-.262-.193-.523-.34-.763-.69-1.137-1.437-1.826-2.586-2.5-.247-.14-.543-.2-.856-.274-.167-.008-.334-.02-.5-.027-.11-.047-.216-.174-.31-.235-.38-.24-1.364-.76-1.644-.072-.18.434.267.862.422 1.082.115.153.26.328.34.5.047.116.06.235.107.356.106.294.207.622.347.897.073.14.153.287.247.413.054.073.146.107.167.227-.094.136-.1.334-.154.5-.24.757-.146 1.693.194 2.25.107.166.362.534.703.393.3-.12.234-.5.32-.835.02-.08.007-.133.048-.187v.015c.094.188.188.367.274.555.206.328.566.668.867.895.16.12.287.328.487.402v-.02h-.015c-.043-.058-.1-.086-.154-.133a3.445 3.445 0 01-.35-.4 8.76 8.76 0 01-.747-1.218c-.11-.21-.202-.436-.29-.643-.04-.08-.04-.2-.107-.24-.1.146-.247.273-.32.453-.127.288-.14.642-.188 1.01-.027.007-.014 0-.027.014-.214-.052-.287-.274-.367-.46-.2-.475-.233-1.238-.06-1.785.047-.14.247-.582.167-.716-.042-.127-.174-.2-.247-.303a2.478 2.478 0 01-.24-.427c-.16-.374-.24-.788-.414-1.162-.08-.173-.22-.354-.334-.513-.127-.18-.267-.307-.368-.52-.033-.073-.08-.194-.027-.274.014-.054.042-.075.094-.09.088-.072.335.022.422.062.247.1.455.194.662.334.094.066.195.193.315.226h.14c.214.047.455.014.655.073.355.114.675.28.962.46a5.953 5.953 0 012.085 2.286c.08.154.115.295.188.455.14.33.313.663.455.982.14.315.275.636.476.897.1.14.502.213.682.286.133.06.34.115.46.188.23.14.454.3.67.454.11.076.443.243.463.378z"],
+        "oracle":["#F80000","M16.412 4.412h-8.82a7.588 7.588 0 0 0-.008 15.176h8.828a7.588 7.588 0 0 0 0-15.176zm-.193 12.502H7.786a4.915 4.915 0 0 1 0-9.828h8.433a4.914 4.914 0 1 1 0 9.828z"],
+        "s3":["#569A31","M20.913 13.147l.12-.895c.947.576 1.258.922 1.354 1.071-.16.031-.562.046-1.474-.176zm-2.174 7.988a.547.547 0 0 0-.005.073c0 .084-.207.405-1.124.768a10.28 10.28 0 0 1-1.438.432c-1.405.325-3.128.504-4.853.504-4.612 0-7.412-1.184-7.412-1.704a.547.547 0 0 0-.005-.073L1.81 5.602c.135.078.28.154.432.227.042.02.086.038.128.057.134.062.272.122.417.18l.179.069c.154.058.314.114.478.168.043.013.084.029.13.043.207.065.423.127.646.187l.176.044c.175.044.353.087.534.127a23.414 23.414 0 0 0 .843.17l.121.023c.252.045.508.085.768.122.071.011.144.02.216.03.2.027.4.053.604.077l.24.027c.245.026.49.05.74.07l.081.009c.275.022.552.04.83.056l.233.012c.21.01.422.018.633.025a33.088 33.088 0 0 0 2.795-.026l.232-.011c.278-.016.555-.034.83-.056l.08-.008c.25-.02.497-.045.742-.072l.238-.026c.205-.024.408-.05.609-.077.07-.01.141-.019.211-.03.261-.037.519-.078.772-.122l.111-.02c.215-.04.427-.082.634-.125l.212-.047c.186-.041.368-.085.546-.13l.166-.042c.225-.06.444-.122.654-.189.04-.012.077-.026.115-.038a10.6 10.6 0 0 0 .493-.173c.058-.021.114-.044.17-.066.15-.06.293-.12.43-.185.038-.017.079-.034.116-.052.153-.073.3-.15.436-.228l-.976 7.245c-2.488-.78-5.805-2.292-7.311-3a1.09 1.09 0 0 0-1.088-1.085c-.6 0-1.088.489-1.088 1.088 0 .6.488 1.089 1.088 1.089.196 0 .378-.056.537-.148 1.72.812 5.144 2.367 7.715 3.15zm-7.42-20.047c5.677 0 9.676 1.759 9.75 2.736l-.014.113c-.01.033-.031.067-.048.101-.015.028-.026.057-.047.087-.024.033-.058.068-.09.102-.028.03-.051.06-.084.09-.038.035-.087.07-.133.105-.04.03-.074.06-.119.091-.053.036-.116.071-.177.107-.05.03-.095.06-.15.09-.068.036-.147.073-.222.11-.059.028-.114.057-.177.085-.084.038-.177.074-.268.111-.068.027-.13.054-.203.082-.097.036-.205.072-.31.107-.075.026-.148.053-.228.079-.111.035-.233.069-.35.103-.085.024-.165.05-.253.073-.124.034-.258.065-.389.098-.093.022-.181.046-.278.068-.139.032-.287.061-.433.091-.098.02-.191.041-.293.06-.155.03-.32.057-.482.084-.1.018-.198.036-.302.052-.166.026-.342.048-.515.072-.11.014-.213.03-.325.044-.181.023-.372.041-.56.06-.11.012-.218.025-.332.036-.188.016-.386.029-.58.043-.122.009-.24.02-.364.028-.207.012-.422.02-.635.028-.12.005-.234.012-.354.016a35.605 35.605 0 0 1-2.069 0c-.12-.004-.234-.011-.352-.016-.214-.008-.43-.016-.637-.028-.122-.008-.238-.02-.36-.027-.195-.015-.394-.028-.584-.044-.11-.01-.215-.024-.324-.035-.19-.02-.384-.038-.568-.06l-.315-.044c-.176-.024-.355-.046-.525-.073-.1-.015-.192-.033-.29-.05-.167-.028-.335-.055-.494-.086-.096-.018-.183-.038-.276-.056-.151-.032-.305-.062-.45-.095-.09-.02-.173-.043-.26-.064-.138-.034-.277-.067-.407-.102-.082-.022-.157-.046-.235-.069a11.75 11.75 0 0 1-.368-.108c-.075-.024-.141-.049-.213-.073-.11-.037-.223-.075-.325-.113-.067-.025-.125-.051-.188-.077-.096-.038-.195-.076-.282-.115-.06-.027-.11-.054-.166-.08-.08-.039-.162-.077-.233-.116-.052-.028-.094-.055-.142-.084-.063-.038-.13-.075-.185-.113-.043-.029-.075-.058-.113-.086-.048-.037-.098-.073-.139-.11-.032-.029-.054-.057-.08-.087-.033-.035-.069-.07-.093-.104-.02-.03-.031-.058-.046-.086-.018-.035-.039-.068-.049-.102l-.015-.113c.076-.977 4.074-2.736 9.748-2.736zm12.182 12.124c-.118-.628-.84-1.291-2.31-2.128l.963-7.16a.531.531 0 0 0 .005-.073C22.16 1.581 16.447 0 11.32 0 6.194 0 .482 1.581.482 3.851a.58.58 0 0 0 .005.072L2.819 21.25c.071 2.002 5.236 2.75 8.5 2.75 1.805 0 3.615-.188 5.098-.531.598-.138 1.133-.3 1.592-.48 1.18-.467 1.789-1.053 1.813-1.739l.945-7.018c.557.131 1.016.197 1.389.197.54 0 .902-.137 1.134-.413a.956.956 0 0 0 .21-.804Z"]};
+    var LOGO_NO = { cloudflare: 'cloudflare', nginx: 'nginx', php: 'php', redis: 'redis', presenca: 'node', s3: 's3', oci: 'oracle' };
+    function svgLogo(nome) { var l = LOGOS[nome]; return l ? '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="' + l[1] + '"/></svg>' : ''; }
+
     function noPresenca() {
         var d = presenca.dados || {}, alunos = 0, prof = 0, escolas = 0;
         Object.keys(d).forEach(function (k) { var a = d[k].alunos || 0, p = d[k].professores || 0; alunos += a; prof += p; if (a + p > 0) escolas++; });
@@ -248,8 +267,14 @@ $nonce = \App\Core\CspPolitica::attrNonce();
         caixa.classList.toggle('selecionado', selecionado === no.id);
         caixa.innerHTML = '';
         var cab = el('div', 'infra-no-cab');
-        var ico = el('span', 'infra-ico');
-        ico.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + (ICONES[ICONE_NO[no.id] || 'banco']) + '</svg>';
+        var ico = el('span', 'infra-ico'), marca = LOGO_NO[no.id] || (no.grupo === 'banco' ? 'mysql' : '');
+        if (LOGOS[marca]) {
+            ico.className = 'infra-ico logo';
+            ico.style.setProperty('--marca', LOGOS[marca][0]);
+            ico.innerHTML = svgLogo(marca);
+        } else {
+            ico.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + (ICONES[ICONE_NO[no.id] || 'banco']) + '</svg>';
+        }
         var txt = el('div', 'infra-no-txt');
         txt.appendChild(el('b', '', no.titulo));
         txt.appendChild(el('small', '', no.resumo || ''));
@@ -395,37 +420,189 @@ $nonce = \App\Core\CspPolitica::attrNonce();
         desenharArestas();
     }
 
-    // Arestas: curva entre as bordas mais próximas de cada par de caixas.
-    function ancora(r, base, lado) {
-        var x = r.left - base.left, y = r.top - base.top;
-        if (lado === 'd') return [x + r.width, y + r.height / 2];
-        if (lado === 'e') return [x, y + r.height / 2];
-        if (lado === 'b') return [x + r.width / 2, y + r.height];
-        return [x + r.width / 2, y];
+    // Arestas: rotas em ângulo reto numa grade fina que desviam das caixas (nada passa por trás de um card).
+    // Caixas vizinhas frente a frente, sem nada no meio, ligam por uma reta curta.
+    var CEL = 6, FOLGA = 6, CURVA = 9, cacheRotas = { chave: '', rotas: null };
+    var PASSO = [[1, 0], [0, 1], [-1, 0], [0, -1]]; // direita, baixo, esquerda, cima
+
+    function relativo(n, base) {
+        var r = n.getBoundingClientRect();
+        return { x: r.left - base.left, y: r.top - base.top, w: r.width, h: r.height, n: n };
     }
+    function cruza(a, b) { return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h; }
+
+    function montarGrade(base, obst) {
+        var cols = Math.ceil(base.width / CEL) + 1, rows = Math.ceil(base.height / CEL) + 1;
+        var g = { cols: cols, rows: rows, bloq: new Uint8Array(cols * rows), uso: new Uint8Array(cols * rows) };
+        obst.forEach(function (o) {
+            var c0 = Math.max(0, Math.floor((o.x - FOLGA) / CEL)), c1 = Math.min(cols - 1, Math.ceil((o.x + o.w + FOLGA) / CEL));
+            var r0 = Math.max(0, Math.floor((o.y - FOLGA) / CEL)), r1 = Math.min(rows - 1, Math.ceil((o.y + o.h + FOLGA) / CEL));
+            for (var r = r0; r <= r1; r++) for (var c = c0; c <= c1; c++) {
+                var cx = (c + 0.5) * CEL, cy = (r + 0.5) * CEL;
+                if (cx > o.x - FOLGA && cx < o.x + o.w + FOLGA && cy > o.y - FOLGA && cy < o.y + o.h + FOLGA) g.bloq[r * cols + c] = 1;
+            }
+        });
+        return g;
+    }
+
+    // Pontos de saída/chegada: logo fora de cada lado da caixa, no miolo do lado.
+    function portas(g, r) {
+        var lista = [], off = FOLGA + CEL;
+        [0, 1, 2, 3].forEach(function (d) {
+            var vertical = d === 0 || d === 2, ini = vertical ? r.y : r.x, tam = vertical ? r.h : r.w, meio = ini + tam / 2;
+            for (var p = ini + tam * 0.2; p <= ini + tam * 0.8 + 0.1; p += CEL) {
+                var x = d === 0 ? r.x + r.w + off : d === 2 ? r.x - off : p;
+                var y = d === 1 ? r.y + r.h + off : d === 3 ? r.y - off : p;
+                var col = Math.floor(x / CEL), row = Math.floor(y / CEL);
+                if (col < 0 || row < 0 || col >= g.cols || row >= g.rows || g.bloq[row * g.cols + col]) continue;
+                lista.push({ c: row * g.cols + col, col: col, row: row, d: d, custo: Math.abs(p - meio) / CEL * 0.35 });
+            }
+        });
+        return lista;
+    }
+
+    function heapPush(h, it) { h.push(it); var i = h.length - 1; while (i) { var p = (i - 1) >> 1; if (h[p][0] <= h[i][0]) break; var t = h[p]; h[p] = h[i]; h[i] = t; i = p; } }
+    function heapPop(h) {
+        var topo = h[0], ult = h.pop();
+        if (h.length) { h[0] = ult; var i = 0; for (;;) { var l = 2 * i + 1, r = l + 1, m = i; if (l < h.length && h[l][0] < h[m][0]) m = l; if (r < h.length && h[r][0] < h[m][0]) m = r; if (m === i) break; var t = h[m]; h[m] = h[i]; h[i] = t; i = m; } }
+        return topo;
+    }
+
+    // A* com custo de curva (poucas dobras) e de células já usadas (linhas não se sobrepõem).
+    function rotear(g, de, para) {
+        var ini = portas(g, de), fim = portas(g, para), alvo = {};
+        if (!ini.length || !fim.length) return null;
+        fim.forEach(function (p) { if (!alvo[p.c] || alvo[p.c].custo > p.custo) alvo[p.c] = p; });
+        var cols = g.cols, n = cols * g.rows * 4, custo = new Float64Array(n).fill(Infinity), veio = new Int32Array(n).fill(-1), heap = [];
+        var ax0 = para.x - FOLGA - CEL, ax1 = para.x + para.w + FOLGA + CEL, ay0 = para.y - FOLGA - CEL, ay1 = para.y + para.h + FOLGA + CEL;
+        function h(c) { var cx = (c % cols + 0.5) * CEL, cy = (Math.floor(c / cols) + 0.5) * CEL; return (Math.max(ax0 - cx, 0, cx - ax1) + Math.max(ay0 - cy, 0, cy - ay1)) / CEL; }
+        ini.forEach(function (p) { var s = p.c * 4 + p.d; if (p.custo < custo[s]) { custo[s] = p.custo; heapPush(heap, [p.custo + h(p.c), s, p.custo]); } });
+        var limite = 60000;
+        while (heap.length && limite--) {
+            var it = heapPop(heap), s = it[1], gS = it[2];
+            if (gS > custo[s]) continue;
+            var c = s >> 2, d = s & 3, a = alvo[c];
+            if (a && d === (a.d + 2) % 4) {
+                var celulas = [];
+                for (var k = s; k >= 0; k = veio[k]) celulas.push(k);
+                celulas.reverse();
+                return { celulas: celulas.map(function (x) { return x >> 2; }), dIni: celulas[0] & 3, dFim: a.d };
+            }
+            var col = c % cols, row = (c - col) / cols;
+            for (var nd = 0; nd < 4; nd++) {
+                if (nd === (d + 2) % 4) continue;
+                var c2col = col + PASSO[nd][0], c2row = row + PASSO[nd][1];
+                if (c2col < 0 || c2row < 0 || c2col >= cols || c2row >= g.rows) continue;
+                var c2 = c2row * cols + c2col;
+                if (g.bloq[c2]) continue;
+                var ng = gS + 1 + (nd !== d ? 4 : 0) + g.uso[c2] * 2.5, s2 = c2 * 4 + nd;
+                if (ng < custo[s2]) { custo[s2] = ng; veio[s2] = s; heapPush(heap, [ng + h(c2), s2, ng]); }
+            }
+        }
+        return null;
+    }
+
+    function centro(g, c) { return [(c % g.cols + 0.5) * CEL, (Math.floor(c / g.cols) + 0.5) * CEL]; }
+    function bordaNaDirecao(r, d, p) {
+        if (d === 0) return [r.x + r.w, p[1]];
+        if (d === 2) return [r.x, p[1]];
+        if (d === 1) return [p[0], r.y + r.h];
+        return [p[0], r.y];
+    }
+    function enxugar(pts) {
+        var out = [pts[0]];
+        for (var i = 1; i < pts.length - 1; i++) {
+            var a = out[out.length - 1], b = pts[i], c = pts[i + 1];
+            if ((a[0] === b[0] && b[0] === c[0]) || (a[1] === b[1] && b[1] === c[1])) continue;
+            out.push(b);
+        }
+        out.push(pts[pts.length - 1]);
+        return out;
+    }
+    function marcarUso(g, pts) {
+        for (var i = 1; i < pts.length; i++) {
+            var a = pts[i - 1], b = pts[i], passos = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / CEL));
+            for (var k = 0; k <= passos; k++) {
+                var col = Math.floor((a[0] + (b[0] - a[0]) * k / passos) / CEL), row = Math.floor((a[1] + (b[1] - a[1]) * k / passos) / CEL);
+                if (col >= 0 && row >= 0 && col < g.cols && row < g.rows && g.uso[row * g.cols + col] < 4) g.uso[row * g.cols + col]++;
+            }
+        }
+    }
+
+    // Reta curta entre caixas frente a frente, se o corredor entre elas estiver livre.
+    function reta(de, para, obst) {
+        var ox0 = Math.max(de.x, para.x), ox1 = Math.min(de.x + de.w, para.x + para.w);
+        var oy0 = Math.max(de.y, para.y), oy1 = Math.min(de.y + de.h, para.y + para.h), pts = null, corr = null;
+        if (ox1 - ox0 >= 24) {
+            var x = Math.round((ox0 + ox1) / 2);
+            if (para.y >= de.y + de.h) { pts = [[x, de.y + de.h], [x, para.y]]; corr = { x: x - 4, y: de.y + de.h, w: 8, h: para.y - de.y - de.h }; }
+            else if (de.y >= para.y + para.h) { pts = [[x, de.y], [x, para.y + para.h]]; corr = { x: x - 4, y: para.y + para.h, w: 8, h: de.y - para.y - para.h }; }
+        } else if (oy1 - oy0 >= 16) {
+            var y = Math.round((oy0 + oy1) / 2);
+            if (para.x >= de.x + de.w) { pts = [[de.x + de.w, y], [para.x, y]]; corr = { x: de.x + de.w, y: y - 4, w: para.x - de.x - de.w, h: 8 }; }
+            else if (de.x >= para.x + para.w) { pts = [[de.x, y], [para.x + para.w, y]]; corr = { x: para.x + para.w, y: y - 4, w: de.x - para.x - para.w, h: 8 }; }
+        }
+        if (!pts) return null;
+        for (var i = 0; i < obst.length; i++) if (obst[i].n !== de.n && obst[i].n !== para.n && cruza(obst[i], corr)) return null;
+        return pts;
+    }
+
+    function calcularRotas(base) {
+        var obst = [];
+        mapaEl.querySelectorAll('.infra-no, .infra-bloqueios:not([hidden]), .infra-grupo > h3, #infra-vm-cab').forEach(function (n) {
+            var r = relativo(n, base);
+            if (r.w && r.h) obst.push(r);
+        });
+        var arestas = estado.arestas || [];
+        var chave = Math.round(base.width) + 'x' + Math.round(base.height) + '|' + obst.map(function (o) { return [Math.round(o.x), Math.round(o.y), Math.round(o.w), Math.round(o.h)].join(','); }).join(';')
+            + '|' + arestas.map(function (a) { return a.de + '>' + a.para; }).join(',');
+        if (cacheRotas.chave === chave) return cacheRotas.rotas;
+        var g = montarGrade(base, obst), rotas = [];
+        // Retas primeiro (ocupam o corredor), depois as rotas mais longas.
+        var pendentes = [];
+        arestas.forEach(function (a, i) {
+            var de = mapaEl.querySelector('[data-no="' + a.de + '"]'), para = mapaEl.querySelector('[data-no="' + a.para + '"]');
+            if (!de || !para) return;
+            var r1 = relativo(de, base), r2 = relativo(para, base), pts = reta(r1, r2, obst);
+            if (pts) { marcarUso(g, pts); rotas[i] = pts; } else pendentes.push([i, r1, r2]);
+        });
+        pendentes.forEach(function (p) {
+            var r = rotear(g, p[1], p[2]), pts;
+            if (r) {
+                var meio = r.celulas.map(function (c) { return centro(g, c); });
+                pts = enxugar([bordaNaDirecao(p[1], r.dIni, meio[0])].concat(meio, [bordaNaDirecao(p[2], r.dFim, meio[meio.length - 1])]));
+            } else {
+                // Sem caminho livre (tela muito apertada): liga os centros das bordas mais próximas.
+                pts = [[p[1].x + p[1].w, p[1].y + p[1].h / 2], [p[2].x, p[2].y + p[2].h / 2]];
+            }
+            marcarUso(g, pts);
+            rotas[p[0]] = pts;
+        });
+        cacheRotas = { chave: chave, rotas: rotas };
+        return rotas;
+    }
+
+    function tracado(pts) {
+        var d = 'M' + pts[0][0].toFixed(1) + ',' + pts[0][1].toFixed(1);
+        for (var i = 1; i < pts.length - 1; i++) {
+            var a = pts[i - 1], b = pts[i], c = pts[i + 1];
+            var l1 = Math.hypot(b[0] - a[0], b[1] - a[1]), l2 = Math.hypot(c[0] - b[0], c[1] - b[1]), r = Math.min(CURVA, l1 / 2, l2 / 2);
+            var p1 = [b[0] - (b[0] - a[0]) / l1 * r, b[1] - (b[1] - a[1]) / l1 * r], p2 = [b[0] + (c[0] - b[0]) / l2 * r, b[1] + (c[1] - b[1]) / l2 * r];
+            d += ' L' + p1[0].toFixed(1) + ',' + p1[1].toFixed(1) + ' Q' + b[0].toFixed(1) + ',' + b[1].toFixed(1) + ' ' + p2[0].toFixed(1) + ',' + p2[1].toFixed(1);
+        }
+        var u = pts[pts.length - 1];
+        return d + ' L' + u[0].toFixed(1) + ',' + u[1].toFixed(1);
+    }
+
     function desenharArestas() {
         if (!estado || getComputedStyle(svg).display === 'none') return;
         var base = mapaEl.getBoundingClientRect();
         svg.setAttribute('viewBox', '0 0 ' + base.width + ' ' + base.height);
-        var nos = todosNos(), partes = [], rotulos = [];
-        (estado.arestas || []).forEach(function (a) {
-            var de = mapaEl.querySelector('[data-no="' + a.de + '"]'), para = mapaEl.querySelector('[data-no="' + a.para + '"]');
-            if (!de || !para) return;
-            var r1 = de.getBoundingClientRect(), r2 = para.getBoundingClientRect();
-            var dx = (r2.left + r2.width / 2) - (r1.left + r1.width / 2), dy = (r2.top + r2.height / 2) - (r1.top + r1.height / 2);
-            // Liga pelas bordas que têm mais espaço livre entre as duas caixas.
-            var folgaX = Math.max(r2.left - r1.right, r1.left - r2.right);
-            var folgaY = Math.max(r2.top - r1.bottom, r1.top - r2.bottom);
-            var horizontal = folgaX >= 40 || folgaX >= folgaY;
-            var p1, p2, c1, c2;
-            if (horizontal) {
-                p1 = ancora(r1, base, dx > 0 ? 'd' : 'e'); p2 = ancora(r2, base, dx > 0 ? 'e' : 'd');
-                var m = (p2[0] - p1[0]) / 2; c1 = [p1[0] + m, p1[1]]; c2 = [p2[0] - m, p2[1]];
-            } else {
-                p1 = ancora(r1, base, dy > 0 ? 'b' : 't'); p2 = ancora(r2, base, dy > 0 ? 't' : 'b');
-                var n = (p2[1] - p1[1]) / 2; c1 = [p1[0], p1[1] + n]; c2 = [p2[0], p2[1] - n];
-            }
-            var d = 'M' + p1.join(',') + ' C' + c1.join(',') + ' ' + c2.join(',') + ' ' + p2.join(',');
+        var nos = todosNos(), partes = [], textos = [], rotulos = [], rotas = calcularRotas(base);
+        (estado.arestas || []).forEach(function (a, i) {
+            var pts = rotas[i];
+            if (!pts) return;
+            var d = tracado(pts);
             var st = (nos[a.para] || {}).status || 'sem_dados', stDe = (nos[a.de] || {}).status || 'sem_dados';
             var pior = [st, stDe].indexOf('critico') >= 0 ? 'critico' : ([st, stDe].indexOf('alerta') >= 0 ? 'alerta' : st);
             var cor = pior === 'critico' ? COR.critico : pior === 'alerta' ? COR.alerta : (pior === 'sem_dados' ? COR.sem_dados : '#7c6cf6');
@@ -436,14 +613,18 @@ $nonce = \App\Core\CspPolitica::attrNonce();
             partes.push('<path class="infra-aresta-base" d="' + d + '"/>');
             partes.push('<path class="infra-aresta' + (ativo ? '' : ' parada') + '" d="' + d + '" stroke="' + cor + '" stroke-width="' + larg.toFixed(1) + '" style="animation-duration:' + dur.toFixed(2) + 's"/>');
             if (a.rotulo) {
-                var mx = (p1[0] + p2[0]) / 2, my = (p1[1] + p2[1]) / 2, w = a.rotulo.length * 5.6 + 12;
-                // Rótulos de arestas que se cruzam no mesmo ponto: empurra para baixo até não colidir.
-                for (var tentativa = 0; tentativa < 6 && rotulos.some(function (r) { return Math.abs(r[0] - mx) < (r[2] + w) / 2 && Math.abs(r[1] - my) < 17; }); tentativa++) { my += 18; }
+                // Rótulo no meio do trecho mais longo; desliza ao longo dele se bater em outro rótulo.
+                var maior = 1, tam = 0;
+                for (var k = 1; k < pts.length; k++) { var l = Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]); if (l > tam) { tam = l; maior = k; } }
+                var A = pts[maior - 1], B = pts[maior], w = a.rotulo.length * 5.6 + 12, pos = 0.5, mx, my;
+                var bate = function (x, y) { return rotulos.some(function (r) { return Math.abs(r[0] - x) < (r[2] + w) / 2 + 2 && Math.abs(r[1] - y) < 18; }); };
+                var opcoes = [0.5, 0.35, 0.65, 0.22, 0.78, 0.12, 0.88];
+                for (var o = 0; o < opcoes.length; o++) { pos = opcoes[o]; mx = A[0] + (B[0] - A[0]) * pos; my = A[1] + (B[1] - A[1]) * pos; if (!bate(mx, my)) break; }
                 rotulos.push([mx, my, w]);
-                partes.push('<rect class="infra-rotulo-fundo" x="' + (mx - w / 2) + '" y="' + (my - 8) + '" width="' + w + '" height="16" rx="8"/><text class="infra-rotulo" x="' + mx + '" y="' + (my + 3.5) + '" text-anchor="middle">' + a.rotulo.replace(/[<&]/g, '') + '</text>');
+                textos.push('<rect class="infra-rotulo-fundo" x="' + (mx - w / 2).toFixed(1) + '" y="' + (my - 8).toFixed(1) + '" width="' + w.toFixed(1) + '" height="16" rx="8"/><text class="infra-rotulo" x="' + mx.toFixed(1) + '" y="' + (my + 3.5).toFixed(1) + '" text-anchor="middle">' + a.rotulo.replace(/[<&]/g, '') + '</text>');
             }
         });
-        svg.innerHTML = partes.join('');
+        svg.innerHTML = partes.join('') + textos.join('');
     }
 
     // Indicador "ao vivo"
@@ -529,6 +710,10 @@ $nonce = \App\Core\CspPolitica::attrNonce();
         ws.onerror = function () { if (ws) ws.close(); };
     }
 
+    document.querySelectorAll('#infra [data-logo]').forEach(function (n) {
+        var l = LOGOS[n.getAttribute('data-logo')];
+        if (l) { n.style.color = l[0]; n.innerHTML = svgLogo(n.getAttribute('data-logo')); }
+    });
     conectarPresenca();
     iniciar();
 })();
