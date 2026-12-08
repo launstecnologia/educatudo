@@ -49,7 +49,9 @@ class PreviaSponteController extends BaseController
                 $parametros[$nome] = trim($valor);
             }
         }
-        $resultado = $servico->consultar(is_int($codigo) ? $codigo : 0, is_string($token) ? $token : '', $operacao, $parametros);
+        $quantidade = filter_input(INPUT_POST, 'quantidade', FILTER_VALIDATE_INT);
+        $quantidade = is_int($quantidade) ? $quantidade : 5;
+        $resultado = $servico->consultar(is_int($codigo) ? $codigo : 0, is_string($token) ? $token : '', $operacao, $parametros, $quantidade);
         $this->exibir([
             'erro_alunos' => $resultado['ok'] ? '' : $resultado['mensagem'],
             'alunos' => $resultado['alunos'],
@@ -58,6 +60,7 @@ class PreviaSponteController extends BaseController
             'operacao' => $operacao !== '' ? $operacao : 'GetAlunos2',
             'parametros_enviados' => $parametros,
             'colunas' => $resultado['colunas'],
+            'quantidade' => max(1, min(50, $quantidade)),
         ]);
     }
 
@@ -138,6 +141,7 @@ class PreviaSponteController extends BaseController
             'grupos_sponte' => CatalogoConsultasSponte::grupos(),
             'unidades' => $servico->unidades(),
             'colunas' => [],
+            'quantidade' => 5,
         ], $dados));
     }
 }

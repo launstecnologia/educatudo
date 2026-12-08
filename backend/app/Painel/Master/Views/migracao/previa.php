@@ -11,14 +11,16 @@ $parametrosEnviados = is_array($parametros_enviados ?? null) ? $parametros_envia
 $gruposSponte = is_array($grupos_sponte ?? null) ? $grupos_sponte : [];
 $rotulos = \App\Painel\Master\Services\ConsultaAlunosSponteService::COLUNAS;
 $jaConsultou = $alunos !== null || $erroAlunos !== '';
+$quantidade = (int) ($quantidade ?? 5);
 ?>
 <div class="space-y-6">
     <section class="w-full rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
         <h2 class="text-lg font-semibold text-slate-900">Sponte educacional</h2>
-        <p class="mt-1 text-sm text-slate-600">As 88 consultas de leitura do WSAPIEdu. O token vale só para esta consulta e não fica gravado. Senha, CPF, e-mail, telefone e foto não aparecem. Chamadas que gravam nota, parcela ou cadastro não estão nesta tela.</p>
-        <form method="post" action="<?= URL ?>/master/migracao-dados" class="mt-4 flex flex-wrap items-end gap-4">
+        <p class="mt-1 text-sm text-slate-600">As 88 consultas de leitura do WSAPIEdu. A Sponte manda a lista inteira; a tela mostra só a quantidade pedida e informa o total. O token não fica gravado. Senha, CPF, e-mail, telefone e foto não aparecem. Chamadas que gravam nota, parcela ou cadastro não estão nesta tela.</p>
+        <form method="post" action="<?= URL ?>/master/migracao-dados" class="mt-4 space-y-4">
             <input type="hidden" name="_token" value="<?= $esc($csrf_token) ?>">
             <input type="hidden" name="consulta" value="alunos">
+            <div class="flex flex-wrap items-end gap-4">
             <label class="text-sm text-slate-700">Unidade
                 <select class="mt-1 block min-w-64 rounded-lg border border-slate-300 bg-white px-3 py-2" name="codigo" required>
                     <option value="">Selecione</option>
@@ -41,23 +43,28 @@ $jaConsultou = $alunos !== null || $erroAlunos !== '';
                     <?php endforeach; ?>
                 </select>
             </label>
+            <label class="text-sm text-slate-700">Quantidade
+                <input class="mt-1 block w-24 rounded-lg border border-slate-300 px-3 py-2" type="number" name="quantidade" min="1" max="50" required value="<?= $esc($quantidade) ?>">
+            </label>
+            <button class="rounded-lg bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800">Consultar</button>
+            </div>
             <?php foreach ($gruposSponte as $operacoes): ?>
                 <?php foreach ($operacoes as $nome => $params): ?>
                     <?php if ($params === []): continue; endif; ?>
-                    <div class="flex flex-wrap items-end gap-4" data-sponte-op="<?= $esc($nome) ?>" hidden>
+                    <?php $chamadaAtiva = $operacao === $nome; ?>
+                    <div class="flex flex-wrap items-end gap-4" data-sponte-op="<?= $esc($nome) ?>" style="display:<?= $chamadaAtiva ? 'flex' : 'none' ?>">
                         <?php foreach ($params as $param):
                             $valor = $jaConsultou
                                 ? (string) ($parametrosEnviados[$param] ?? '')
                                 : ($param === 'sParametrosBusca' ? 'Nome=Maria' : '');
                         ?>
                             <label class="text-sm text-slate-700"><?= $esc($param) ?>
-                                <input class="mt-1 block rounded-lg border border-slate-300 px-3 py-2" type="text" name="param[<?= $esc($param) ?>]" value="<?= $esc($valor) ?>" <?= $param === 'sParametrosBusca' ? 'placeholder="Nome=Maria"' : '' ?>>
+                                <input class="mt-1 block rounded-lg border border-slate-300 px-3 py-2" type="text" name="param[<?= $esc($param) ?>]" value="<?= $esc($valor) ?>" <?= $param === 'sParametrosBusca' ? 'placeholder="Nome=Maria"' : '' ?><?= $chamadaAtiva ? '' : ' disabled' ?>>
                             </label>
                         <?php endforeach; ?>
                     </div>
                 <?php endforeach; ?>
             <?php endforeach; ?>
-            <button class="rounded-lg bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800">Consultar</button>
         </form>
         <script <?= $csp_nonce_attr ?? '' ?>>
             (function () {
@@ -67,7 +74,7 @@ $jaConsultou = $alunos !== null || $erroAlunos !== '';
                     var atual = select.value;
                     document.querySelectorAll('[data-sponte-op]').forEach(function (bloco) {
                         var ativo = bloco.getAttribute('data-sponte-op') === atual;
-                        bloco.hidden = !ativo;
+                        bloco.style.display = ativo ? 'flex' : 'none';
                         bloco.querySelectorAll('input').forEach(function (campo) { campo.disabled = !ativo; });
                     });
                 };

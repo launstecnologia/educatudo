@@ -1,5 +1,6 @@
 <?php
 
+use App\Painel\Master\Services\CatalogoConsultasSponte;
 use App\Painel\Master\Services\ConsultaAlunosSponteService;
 use PHPUnit\Framework\TestCase;
 
@@ -174,5 +175,91 @@ XML;
         $this->assertCount(2, $resultado['alunos']);
         $this->assertSame('Ativo', $resultado['alunos'][0]['Nome']);
         $this->assertSame('Inativo', $resultado['alunos'][1]['Nome']);
+    }
+
+    public function testQuantidadeMostraCincoEInformaOTotal(): void
+    {
+        $itens = '';
+        for ($i = 1; $i <= 6; $i++) {
+            $itens .= '<wsAluno><AlunoID>' . $i . '</AlunoID><Nome>Maria ' . $i . '</Nome></wsAluno>';
+        }
+        $xml = '<?xml version="1.0" encoding="utf-8"?>'
+            . '<ArrayOfWsAluno xmlns="http://api.sponteeducacional.net.br/">' . $itens . '</ArrayOfWsAluno>';
+
+        $resultado = (new ConsultaAlunosSponteService())->interpretar($xml, 5);
+
+        $this->assertTrue($resultado['ok']);
+        $this->assertCount(5, $resultado['alunos']);
+        $this->assertSame('Maria 1', $resultado['alunos'][0]['Nome']);
+        $this->assertSame('Mostrando 5 de 6 registros.', $resultado['mensagem']);
+    }
+
+    public function testGetAlunosMostraSoOCampoDeBusca(): void
+    {
+        $visiveis = $this->blocosVisiveis($this->htmlDaPrevia('GetAlunos'));
+
+        $this->assertSame(['GetAlunos'], array_keys($visiveis));
+        $this->assertSame(['param[sParametrosBusca]'], $visiveis['GetAlunos']);
+    }
+
+    public function testGetBoletimMostraSoOsCamposDessaChamada(): void
+    {
+        $visiveis = $this->blocosVisiveis($this->htmlDaPrevia('GetBoletim'));
+
+        $this->assertSame(['GetBoletim'], array_keys($visiveis));
+        $this->assertSame(
+            ['param[nAlunoID]', 'param[nTurmaID]', 'param[nDisciplinaID]', 'param[nModulo]'],
+            $visiveis['GetBoletim']
+        );
+    }
+
+    private function htmlDaPrevia(string $operacao): string
+    {
+        if (!defined('URL')) {
+            define('URL', 'http://master.localhost');
+        }
+        $grupos_sponte = CatalogoConsultasSponte::grupos();
+        $unidades = (new ConsultaAlunosSponteService())->unidades();
+        $csrf_token = 'tok';
+        $recursos = [];
+        $erro = '';
+        $resultado = null;
+        $csp_nonce_attr = 'nonce="t"';
+        ob_start();
+        include dirname(__DIR__) . '/app/Painel/Master/Views/migracao/previa.php';
+
+        return (string) ob_get_clean();
+    }
+
+    /**
+     * @return array<string, list<string>>
+     */
+    private function blocosVisiveis(string $html): array
+    {
+        $dom = new DOMDocument();
+        $anterior = libxml_use_internal_errors(true);
+        $dom->loadHTML('<!DOCTYPE html><meta charset="utf-8">' . $html);
+        libxml_clear_errors();
+        libxml_use_internal_errors($anterior);
+        $visiveis = [];
+        foreach ($dom->getElementsByTagName('div') as $bloco) {
+            if (!$bloco->hasAttribute('data-sponte-op')) {
+                continue;
+            }
+            $estilo = preg_replace('/\s+/', '', $bloco->getAttribute('style')) ?? '';
+            if (str_contains($estilo, 'display:none')) {
+                continue;
+            }
+            $nomes = [];
+            foreach ($bloco->getElementsByTagName('input') as $campo) {
+                if ($campo->hasAttribute('disabled')) {
+                    continue;
+                }
+                $nomes[] = $campo->getAttribute('name');
+            }
+            $visiveis[$bloco->getAttribute('data-sponte-op')] = $nomes;
+        }
+
+        return $visiveis;
     }
 }

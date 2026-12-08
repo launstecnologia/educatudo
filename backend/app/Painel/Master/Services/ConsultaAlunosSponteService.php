@@ -40,7 +40,7 @@ class ConsultaAlunosSponteService
      * @param array<string, string> $parametros
      * @return array{ok:bool,mensagem:string,alunos:list<array<string,string>>,colunas:list<string>}
      */
-    public function consultar(int $codigo, string $token, string $operacao, array $parametros): array
+    public function consultar(int $codigo, string $token, string $operacao, array $parametros, int $quantidade = 5): array
     {
         $esperados = CatalogoConsultasSponte::parametros($operacao);
         if ($esperados === null || $codigo < 1 || !preg_match('/^[!-~]{1,128}$/D', $token)) {
@@ -91,7 +91,7 @@ class ConsultaAlunosSponteService
             return $this->falha('A resposta da Sponte passou do tamanho que a tela consegue mostrar.');
         }
 
-        $lido = $this->interpretar($resposta);
+        $lido = $this->interpretar($resposta, $quantidade);
         if (!$lido['ok'] && $lido['mensagem'] === 'A resposta da Sponte não é um XML válido.' && $status !== 200) {
             return $this->falha('Não foi possível consultar a Sponte.');
         }
@@ -114,7 +114,7 @@ class ConsultaAlunosSponteService
     /**
      * @return array{ok:bool,mensagem:string,alunos:list<array<string,string>>,colunas:list<string>}
      */
-    public function interpretar(string $xml): array
+    public function interpretar(string $xml, int $quantidade = 5): array
     {
         if (trim($xml) === '') {
             return $this->falha('A Sponte não devolveu dados.');
@@ -138,7 +138,9 @@ class ConsultaAlunosSponteService
             return $this->falha(trim($falhaSoap->textContent));
         }
 
+        $quantidade = max(1, min(50, $quantidade));
         $alunos = [];
+        $total = 0;
         $colunas = [];
         foreach ($linhas as $no) {
             $campos = [];
@@ -172,6 +174,10 @@ class ConsultaAlunosSponteService
             if (!$util) {
                 continue;
             }
+            $total++;
+            if (count($alunos) >= $quantidade) {
+                continue;
+            }
             foreach (array_keys($campos) as $nome) {
                 if (!in_array($nome, $colunas, true)) {
                     $colunas[] = $nome;
@@ -180,11 +186,9 @@ class ConsultaAlunosSponteService
             $alunos[] = $campos;
         }
 
-        if ($alunos !== []) {
-            $total = count($alunos);
-            if ($total > 2000) {
-                $alunos = array_slice($alunos, 0, 2000);
-                $mensagem = 'Mostrando 2000 de ' . $total . ' registros.';
+        if ($total > 0) {
+            if ($total > count($alunos)) {
+                $mensagem = 'Mostrando ' . count($alunos) . ' de ' . $total . ' registros.';
             } else {
                 $mensagem = $total === 1 ? '1 registro encontrado.' : $total . ' registros encontrados.';
             }
