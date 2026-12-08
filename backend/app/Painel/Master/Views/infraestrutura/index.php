@@ -116,6 +116,11 @@ $nonce = \App\Core\CspPolitica::attrNonce();
 .infra-detalhe td:last-child{font-family:ui-monospace,Menlo,monospace;word-break:break-word}
 .infra-msg{background:#1d2436;border-left:3px solid var(--alerta);padding:8px 10px;border-radius:6px;font-size:12.5px;margin-bottom:10px;color:#e5e7eb}
 .infra-vazio{color:var(--fraco);font-size:12.5px}
+.infra-vigia{margin-top:12px;padding-top:10px;border-top:1px solid var(--borda)}
+.infra-vigia h5{margin:0 0 6px;font-size:12px;font-weight:600}
+.infra-vigia h5 span{font-weight:500}
+.infra-vigia-item{display:flex;gap:10px;font-size:12px;padding:3px 0;color:#cbd5e1}
+.infra-vigia-hora{flex:none;color:var(--fraco);font-family:ui-monospace,Menlo,monospace;font-size:11px;padding-top:1px}
 .infra-aresta-base{fill:none;stroke:#22304d;stroke-width:1.5}
 .infra-aresta{fill:none;stroke-linecap:round;stroke-dasharray:4 10;animation:infra-fluxo linear infinite}
 .infra-aresta.parada{animation:none;stroke-dasharray:2 6;opacity:.55}
@@ -490,7 +495,7 @@ $nonce = \App\Core\CspPolitica::attrNonce();
         });
         lista.sort(function (a, b) { return (b.status === 'critico') - (a.status === 'critico'); });
         alvo.innerHTML = '';
-        if (!lista.length) { alvo.appendChild(el('p', 'infra-vazio', 'Tudo dentro do normal.')); return; }
+        if (!lista.length) alvo.appendChild(el('p', 'infra-vazio', 'Tudo dentro do normal.'));
         lista.forEach(function (n) {
             var linha = el('div', 'infra-alerta'), bola = el('i'), txt = el('div');
             bola.style.background = COR[n.status];
@@ -500,6 +505,29 @@ $nonce = \App\Core\CspPolitica::attrNonce();
             linha.addEventListener('click', function () { selecionar(n.id); });
             alvo.appendChild(linha);
         });
+        pintarVigia(alvo);
+    }
+
+    // Avisos que o vigia (cron a cada minuto) mandou pelo Telegram.
+    function pintarVigia(alvo) {
+        var v = estado.vigia || {}, caixa = el('div', 'infra-vigia');
+        var cab = el('h5', '', 'Avisos no Telegram ');
+        var idade = v.rodou_em ? Math.round(Date.now() / 1000 - v.rodou_em) : null;
+        var situacao = !v.telegram ? 'Telegram não configurado' : (idade === null ? 'vigia ainda não rodou' : (idade > 300 ? 'vigia parado há ' + Math.round(idade / 60) + ' min' : 'vigia ativo'));
+        var sit = el('span', '', '· ' + situacao);
+        sit.style.color = !v.telegram || idade === null || idade > 300 ? COR.alerta : COR.ok;
+        cab.appendChild(sit);
+        caixa.appendChild(cab);
+        var icone = { problema: '⚠️', piorou: '🔴', melhorou: '🟡', resolvido: '✅', lembrete: '⏰', resumo: '📋' };
+        (v.avisos || []).forEach(function (a) {
+            var linha = el('div', 'infra-vigia-item');
+            var quando = new Date(a.t * 1000).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+            linha.appendChild(el('span', 'infra-vigia-hora', quando));
+            linha.appendChild(el('span', '', (icone[a.tipo] || '•') + ' ' + a.titulo + (a.tipo === 'resumo' ? '' : ' — ' + (a.texto || a.tipo)) + (a.enviado ? '' : ' (não enviado)')));
+            caixa.appendChild(linha);
+        });
+        if (!(v.avisos || []).length) caixa.appendChild(el('p', 'infra-vazio', 'Nenhum aviso enviado ainda.'));
+        alvo.appendChild(caixa);
     }
 
     function pintarDetalhe(nos) {

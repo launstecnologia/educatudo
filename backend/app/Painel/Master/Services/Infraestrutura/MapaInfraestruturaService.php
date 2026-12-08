@@ -222,6 +222,23 @@ final class MapaInfraestruturaService
             'nos' => $nos,
             'arestas' => $arestas,
             'alertas' => $alertas,
+            'vigia' => $this->vigia(),
+        ];
+    }
+
+    /**
+     * Últimos avisos do vigia (cron/vigia_infraestrutura.php) para o painel "Atenção agora".
+     *
+     * @return array{rodou_em:?int,avisos:list<array<string,mixed>>,telegram:bool}
+     */
+    private function vigia(): array
+    {
+        $arquivo = dirname(__DIR__, 5) . '/storage/cache/infra_vigia.json';
+        $estado = is_readable($arquivo) ? (json_decode((string) @file_get_contents($arquivo), true) ?: []) : [];
+        return [
+            'rodou_em' => isset($estado['rodou_em']) ? (int) $estado['rodou_em'] : null,
+            'avisos' => array_reverse(array_slice($estado['avisos'] ?? [], -8)),
+            'telegram' => TelegramInfraestrutura::configurado(),
         ];
     }
 

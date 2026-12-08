@@ -1,0 +1,128 @@
+<?php
+/**
+ * Cron: vigia da infraestrutura. Lê o mesmo retrato do mapa /master/infraestrutura, detecta o que
+ * saiu do normal e avisa pelo Telegram (com análise curta da IA quando há problema novo).
+ *
+ * Frequência: a cada minuto (cadastre em /master/crons com "* * * * *").
+ *
+ * Os coletores do mapa só funcionam dentro do container do PHP (nomes nginx_educatudo, redis…).
+ * Rodando no host (como faz o executar_agendados.php), o script se reexecuta no container
+ * via "docker exec". Se o container não responder, o próprio host avisa no Telegram.
+ *
+ * Uso manual:
+ *   php cron/vigia_infraestrutura.php            uma rodada normal
+ *   php cron/vigia_infraestrutura.php --teste    manda uma mensagem de teste no Telegram
+ *   php cron/vigia_infraestrutura.php --chats    lista os chats que falaram com o bot (para achar o CHAT_ID)
+ *
+ * .env: INFRA_TELEGRAM_BOT_TOKEN, INFRA_TELEGRAM_CHAT_ID, INFRA_VIGIA_RESUMO_HORA (padrão 8; "off" desliga),
+ *       INFRA_VIGIA_CONTAINER (padrão php_app_educatudo), INFRA_VIGIA_IA, INFRA_VIGIA_MODELO, INFRA_VIGIA_LINK.
+ */
+
+use App\Painel\Master\Services\Infraestrutura\AnaliseIaInfraestrutura;
+use App\Painel\Master\Services\Infraestrutura\MapaInfraestruturaService;
+use App\Painel\Master\Services\Infraestrutura\SuporteInfraestrutura;
+use App\Painel\Master\Services\Infraestrutura\TelegramInfraestrutura;
+use App\Painel\Master\Services\Infraestrutura\VigiaInfraestrutura;
+
+$basePath = dirname(__DIR__);
+date_default_timezone_set('America/Sao_Paulo');
+
+require_once $basePath . '/vendor/autoload.php';
+$config = require $basePath . '/config/app.php';
+if (!is_array($config)) {
+    $config = $GLOBALS['config'] ?? [];
+}
+
+$args = array_slice($argv ?? [], 1);
+$estadoArquivo = $basePath . '/storage/cache/infra_vigia.json';
+
+function logVigia(string $msg): void
+{
+    echo '[' . date('Y-m-d H:i:s') . '] ' . $msg . PHP_EOL;
+}
+
+// ---------------------------------------------------------------- host → container
+$container = SuporteInfraestrutura::env('INFRA_VIGIA_CONTAINER', 'php_app_educatudo');
+if (!is_file('/.dockerenv') && $container !== 'off') {
+    $cmd = 'docker exec ' . escapeshellarg($container) . ' php /var/www/html/cron/vigia_infraestrutura.php';
+    foreach ($args as $a) {
+        $cmd .= ' ' . escapeshellarg($a);
+    }
+    passthru($cmd . ' 2>&1', $codigo);
+    if ($codigo === 0 || $args) {
+        exit($codigo);
+    }
+
+    // O container não respondeu: o host avisa (no máximo uma vez a cada 30 min).
+    $hostArquivo = $basePath . '/storage/cache/infra_vigia_host.json';
+    $hostEstado = is_file($hostArquivo) ? (json_decode((string) file_get_contents($hostArquivo), true) ?: []) : [];
+    if (time() - (int) ($hostEstado['avisado_em'] ?? 0) >= 1800) {
+        $r = TelegramInfraestrutura::enviar("🔴 EducaTudo · infraestrutura\n\n🔴 Problema: container do PHP ({$container}) não respondeu ao vigia (código {$codigo}).\n   O site pode estar fora do ar. Verifique na VM: docker ps");
+        $hostEstado['avisado_em'] = time();
+        @file_put_contents($hostArquivo, json_encode($hostEstado));
+        logVigia('container sem resposta (código ' . $codigo . '); aviso ' . ($r['ok'] ? 'enviado' : 'falhou: ' . implode(' | ', $r['erros'])));
+    }
+    exit($codigo);
+}
+
+// ---------------------------------------------------------------- comandos manuais
+if (in_array('--chats', $args, true)) {
+    $chats = TelegramInfraestrutura::chatsRecentes();
+    if (!$chats) {
+        logVigia('Nenhum chat encontrado. Mande uma mensagem para o bot (ou adicione-o ao grupo) e rode de novo.');
+    }
+    foreach ($chats as $c) {
+        logVigia('chat_id=' . $c['id'] . ' · ' . $c['tipo'] . ' · ' . $c['nome']);
+    }
+    exit(0);
+}
+if (in_array('--teste', $args, true)) {
+    $r = TelegramInfraestrutura::enviar("✅ EducaTudo · infraestrutura\n\nTeste do vigia: o Telegram está ligado. Daqui em diante os avisos chegam aqui.");
+    logVigia($r['ok'] ? 'teste enviado' : 'teste falhou: ' . implode(' | ', $r['erros']));
+    exit($r['ok'] ? 0 : 1);
+}
+
+// ---------------------------------------------------------------- rodada normal
+$trava = fopen($estadoArquivo . '.lock', 'c');
+if ($trava === false || !flock($trava, LOCK_EX | LOCK_NB)) {
+    logVigia('outra rodada do vigia ainda está em andamento');
+    exit(0);
+}
+
+$estado = is_file($estadoArquivo) ? (json_decode((string) file_get_contents($estadoArquivo), true) ?: []) : [];
+$snap = MapaInfraestruturaService::padrao($config)->snapshot();
+
+$horaResumo = SuporteInfraestrutura::env('INFRA_VIGIA_RESUMO_HORA', '8');
+$res = VigiaInfraestrutura::avaliar($snap, $estado, time(), [
+    'resumo_hora' => strtolower($horaResumo) === 'off' ? null : max(0, min(23, (int) $horaResumo)),
+]);
+$estado = $res['estado'];
+$eventos = $res['eventos'];
+
+if ($eventos) {
+    $analise = VigiaInfraestrutura::pedeAnalise($eventos) ? AnaliseIaInfraestrutura::analisar($eventos, $snap) : null;
+    $link = SuporteInfraestrutura::env('INFRA_VIGIA_LINK', (defined('URL') ? rtrim(URL, '/') : 'https://master.educatudo.com') . '/master/infraestrutura');
+    $texto = VigiaInfraestrutura::mensagem($eventos, $analise, $link);
+    $envio = TelegramInfraestrutura::enviar($texto);
+
+    foreach ($eventos as $e) {
+        $estado['avisos'][] = [
+            't' => time(), 'tipo' => $e['tipo'], 'id' => $e['id'], 'titulo' => $e['titulo'], 'status' => $e['status'],
+            'texto' => mb_substr((string) ($e['texto'] ?? ''), 0, 200), 'enviado' => $envio['ok'],
+        ];
+    }
+    $estado['avisos'] = array_slice($estado['avisos'] ?? [], -VigiaInfraestrutura::MAX_AVISOS_GUARDADOS);
+    if ($analise) {
+        $estado['ultima_analise'] = ['t' => time(), 'texto' => $analise];
+    }
+    logVigia(count($eventos) . ' evento(s): ' . implode(', ', array_map(static fn ($e) => $e['tipo'] . ':' . $e['id'], $eventos))
+        . ' · telegram ' . ($envio['ok'] ? 'ok' : 'falhou: ' . implode(' | ', $envio['erros'])));
+} else {
+    logVigia('tudo como antes (' . count($snap['nos'] ?? []) . ' peças lidas)');
+}
+
+$estado['rodou_em'] = time();
+file_put_contents($estadoArquivo . '.tmp', json_encode($estado, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
+rename($estadoArquivo . '.tmp', $estadoArquivo);
+flock($trava, LOCK_UN);
+exit(0);
