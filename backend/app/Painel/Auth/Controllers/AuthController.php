@@ -1567,6 +1567,26 @@ if (!class_exists(__NAMESPACE__ . '\\AuthController', false)) {
         $userId = (int) $payload['user_id'];
         $db = Database::getInstance();
 
+        // Se um admin/professor da escola está entrando como outro perfil, guarda a sessão
+        // para "Voltar ao admin" restaurar (em vez de logout puro).
+        $acessoAssistidoOrigem = null;
+        $tipoAtual = (string) ($_SESSION['user_type'] ?? '');
+        if (
+            empty($_SESSION['impersonated_by_master'])
+            && !empty($_SESSION['user_id'])
+            && in_array($tipoAtual, ['admin', 'admin_escola', 'professor'], true)
+        ) {
+            $acessoAssistidoOrigem = [
+                'user_id' => (int) $_SESSION['user_id'],
+                'user_type' => $tipoAtual === 'admin_escola' ? 'admin' : $tipoAtual,
+                'user_name' => (string) ($_SESSION['user_name'] ?? ''),
+                'email' => (string) ($_SESSION['email'] ?? ''),
+                'perfil_admin' => $_SESSION['perfil_admin'] ?? null,
+                'avatar_url' => $_SESSION['avatar_url'] ?? null,
+                'tenant_id' => isset($_SESSION['tenant_id']) ? (int) $_SESSION['tenant_id'] : null,
+            ];
+        }
+
         $user = null;
         if ($tipo === 'admin') {
             $row = $db->fetch("SELECT id, nome, email, perfil_admin, avatar_url FROM usuarios WHERE id = ? AND tipo = 'admin_escola' LIMIT 1", [$userId]);
@@ -1613,6 +1633,9 @@ if (!class_exists(__NAMESPACE__ . '\\AuthController', false)) {
         $_SESSION['last_activity'] = time();
         $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
         $_SESSION['impersonated_by_master'] = true;
+        if ($acessoAssistidoOrigem !== null) {
+            $_SESSION['acesso_assistido_origem'] = $acessoAssistidoOrigem;
+        }
         \App\Core\AuthManager::gravarEscolaNaSessao();
 
         if ($user['tipo'] === 'admin') {
@@ -1644,6 +1667,8 @@ if (!class_exists(__NAMESPACE__ . '\\AuthController', false)) {
                 'tipo' => $user['tipo'],
                 'user_id_alvo' => $user['id'],
                 'jti' => $jti,
+                'origem_tipo' => $acessoAssistidoOrigem['user_type'] ?? null,
+                'origem_user_id' => $acessoAssistidoOrigem['user_id'] ?? null,
             ],
             (int) $user['id'],
             $user['tipo']
@@ -1675,6 +1700,119 @@ if (!class_exists(__NAMESPACE__ . '\\AuthController', false)) {
             header('Pragma: no-cache');
             header('Expires: 0');
         }
+
+        // Acesso assistido (admin/professor "entrar como"): restaura a sessão de origem.
+        $origem = $_SESSION['acesso_assistido_origem'] ?? null;
+        if (
+            !empty($_SESSION['impersonated_by_master'])
+            && is_array($origem)
+            && !empty($origem['user_id'])
+            && in_array((string) ($origem['user_type'] ?? ''), ['admin', 'professor'], true)
+        ) {
+            $tipoOrigem = (string) $origem['user_type'];
+            $origemUserId = (int) $origem['user_id'];
+            $tenantOrigem = isset($origem['tenant_id']) ? (int) $origem['tenant_id'] : 0;
+            $tenantAtual = (defined('MULTI_TENANT_ACTIVE') && MULTI_TENANT_ACTIVE && defined('TENANT_ID'))
+                ? (int) TENANT_ID
+                : 0;
+            $tenantOk = $tenantAtual <= 0 || $tenantOrigem <= 0 || $tenantOrigem === $tenantAtual;
+
+            $usuarioOrigem = null;
+            if ($tenantOk && $origemUserId > 0) {
+                $db = Database::getInstance();
+                if ($tipoOrigem === 'admin') {
+                    $row = $db->fetch(
+                        "SELECT id, nome, email, perfil_admin, avatar_url
+                           FROM usuarios
+                          WHERE id = :id AND tipo = 'admin_escola' AND ativo = 1
+                          LIMIT 1",
+                        ['id' => $origemUserId]
+                    );
+                    if ($row) {
+                        $usuarioOrigem = [
+                            'id' => (int) $row['id'],
+                            'nome' => (string) $row['nome'],
+                            'email' => (string) ($row['email'] ?? ''),
+                            'perfil_admin' => (string) ($row['perfil_admin'] ?? 'admin'),
+                            'avatar_url' => $row['avatar_url'] ?? null,
+                            'tipo' => 'admin',
+                        ];
+                    }
+                } else {
+                    $row = $db->fetch(
+                        "SELECT id, nome, email
+                           FROM professores
+                          WHERE id = :id AND ativo = 1
+                          LIMIT 1",
+                        ['id' => $origemUserId]
+                    );
+                    if ($row) {
+                        $usuarioOrigem = [
+                            'id' => (int) $row['id'],
+                            'nome' => (string) $row['nome'],
+                            'email' => (string) ($row['email'] ?? ''),
+                            'tipo' => 'professor',
+                        ];
+                    }
+                }
+            }
+
+            if ($usuarioOrigem !== null) {
+                $this->authManager->encerrarRastreioAlunoAtual();
+
+                if (php_sapi_name() !== 'cli' && session_status() === PHP_SESSION_ACTIVE) {
+                    session_regenerate_id(true);
+                }
+
+                $_SESSION = [];
+                $_SESSION['user_id'] = $usuarioOrigem['id'];
+                $_SESSION['user_type'] = $usuarioOrigem['tipo'];
+                $_SESSION['user_name'] = $usuarioOrigem['nome'];
+                $_SESSION['login_time'] = time();
+                $_SESSION['last_activity'] = time();
+                $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+                \App\Core\AuthManager::gravarEscolaNaSessao();
+
+                if ($usuarioOrigem['tipo'] === 'admin') {
+                    $_SESSION['perfil_admin'] = $usuarioOrigem['perfil_admin'];
+                    $_SESSION['email'] = $usuarioOrigem['email'];
+                    $_SESSION['avatar_url'] = $usuarioOrigem['avatar_url'];
+                    if (!class_exists('Logger')) {
+                    }
+                    Logger::logAudit(
+                        'voltar_acesso_assistido',
+                        '/logout',
+                        [
+                            'origem_tipo' => 'admin',
+                            'origem_user_id' => $usuarioOrigem['id'],
+                        ],
+                        $usuarioOrigem['id'],
+                        'admin'
+                    );
+                    $this->redirect('/admin/dashboard');
+                    return;
+                }
+
+                $_SESSION['email'] = $usuarioOrigem['email'];
+                $_SESSION['avatar_url'] = null;
+                if (!class_exists('Logger')) {
+                }
+                Logger::logAudit(
+                    'voltar_acesso_assistido',
+                    '/logout',
+                    [
+                        'origem_tipo' => 'professor',
+                        'origem_user_id' => $usuarioOrigem['id'],
+                    ],
+                    $usuarioOrigem['id'],
+                    'professor'
+                );
+                $this->redirect('/professor/dashboard');
+                return;
+            }
+            // Origem inválida/inativa/tenant divergente: segue logout completo abaixo.
+        }
+
         $userType = null;
         $portal = trim($_GET['portal'] ?? '');
         if ($portal !== '' && in_array($portal, ['admin', 'admin_escola', 'professor', 'pai', 'aluno'], true)) {

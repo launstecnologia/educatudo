@@ -625,13 +625,11 @@ class AuthManager
     }
     
     /**
-     * Fazer logout
-     * Limpa sessão, destrói e remove o cookie de sessão para que a próxima página
-     * (ex.: login de outro tipo) tenha sessão nova e CSRF válido.
+     * Encerra rastreio de sessão do aluno atual sem destruir o cookie PHP.
+     * Usado ao sair do acesso assistido e restaurar a sessão de origem (admin/professor).
      */
-    public function logout()
+    public function encerrarRastreioAlunoAtual(): void
     {
-        // Só grava o logout no banco da escola que autenticou a sessão.
         if (self::sessaoConfereComEscolaAtual()
             && isset($_SESSION['user_type']) && $_SESSION['user_type'] === 'aluno'
             && isset($_SESSION['user_id'])) {
@@ -641,6 +639,16 @@ class AuthManager
         if (!class_exists('ContextoAluno')) {
         }
         ContextoAluno::limparSessao();
+    }
+
+    /**
+     * Fazer logout
+     * Limpa sessão, destrói e remove o cookie de sessão para que a próxima página
+     * (ex.: login de outro tipo) tenha sessão nova e CSRF válido.
+     */
+    public function logout()
+    {
+        $this->encerrarRastreioAlunoAtual();
         
         $_SESSION = [];
         

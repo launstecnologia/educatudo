@@ -1832,7 +1832,8 @@
     $needsConsent = false;
     // Preview de jornada ou acesso assistido (admin/master "entrar como"): não gravar aceite pelo aluno.
     $acessoAssistido = !empty($preview) || !empty($_SESSION['impersonated_by_master']);
-    $bannerVoltarAdmin = !empty($_SESSION['impersonated_by_master']);
+    // Só oferece "Voltar ao admin" quando há sessão de origem para restaurar (admin/professor da escola).
+    $bannerVoltarAdmin = !empty($_SESSION['impersonated_by_master']) && !empty($_SESSION['acesso_assistido_origem']);
     if (!empty($user['id'])) {
         $db = \App\Core\Database::getInstance();
         $docs = ['terms', 'privacy', 'retention'];
@@ -1870,7 +1871,11 @@
             <p class="text-sm text-gray-700 mb-2">Você está acessando como coordenação. Só o próprio aluno pode aceitar os termos.</p>
             <p class="text-sm text-gray-700">O 1º acesso deste aluno continua pendente — o aceite não é gravado neste modo.</p>
             <div class="mt-5 flex items-center justify-end gap-2">
+                <?php if ($bannerVoltarAdmin): ?>
                 <a href="<?= URL ?>/logout?portal=aluno" class="px-3 py-2 bg-blue-600 text-white rounded-lg text-xs font-medium">Voltar ao admin</a>
+                <?php else: ?>
+                <a href="<?= URL ?>/logout?portal=aluno" class="px-3 py-2 bg-blue-600 text-white rounded-lg text-xs font-medium">Encerrar acesso assistido</a>
+                <?php endif; ?>
             </div>
         </div>
     </div>
