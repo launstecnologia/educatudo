@@ -36,6 +36,7 @@ $router->get('/master/performance/export', 'Master/MasterPerformanceController@e
 $router->get('/master/infraestrutura', 'Master/MasterInfraestruturaController@index');
 $router->get('/master/infraestrutura/fluxo', 'Master/MasterInfraestruturaController@fluxo');
 $router->get('/master/infraestrutura/dados', 'Master/MasterInfraestruturaController@dados');
+$router->get('/master/infraestrutura/consultas', 'Master/MasterInfraestruturaController@consultas');
 
 // Wiki documentação (doc_sistema/)
 $router->get('/master/documentacao', 'Master/MasterDocSistemaController@index');

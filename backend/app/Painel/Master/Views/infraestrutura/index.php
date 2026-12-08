@@ -116,6 +116,27 @@ $nonce = \App\Core\CspPolitica::attrNonce();
 .infra-detalhe td:last-child{font-family:ui-monospace,Menlo,monospace;word-break:break-word}
 .infra-msg{background:#1d2436;border-left:3px solid var(--alerta);padding:8px 10px;border-radius:6px;font-size:12.5px;margin-bottom:10px;color:#e5e7eb}
 .infra-vazio{color:var(--fraco);font-size:12.5px}
+.infra-consultas{margin-top:16px}
+.infra-consultas-cab{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+.infra-consultas-cab h4{margin:0}
+.infra-consultas-cab small{display:block;color:var(--fraco);font-size:11.5px;margin-top:3px}
+.infra-abas{display:flex}
+.infra-abas .infra-botao{border-radius:0;margin-left:-1px}
+.infra-abas .infra-botao:first-child{border-radius:10px 0 0 10px;margin-left:0}
+.infra-abas .infra-botao:last-child{border-radius:0 10px 10px 0}
+.infra-abas .infra-botao.ativa{background:#2a2466;border-color:#7c6cf6}
+.infra-tabela{width:100%;border-collapse:collapse;font-size:12px}
+.infra-tabela th{text-align:left;font-weight:600;color:var(--fraco);font-size:11px;padding:6px 8px;border-bottom:1px solid var(--borda);white-space:nowrap}
+.infra-tabela td{padding:7px 8px;border-top:1px solid var(--borda);vertical-align:top}
+.infra-tabela td.num{text-align:right;font-family:ui-monospace,Menlo,monospace;white-space:nowrap}
+.infra-tabela tr.linha{cursor:pointer}
+.infra-tabela tr.linha:hover td{background:#14203a}
+.infra-tabela code{font-family:ui-monospace,Menlo,monospace;font-size:11.5px;color:#c7d2fe;word-break:break-word}
+.infra-tabela .dica{display:block;color:#fbbf24;font-size:11px;margin-top:3px}
+.infra-tabela tr.aberta td{background:#101a30}
+.infra-tabela pre{margin:0;white-space:pre-wrap;word-break:break-word;font:11.5px/1.5 ui-monospace,Menlo,monospace;color:#e2e8f0;background:#0b1220;border:1px solid var(--borda);border-radius:8px;padding:10px;max-height:320px;overflow:auto}
+.infra-tag{display:inline-block;font-size:10.5px;padding:1px 6px;border-radius:6px;background:#1c2a44;color:#9fb3d6;white-space:nowrap}
+.infra-tag.ruim{background:#3a1d1d;color:#fca5a5}
 .infra-vigia{margin-top:12px;padding-top:10px;border-top:1px solid var(--borda)}
 .infra-vigia h5{margin:0 0 6px;font-size:12px;font-weight:600}
 .infra-vigia h5 span{font-weight:500}
@@ -269,6 +290,8 @@ $nonce = \App\Core\CspPolitica::attrNonce();
             <p class="infra-vazio">Clique numa peça do mapa.</p>
         </div>
     </div>
+
+    <div class="infra-painel infra-consultas" id="infra-consultas" hidden></div>
 </div>
 
 <script <?= $nonce ?>>
@@ -530,6 +553,105 @@ $nonce = \App\Core\CspPolitica::attrNonce();
         alvo.appendChild(caixa);
     }
 
+    // Consultas mais pesadas do MySQL: busca sob demanda (só com um MySQL selecionado) e a cada 60 s.
+    var consultas = { ordem: 'total', dados: null, buscadoEm: 0, buscando: false, abertas: {} };
+    function pintarConsultas(nos) {
+        var painel = document.getElementById('infra-consultas'), n = nos[selecionado];
+        var mostrar = !!(n && n.grupo === 'banco' && n.status !== 'desligado');
+        painel.hidden = !mostrar;
+        if (mostrar && !consultas.buscando && Date.now() - consultas.buscadoEm > 60000) buscarConsultas();
+    }
+    function buscarConsultas() {
+        consultas.buscando = true;
+        if (!consultas.dados) desenharConsultas();
+        fetch(BASE + '/consultas?ordem=' + encodeURIComponent(consultas.ordem), { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+            .then(function (r) { return r.json(); })
+            .then(function (d) { consultas.dados = d; })
+            .catch(function () { consultas.dados = { erro: 'Não foi possível buscar as consultas agora.' }; })
+            .then(function () { consultas.buscando = false; consultas.buscadoEm = Date.now(); desenharConsultas(); });
+    }
+    function tempo(ms) {
+        if (ms === null || ms === undefined) return '—';
+        if (ms >= 60000) return fmt1.format(ms / 60000) + ' min';
+        if (ms >= 1000) return fmt1.format(ms / 1000) + ' s';
+        return fmt1.format(ms) + ' ms';
+    }
+    function desenharConsultas() {
+        var painel = document.getElementById('infra-consultas'), d = consultas.dados;
+        painel.innerHTML = '';
+        var cab = el('div', 'infra-consultas-cab'), tit = el('div');
+        tit.appendChild(el('h4', '', 'Consultas mais pesadas do MySQL'));
+        var sub = 'Agrupadas pela forma da consulta (valores viram ?). Clique numa linha para ver o SQL inteiro.';
+        if (d && d.desde) sub = 'Acumulado desde ' + new Date(d.desde.replace(' ', 'T')).toLocaleDateString('pt-BR') + ' · ' + sub;
+        tit.appendChild(el('small', '', sub));
+        cab.appendChild(tit);
+        var abas = el('div', 'infra-abas');
+        [['total', 'Tempo total'], ['media', 'Mais lentas'], ['vezes', 'Mais frequentes'], ['linhas', 'Mais linhas lidas']].forEach(function (a) {
+            var b = el('button', 'infra-botao' + (consultas.ordem === a[0] ? ' ativa' : ''), a[1]);
+            b.type = 'button';
+            b.addEventListener('click', function () { consultas.ordem = a[0]; consultas.abertas = {}; consultas.dados = null; buscarConsultas(); });
+            abas.appendChild(b);
+        });
+        cab.appendChild(abas);
+        painel.appendChild(cab);
+
+        if (!d) { painel.appendChild(el('p', 'infra-vazio', 'Buscando no performance_schema…')); return; }
+        if (d.erro) { painel.appendChild(el('div', 'infra-msg', d.erro)); return; }
+        var ig = d.ignoradas || {}, partes = [];
+        if (ig.backup && ig.backup.qtd) partes.push('backup noturno (' + tempo(ig.backup.total_s * 1000) + ')');
+        if (ig.monitoramento && ig.monitoramento.qtd) partes.push('monitoramento da OCI (' + tempo(ig.monitoramento.total_s * 1000) + ')');
+        if (partes.length || d.tabela_cheia) {
+            var aviso = el('p', 'infra-vazio', (partes.length ? 'Fora do ranking: ' + partes.join(' e ') + '. ' : '')
+                + (d.tabela_cheia ? 'A tabela de estatísticas do MySQL está cheia: formas de consulta novas podem não aparecer.' : ''));
+            aviso.style.margin = '0 0 8px';
+            painel.appendChild(aviso);
+        }
+
+        var t = el('table', 'infra-tabela'), hr = el('tr');
+        ['#', 'Escola', 'Consulta', 'Vezes', 'Média', 'Máx', 'Total', 'Linhas lidas → devolvidas', 'Sem índice'].forEach(function (h, i) {
+            var th = el('th', '', h); if (i >= 3) th.style.textAlign = 'right'; hr.appendChild(th);
+        });
+        var thead = el('thead'); thead.appendChild(hr); t.appendChild(thead);
+        var tb = el('tbody');
+        (d.consultas || []).forEach(function (c, i) {
+            var tr = el('tr', 'linha' + (consultas.abertas[c.digest] ? ' aberta' : ''));
+            tr.appendChild(el('td', 'num', String(i + 1)));
+            var esc = el('td'); esc.appendChild(el('span', 'infra-tag', (c.escola || '—').replace(/^educa_\d+_/, ''))); tr.appendChild(esc);
+            var sq = el('td'); sq.appendChild(el('code', '', c.sql.length > 150 ? c.sql.slice(0, 150) + '…' : c.sql));
+            (c.dicas || []).slice(0, 2).forEach(function (x) { sq.appendChild(el('span', 'dica', '→ ' + x)); });
+            tr.appendChild(sq);
+            tr.appendChild(el('td', 'num', num(c.vezes)));
+            tr.appendChild(el('td', 'num', tempo(c.media_ms)));
+            tr.appendChild(el('td', 'num', tempo(c.max_ms)));
+            tr.appendChild(el('td', 'num', tempo(c.total_s * 1000)));
+            tr.appendChild(el('td', 'num', compacto(c.lidas) + ' → ' + compacto(c.devolvidas)));
+            var si = el('td', 'num'); si.appendChild(el('span', 'infra-tag' + (c.sem_indice_pct >= 50 ? ' ruim' : ''), c.sem_indice_pct + '%')); tr.appendChild(si);
+            tr.addEventListener('click', function () { consultas.abertas[c.digest] = !consultas.abertas[c.digest]; desenharConsultas(); });
+            tb.appendChild(tr);
+            if (consultas.abertas[c.digest]) {
+                var det = el('tr', 'aberta'), td = el('td');
+                td.colSpan = 9;
+                td.appendChild(el('pre', '', c.sql));
+                (c.dicas || []).forEach(function (x) { td.appendChild(el('span', 'dica', '→ ' + x)); });
+                var info = el('p', 'infra-vazio', 'Banco: ' + (c.escola || '—') + (c.ultima ? ' · última execução ' + new Date(c.ultima.replace(' ', 'T')).toLocaleString('pt-BR') : '') + (c.tmp_disco ? ' · ' + num(c.tmp_disco) + ' tabelas temporárias em disco' : ''));
+                info.style.margin = '6px 0 0';
+                td.appendChild(info);
+                var copiar = el('button', 'infra-botao', 'Copiar SQL');
+                copiar.type = 'button'; copiar.style.marginTop = '8px';
+                copiar.addEventListener('click', function (ev) {
+                    ev.stopPropagation();
+                    if (navigator.clipboard) navigator.clipboard.writeText(c.sql).then(function () { copiar.textContent = 'Copiado'; });
+                });
+                td.appendChild(copiar);
+                det.appendChild(td);
+                tb.appendChild(det);
+            }
+        });
+        t.appendChild(tb);
+        if (!(d.consultas || []).length) painel.appendChild(el('p', 'infra-vazio', 'Nenhuma consulta da plataforma nesta lista.'));
+        else painel.appendChild(t);
+    }
+
     function pintarDetalhe(nos) {
         var n = nos[selecionado], alvo = document.getElementById('infra-detalhe');
         alvo.innerHTML = '';
@@ -574,7 +696,7 @@ $nonce = \App\Core\CspPolitica::attrNonce();
             var no = nos[caixa.getAttribute('data-no')];
             if (no) pintarNo(caixa, no);
         });
-        pintarVm(); pintarBloqueios(); pintarCards(p); pintarAlertas(nos); pintarDetalhe(nos);
+        pintarVm(); pintarBloqueios(); pintarCards(p); pintarAlertas(nos); pintarDetalhe(nos); pintarConsultas(nos);
         desenharArestas();
     }
 

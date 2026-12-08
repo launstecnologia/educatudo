@@ -3,6 +3,7 @@
 namespace App\Painel\Master\Controllers;
 
 use App\Core\BaseController;
+use App\Painel\Master\Services\Infraestrutura\ConsultasLentasService;
 use App\Painel\Master\Services\Infraestrutura\MapaInfraestruturaService;
 use App\Painel\Master\Services\Infraestrutura\SuporteInfraestrutura;
 
@@ -13,6 +14,7 @@ use App\Painel\Master\Services\Infraestrutura\SuporteInfraestrutura;
  * GET /master/infraestrutura/fluxo  Server-Sent Events: um snapshot a cada 2 s por até 55 s
  *                                   (o navegador reconecta sozinho)
  * GET /master/infraestrutura/dados  snapshot único em JSON (fallback quando SSE é bloqueado)
+ * GET /master/infraestrutura/consultas?ordem=total|media|vezes|linhas  consultas mais pesadas do MySQL
  */
 class MasterInfraestruturaController extends BaseController
 {
@@ -46,6 +48,36 @@ class MasterInfraestruturaController extends BaseController
             'url_presenca' => SuporteInfraestrutura::env('INFRA_WS_URL', 'wss://ws.educatudo.com'),
             'nome_vm' => SuporteInfraestrutura::env('INFRA_NOME_VM', 'VM principal'),
         ]);
+    }
+
+    /** Ranking das consultas do MySQL (performance_schema). Guardado 60 s no Redis por ordem. */
+    public function consultas()
+    {
+        $this->requireMaster(true);
+        session_write_close();
+
+        $ordem = (string) ($_GET['ordem'] ?? 'total');
+        $ordem = isset(ConsultasLentasService::ORDENS[$ordem]) ? $ordem : 'total';
+        $chave = 'infra:consultas:' . $ordem;
+        $cache = \App\Core\RedisCache::get($chave);
+        if (is_string($cache) && $cache !== '') {
+            header('Content-Type: application/json; charset=utf-8');
+            echo $cache;
+            exit;
+        }
+        try {
+            $dados = ConsultasLentasService::listar(\App\Core\Database::createMasterPdo(), $ordem);
+            $dados['gerado_em'] = time();
+        } catch (\Throwable $e) {
+            error_log('[MapaInfraestrutura] consultas: ' . $e->getMessage());
+            $this->json(['erro' => 'Não foi possível ler o performance_schema: ' . mb_substr($e->getMessage(), 0, 200)], 503);
+            return;
+        }
+        $json = (string) json_encode($dados, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+        \App\Core\RedisCache::set($chave, $json, 60);
+        header('Content-Type: application/json; charset=utf-8');
+        echo $json;
+        exit;
     }
 
     public function dados()
