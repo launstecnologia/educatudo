@@ -1275,7 +1275,7 @@ class AIJobService
             ];
         }
 
-        $preview = self::marcarChoquesGrade($db, $preview);
+        $preview = (new \App\Dominio\Escola\Services\GradeHorariaChoqueService($db))->marcarChoquesPreview($preview);
         $contagemAulas = [];
         foreach ($preview as $itemPreview) {
             $midPreview = (int) ($itemPreview['materia_id'] ?? 0);
@@ -1348,51 +1348,6 @@ class AIJobService
             }
         }
         return null;
-    }
-
-    /**
-     * @param list<array<string,mixed>> $preview
-     * @return list<array<string,mixed>>
-     */
-    private static function marcarChoquesGrade($db, array $preview): array
-    {
-        $existentes = [];
-        try {
-            $rows = $db->fetchAll(
-                "SELECT turma_id, professor_id, dia_semana, TIME_FORMAT(horario_de, '%H:%i') AS horario_de FROM grade_horaria"
-            ) ?: [];
-            foreach ($rows as $row) {
-                $hora = (string) ($row['horario_de'] ?? '');
-                $existentes['t:' . (int) $row['turma_id'] . ':' . (int) $row['dia_semana'] . ':' . $hora] = true;
-                $existentes['p:' . (int) $row['professor_id'] . ':' . (int) $row['dia_semana'] . ':' . $hora] = true;
-            }
-        } catch (\Throwable $e) {
-            $existentes = [];
-        }
-        $vistos = [];
-        foreach ($preview as &$item) {
-            $turmaId = (int) ($item['turma_id'] ?? 0);
-            $professorId = (int) ($item['professor_id'] ?? 0);
-            if ($turmaId <= 0 || $professorId <= 0) {
-                continue;
-            }
-            $hora = substr((string) ($item['horario_de'] ?? ''), 0, 5);
-            $kTurma = 't:' . $turmaId . ':' . (int) $item['dia_semana'] . ':' . $hora;
-            $kProf = 'p:' . $professorId . ':' . (int) $item['dia_semana'] . ':' . $hora;
-            $jaExiste = isset($existentes[$kTurma]) || isset($existentes[$kProf]);
-            $naLista = isset($vistos[$kTurma]) || isset($vistos[$kProf]);
-            if ($jaExiste || $naLista) {
-                $item['pode_inserir'] = false;
-                $item['motivo'] = $jaExiste
-                    ? 'Choque com aula já cadastrada neste horário'
-                    : 'Choque de horário nesta importação';
-            }
-            $vistos[$kTurma] = true;
-            $vistos[$kProf] = true;
-        }
-        unset($item);
-
-        return $preview;
     }
 
     private static function normalizarHorarioGrade(string $valor): string

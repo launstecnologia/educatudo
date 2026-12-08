@@ -3,6 +3,7 @@
 namespace App\Dominio\Escola\Services;
 
 use App\Core\Database;
+use App\Dominio\Escola\Services\GradeHorariaChoqueService;
 
 /**
  * Lê CSV ou Excel da grade e devolve o mesmo preview da importação por imagem.
@@ -210,6 +211,8 @@ class ImportacaoGradeHorariaPlanilha
                 'motivo' => $motivo,
             ];
         }
+
+        $preview = (new GradeHorariaChoqueService($db))->marcarChoquesPreview($preview);
 
         return [
             'success' => true,
