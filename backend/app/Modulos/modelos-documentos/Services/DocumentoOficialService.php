@@ -970,23 +970,31 @@ class DocumentoOficialService
      */
     private function periodosDeNotasJson(array $notas): array
     {
-        $mapa = [
+        $mapaMedia = [
             't1' => 1, 'mt1' => 1, 'media_t1' => 1, 'b1' => 1, 'media_b1' => 1, 'b1_media' => 1,
             't2' => 2, 'mt2' => 2, 'media_t2' => 2, 'b2' => 2, 'media_b2' => 2, 'b2_media' => 2,
             't3' => 3, 'mt3' => 3, 'media_t3' => 3, 'b3' => 3, 'media_b3' => 3, 'b3_media' => 3,
             't4' => 4, 'mt4' => 4, 'media_t4' => 4, 'b4' => 4, 'media_b4' => 4, 'b4_media' => 4,
         ];
+        $mapaMu = [
+            'b1_mu' => 1, 'b2_mu' => 2, 'b3_mu' => 3, 'b4_mu' => 4,
+        ];
         $out = [];
+        $fallbackMu = [];
         foreach ($notas as $codigo => $val) {
             if (!is_numeric($val)) {
                 continue;
             }
             $chave = strtolower(trim((string) $codigo));
-            $numero = $mapa[$chave] ?? null;
+            if (isset($mapaMu[$chave])) {
+                $fallbackMu[$mapaMu[$chave]] = (float) $val;
+                continue;
+            }
+            $numero = $mapaMedia[$chave] ?? null;
             if ($numero === null && preg_match('/^b([1-4])_media$/', $chave, $m) === 1) {
                 $numero = (int) $m[1];
             }
-            if ($numero === null && preg_match('/^(?:mt|media_t|media_b|t|b|s)[_\-]?(\d+)$/', $chave, $m) === 1) {
+            if ($numero === null && preg_match('/^(?:mt|media_t|media_b|t|b|s)[_\-]?([1-4])$/', $chave, $m) === 1) {
                 $numero = (int) $m[1];
             }
             if ($numero === null || $numero < 1 || $numero > 4 || isset($out[$numero])) {
@@ -994,6 +1002,12 @@ class DocumentoOficialService
             }
             $out[$numero] = (float) $val;
         }
+        foreach ($fallbackMu as $numero => $valor) {
+            if (!isset($out[$numero])) {
+                $out[$numero] = $valor;
+            }
+        }
+        ksort($out);
 
         return $out;
     }

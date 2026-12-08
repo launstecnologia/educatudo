@@ -1830,8 +1830,9 @@
 
     <?php
     $needsConsent = false;
-    // Preview ou acesso assistido (admin/master "entrar como"): não gravar aceite pelo aluno.
+    // Preview de jornada ou acesso assistido (admin/master "entrar como"): não gravar aceite pelo aluno.
     $acessoAssistido = !empty($preview) || !empty($_SESSION['impersonated_by_master']);
+    $bannerVoltarAdmin = !empty($_SESSION['impersonated_by_master']);
     if (!empty($user['id'])) {
         $db = \App\Core\Database::getInstance();
         $docs = ['terms', 'privacy', 'retention'];
@@ -1856,6 +1857,12 @@
     }
     ?>
 
+    <?php if ($bannerVoltarAdmin): ?>
+    <div class="sticky top-0 inset-x-0 z-[9998] bg-amber-50 border-b border-amber-200 px-4 py-2 flex items-center justify-between gap-3 text-sm text-amber-950">
+        <span>Acesso assistido — você está vendo o portal como este aluno.</span>
+        <a href="<?= URL ?>/logout?portal=aluno" class="shrink-0 px-3 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-medium">Voltar ao admin</a>
+    </div>
+    <?php endif; ?>
     <?php if ($acessoAssistido && $needsConsent): ?>
     <div id="consentOverlay" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-[9999]">
         <div class="bg-white rounded-lg max-w-lg w-full p-6 shadow-lg">

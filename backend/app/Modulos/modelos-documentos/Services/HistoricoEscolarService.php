@@ -969,14 +969,9 @@ class HistoricoEscolarService
             }
         }
 
-        // Média dos períodos (b1_media/mt1/…) ANTES de media_final: no quadro anual
-        // a coluna media_final costuma repetir o último MT (ex.: 6,5) em vez da MA.
-        $periodos = [];
-        foreach ($porCodigo as $cod => $valor) {
-            if ($this->codigoEhDePeriodo((string) $cod) && !$this->codigoEhDeRecuperacao((string) $cod)) {
-                $periodos[] = (float) $valor;
-            }
-        }
+        // Média dos períodos (1 por trimestre/bimestre) ANTES de media_final.
+        // Não misturar peças do quadro (b1_pp/b1_pu) nem faltas — isso virava ~6,9 em vez de MA 7,0.
+        $periodos = $this->mediasPorPeriodoDasNotas($porCodigo);
         if (count($periodos) >= 2) {
             return array_sum($periodos) / count($periodos);
         }
@@ -1005,7 +1000,7 @@ class HistoricoEscolarService
                 }
             }
             if (count($periodos) === 1) {
-                return $periodos[0];
+                return reset($periodos);
             }
         }
 
@@ -1035,16 +1030,70 @@ class HistoricoEscolarService
 
     private function codigoEhDePeriodo(string $code): bool
     {
+        return $this->numeroPeriodoDoCodigo($code) !== null;
+    }
+
+    /**
+     * Uma média por período (1..4). Prefere bN_media/mtN; se faltar, usa bN_mu.
+     * Ignora peças (_pp/_pu), faltas e recuperação.
+     *
+     * @param array<string,mixed> $porCodigo
+     * @return array<int,float>
+     */
+    private function mediasPorPeriodoDasNotas(array $porCodigo): array
+    {
+        $medias = [];
+        $fallbackMu = [];
+        foreach ($porCodigo as $cod => $valor) {
+            if (!is_numeric($valor) || $this->codigoEhDeRecuperacao((string) $cod)) {
+                continue;
+            }
+            $chave = strtolower(trim((string) $cod));
+            $numero = $this->numeroPeriodoDoCodigo($chave);
+            if ($numero === null) {
+                continue;
+            }
+            if (preg_match('/^b[1-4]_mu$/', $chave) === 1) {
+                $fallbackMu[$numero] = (float) $valor;
+                continue;
+            }
+            if (!isset($medias[$numero])) {
+                $medias[$numero] = (float) $valor;
+            }
+        }
+        foreach ($fallbackMu as $numero => $valor) {
+            if (!isset($medias[$numero])) {
+                $medias[$numero] = $valor;
+            }
+        }
+        ksort($medias);
+
+        return $medias;
+    }
+
+    private function numeroPeriodoDoCodigo(string $code): ?int
+    {
         $cod = strtolower(trim($code));
-        // b1_media / b2_media = MT I/II no boletim composto (Colag/EM).
-        if (preg_match('/^b[1-4]_media$/', $cod) === 1) {
-            return true;
+        $mapa = [
+            't1' => 1, 'mt1' => 1, 'media_t1' => 1, 'b1' => 1, 'media_b1' => 1, 'b1_media' => 1, 'b1_mu' => 1,
+            't2' => 2, 'mt2' => 2, 'media_t2' => 2, 'b2' => 2, 'media_b2' => 2, 'b2_media' => 2, 'b2_mu' => 2,
+            't3' => 3, 'mt3' => 3, 'media_t3' => 3, 'b3' => 3, 'media_b3' => 3, 'b3_media' => 3, 'b3_mu' => 3,
+            't4' => 4, 'mt4' => 4, 'media_t4' => 4, 'b4' => 4, 'media_b4' => 4, 'b4_media' => 4, 'b4_mu' => 4,
+        ];
+        if (isset($mapa[$cod])) {
+            return $mapa[$cod];
+        }
+        if (preg_match('/^b([1-4])_(?:media|mu)$/', $cod, $m) === 1) {
+            return (int) $m[1];
+        }
+        if (preg_match('/^(?:mt|media_t|media_b|t|s)[_\-]?([1-4])$/', $cod, $m) === 1) {
+            return (int) $m[1];
+        }
+        if (preg_match('/^b([1-4])$/', $cod, $m) === 1) {
+            return (int) $m[1];
         }
 
-        return preg_match(
-            '/^(mt|media_t|media_b|b|t|s)\d|^(bimestre|trimestre|semestre)\d?|_mu$|_pp$|_pu$/',
-            $cod
-        ) === 1;
+        return null;
     }
 
     private function codigoEhDeRecuperacao(string $code): bool

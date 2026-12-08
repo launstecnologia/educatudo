@@ -101,4 +101,38 @@ class HistoricoFichaMaDoBoletimTest extends TestCase
         $ma = $media->invoke($svc, $notas, 6.5);
         $this->assertEqualsWithDelta(7.0, (float) $ma, 0.01, 'Média da ficha = MA, não media_final/MT II');
     }
+
+    public function testHistoricoIgnoraPecasPpPuNaMediaAnual(): void
+    {
+        [$svc, $m] = $this->historicoNotaAnual();
+        // Caso prod: peças do quadro (pp/pu) junto de b1_media/b2_media puxavam a MA para ~6,9.
+        $valor = $m->invoke($svc, [
+            'b1_pp' => 8.0,
+            'b1_pu' => 7.0,
+            'b1_mu' => 7.2,
+            'b1_media' => 7.5,
+            'b2_pp' => 6.0,
+            'b2_pu' => 7.0,
+            'b2_mu' => 6.8,
+            'b2_media' => 6.5,
+            'media_final' => 6.5,
+        ], ['media_final'], [], true);
+        $this->assertEqualsWithDelta(7.0, (float) $valor, 0.01, 'MA = média só de b1_media/b2_media');
+    }
+
+    public function testFichaUsaMuQuandoMediaDoPeriodoAusente(): void
+    {
+        [$svc, $periodos, $media] = $this->fichaHelpers();
+        $notas = [
+            'b1_media' => null,
+            'b1_mu' => 7.5,
+            'b2_media' => null,
+            'b2_mu' => 6.5,
+            'media_final' => 6.5,
+        ];
+        $p = $periodos->invoke($svc, $notas);
+        $this->assertSame(7.5, $p[1] ?? null);
+        $this->assertSame(6.5, $p[2] ?? null);
+        $this->assertEqualsWithDelta(7.0, (float) $media->invoke($svc, $notas, 6.5), 0.01);
+    }
 }
