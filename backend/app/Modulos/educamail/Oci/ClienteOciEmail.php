@@ -12,7 +12,8 @@ class ClienteOciEmail extends ClienteOci
 
     public function configuracao(): array
     {
-        return $this->requisitar('GET', $this->base(), '/configuration', ['compartmentId' => $this->credencial->compartimento])->json();
+        // GetEmailConfiguration é de nível tenancy: a OCI exige o compartimento raiz (OCID do tenancy).
+        return $this->requisitar('GET', $this->base(), '/configuration', ['compartmentId' => $this->credencial->tenancy])->json();
     }
 
     public function listarDominios(?string $nome = null): array
