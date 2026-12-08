@@ -11,7 +11,7 @@ $nonce = \App\Core\CspPolitica::attrNonce();
 ?>
 <style>
 .infra{--fundo:#0b1220;--grupo:#0f1a2e;--borda:#1e2b45;--no:#111c31;--texto:#e2e8f0;--fraco:#8193b2;--ok:#22c55e;--alerta:#f59e0b;--critico:#ef4444;--sem:#64748b;--fluxo:#7c6cf6;
-  background:var(--fundo);color:var(--texto);border-radius:18px;padding:18px;font-family:Inter,system-ui,sans-serif;position:relative}
+  background:var(--fundo);color:var(--texto);border-radius:18px;padding:18px;font-family:Inter,system-ui,sans-serif;position:relative;container-type:inline-size;container-name:infra}
 .infra:fullscreen{border-radius:0;overflow:auto;padding:24px}
 .infra *{box-sizing:border-box}
 .infra-barra{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;flex-wrap:wrap}
@@ -28,15 +28,17 @@ $nonce = \App\Core\CspPolitica::attrNonce();
 .infra-card small{display:block;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--fraco)}
 .infra-card b{display:block;font-size:24px;font-weight:700;margin-top:4px;white-space:nowrap}
 .infra-card span{display:block;font-size:11.5px;color:var(--fraco);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.infra-card svg.spark{position:absolute;right:8px;bottom:8px;width:44%;height:26px;opacity:.75}
-.infra-mapa{position:relative;display:grid;grid-template-columns:minmax(210px,1fr) minmax(400px,2.1fr) minmax(230px,1.1fr);gap:46px;align-items:start}
+.infra-card svg.spark{position:absolute;right:12px;top:30px;width:38%;height:26px;opacity:.75}
+.infra-mapa{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.1fr) minmax(0,1.15fr);gap:40px;align-items:start}
+.infra-mapa>div,.infra-vm-grade>*,.infra-pilha>*{min-width:0}
+.infra-col-dir .infra-grupo+.infra-grupo{margin-top:18px}
 .infra-arestas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1;overflow:visible}
 .infra-grupo{background:var(--grupo);border:1px solid var(--borda);border-radius:16px;padding:14px}
 .infra-grupo+.infra-grupo{margin-top:18px}
 .infra-grupo h3{margin:0 0 12px;font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#cbd5e1;display:flex;align-items:center;gap:8px}
 .infra-grupo h3 em{font-style:normal;font-weight:500;color:var(--fraco);letter-spacing:0;text-transform:none;font-size:12px}
 .infra-pilha{display:flex;flex-direction:column;gap:14px}
-.infra-vm-grade{display:grid;grid-template-columns:1fr 1fr;gap:22px 44px}
+.infra-vm-grade{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px 40px}
 .infra-no{position:relative;z-index:2;background:var(--no);border:1px solid var(--borda);border-radius:12px;padding:10px 12px;cursor:pointer;transition:border-color .2s,transform .2s}
 .infra-no:hover{border-color:#3b5486}
 .infra-no.selecionado{border-color:#7c6cf6;box-shadow:0 0 0 1px #7c6cf6}
@@ -47,19 +49,19 @@ $nonce = \App\Core\CspPolitica::attrNonce();
 .infra-ico{flex:none;width:32px;height:32px;border-radius:9px;background:#18294a;display:flex;align-items:center;justify-content:center;color:#7aa2ff}
 .infra-ico svg{width:17px;height:17px}
 .infra-no-txt{min-width:0;flex:1}
-.infra-no-txt b{display:block;font-size:13.5px;font-weight:600}
+.infra-no-txt b{display:block;font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .infra-no-txt small{display:block;font-family:ui-monospace,Menlo,monospace;font-size:11px;color:var(--fraco);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .infra-ponto{flex:none;width:9px;height:9px;border-radius:50%;background:var(--sem)}
 [data-status=ok]>.infra-no-cab .infra-ponto{background:var(--ok)}
 [data-status=alerta]>.infra-no-cab .infra-ponto{background:var(--alerta)}
 [data-status=critico]>.infra-no-cab .infra-ponto{background:var(--critico)}
-.infra-barras{margin-top:8px;display:grid;grid-template-columns:1fr 1fr;gap:4px 12px}
+.infra-barras{margin-top:8px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px 12px}
 .infra-barra-item{font-family:ui-monospace,Menlo,monospace;font-size:10.5px;color:var(--fraco)}
 .infra-barra-item div{display:flex;justify-content:space-between}
 .infra-barra-item div b{color:#7dd3a0;font-weight:600}
 .infra-barra-item u{display:block;height:3px;border-radius:2px;background:#1c2a44;margin-top:2px;text-decoration:none;overflow:hidden}
 .infra-barra-item u i{display:block;height:100%;background:var(--ok);border-radius:2px;transition:width .6s}
-.infra-vm-cab{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px}
+.infra-vm-cab{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:16px}
 .infra-bloqueios{background:#1a1420;border:1px solid #4b2130;border-radius:12px;padding:10px 12px;font-size:12px;position:relative;z-index:2}
 .infra-bloqueios h4{margin:0 0 8px;font-size:12.5px;display:flex;justify-content:space-between;gap:8px}
 .infra-bloqueios h4 span{color:var(--fraco);font-weight:400}
@@ -86,8 +88,22 @@ $nonce = \App\Core\CspPolitica::attrNonce();
 @keyframes infra-fluxo{to{stroke-dashoffset:-28}}
 .infra-rotulo{font:600 10px Inter,system-ui,sans-serif;fill:#c7d2fe}
 .infra-rotulo-fundo{fill:#111a30;stroke:#2e3f66}
-@media (max-width:1280px){.infra-cards{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media (max-width:1100px){.infra-mapa{grid-template-columns:1fr;gap:18px}.infra-arestas{display:none}.infra-baixo{grid-template-columns:1fr}}
+/* Larguras pelo tamanho do próprio painel (o menu lateral do Master come parte da tela). */
+/* Largura média: Internet vira faixa no topo; VM e Banco/Arquivos lado a lado, fluxo de cima para baixo e da esquerda para a direita. */
+@container infra (max-width:1380px){
+  .infra-mapa{grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:44px 40px}
+  .infra-col-esq{grid-column:1/-1}
+  .infra-col-esq .infra-pilha{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.2fr);gap:14px 40px;align-items:start}
+}
+@container infra (max-width:1100px){.infra-cards{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@container infra (max-width:880px){
+  .infra-mapa{grid-template-columns:minmax(0,1fr);gap:18px}
+  .infra-col-esq .infra-pilha{grid-template-columns:minmax(0,1fr)}
+  .infra-arestas{display:none}
+  .infra-baixo{grid-template-columns:1fr}
+  .infra-vm-cab{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@container infra (max-width:560px){.infra-vm-grade{grid-template-columns:minmax(0,1fr)}.infra-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (prefers-reduced-motion:reduce){.infra-aresta,.infra-ao-vivo.ligado i,.infra-no[data-status=critico]{animation:none}}
 </style>
 
@@ -112,7 +128,7 @@ $nonce = \App\Core\CspPolitica::attrNonce();
     <div class="infra-mapa" id="infra-mapa">
         <svg class="infra-arestas" id="infra-arestas" aria-hidden="true"></svg>
 
-        <div>
+        <div class="infra-col-esq">
             <section class="infra-grupo">
                 <h3>Internet</h3>
                 <div class="infra-pilha">
@@ -138,7 +154,7 @@ $nonce = \App\Core\CspPolitica::attrNonce();
             </section>
         </div>
 
-        <div>
+        <div class="infra-col-dir">
             <section class="infra-grupo">
                 <h3>Banco <em>MySQL gerenciado OCI</em></h3>
                 <div class="infra-pilha" id="infra-bancos"></div>
@@ -397,7 +413,10 @@ $nonce = \App\Core\CspPolitica::attrNonce();
             if (!de || !para) return;
             var r1 = de.getBoundingClientRect(), r2 = para.getBoundingClientRect();
             var dx = (r2.left + r2.width / 2) - (r1.left + r1.width / 2), dy = (r2.top + r2.height / 2) - (r1.top + r1.height / 2);
-            var horizontal = Math.abs(dx) > Math.abs(dy) * 0.8 && Math.abs(dx) > (r1.width + r2.width) / 2;
+            // Liga pelas bordas que têm mais espaço livre entre as duas caixas.
+            var folgaX = Math.max(r2.left - r1.right, r1.left - r2.right);
+            var folgaY = Math.max(r2.top - r1.bottom, r1.top - r2.bottom);
+            var horizontal = folgaX >= 40 || folgaX >= folgaY;
             var p1, p2, c1, c2;
             if (horizontal) {
                 p1 = ancora(r1, base, dx > 0 ? 'd' : 'e'); p2 = ancora(r2, base, dx > 0 ? 'e' : 'd');
