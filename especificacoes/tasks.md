@@ -2,15 +2,26 @@
 
 ## Em andamento
 
-- [x] **Integrações bancárias — beneficiário vem da unidade** — sem cadastro novo de beneficiário/PJ. `bancario_contas.unidade_id` e `cnab_carteiras.unidade_id` (FK para `unidades`), `tipo_conta` e `finalidade` na conta. Resolvedor compartilhado `Dominio/Escola/Services/BeneficiarioUnidadeService` (API e CNAB), snapshot do beneficiário no título, bloqueio de cobrança para outra PJ, ação "Vincular à unidade" para contas antigas (sugere pelo CNPJ). Central com filtro por unidade, cards por banco com contagem e contas agrupadas por unidade. Migration `2026_12_06_bancario_contas_unidade.sql` (+ rollback). **Pendente operacional:** rodar a migration pelo Master e vincular as contas/carteiras antigas. — 2026-12-06
+- [x] **Mapa de infraestrutura em tempo real** — `/master/infraestrutura` (menu Infraestrutura): Cloudflare → VM OCI (Nginx, PHP-FPM, Redis, crons, fila de IA, presença) → MySQL gerenciado OCI e S3, com cards, arestas animadas por volume, bloqueios da Cloudflare por categoria, alertas e detalhe por peça. SSE de 2 s com fallback em consulta; coleta sob demanda com cache e trava no Redis. Coletores em `Painel/Master/Services/Infraestrutura/`. Status interno `docker/nginx/status-interno.conf` (porta 8088 sem publicar) + `pm.status_path`. Guia: `backend/docs/MAPA_INFRAESTRUTURA.md`. **Pendente operacional:** subir os composes com o novo volume do Nginx e recarregar o PHP-FPM, criar o token Cloudflare (Analytics:Read) e dar `read metrics` à chave OCI do EducaMail. — 2026-12-08
 
+- [x] **Integrações bancárias — beneficiário vem da unidade** — sem cadastro novo de beneficiário/PJ. `bancario_contas.unidade_id` e `cnab_carteiras.unidade_id` (FK para `unidades`), `tipo_conta` e `finalidade` na conta. Resolvedor compartilhado `Dominio/Escola/Services/BeneficiarioUnidadeService` (API e CNAB), snapshot do beneficiário no título, bloqueio de cobrança para outra PJ, ação "Vincular à unidade" para contas antigas (sugere pelo CNPJ). Central com filtro por unidade, cards por banco com contagem e contas agrupadas por unidade. Migration `2026_12_06_bancario_contas_unidade.sql` (+ rollback). **Pendente operacional:** rodar a migration pelo Master e vincular as contas/carteiras antigas. — 2026-12-06
 - [x] **CNAB BB (Remessa e Retorno)** — módulo `app/Modulos/cnab/bb` (CNAB 240 BB). F0–F8 no código: carteiras, títulos↔parcelas, gerador/parser, remessas imutáveis, retornos+conciliação idempotente, inconsistências, boleto PDF pós-registro, homologação com checklist/evidências. Migrations `2026_12_05_cnab_bb_carteiras.sql` + `2026_12_05_cnab_bb_operacao.sql`. **Pendente operacional (F9):** rodar migrations, validar no Validador BB, registrar hash dos manuais oficiais, piloto autorizado. Fora do MVP: CNAB 400, outros bancos, PIX híbrido, transmissão automática. — 2026-12-05
+
+- [x] **Montagem livre da Inicial (aluno)** — widgets unitários (cards, agenda, jornadas, mural, etc.), builder visual com prévia e drag-and-drop em `/admin/dev/aparencia/dashboard/aluno`, permissão de perfil `montagem_dashboard_aluno`, menu/H1 renomeados para Inicial. Persistência em `config_layout` (`dashboard_montagem_aluno`), compatível com chaves legadas `numeros`/`acoes`. — 2026-12-05
+- [x] **Montagem livre do menu do aluno** — árvore com dropdowns, renomear, DnD e prévia em `/admin/dev/aparencia/menu`, permissão `montagem_menu_aluno`, persistência `menu_montagem_aluno`; render via `MontagemMenuAlunoService` no sidebar. — 2026-12-05
+- [x] **Importador Mini Cursos v1** — catálogo MASTER (`minicursos_pacotes*`), ZIP/JSON `educatudo.course`, prévia, rascunho, publicação explícita, liberação escola+perfil com snapshot tenant, Markdown sanitizado, tarefas, quizzes/prova, 4 componentes locais, certificado + validação pública. Migrations `2026_12_05_minicursos_importador(_master).sql`. Ops: `backend/docs/MINICURSOS_IMPORTADOR_OPERACAO.md`. Fixture: `tests/fixtures/minicursos/Informatica_Basica_importacao.zip`. Parser homologado offline (`php backend/scripts/test_minicurso_pacote_fixture.php`). **Não publica automaticamente.** Pendente: rodar migrations no Master/tenants e homologação E2E no ambiente real. — 2026-12-05
+- [x] **Educa Virtual PC (schema 1.1)** — componente `virtual_pc` no Mini Cursos (reducer PHP + UI desktop sem iframe), tipo admin `computador_virtual`, sessões `minicursos_virtual_pc_sessoes`, endpoints evento/estado/reiniciar, fixture `Informatica_Basica_Virtual_PC.zip` (13 missões). Migration `2026_12_05_minicursos_virtual_pc.sql`. Teste: `php backend/scripts/test_minicurso_virtual_pc.php`. — 2026-12-05
+
+- [ ] **EducaShop 2.0 MVP** — módulo `educashop` (flag off): produtos, estoque com reserva, carrinho, checkout PIX Asaas, pedidos + `finance_charges`. TudiCoins separados na carteira. Spec: `especificacoes/educashop-2.0/`. Migration `2026_12_02_educashop_mvp.sql` (rodar no Master). Pendente: views secretaria menu, testes E2E, ativação piloto. — 2026-12-02
+
+- [x] **Esteira de Matrícula** — CRM/pré-matrícula contínuo no módulo `matricula`: visita → termo OTP interno → reserva → ficha/docs família → análise → contrato OTP → efetivação (aluno + `matricula`). Kanban React em `/admin/matricula/esteira`. ZapSign só no fluxo legado/futuro. Spec: `especificacoes/esteira-matricula.md`. Migration `2026_12_01_matricula_esteira.sql` (rodar no Master). — 2026-12-01
 
 ## Backlog
 
+- [ ] **Educa Site** — módulo `educa-site` implementado (editor, mídia, modelos, publicação em `/institucional`). Migration `2026_11_30_educa_site.sql` ainda não foi executada. O módulo nasce desligado. Domínio próprio e DNS ficam de fora. — 2026-11-30
+
 - [x] Módulo Biblioteca: acervo, exemplares, leitores, empréstimos, devoluções, renovações, reservas, pendências, inventário, relatórios e configurações. Migration `2026_11_23_biblioteca.sql` (não executada daqui). — 2026-11-23
 - [ ] Rodar a migration de tenant `2026_11_23_biblioteca.sql` no Master antes de usar a biblioteca em cada escola.
-
 
 - [x] Segundo fator por e-mail no login do painel master. A sessão só abre depois do código. Migration `2026_11_19_usuarios_master_codigos_acesso_master.sql`. — 2026-11-19
 - [ ] Rodar a migration master `2026_11_19_usuarios_master_codigos_acesso_master.sql` antes de publicar o login novo. Sem ela, a senha correta não entra no painel.
@@ -202,6 +213,42 @@
 
 - [x] Colag — controlar por ano e perfil a exibição das notas bimestrais e do boletim consolidado nos portais web dos alunos e responsáveis do ensino médio.
 
+### Educa Site — edição visual e assistente
+Reunir biblioteca e edição contextual, revisar a visualização por dispositivo e permitir ao admin gerar uma página ou substituir uma seção com revisão da proposta antes de aplicar ao rascunho. Usar a fila de IA do tenant e a carteira de TudiCoins da escola.
+
+- Educa Site: construir cabeçalho com logo próprio e navbar editável, seções com âncoras, formulário de contato por e-mail e importação do subconjunto documentado de modelos JSON Elementor por arquivo ou colagem.
+
+### Homologação acadêmica do Colégio Horizonte — 03/12/2026
+- [ ] Executar a [especificação de correção do ciclo acadêmico](correcao_ciclo_academico_horizonte.md), começando pelas notas externas e pela divergência entre boletim e fechamento.
+
+### Editor de documentos • Identidade visual
+- Folha limpa, áreas opcionais, altura mínima, seleção por página nas quebras de seção e reaproveitamento da identidade da escola. Preservar modelos legados e validar editor e impressão.
+
+### Escrita contínua na folha
+- Editar o corpo simples sem controles de bloco, inserir imagens no cursor e reposicioná-las com o mouse. Manter o modo de blocos para modelos estruturados.
+
+### Reteste do ciclo acadêmico — PAC-10 a PAC-13
+- [x] Reconciliar a homologação individual anual com a emissão, renderizar o quadro dos portais sem AJAX administrativo, aplicar vigência na chamada e nos percentuais e impedir gravação desatualizada na grade da coordenação. Validar com testes e navegador no Horizonte, sem alterar a política pedagógica.
+
+### Homologação coletiva Horizonte
+- [ ] Aplicar a exigência de frequência da escola ao percentual e às chamadas vencidas, conferir bloqueio e liberação, lançar exames fictícios, testar homologação e retificação com ata e documentos.
+
+### Reteste Horizonte após homologação
+- [x] Corrigir fontes da ficha e boletim, notas definitivas da ata, Ciências no histórico e convocação. Validar com casos assimétricos e reemissão.
+
+### Tudinha administrativa
+- [x] Integrar instruções por tarefa, atalhos do menu do perfil, histórico e testes de linguagem e navegação.
+
+### Consultas gerenciais da Tudinha
+- [x] Integrar resultados homologados, matrículas, docentes e indicadores por escola ou turma ao motor de ferramentas. Validar no Horizonte e por testes automatizados.
+- [x] Tudinha — gráficos de gestão, PDF, Excel e perguntas de direção.
+
+### Prova impressa — conferência dos cartões
+- [x] Diagramar a prova por bloco, com estilos, modelos, zoom, histórico e posição das alternativas compartilhada com a impressão.
+- [x] Mostrar o recorte alinhado de cada resposta, proteger notas contra leituras repetidas e aplicar a escala do evento por aproveitamento no leitor.
+
+- EducaInclui em provas — acesso por bloco, máscara com laudo opcional, comparação para aprovação e impressão individual com cartão e correção correspondentes. Suspensão temporária da cobrança no módulo.
+
 ## Biblioteca — 04/12/2026
 - Vincular indicadores às consultas filtradas e alternar miniaturas/lista no acervo.
 - Armazenar capas por escola no serviço de mídia. Exibir catálogo, reservas, histórico e aviso de atraso do próprio leitor nos portais de aluno e professor.
@@ -210,9 +257,62 @@
 - Conferir tombo ou código do exemplar reservado antes de emprestar ao leitor da reserva.
 - QR administrativo para câmera, cadastro por foto com IA e consulta bibliográfica, leitura de ISBN, etiquetas e empréstimos. Revisar antes de gravar.
 
+## EducaConnect
+
+MVP em desenvolvimento. Fundação multi-tenant, integração oficial Meta, atendimento por departamento e controle de consumo. Homologação externa pendente.
+
+EducaConnect — opção não oficial por QR autorizada exclusivamente para homologação. Canal de teste dedicado a uma escola e um contato, independente da integração Cloud API. Transferência auditada e paginação disponíveis.
+
+### Central de multiatendimento (roadmap)
+
+- [x] **Fase 1** — Shell 3 colunas (lista | chat | contato), abas Meus/Fila/Todos, protocolo/preview/não lidas, notas internas, eventos de sistema em Assumir/Transferir/Finalizar, sync fluido da lista+chat. Migration `2026_12_06_educaconnect_central_fase1`.
+- [ ] **Fase 2** — Busca avançada, filtros compostos, etiquetas, respostas rápidas `/atalho`, rascunho por conversa.
+- [ ] **Fase 3** — Navegação do módulo (Contatos, Configurações split, Relatórios básicos).
+- [ ] **Fase 4** — SLA, distribuição, horários, protocolos/motivos, monitoramento, auditoria, campanhas/agendamentos.
+
+Sem chatbot/IA. Integração uazapi/Meta existente permanece.
+
 ## EducaMail (OCI Email Delivery) — 06/12/2026
 - [x] Módulo `educamail`: Master (provedor, credenciais cifradas, domínios, escolas, monitoramento), painel da escola (três modalidades, remetentes, modelos, histórico, supressões, campanhas), fila com quotas e justiça entre escolas, coleta do OCI Logging, descadastro One-Click, retenção. Migrations `2026_12_06_educamail*`.
 - [x] `EmailService` legado, recuperação de senha, régua de cobrança, matrícula, 2FA do Master e App Educa integrados (legado intacto quando a escola não está ativa).
 - [ ] Homologação com credencial OCI, domínio e DNS reais — roteiro em `docs/educamail/HOMOLOGACAO.md`.
 
+## Aulas Online LiveKit (piloto)
+- [x] Inventário + provedor LiveKit paralelo (Jitsi/Panda intactos)
+- [x] Compose separado, migrations, API token/sala, ilha React Vite
+- [ ] Homologação 1–2 pessoas no host Oracle (sem prod)
+- [ ] Host dedicado produção + TLS
+
 - Prévia Sponte no Master: consultar uma página da unidade por vez, incluindo notas acadêmicas, usando a chave BI fornecida pelo operador. O limite desta etapa é a visualização.
+
+## Marco do cadastro único de pessoas — 07/12/2026
+
+**Ponto de retomada.** Arquitetura registrada. Implementação pendente. Ao receber o pedido para iniciar o cadastro único, retomar pelo primeiro item aberto abaixo. A janela de férias começa em 20 de dezembro. A retirada de colunas depende do fechamento letivo da escola e da validação de cada campo.
+
+**Modelo de referência.** [Diagrama](cadastro_pessoas_consolidado.html) · [DBML](cadastro_pessoas_consolidado.dbml) · [Dicionário de colunas e vínculos](../outputs/cadastro_unico/modelo_pessoas_consolidado.xlsx).
+
+### Decisões registradas
+
+- Cada escola tem seu próprio cadastro de pessoas no banco isolado por conexão PDO. O ID permanente é `pessoas.id`. O CPF é opcional, normalizado e único quando informado. Divergência de identidade vai para a secretaria com permissão específica e decisão registrada. Nome, telefone e e-mail compartilhados não autorizam fusão automática.
+- Identidade, RG e foto cadastral ficam em `pessoas`. Telefones e e-mails ficam em `pessoas_contatos`. Endereços ficam em `pessoas_enderecos`. Os dois cadastros aceitam múltiplos registros por pessoa.
+- Alunos, professores, responsáveis e contas de usuário recebem `pessoa_id` e preservam os IDs usados pelos módulos. Parentesco e autorizações por aluno ficam em `alunos_responsaveis`. A pessoa pode ter vários papéis.
+- Monitor é um perfil de acesso de `usuarios`, com abrangência em `usuarios_turmas`. Migrar as contas e turmas de `monitores` preservando a correspondência com o antigo monitor_id para o histórico.
+- CRM e matrícula vinculam candidato e responsáveis antes da efetivação. Cada contrato pode selecionar seu próprio e-mail de cobrança entre os contatos do responsável. Preservar dados declarados, contratos assinados e destinatários históricos. Unificação geral de login fica para etapa própria.
+
+### Ordem de execução
+
+1. [ ] **Conferir por escola.** Comparar esquema instalado com o modelo, levantar duplicidades e mapear leitores e gravadores, incluindo importações, aplicativos, consultas, relatórios, PDFs e integrações. Definir a origem oficial de cada campo, ensaiar a migração e testar a restauração.
+2. [ ] **Adicionar a estrutura.** Criar migrations de tenant para pessoas, endereços, contatos e conciliação. Adicionar os vínculos inicialmente opcionais, com índices e FKs compatíveis. Preparar o perfil Monitor e os vínculos de matrícula e cobrança.
+3. [ ] **Vincular o legado.** Preencher por lotes repetíveis, reconciliar dados e IDs, encaminhar conflitos à secretaria e conferir órfãos e contagens. Tratar novos cadastros e alterações ocorridos durante a carga.
+4. [ ] **Centralizar a gravação.** Passar cadastros, importações e efetivação de matrícula à rotina comum. Gravar no cadastro central e atualizar as cópias operacionais ainda necessárias na mesma transação. Preservar os acessos atuais e os registros históricos.
+5. [ ] **Migrar as leituras.** Começar pelo percurso CRM → matrícula → aluno e responsável. Adaptar chamadas, fichas, portais, financeiro e relatórios por campo. Validar monitoria por turma e e-mail de cobrança por contrato.
+6. [ ] **Homologar a coexistência.** Conferir os vínculos, comparar valores e testar em homologação uma pessoa com múltiplos papéis e dois filhos. Exercitar edição, rematrícula, histórico, autenticação e permissões.
+7. [ ] **Limpar por campo após o fechamento.** Só remover uma cópia operacional, como `alunos.nome`, quando houver cobertura de vínculos, divergências resolvidas e confirmação de que nenhum fluxo depende da coluna. Desativar a gravação legada correspondente e aplicar a migration revisada. Preservar IDs acadêmicos e históricos.
+
+### Plano operacional e renomeação
+
+O [plano de migração de pessoas](plano_migracao_pessoas.md) detalha os critérios por escola e por coluna, a captura de alterações antes da carga, o piloto e a recuperação. Retomar pela etapa 1 do plano.
+
+8. [ ] **Renomear as tabelas por módulo.** Após validar a retirada das colunas redundantes, executar em ondas com base no [mapa de nomes e prefixos](../outputs/cadastro_unico/mapa_nomes_por_modulo.xlsx). Resolver os casos ambíguos antes de cada lote.
+
+**Escopo confirmado da etapa 8:** padronizar todas as tabelas mantidas pelo EducaTudo em todos os bancos das escolas e no Master, com prefixo do módulo e nome em português. Conferir cobertura no esquema real, inclusive tabelas já aderentes e tabelas ausentes do inventário inicial. As novas tabelas já nascem com o nome definitivo.

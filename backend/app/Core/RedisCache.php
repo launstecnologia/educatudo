@@ -182,6 +182,28 @@ class RedisCache
         }
     }
 
+    /**
+     * INFO do servidor Redis (somente leitura), usado pelo mapa de infraestrutura do Master.
+     * Null se o Redis não respondeu.
+     *
+     * @return array<string,mixed>|null
+     */
+    public static function info(): ?array
+    {
+        $redis = self::connect();
+        if ($redis === null) {
+            return null;
+        }
+        try {
+            $info = $redis->info();
+            return is_array($info) ? $info : null;
+        } catch (\Throwable $e) {
+            self::$failed = true;
+            self::$redis = null;
+            return null;
+        }
+    }
+
     /** Remove uma chave do cache (ex.: invalidar config_layout após sync do Master). */
     public static function delete(string $key): bool
     {

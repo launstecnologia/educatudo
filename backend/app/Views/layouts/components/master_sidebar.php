@@ -148,6 +148,20 @@ $iconClass = static function (bool $active): string {
                 <span>Crons</span>
             </a>
 
+            <?php $active = $current_page === 'minicursos'; ?>
+            <a href="<?= URL ?>/master/minicursos" class="<?= $navItemClass($active) ?>">
+                <svg class="w-5 h-5 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
+                <span>Mini Cursos</span>
+            </a>
+
+            <?php $active = ($current_page ?? '') === 'app_educa'; ?>
+            <a href="<?= URL ?>/master/app-educa" class="<?= $navItemClass($active) ?>">
+                <svg class="<?= $iconClass($active) ?>" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"></path>
+                </svg>
+                <span>App Educa</span>
+            </a>
+
             <?php $active = $current_page === 'migrations'; ?>
             <a href="<?= URL ?>/master/migrations" class="<?= $navItemClass($active) ?>">
                 <svg class="<?= $iconClass($active) ?>" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -156,17 +170,16 @@ $iconClass = static function (bool $active): string {
                 <span>Migrations</span>
             </a>
 
-            <?php $active = str_starts_with($currentPath, '/master/app-educa'); ?>
-            <a href="<?= URL ?>/master/app-educa" class="<?= $navItemClass($active) ?>">
-                <svg class="<?= $iconClass($active) ?>" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"/>
-                </svg>
-                <span>App Educa</span>
-            </a>
-
-
             <a href="<?= URL ?>/master/migracao-dados" class="<?= $navItemClass(($current_page ?? '') === 'migracao-dados') ?>">
                 <span>Migração de dados</span>
+            </a>
+
+            <?php $active = ($current_page ?? '') === 'infraestrutura'; ?>
+            <a href="<?= URL ?>/master/infraestrutura" class="<?= $navItemClass($active) ?>">
+                <svg class="<?= $iconClass($active) ?>" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 12h14M5 12a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2M5 12a2 2 0 00-2 2v4a2 2 0 002 2h14a2 2 0 002-2v-4a2 2 0 00-2-2m-2-4h.01M17 16h.01"></path>
+                </svg>
+                <span>Infraestrutura</span>
             </a>
 
             <?php $active = ($current_page ?? '') === 'logs'; ?>
@@ -195,13 +208,6 @@ $iconClass = static function (bool $active): string {
                 <span>Documentação</span>
             </a>
 
-            <?php $active = $current_page === 'educa_hits'; ?>
-            <a href="<?= URL ?>/master/educa-hits/pedidos" class="<?= $navItemClass($active) ?>">
-                <svg class="<?= $iconClass($active) ?>" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3"></path>
-                </svg>
-                <span>EducaHits</span>
-            </a>
 
             <?php $active = $current_page === 'tickets'; ?>
             <a href="<?= URL ?>/master/tickets" class="<?= $navItemClass($active) ?>">

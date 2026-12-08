@@ -32,6 +32,11 @@ $router->get('/master/performance', 'Master/MasterPerformanceController@index');
 $router->post('/master/performance/toggle', 'Master/MasterPerformanceController@toggle');
 $router->get('/master/performance/export', 'Master/MasterPerformanceController@export');
 
+// Mapa de infraestrutura em tempo real (Cloudflare → VM → MySQL OCI / S3)
+$router->get('/master/infraestrutura', 'Master/MasterInfraestruturaController@index');
+$router->get('/master/infraestrutura/fluxo', 'Master/MasterInfraestruturaController@fluxo');
+$router->get('/master/infraestrutura/dados', 'Master/MasterInfraestruturaController@dados');
+
 // Wiki documentação (doc_sistema/)
 $router->get('/master/documentacao', 'Master/MasterDocSistemaController@index');
 $router->get('/master/documentacao/{pagina}', 'Master/MasterDocSistemaController@index');
@@ -86,16 +91,6 @@ $router->get('/master/creditos/asaas/checkout', 'Master/MasterCreditosCheckoutCo
 $router->post('/master/creditos/asaas/checkout', 'Master/MasterCreditosCheckoutController@iniciar');
 $router->post('/master/webhooks/asaas', 'Master/MasterAsaasWebhookController@handle');
 $router->post('/webhooks/jaas/recording', 'Webhooks/JaasWebhookController@recording');
-$router->get('/master/educa-hits', 'Master/MasterEducaHitsController@index');
-$router->get('/master/educa-hits/pedidos', 'Master/MasterEducaHitsController@pedidos');
-$router->get('/master/educa-hits/musicas', 'Master/MasterEducaHitsController@musicas');
-$router->get('/master/educa-hits/cadastro', 'Master/MasterEducaHitsController@cadastro');
-$router->get('/master/educa-hits/configuracao', 'Master/MasterEducaHitsController@configuracao');
-$router->get('/master/educa-hits/player', 'Master/MasterEducaHitsController@pedidos');
-$router->post('/master/educa-hits/deliver', 'Master/MasterEducaHitsController@deliver');
-$router->post('/master/educa-hits/request-status', 'Master/MasterEducaHitsController@updateRequestStatus');
-$router->post('/master/educa-hits/requests-bulk-status', 'Master/MasterEducaHitsController@bulkRequestStatus');
-$router->post('/master/educa-hits/delete-song', 'Master/MasterEducaHitsController@deleteSong');
 $router->get('/master/usuarios', 'Master/MasterUsuariosController@index');
 $router->get('/master/usuarios/criar', 'Master/MasterUsuariosController@create');
 $router->post('/master/usuarios/salvar', 'Master/MasterUsuariosController@store');
@@ -175,7 +170,29 @@ $router->post('/master/teste-exercicios/gerar', 'Master/MasterTesteExerciciosCon
 $router->get('/teste-exercicios', 'Master/MasterTesteExerciciosController@index');
 $router->post('/teste-exercicios/gerar', 'Master/MasterTesteExerciciosController@gerar');
 
-// App Educa (aplicativo multi-escola dos responsáveis)
+// Bases Curriculares (Gestão Curricular 2.0)
+$router->get('/master/curriculos', 'Master/CurriculumMasterController@index');
+$router->get('/master/curriculos/importar', 'Master/CurriculumMasterController@importarForm');
+$router->post('/master/curriculos/importar', 'Master/CurriculumMasterController@importar');
+$router->post('/master/curriculos/sincronizar', 'Master/CurriculumMasterController@sincronizar');
+
+// Mini Cursos — catálogo / importador de pacotes
+$router->get('/master/minicursos', 'Modulos/minicursos/MasterMinicursoPacoteController@index');
+$router->get('/master/minicursos/importar', 'Modulos/minicursos/MasterMinicursoPacoteController@uploadForm');
+$router->post('/master/minicursos/importar', 'Modulos/minicursos/MasterMinicursoPacoteController@upload');
+$router->get('/master/minicursos/previa', 'Modulos/minicursos/MasterMinicursoPacoteController@previa');
+$router->post('/master/minicursos/confirmar', 'Modulos/minicursos/MasterMinicursoPacoteController@confirmar');
+$router->get('/master/minicursos/{id}/aula/{lessonId}', 'Modulos/minicursos/MasterMinicursoPacoteController@aula');
+$router->post('/master/minicursos/{id}/aula/{lessonId}', 'Modulos/minicursos/MasterMinicursoPacoteController@aulaSalvar');
+$router->get('/master/minicursos/{id}/aula/{lessonId}/previa', 'Modulos/minicursos/MasterMinicursoPacoteController@aulaPrevia');
+$router->post('/master/minicursos/{id}/aula/{lessonId}/previa/virtual-pc', 'Modulos/minicursos/MasterMinicursoPacoteController@aulaPreviaVirtualPc');
+$router->post('/master/minicursos/{id}/aula/{lessonId}/previa/virtual-pc-reiniciar', 'Modulos/minicursos/MasterMinicursoPacoteController@aulaPreviaVirtualPcReiniciar');
+$router->get('/master/minicursos/{id}/arquivo', 'Modulos/minicursos/MasterMinicursoPacoteController@arquivo');
+$router->get('/master/minicursos/{id}', 'Modulos/minicursos/MasterMinicursoPacoteController@show');
+$router->post('/master/minicursos/{id}/publicar', 'Modulos/minicursos/MasterMinicursoPacoteController@publicar');
+$router->post('/master/minicursos/{id}/liberar', 'Modulos/minicursos/MasterMinicursoPacoteController@liberar');
+$router->post('/master/minicursos/{id}/excluir', 'Modulos/minicursos/MasterMinicursoPacoteController@excluir');
+
 $router->get('/master/app-educa', 'Master/MasterAppEducaController@index');
 $router->post('/master/app-educa', 'Master/MasterAppEducaController@salvarGlobal');
 $router->post('/master/app-educa/escolas/{id}/autorizar', 'Master/MasterAppEducaController@autorizarEscola');

@@ -18,6 +18,8 @@ services:
       - ./backend:/var/www/html:ro
       - ./docker/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
       - ./docker/nginx/vps-prod-http.conf:/etc/nginx/conf.d/default.conf:ro
+      # Status interno (porta 8088, sem publicar) para /master/infraestrutura
+      - ./docker/nginx/status-interno.conf:/etc/nginx/conf.d/status-interno.conf:ro
     depends_on:
       - php
     restart: unless-stopped
