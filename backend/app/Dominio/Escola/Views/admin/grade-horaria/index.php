@@ -270,7 +270,14 @@ $trilhaItens = \App\Helpers\TrilhaAdmin::montar('/admin/grade-horaria', 'Grade H
 
             <!-- Passo 2: Preview para conferir e salvar -->
             <div id="painel-preview-ia" class="hidden flex flex-col flex-1 min-h-0 p-6">
-                <h3 class="text-lg font-semibold text-gray-900 mb-2">Conferir antes de salvar</h3>
+                <div class="flex items-start justify-between gap-3 mb-2">
+                    <h3 class="text-lg font-semibold text-gray-900">Conferir antes de salvar</h3>
+                    <button type="button" data-csp-click="fecharModalImportacao"
+                            class="shrink-0 p-1.5 rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-800"
+                            aria-label="Fechar">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                    </button>
+                </div>
                 <p class="text-sm text-gray-600 mb-4">Cada linha pode trocar turma, professor e matéria. A imagem fica ao lado para conferir.</p>
                 <div id="divergencia-preview-ia" class="hidden mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"></div>
                 <div class="flex flex-1 min-h-0 gap-4 mb-4">
@@ -297,6 +304,8 @@ $trilhaItens = \App\Helpers\TrilhaAdmin::montar('/admin/grade-horaria', 'Grade H
                 <div id="resumo-preview-ia" class="text-sm text-gray-600 mb-4"></div>
                 <div id="resultado-salvar-ia" class="hidden text-sm rounded-lg p-3 mb-4"></div>
                 <div class="flex justify-end gap-2 flex-shrink-0">
+                    <button type="button" data-csp-click="fecharModalImportacao"
+                            class="px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50">Cancelar</button>
                     <button type="button" id="btn-voltar-importacao" data-csp-click="voltarUploadIA"
                             class="px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50">Enviar outra imagem</button>
                     <button type="button" id="btn-salvar-importacao" data-csp-click="salvarImportacaoIA"
@@ -741,26 +750,48 @@ function onSelectManuaisChange(ev) {
 }
 
 function atualizarResumoContador() {
-    var totalProntas = 0;
     var totalCheckadas = 0;
     document.querySelectorAll('.cb-preview-ia:checked').forEach(function(cb) {
         var idx = parseInt(cb.dataset.idx, 10);
         var item = previewItensIA[idx];
         if (item && item.turma_id && item.professor_id && item.materia_id) {
-            totalProntas++;
             totalCheckadas++;
         }
     });
-    var totalCompletos = 0;
+    var totalProntas = 0;
+    var comChoque = 0;
+    var semMatch = 0;
     previewItensIA.forEach(function(item) {
-        if (item.pode_inserir || (item.turma_id && item.professor_id && item.materia_id)) totalCompletos++;
+        var motivo = String(item.motivo || '');
+        var eChoque = /choque|já tem aula/i.test(motivo);
+        if (item.pode_inserir) {
+            totalProntas++;
+        } else if (eChoque) {
+            comChoque++;
+        } else if (!(item.turma_id && item.professor_id && item.materia_id)) {
+            semMatch++;
+        } else {
+            comChoque++;
+        }
     });
     document.getElementById('contador-salvar-ia').textContent = totalCheckadas;
     document.getElementById('btn-salvar-importacao').disabled = totalCheckadas === 0;
-    var semMatch = previewItensIA.length - totalCompletos;
-    document.getElementById('resumo-preview-ia').textContent =
-        previewItensIA.length + ' aula(s) extraída(s). ' + totalCompletos + ' pronta(s) para salvar.' +
-        (semMatch > 0 ? ' ' + semMatch + ' com turma/professor/matéria não encontrado(s) — selecione manualmente nos dropdowns.' : '');
+    var partes = [previewItensIA.length + ' aula(s) extraída(s).'];
+    partes.push(totalProntas + ' pronta' + (comChoque > 0 ? ' · ' + comChoque + ' com choque' : '') + (semMatch > 0 ? ' · ' + semMatch + ' incompleta(s)' : '') + '.');
+    if (semMatch > 0) {
+        partes.push('Selecione turma/professor/matéria nos dropdowns quando faltar.');
+    }
+    document.getElementById('resumo-preview-ia').textContent = partes.join(' ');
+
+    var avisoDiv = document.getElementById('divergencia-preview-ia');
+    if (avisoDiv && comChoque > 0) {
+        var base = avisoDiv.textContent || '';
+        if (!/choque/i.test(base)) {
+            var msgChoque = comChoque + ' aula(s) com choque de horário (mesmo professor/turma no mesmo ano letivo). Elas não entram no Salvar até resolver.';
+            avisoDiv.textContent = base ? (base + ' ' + msgChoque) : msgChoque;
+            avisoDiv.classList.remove('hidden');
+        }
+    }
 }
 
 function escapeHtml(s) {
