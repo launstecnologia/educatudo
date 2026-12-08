@@ -6,6 +6,7 @@ use App\Core\BaseController;
 use App\Painel\Master\Services\Infraestrutura\ConsultasLentasService;
 use App\Painel\Master\Services\Infraestrutura\MapaInfraestruturaService;
 use App\Painel\Master\Services\Infraestrutura\SuporteInfraestrutura;
+use App\Painel\Master\Services\Infraestrutura\TrafegoCloudflareService;
 
 /**
  * Painel Master — mapa da infraestrutura em tempo real.
@@ -15,6 +16,7 @@ use App\Painel\Master\Services\Infraestrutura\SuporteInfraestrutura;
  *                                   (o navegador reconecta sozinho)
  * GET /master/infraestrutura/dados  snapshot único em JSON (fallback quando SSE é bloqueado)
  * GET /master/infraestrutura/consultas?ordem=total|media|vezes|linhas  consultas mais pesadas do MySQL
+ * GET /master/infraestrutura/trafego?periodo=1h|24h|7d  IPs, caminhos e erros na borda da Cloudflare
  */
 class MasterInfraestruturaController extends BaseController
 {
@@ -75,6 +77,38 @@ class MasterInfraestruturaController extends BaseController
         }
         $json = (string) json_encode($dados, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
         \App\Core\RedisCache::set($chave, $json, 60);
+        header('Content-Type: application/json; charset=utf-8');
+        echo $json;
+        exit;
+    }
+
+    /** Quem bate na Cloudflare (IPs, caminhos, erros). Guardado no Redis: 60 s para 1 h, 5 min para períodos longos. */
+    public function trafego()
+    {
+        $this->requireMaster(true);
+        session_write_close();
+
+        $periodo = (string) ($_GET['periodo'] ?? '1h');
+        $periodo = isset(TrafegoCloudflareService::PERIODOS[$periodo]) ? $periodo : '1h';
+        $chave = 'infra:trafego:' . $periodo;
+        $cache = \App\Core\RedisCache::get($chave);
+        if (is_string($cache) && $cache !== '') {
+            header('Content-Type: application/json; charset=utf-8');
+            echo $cache;
+            exit;
+        }
+        try {
+            $dados = TrafegoCloudflareService::listar($periodo);
+            $dados['gerado_em'] = time();
+        } catch (\Throwable $e) {
+            error_log('[MapaInfraestrutura] trafego: ' . $e->getMessage());
+            $this->json(['erro' => 'Não foi possível consultar a Cloudflare agora.'], 503);
+            return;
+        }
+        $json = (string) json_encode($dados, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+        if (empty($dados['erro'])) {
+            \App\Core\RedisCache::set($chave, $json, $periodo === '1h' ? 60 : 300);
+        }
         header('Content-Type: application/json; charset=utf-8');
         echo $json;
         exit;

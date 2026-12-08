@@ -137,6 +137,17 @@ $nonce = \App\Core\CspPolitica::attrNonce();
 .infra-tabela pre{margin:0;white-space:pre-wrap;word-break:break-word;font:11.5px/1.5 ui-monospace,Menlo,monospace;color:#e2e8f0;background:#0b1220;border:1px solid var(--borda);border-radius:8px;padding:10px;max-height:320px;overflow:auto}
 .infra-tag{display:inline-block;font-size:10.5px;padding:1px 6px;border-radius:6px;background:#1c2a44;color:#9fb3d6;white-space:nowrap}
 .infra-tag.ruim{background:#3a1d1d;color:#fca5a5}
+.infra-tag.alerta{background:#3a2e12;color:#fcd34d}
+.infra-tag.info{background:#172a4a;color:#93c5fd}
+.infra-trafego-chips{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
+.infra-trafego-chips .infra-tag{font-size:11.5px;padding:3px 8px}
+.infra-trafego-grade{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:12px}
+.infra-trafego-lista{border:1px solid var(--borda);border-radius:10px;padding:10px;min-width:0}
+.infra-trafego-lista h5{margin:0 0 6px;font-size:11.5px;color:var(--fraco);font-weight:600}
+.infra-trafego-item{position:relative;display:flex;justify-content:space-between;gap:8px;font-size:11.5px;padding:3px 0}
+.infra-trafego-item code{font-family:ui-monospace,Menlo,monospace;color:#c7d2fe;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.infra-trafego-item .num{font-family:ui-monospace,Menlo,monospace;white-space:nowrap}
+.infra-trafego-item i{position:absolute;left:0;bottom:0;height:2px;background:#7c6cf6;opacity:.6;border-radius:2px}
 .infra-vigia{margin-top:12px;padding-top:10px;border-top:1px solid var(--borda)}
 .infra-vigia h5{margin:0 0 6px;font-size:12px;font-weight:600}
 .infra-vigia h5 span{font-weight:500}
@@ -292,6 +303,7 @@ $nonce = \App\Core\CspPolitica::attrNonce();
     </div>
 
     <div class="infra-painel infra-consultas" id="infra-consultas" hidden></div>
+    <div class="infra-painel infra-consultas" id="infra-trafego" hidden></div>
 </div>
 
 <script <?= $nonce ?>>
@@ -652,6 +664,148 @@ $nonce = \App\Core\CspPolitica::attrNonce();
         else painel.appendChild(t);
     }
 
+    // Quem bate na Cloudflare: busca sob demanda (só com a Cloudflare selecionada) e a cada 60 s.
+    var trafego = { periodo: '1h', filtro: 'todos', dados: null, buscadoEm: 0, buscando: false, abertos: {} };
+    var TIPOS_IP = {
+        suspeito: ['Suspeito', 'ruim'], robo: ['Robô', 'alerta'], buscador: ['Buscador', 'info'],
+        integracao: ['Integração', 'info'], normal: ['Navegador', '']
+    };
+    function pintarTrafego(nos) {
+        var painel = document.getElementById('infra-trafego'), n = nos[selecionado];
+        var mostrar = !!(n && n.id === 'cloudflare' && n.status !== 'sem_dados');
+        painel.hidden = !mostrar;
+        if (mostrar && !trafego.buscando && Date.now() - trafego.buscadoEm > 60000) buscarTrafego();
+    }
+    function buscarTrafego() {
+        trafego.buscando = true;
+        if (!trafego.dados) desenharTrafego();
+        fetch(BASE + '/trafego?periodo=' + encodeURIComponent(trafego.periodo), { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+            .then(function (r) { return r.json(); })
+            .then(function (d) { trafego.dados = d; })
+            .catch(function () { trafego.dados = { erro: 'Não foi possível consultar a Cloudflare agora.' }; })
+            .then(function () { trafego.buscando = false; trafego.buscadoEm = Date.now(); desenharTrafego(); });
+    }
+    function abas(opcoes, atual, aoEscolher) {
+        var a = el('div', 'infra-abas');
+        opcoes.forEach(function (o) {
+            var b = el('button', 'infra-botao' + (atual === o[0] ? ' ativa' : ''), o[1]);
+            b.type = 'button';
+            b.addEventListener('click', function () { aoEscolher(o[0]); });
+            a.appendChild(b);
+        });
+        return a;
+    }
+    function listaSimples(titulo, itens, rotulo) {
+        var box = el('div', 'infra-trafego-lista');
+        box.appendChild(el('h5', '', titulo));
+        if (!itens.length) { box.appendChild(el('p', 'infra-vazio', 'Nada no período.')); return box; }
+        var maior = itens[0].pedidos || 1;
+        itens.forEach(function (it) {
+            var linha = el('div', 'infra-trafego-item');
+            var txt = el('code', '', rotulo(it)); txt.title = rotulo(it);
+            linha.appendChild(txt);
+            linha.appendChild(el('span', 'num', compacto(it.pedidos)));
+            var barra = el('i'); barra.style.width = Math.max(2, 100 * it.pedidos / maior) + '%';
+            linha.appendChild(barra);
+            box.appendChild(linha);
+        });
+        return box;
+    }
+    function desenharTrafego() {
+        var painel = document.getElementById('infra-trafego'), d = trafego.dados;
+        painel.innerHTML = '';
+        var cab = el('div', 'infra-consultas-cab'), tit = el('div');
+        tit.appendChild(el('h4', '', 'Quem está batendo na Cloudflare'));
+        tit.appendChild(el('small', '', 'Números amostrados pela Cloudflare (estimativa). Clique num IP para ver o que ele acessou.'));
+        cab.appendChild(tit);
+        cab.appendChild(abas([['1h', 'Última hora'], ['24h', '24 horas'], ['7d', '7 dias']], trafego.periodo, function (p) {
+            trafego.periodo = p; trafego.abertos = {}; trafego.dados = null; buscarTrafego();
+        }));
+        painel.appendChild(cab);
+
+        if (!d) { painel.appendChild(el('p', 'infra-vazio', 'Consultando a Cloudflare…')); return; }
+        if (d.erro) { painel.appendChild(el('div', 'infra-msg', d.erro)); return; }
+
+        var r = d.resumo || {}, tp = d.tipos || {}, chips = el('div', 'infra-trafego-chips');
+        [
+            [num(d.total) + ' pedidos', ''],
+            [num(r['2xx_3xx']) + ' ok', ''],
+            [num(r['4xx']) + ' erros 4xx', r['4xx'] > (d.total || 0) * 0.2 ? 'alerta' : ''],
+            [num(r['5xx']) + ' erros 5xx', r['5xx'] ? 'ruim' : '']
+        ].forEach(function (c) { chips.appendChild(el('span', 'infra-tag ' + c[1], c[0])); });
+        painel.appendChild(chips);
+
+        var filtros = el('div', 'infra-consultas-cab');
+        filtros.appendChild(abas([
+            ['todos', 'Todos (' + (d.ips || []).length + ')'], ['suspeito', 'Suspeitos (' + (tp.suspeito || 0) + ')'],
+            ['robo', 'Robôs (' + ((tp.robo || 0) + (tp.buscador || 0)) + ')'], ['normal', 'Navegadores (' + (tp.normal || 0) + ')'],
+            ['integracao', 'Integrações (' + (tp.integracao || 0) + ')']
+        ], trafego.filtro, function (f) { trafego.filtro = f; desenharTrafego(); }));
+        filtros.appendChild(el('small', 'infra-vazio', 'Top 40 IPs por pedidos no período'));
+        painel.appendChild(filtros);
+
+        var ips = (d.ips || []).filter(function (i) {
+            if (trafego.filtro === 'todos') return true;
+            if (trafego.filtro === 'robo') return i.tipo === 'robo' || i.tipo === 'buscador';
+            return i.tipo === trafego.filtro;
+        });
+        var t = el('table', 'infra-tabela'), hr = el('tr');
+        ['#', 'IP', 'Tipo', 'O que mais acessou', 'Pedidos', '% do total', '4xx', '5xx'].forEach(function (h, i) {
+            var th = el('th', '', h); if (i >= 4) th.style.textAlign = 'right'; hr.appendChild(th);
+        });
+        var thead = el('thead'); thead.appendChild(hr); t.appendChild(thead);
+        var tb = el('tbody');
+        ips.forEach(function (ip, i) {
+            var tr = el('tr', 'linha' + (trafego.abertos[ip.ip] ? ' aberta' : ''));
+            tr.appendChild(el('td', 'num', String(i + 1)));
+            var c1 = el('td'); c1.appendChild(el('code', '', ip.ip)); c1.appendChild(document.createTextNode(' '));
+            c1.appendChild(el('span', 'infra-tag', ip.pais || '?')); tr.appendChild(c1);
+            var tipo = TIPOS_IP[ip.tipo] || [ip.tipo, ''];
+            var c2 = el('td'); c2.appendChild(el('span', 'infra-tag ' + tipo[1], tipo[0])); tr.appendChild(c2);
+            var c3 = el('td'), top = (ip.caminhos || [])[0];
+            c3.appendChild(el('code', '', top ? top.host.replace('.educatudo.com', '') + ' ' + top.caminho : '—'));
+            (ip.motivos || []).slice(0, 3).forEach(function (m) { c3.appendChild(el('span', 'dica', '→ ' + m)); });
+            tr.appendChild(c3);
+            tr.appendChild(el('td', 'num', num(ip.pedidos)));
+            tr.appendChild(el('td', 'num', fmt1.format(ip.parcela_pct) + '%'));
+            tr.appendChild(el('td', 'num', num(ip.erros_4xx)));
+            tr.appendChild(el('td', 'num', num(ip.erros_5xx)));
+            tr.addEventListener('click', function () { trafego.abertos[ip.ip] = !trafego.abertos[ip.ip]; desenharTrafego(); });
+            tb.appendChild(tr);
+            if (!trafego.abertos[ip.ip]) return;
+            var det = el('tr', 'aberta'), td = el('td');
+            td.colSpan = 8;
+            (ip.motivos || []).forEach(function (m) { td.appendChild(el('span', 'dica', '→ ' + m)); });
+            var grade = el('div', 'infra-trafego-grade');
+            grade.appendChild(listaSimples('Caminhos', ip.caminhos || [], function (c) { return c.host + c.caminho; }));
+            grade.appendChild(listaSimples('Navegador (user-agent)', ip.navegadores || [], function (u) { return u.ua || '(vazio)'; }));
+            grade.appendChild(listaSimples('Respostas', ip.status || [], function (s) { return 'HTTP ' + s.status; }));
+            td.appendChild(grade);
+            var copiar = el('button', 'infra-botao', 'Copiar IP');
+            copiar.type = 'button'; copiar.style.marginTop = '8px';
+            copiar.addEventListener('click', function (ev) {
+                ev.stopPropagation();
+                if (navigator.clipboard) navigator.clipboard.writeText(ip.ip).then(function () { copiar.textContent = 'Copiado'; });
+            });
+            td.appendChild(copiar);
+            var como = el('p', 'infra-vazio', 'Para bloquear: Cloudflare → Security → WAF → Tools (IP Access Rules), ou uma regra personalizada por caminho/user-agent.');
+            como.style.margin = '6px 0 0';
+            td.appendChild(como);
+            det.appendChild(td);
+            tb.appendChild(det);
+        });
+        t.appendChild(tb);
+        if (!ips.length) painel.appendChild(el('p', 'infra-vazio', 'Nenhum IP nesta categoria no período.'));
+        else painel.appendChild(t);
+
+        var grade = el('div', 'infra-trafego-grade');
+        grade.appendChild(listaSimples('Caminhos mais acessados', (d.caminhos || []).slice(0, 12), function (c) { return c.host.replace('.educatudo.com', '') + ' ' + c.caminho; }));
+        grade.appendChild(listaSimples('Erros (4xx/5xx) por caminho', (d.erros || []).slice(0, 12), function (c) { return c.status + ' · ' + c.host.replace('.educatudo.com', '') + ' ' + c.caminho; }));
+        grade.appendChild(listaSimples('Países', (d.paises || []).slice(0, 12), function (p) { return p.pais || '?'; }));
+        grade.appendChild(listaSimples('Navegadores (user-agent)', (d.navegadores || []).slice(0, 12), function (u) { return u.ua || '(vazio)'; }));
+        painel.appendChild(grade);
+    }
+
     function pintarDetalhe(nos) {
         var n = nos[selecionado], alvo = document.getElementById('infra-detalhe');
         alvo.innerHTML = '';
@@ -696,7 +850,7 @@ $nonce = \App\Core\CspPolitica::attrNonce();
             var no = nos[caixa.getAttribute('data-no')];
             if (no) pintarNo(caixa, no);
         });
-        pintarVm(); pintarBloqueios(); pintarCards(p); pintarAlertas(nos); pintarDetalhe(nos); pintarConsultas(nos);
+        pintarVm(); pintarBloqueios(); pintarCards(p); pintarAlertas(nos); pintarDetalhe(nos); pintarConsultas(nos); pintarTrafego(nos);
         desenharArestas();
     }
 
