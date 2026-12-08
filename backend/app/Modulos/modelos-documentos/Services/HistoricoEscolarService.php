@@ -958,10 +958,11 @@ class HistoricoEscolarService
         $anuaisFortes = ['ma', 'media_anual', 'mf', 'resultado_final'];
         $porCodigo = [];
         foreach ($notas as $codigo => $valor) {
-            if (!is_numeric($valor)) {
+            $num = $this->valorNumericoNota($valor);
+            if ($num === null) {
                 continue;
             }
-            $porCodigo[strtolower(trim((string) $codigo))] = $valor;
+            $porCodigo[strtolower(trim((string) $codigo))] = $num;
         }
         foreach ($anuaisFortes as $codigo) {
             if (isset($porCodigo[$codigo])) {
@@ -970,28 +971,28 @@ class HistoricoEscolarService
         }
 
         // Média dos períodos (1 por trimestre/bimestre) ANTES de media_final.
-        // Não misturar peças do quadro (b1_pp/b1_ap) nem faltas — isso virava ~6,9 em vez de MA 7,0.
+        // No boletim oficial EM 2020, media_final/media_3 são MT II/III — não a MA.
         $periodos = $this->mediasPorPeriodoDasNotas($porCodigo);
         if (count($periodos) >= 2) {
             return array_sum($periodos) / count($periodos);
         }
 
         if ($quadroAnual) {
-            // Colunas do grupo FINAL (ex.: codigo ma/media_3) antes de media_final (= MT no quadro).
-            $mtAliases = ['media_final', 'media_bim', 'media'];
+            // Colunas do grupo FINAL (ma) — nunca devolver mt/media_final de período como anual.
             foreach ($finalCodes as $code) {
                 $cod = strtolower(trim((string) $code));
                 if ($cod === '' || $this->codigoEhDePeriodo($cod) || $this->codigoEhDeRecuperacao($cod)) {
                     continue;
                 }
-                if (in_array($cod, $mtAliases, true)) {
+                if ($this->codigoPareceMtDePeriodo($cod)) {
                     continue;
                 }
                 if (isset($porCodigo[$cod])) {
                     return $porCodigo[$cod];
                 }
-                if (isset($notas[$code]) && is_numeric($notas[$code])) {
-                    return $notas[$code];
+                $numNota = $this->valorNumericoNota($notas[$code] ?? null);
+                if ($numNota !== null) {
+                    return $numNota;
                 }
             }
             if (count($periodos) === 1) {
@@ -1000,21 +1001,50 @@ class HistoricoEscolarService
             if (isset($porCodigo['media_final'])) {
                 return $porCodigo['media_final'];
             }
-            if (isset($lin['media_final']) && is_numeric($lin['media_final'])) {
-                return $lin['media_final'];
-            }
-            foreach ($finalCodes as $code) {
-                $cod = strtolower(trim((string) $code));
-                if (!in_array($cod, $mtAliases, true)) {
-                    continue;
-                }
-                if (isset($porCodigo[$cod])) {
-                    return $porCodigo[$cod];
-                }
+            $linMf = $this->valorNumericoNota($lin['media_final'] ?? null);
+            if ($linMf !== null) {
+                return $linMf;
             }
         }
 
         return null;
+    }
+
+    private function valorNumericoNota(mixed $valor): ?float
+    {
+        if (is_int($valor) || is_float($valor)) {
+            return (float) $valor;
+        }
+        if (!is_string($valor) && !is_numeric($valor)) {
+            return null;
+        }
+        $texto = trim((string) $valor);
+        if ($texto === '') {
+            return null;
+        }
+        $texto = str_replace(["\xc2\xa0", ' '], '', $texto);
+        if (preg_match('/^-?\d{1,3}(\.\d{3})+,\d+$/', $texto) === 1) {
+            $texto = str_replace('.', '', $texto);
+            $texto = str_replace(',', '.', $texto);
+        } elseif (preg_match('/^-?\d+,\d+$/', $texto) === 1) {
+            $texto = str_replace(',', '.', $texto);
+        }
+        if (!is_numeric($texto)) {
+            return null;
+        }
+
+        return (float) $texto;
+    }
+
+    /** MT de um trimestre/bimestre no quadro (não confundir com a MA). */
+    private function codigoPareceMtDePeriodo(string $code): bool
+    {
+        $cod = strtolower(trim($code));
+        if (in_array($cod, ['media_final', 'media_bim', 'media', 'mt'], true)) {
+            return true;
+        }
+
+        return preg_match('/^(?:b[1-4]_)?mt$|^media_[1-4]$|^mt[1-4]$/', $cod) === 1;
     }
 
     /**
@@ -1059,6 +1089,10 @@ class HistoricoEscolarService
                 continue;
             }
             $chave = strtolower(trim((string) $cod));
+            // media_final só conta como MT II quando o quadro tem MA ou outros MTs de período.
+            if ($chave === 'media_final') {
+                continue;
+            }
             $numero = $this->numeroPeriodoDoCodigo($chave);
             if ($numero === null) {
                 continue;
@@ -1070,6 +1104,16 @@ class HistoricoEscolarService
             if (!isset($medias[$numero])) {
                 $medias[$numero] = (float) $valor;
             }
+        }
+        $temMa = isset($porCodigo['ma']) || isset($porCodigo['media_anual']) || isset($porCodigo['mf']);
+        $temOutroPeriodo = $medias !== [] || $fallbackMu !== [];
+        if (
+            isset($porCodigo['media_final'])
+            && is_numeric($porCodigo['media_final'])
+            && ($temMa || $temOutroPeriodo)
+            && !isset($medias[2])
+        ) {
+            $medias[2] = (float) $porCodigo['media_final'];
         }
         foreach ($fallbackMu as $numero => $valor) {
             if (!isset($medias[$numero])) {
@@ -1085,16 +1129,19 @@ class HistoricoEscolarService
     {
         $cod = strtolower(trim($code));
         $mapa = [
-            't1' => 1, 'mt1' => 1, 'media_t1' => 1, 'b1' => 1, 'media_b1' => 1, 'b1_media' => 1, 'b1_mt' => 1, 'b1_mu' => 1,
-            't2' => 2, 'mt2' => 2, 'media_t2' => 2, 'b2' => 2, 'media_b2' => 2, 'b2_media' => 2, 'b2_mt' => 2, 'b2_mu' => 2,
-            't3' => 3, 'mt3' => 3, 'media_t3' => 3, 'b3' => 3, 'media_b3' => 3, 'b3_media' => 3, 'b3_mt' => 3, 'b3_mu' => 3,
-            't4' => 4, 'mt4' => 4, 'media_t4' => 4, 'b4' => 4, 'media_b4' => 4, 'b4_media' => 4, 'b4_mt' => 4, 'b4_mu' => 4,
+            't1' => 1, 'mt1' => 1, 'media_t1' => 1, 'b1' => 1, 'media_b1' => 1, 'b1_media' => 1, 'b1_mt' => 1, 'b1_mu' => 1, 'mt' => 1, 'media_1' => 1,
+            't2' => 2, 'mt2' => 2, 'media_t2' => 2, 'b2' => 2, 'media_b2' => 2, 'b2_media' => 2, 'b2_mt' => 2, 'b2_mu' => 2, 'media_2' => 2,
+            't3' => 3, 'mt3' => 3, 'media_t3' => 3, 'b3' => 3, 'media_b3' => 3, 'b3_media' => 3, 'b3_mt' => 3, 'b3_mu' => 3, 'media_3' => 3,
+            't4' => 4, 'mt4' => 4, 'media_t4' => 4, 'b4' => 4, 'media_b4' => 4, 'b4_media' => 4, 'b4_mt' => 4, 'b4_mu' => 4, 'media_4' => 4,
         ];
         if (isset($mapa[$cod])) {
             return $mapa[$cod];
         }
         // MT do período no boletim oficial EM (AP/PT/TA/FAL/MT) — não confundir com peças.
         if (preg_match('/^b([1-4])_(?:media|mt|mu)$/', $cod, $m) === 1) {
+            return (int) $m[1];
+        }
+        if (preg_match('/^media_([1-4])$/', $cod, $m) === 1) {
             return (int) $m[1];
         }
         if (preg_match('/^(?:mt|media_t|media_b|t|s)[_\-]?([1-4])$/', $cod, $m) === 1) {

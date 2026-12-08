@@ -139,27 +139,34 @@ class HistoricoFichaMaDoBoletimTest extends TestCase
     public function testHistoricoEFichaLeemMtDoBoletimOficialEm2020(): void
     {
         [$svc, $m] = $this->historicoNotaAnual();
-        // Ref 453: colunas AP/PT/TA/FAL/MT por trimestre — sem b1_media.
+        // Ref 453 real: MT I = mt/b1_mt, MT II = media_final, MA = ma.
         $historia = $m->invoke($svc, [
-            'b1_ap' => 7.5,
-            'b1_pt' => 7.5,
-            'b1_ta' => 7.5,
-            'b1_mt' => 7.5,
-            'b2_ap' => 6.5,
+            'ap' => 7.5,
+            'pt' => 7.5,
+            'ta' => 7.5,
+            'mt' => 7.5,
+            'b2_ap' => 7.0,
             'b2_pt' => 6.0,
-            'b2_mt' => 6.5,
             'media_final' => 6.5,
-        ], ['media_final', 'ma'], [], true);
-        $this->assertEqualsWithDelta(7.0, (float) $historia, 0.01, 'MA = média de b1_mt/b2_mt');
+            'b3_ap' => 6.0,
+            'media_3' => null,
+            'ma' => 7.0,
+        ], ['mt', 'media_final', 'media_3', 'ma'], [], true);
+        $this->assertEqualsWithDelta(7.0, (float) $historia, 0.01, 'Prefere ma=7,0');
+
+        // Sem chave ma: média de MT I (mt) + MT II (media_final).
+        $semMa = $m->invoke($svc, [
+            'mt' => 7.5,
+            'b2_ap' => 7.0,
+            'media_final' => 6.5,
+        ], ['mt', 'media_final', 'ma'], [], true);
+        $this->assertEqualsWithDelta(7.0, (float) $semMa, 0.01, 'Sem ma: média mt + media_final');
 
         [$ficha, $periodos, $media] = $this->fichaHelpers();
         $notas = [
-            'b1_ap' => 5.0,
-            'b1_mt' => 5.0,
-            'b2_ap' => 6.0,
-            'b2_mt' => 6.0,
-            'rec1' => 6.5,
+            'mt' => 5.0,
             'media_final' => 6.0,
+            'ma' => 5.5,
         ];
         $p = $periodos->invoke($ficha, $notas);
         $this->assertSame(5.0, $p[1] ?? null);
