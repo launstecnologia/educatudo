@@ -1764,19 +1764,52 @@ $boletimWizardSteps = [
         return html;
     }
 
+    /**
+     * Resolve o ano letivo de um ID em blocos_ids.
+     * No fluxo de eventos avaliativos, blocos_ids guarda subevento — não o ID de eventos_prova.
+     * Retorna null se o ID não estiver em nenhum catálogo (não descartar nesse caso).
+     */
+    function anoLetivoDoBlocoId(id) {
+        var bid = Number(id || 0);
+        if (!(bid > 0)) return null;
+        var listaProva = catalogo.eventos_prova || [];
+        for (var i = 0; i < listaProva.length; i++) {
+            var evP = listaProva[i];
+            if (Number(evP && evP.id) === bid) {
+                return Number(evP.ano_letivo || 0);
+            }
+            var subsP = (evP && evP.subeventos) || [];
+            for (var sp = 0; sp < subsP.length; sp++) {
+                if (Number(subsP[sp] && subsP[sp].id) === bid) {
+                    return Number(evP.ano_letivo || 0);
+                }
+            }
+        }
+        var listaAv = catalogo.eventos_avaliativos || [];
+        for (var j = 0; j < listaAv.length; j++) {
+            var evA = listaAv[j];
+            if (Number(evA && evA.id) === bid) {
+                return Number(evA.ano_letivo || 0);
+            }
+            var subsA = (evA && evA.subeventos) || [];
+            for (var sa = 0; sa < subsA.length; sa++) {
+                if (Number(subsA[sa] && subsA[sa].id) === bid) {
+                    return Number(evA.ano_letivo || 0);
+                }
+            }
+        }
+        return null;
+    }
+
     /** IDs marcados na peça que pertencem ao ano da identidade (descarta SM24 no boletim 2020). */
     function blocosIdsDaPecaNoAno(opts) {
         var ids = normalizarIdsJs(opts && opts.blocos_ids);
         var ano = Number((estado && estado.ano_letivo) || 0);
         if (!(ano > 0) || !ids.length) return ids;
-        var byId = {};
-        (catalogo.eventos_prova || []).forEach(function (ev) {
-            byId[Number(ev.id)] = ev;
-        });
         return ids.filter(function (id) {
-            var ev = byId[id];
-            if (!ev) return false;
-            var ea = Number(ev.ano_letivo || 0);
+            var ea = anoLetivoDoBlocoId(id);
+            // ID fora do catálogo: manter (evitar zerar a revisão / apply).
+            if (ea === null) return true;
             return ea <= 0 || ea === ano;
         });
     }
@@ -1869,10 +1902,25 @@ $boletimWizardSteps = [
             var nomes = '';
             if (idsAno.length) {
                 var byId = {};
-                (catalogo.eventos_prova || []).forEach(function (ev) { byId[Number(ev.id)] = ev; });
+                function indexarEventoComSubs(ev) {
+                    if (!ev) return;
+                    byId[Number(ev.id)] = ev;
+                    ((ev.subeventos) || []).forEach(function (sub) {
+                        if (sub && Number(sub.id) > 0) {
+                            byId[Number(sub.id)] = Object.assign({}, sub, {
+                                titulo: sub.titulo || sub.nome || ('Sub #' + sub.id),
+                                ano_letivo: ev.ano_letivo,
+                                bimestre: ev.bimestre
+                            });
+                        }
+                    });
+                }
+                (catalogo.eventos_prova || []).forEach(indexarEventoComSubs);
+                (catalogo.eventos_avaliativos || []).forEach(indexarEventoComSubs);
                 nomes = idsAno.map(function (id) {
                     var ev = byId[id];
-                    return ev ? labelEventoProva(ev) : ('#' + id);
+                    if (!ev) return '#' + id;
+                    return typeof labelEventoProva === 'function' ? labelEventoProva(ev) : (ev.titulo || ev.nome || ('#' + id));
                 }).filter(Boolean).join('; ');
             }
             html += '<p><strong>' + esc(pecaLabel(key)) + ':</strong> ' + esc(btxt) + ' · ' + total + ' evento(s)' + (Number(opts.blocos_ids_manual || 0) === 1 ? ' marcado(s)' : ' encontrado(s)') + (nomes ? (': ' + esc(nomes)) : '') + '.</p>';

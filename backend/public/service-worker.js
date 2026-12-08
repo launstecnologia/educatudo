@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'v6';
+const CACHE_VERSION = 'v8';
 // '/' fica de fora: pode redirecionar internamente (login, tenant) e o Safari
 // recusa servir do cache uma resposta com redirect em navegação.
 const CORE_ASSETS = [
@@ -76,8 +76,8 @@ function isPrivatePage(url) {
     '/jornada', '/jornadas', '/redacao', '/redacoes', '/exercicios', '/forum',
     '/notificacoes', '/tickets', '/suporte', '/simulados', '/jogos',
     '/games', '/cursos', '/drive', '/arquivos', '/boletim', '/notas',
-    '/flashcard', '/ingles', '/apostila', '/material', '/recuperacao',
-    '/educahits', '/educashop', '/minha-carteira', '/presenca'
+    '/notas-boletins', '/flashcard', '/ingles', '/apostila', '/material',
+    '/recuperacao', '/educahits', '/educashop', '/minha-carteira', '/presenca'
   ];
   if (alunoPaths.some((p) => path === p || path.startsWith(p + '/'))) {
     return true;
@@ -117,10 +117,15 @@ self.addEventListener('fetch', (event) => {
       if (cached) return cached;
       return fetch(request)
         .then((response) => {
-          // Nunca cachear respostas redirecionadas nem marcadas como no-store
-          // (evita o bug do Safari ao reservir do cache depois).
+          // Nunca cachear respostas redirecionadas, no-store, nem HTML
+          // (páginas autenticadas / dados pessoais — LGPD).
           const cacheControl = response.headers.get('cache-control') || '';
-          if (response.redirected || cacheControl.toLowerCase().includes('no-store')) {
+          const contentType = response.headers.get('content-type') || '';
+          if (
+            response.redirected
+            || cacheControl.toLowerCase().includes('no-store')
+            || contentType.toLowerCase().includes('text/html')
+          ) {
             return response;
           }
           const responseClone = response.clone();
@@ -148,14 +153,21 @@ self.addEventListener('push', (event) => {
   } catch (_) {
     payload = { title: 'EducaTUDO', body: event.data.text() || 'Nova notificação' };
   }
-  const title = payload.headings?.en || payload.title || 'EducaTUDO';
-  const body = payload.contents?.en || payload.body || payload.message || '';
+  const title = payload.headings?.en || payload.headings?.pt || payload.title || 'EducaTudo';
+  const body = payload.contents?.en || payload.contents?.pt || payload.body || payload.message || '';
   const data = payload.data || {};
+  const icon = payload.chrome_web_icon
+    || payload.icon
+    || data.icon
+    || '/favicon.ico';
   const options = {
     body: body,
-    icon: '/favicon.ico',
-    badge: '/favicon.ico',
-    data: { url: payload.url || data.url || '', tracking_token: data.tracking_token || '' }
+    icon: icon,
+    badge: payload.chrome_web_badge || data.badge || icon,
+    data: {
+      url: payload.url || data.url || payload.chrome_web_url || '',
+      tracking_token: data.tracking_token || ''
+    }
   };
   event.waitUntil(self.registration.showNotification(title, options));
 });

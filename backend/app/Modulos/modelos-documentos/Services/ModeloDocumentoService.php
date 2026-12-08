@@ -4058,8 +4058,18 @@ HTML;
      */
     private function limparPontuacaoAposPlaceholders(string $html): string
     {
-        // Tags vazias entre o RA e a vírgula (ex.: </span> , / <span></span> ,).
-        $html = preg_replace('/(?:<(?:\/)?span[^>]*>\s*)+(?=[,.;])/iu', '', $html) ?? $html;
+        // Espaço/nbsp colado no fim do conteúdo inline (ex.: <strong>RA </strong>,).
+        $html = preg_replace(
+            '/(?:&nbsp;|\s|\x{00A0}|\r|\n|\t)+(?=<\/(?:strong|b|span|em|i|u)>)/iu',
+            '',
+            $html
+        ) ?? $html;
+        // Pares vazios entre o valor e a vírgula (ex.: <span></span> ,) — não remove </strong> com conteúdo.
+        $html = preg_replace(
+            '/(?:<(?:span|strong|b|em|i|u)(?:\s[^>]*)?>\s*<\/(?:span|strong|b|em|i|u)>\s*)+(?=[,.;])/iu',
+            '',
+            $html
+        ) ?? $html;
         $html = preg_replace('/(?:&nbsp;|\s|\x{00A0}|\r|\n|\t)+([,.;])/u', '$1', $html) ?? $html;
 
         return $html;

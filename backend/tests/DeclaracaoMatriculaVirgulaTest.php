@@ -49,4 +49,36 @@ class DeclaracaoMatriculaVirgulaTest extends TestCase
             $this->assertStringNotContainsString(' ,', preg_replace('/<[^>]+>/', '', $limpo) ?? $limpo, $html);
         }
     }
+
+    /**
+     * Caso real da Alice: espaço (ou nbsp) fica DENTRO do <strong> do RA,
+     * antes do </strong>, e a vírgula vem logo depois — "002 </strong>,".
+     */
+    public function testEspacoDentroDeStrongAntesDaVirgula(): void
+    {
+        $casos = [
+            'portador(a) do RA <strong>IMP261207002 </strong>, está regularmente',
+            'portador(a) do RA <strong>IMP261207002&nbsp;</strong>, está regularmente',
+            'portador(a) do RA <strong>IMP261207002</strong> , está regularmente',
+            'portador(a) do RA <b>IMP261207002 </b> , está regularmente',
+        ];
+        foreach ($casos as $html) {
+            $limpo = $this->limparHtmlFinal($this->omitir($html));
+            $texto = html_entity_decode(strip_tags($limpo), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            $texto = preg_replace('/\s+/u', ' ', $texto) ?? $texto;
+            $this->assertStringContainsString('IMP261207002, está', $texto, $html);
+            $this->assertStringNotContainsString(' ,', $texto, $html);
+            $this->assertStringNotContainsString("\xC2\xA0,", $limpo, $html);
+            // Não pode deixar <strong>/<b> aberto sem fechar.
+            if (preg_match_all('/<(strong|b)\b/i', $limpo, $abertas)) {
+                foreach ($abertas[1] as $tag) {
+                    $this->assertMatchesRegularExpression(
+                        '/<' . preg_quote($tag, '/') . '\b[^>]*>[\s\S]*?<\/' . preg_quote($tag, '/') . '>/i',
+                        $limpo,
+                        'Tag <' . $tag . '> ficou aberta em: ' . $html
+                    );
+                }
+            }
+        }
+    }
 }
