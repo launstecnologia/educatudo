@@ -4045,6 +4045,8 @@ HTML;
         $html = preg_replace('/CPF\/CIN:\s*(?=<)/iu', '', $html) ?? $html;
         $html = preg_replace('/\s+e\s+CPF\s*,/iu', '', $html) ?? $html;
         $html = preg_replace('/\s+e\s+CPF(?=\s*[.,]|\s*<|\s*$)/iu', '', $html) ?? $html;
+        // "RA IMP123 ," / "RA IMP123&nbsp;," quando o trecho do CPF some.
+        $html = preg_replace('/(?:&nbsp;|\s|\x{00A0})+,/u', ',', $html) ?? $html;
 
         return $html;
     }

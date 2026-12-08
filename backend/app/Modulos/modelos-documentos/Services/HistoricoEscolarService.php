@@ -708,6 +708,20 @@ class HistoricoEscolarService
     private function consolidarDoBoletim(int $alunoId): array
     {
         $eventos = $this->declarations->getHistorico($alunoId);
+        // Quadro anual (bimestre 0/null) antes dos períodos — senão o 1º T2 trava MT II no $seen.
+        usort($eventos, static function ($a, $b): int {
+            $anoA = (int) ($a['ano_letivo_calc'] ?? $a['ano_letivo'] ?? 0);
+            $anoB = (int) ($b['ano_letivo_calc'] ?? $b['ano_letivo'] ?? 0);
+            if ($anoA !== $anoB) {
+                return $anoA <=> $anoB;
+            }
+            $bimA = (int) ($a['bimestre'] ?? 0);
+            $bimB = (int) ($b['bimestre'] ?? 0);
+            $pesoA = ($bimA < 1) ? 0 : (10 + $bimA);
+            $pesoB = ($bimB < 1) ? 0 : (10 + $bimB);
+
+            return $pesoA <=> $pesoB;
+        });
         $itens = [];
         $seen = [];
         $this->anexarItensHomologados($alunoId, $itens, $seen);
@@ -724,6 +738,7 @@ class HistoricoEscolarService
             $notaMin = (float) ($ev['nota_minima_aprovacao'] ?? 6);
             $anoInt = (int) $ano;
             $fallbackEv = $motor->regraFallbackDoBoletim(['nota_minima_aprovacao' => $notaMin]);
+            $ehQuadroAnual = (int) ($ev['bimestre'] ?? 0) < 1;
 
             $matrizAno = $this->matrizDoAlunoNoAno($alunoId, $anoInt);
             foreach ($linhas as $lin) {
@@ -742,10 +757,17 @@ class HistoricoEscolarService
                 if (isset($seen[$key])) {
                     continue;
                 }
-                $seen[$key] = true;
 
                 $notas = is_array($lin['notas'] ?? null) ? $lin['notas'] : [];
-                $valor = $this->notaAnualDaLinha($notas, $finalCodes, $lin);
+                $valor = $this->notaAnualDaLinha($notas, $finalCodes, $lin, $ehQuadroAnual);
+                // Período isolado sem MA: não trava o ano — espera o quadro anual.
+                if (!$ehQuadroAnual && !is_numeric($valor)) {
+                    continue;
+                }
+                if (!$ehQuadroAnual && !$this->notaPareceMediaAnual($notas, $valor)) {
+                    continue;
+                }
+                $seen[$key] = true;
 
                 $resultadoAno = 'Cursando';
                 $regraLinha = $fallbackEv;
@@ -925,15 +947,15 @@ class HistoricoEscolarService
     }
 
     /**
-     * Média anual (MA), já com recuperação. Não usa a nota do 1º trimestre.
+     * Média anual (MA). Prefere ma/media_anual; em período isolado não usa media_final (= MT).
      *
      * @param array<string,mixed> $notas
      * @param list<string> $finalCodes
      * @param array<string,mixed> $lin
      */
-    private function notaAnualDaLinha(array $notas, array $finalCodes, array $lin): mixed
+    private function notaAnualDaLinha(array $notas, array $finalCodes, array $lin, bool $quadroAnual = true): mixed
     {
-        $anuais = ['ma', 'media_final', 'media_anual', 'mf', 'resultado_final'];
+        $anuaisFortes = ['ma', 'media_anual', 'mf', 'resultado_final'];
         $porCodigo = [];
         foreach ($notas as $codigo => $valor) {
             if (!is_numeric($valor)) {
@@ -941,39 +963,67 @@ class HistoricoEscolarService
             }
             $porCodigo[strtolower(trim((string) $codigo))] = $valor;
         }
-        foreach ($anuais as $codigo) {
+        foreach ($anuaisFortes as $codigo) {
             if (isset($porCodigo[$codigo])) {
                 return $porCodigo[$codigo];
             }
         }
-        if (isset($lin['media_final']) && is_numeric($lin['media_final'])) {
-            return $lin['media_final'];
-        }
-        foreach ($finalCodes as $code) {
-            $cod = strtolower(trim((string) $code));
-            if ($this->codigoEhDePeriodo($cod) || $this->codigoEhDeRecuperacao($cod)) {
-                continue;
+
+        // media_final da linha/JSON só conta no quadro anual (nos trimestres é o MT).
+        if ($quadroAnual) {
+            if (isset($porCodigo['media_final'])) {
+                return $porCodigo['media_final'];
             }
-            if (isset($porCodigo[$cod])) {
-                return $porCodigo[$cod];
+            if (isset($lin['media_final']) && is_numeric($lin['media_final'])) {
+                return $lin['media_final'];
             }
-            if (isset($notas[$code]) && is_numeric($notas[$code])) {
-                return $notas[$code];
+            foreach ($finalCodes as $code) {
+                $cod = strtolower(trim((string) $code));
+                if ($this->codigoEhDePeriodo($cod) || $this->codigoEhDeRecuperacao($cod)) {
+                    continue;
+                }
+                if (isset($porCodigo[$cod])) {
+                    return $porCodigo[$cod];
+                }
+                if (isset($notas[$code]) && is_numeric($notas[$code])) {
+                    return $notas[$code];
+                }
             }
         }
 
-        // Sem MA explícita: média dos períodos (mt/t/b/s), nunca REC nem o último trimestre sozinho.
+        // Sem MA explícita: média dos períodos (mt/t/b/s), nunca REC nem um trimestre sozinho.
         $periodos = [];
         foreach ($porCodigo as $cod => $valor) {
             if ($this->codigoEhDePeriodo((string) $cod) && !$this->codigoEhDeRecuperacao((string) $cod)) {
                 $periodos[] = (float) $valor;
             }
         }
-        if ($periodos !== []) {
+        if (count($periodos) >= 2) {
             return array_sum($periodos) / count($periodos);
         }
 
         return null;
+    }
+
+    /**
+     * @param array<string,mixed> $notas
+     */
+    private function notaPareceMediaAnual(array $notas, mixed $valor): bool
+    {
+        if (!is_numeric($valor)) {
+            return false;
+        }
+        foreach ($notas as $codigo => $nota) {
+            if (!is_numeric($nota)) {
+                continue;
+            }
+            $cod = strtolower(trim((string) $codigo));
+            if (in_array($cod, ['ma', 'media_anual', 'mf', 'resultado_final'], true)) {
+                return abs((float) $nota - (float) $valor) < 0.051;
+            }
+        }
+
+        return false;
     }
 
     private function codigoEhDePeriodo(string $code): bool

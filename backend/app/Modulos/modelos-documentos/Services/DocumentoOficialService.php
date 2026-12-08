@@ -863,8 +863,9 @@ class DocumentoOficialService
                 's1' => $bims[1]['media'] ?? null,
                 's2' => $bims[2]['media'] ?? null,
                 'recuperacao' => $recAno,
+                // Coluna "Média" da ficha anual = MA do boletim (não a nota pós-REC do motor).
                 'media' => $mediaAnual,
-                'media_final' => $avaliadoComp['media_final'] ?? $mediaAnual,
+                'media_final' => $mediaAnual ?? ($avaliadoComp['media_final'] ?? null),
                 'faltas' => is_array($freq) ? (int) $freq['faltas'] : null,
                 'frequencia_percentual' => is_array($freq) ? $freq['percentual'] : null,
                 'situacao' => $avaliadoComp['situacao'] ?? ($snap['situacao'] ?? null),
@@ -991,12 +992,35 @@ class DocumentoOficialService
      */
     private function mediaAnualDeNotasJson(array $notas, mixed $mediaFinal): ?float
     {
-        foreach (['ma', 'media_final', 'media_anual', 'mf', 'resultado_final'] as $codigo) {
-            if (isset($notas[$codigo]) && is_numeric($notas[$codigo])) {
-                return (float) $notas[$codigo];
+        $porCodigo = [];
+        foreach ($notas as $codigo => $val) {
+            if (!is_numeric($val)) {
+                continue;
+            }
+            $porCodigo[strtolower(trim((string) $codigo))] = (float) $val;
+        }
+        foreach (['ma', 'media_anual', 'mf', 'resultado_final'] as $codigo) {
+            if (isset($porCodigo[$codigo])) {
+                return $porCodigo[$codigo];
             }
         }
+        // media_final só se não for um período disfarçado e houver MA de fato no quadro.
+        if (isset($porCodigo['media_final'])) {
+            $periodos = $this->periodosDeNotasJson($notas);
+            if (count($periodos) >= 2) {
+                return round(array_sum($periodos) / count($periodos), 2);
+            }
+            return $porCodigo['media_final'];
+        }
+        $periodos = $this->periodosDeNotasJson($notas);
+        if (count($periodos) >= 2) {
+            return round(array_sum($periodos) / count($periodos), 2);
+        }
         if (is_numeric($mediaFinal)) {
+            // Coluna media_final de um trimestre isolado não vira MA.
+            if (count($periodos) === 1) {
+                return null;
+            }
             return (float) $mediaFinal;
         }
 

@@ -161,7 +161,7 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                     <td class="px-3 py-2"><?= $fmtNota($notaPeriodo) ?></td>
                     <?php endfor; ?>
                     <td class="px-3 py-2"><?= $fmtNota($c['recuperacao'] ?? null) ?></td>
-                    <td class="px-3 py-2 font-medium"><?= $fmtNota($c['media_final'] ?? $c['media'] ?? null) ?></td>
+                    <td class="px-3 py-2 font-medium"><?= $fmtNota($c['media'] ?? $c['media_final'] ?? null) ?></td>
                     <td class="px-3 py-2"><?= $esc($c['faltas'] ?? '—') ?></td>
                     <td class="px-3 py-2"><?= $esc($freqComp) ?></td>
                     <td class="px-3 py-2"><?= $esc((!$homologado && preg_match('/reprov/i', (string) ($c['rotulo'] ?? ''))) ? 'Cursando' : ($c['rotulo'] ?? '—')) ?></td>

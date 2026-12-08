@@ -1802,8 +1802,14 @@ if (!class_exists(__NAMESPACE__ . '\\StudentController', false)) {
                     return false;
                 }
                 $ano = (int) ($periodo['ano'] ?? $periodo['ano_letivo'] ?? 0);
-
-                return $ano <= 0 || in_array($ano, $anosAluno, true);
+                if ($ano <= 0) {
+                    $titulo = (string) ($periodo['titulo'] ?? $periodo['nome'] ?? $periodo['evento_nome'] ?? '');
+                    if (preg_match('/\b(20\d{2})\b/', $titulo, $mAno)) {
+                        $ano = (int) $mAno[1];
+                    }
+                }
+                // Sem ano válido ou ano fora da matrícula: fora do portal.
+                return $ano > 0 && in_array($ano, $anosAluno, true);
             }));
         }
         if ($boletinsVisiveis === []) {

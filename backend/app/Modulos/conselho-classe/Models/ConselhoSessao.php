@@ -163,7 +163,8 @@ class ConselhoSessao
                              FROM matricula m
                              INNER JOIN ano_letivo al ON al.id = m.ano_letivo_id
                              WHERE m.turma_id = t.id AND al.ano = t.ano_letivo
-                               AND m.status IN ('ativa', 'concluido', 'transferido'))";
+                               AND m.status = 'ativa'
+                               AND m.data_saida IS NULL)";
         }
 
         return $this->db->fetchAll(

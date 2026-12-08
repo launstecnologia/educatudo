@@ -4324,6 +4324,12 @@ class BoletimConfigController extends BaseController
                 $matriz = $this->matrizDemonstrativoAtual($regra, $alunoId, $periodoRef, $dataInicio, $dataFim);
                 $colunas = is_array($matriz) && is_array($matriz['colunas'] ?? null) ? $matriz['colunas'] : [];
                 $rows = is_array($matriz) && is_array($matriz['linhas'] ?? null) ? $matriz['linhas'] : [];
+                // Sem linhas de matéria não há boletim gravado — não entra na contagem
+                // "N aluno(s)" (ex.: matrícula sem notas no período).
+                if ($rows === []) {
+                    unset($matriz, $colunas, $rows);
+                    continue;
+                }
                 $itensPersistir[] = [
                     'aluno_id' => $alunoId,
                     'colunas' => $colunas,

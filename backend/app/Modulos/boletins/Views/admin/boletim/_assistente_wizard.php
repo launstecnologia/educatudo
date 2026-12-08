@@ -1248,20 +1248,39 @@ $boletimWizardSteps = [
         bims.forEach(function (b) {
             eventosDaPecaFiltrados(key, b, true).forEach(function (ev) { noAno.push(ev); });
         });
+        var anoId = Number(estado.ano_letivo || 0);
+        // Com ano na identidade a lista fica restrita a esse ano — avisa se veio vazia
+        // e existem eventos só em outro ano (não mistura mais SM24 no boletim 2020).
+        if (anoId > 0 && !noAno.length) {
+            var porAno = {};
+            bims.forEach(function (b) {
+                eventosDaPecaFiltrados(key, b, false).forEach(function (ev) {
+                    var a = Number(ev.ano_letivo || 0);
+                    if (a > 0 && a !== anoId) porAno[a] = (porAno[a] || 0) + 1;
+                });
+            });
+            var anos = Object.keys(porAno).map(Number).sort();
+            if (!anos.length) return '';
+            var anoEv = anos[0];
+            var htmlVazio = '<div class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 mb-2">';
+            htmlVazio += 'Nenhum evento desta peça em <strong>' + esc(String(anoId)) + '</strong>. Há eventos em <strong>' + esc(anos.join(', ')) + '</strong>, mas eles não entram neste boletim.';
+            htmlVazio += ' <button type="button" class="bw-usar-ano-eventos underline font-semibold" data-ano="' + anoEv + '">Usar o ano ' + anoEv + '</button>.';
+            htmlVazio += '</div>';
+            return htmlVazio;
+        }
         if (noAno.length || !(eventos || []).length) return '';
-        var porAno = {};
+        var porAnoLista = {};
         (eventos || []).forEach(function (ev) {
             var a = Number(ev.ano_letivo || 0);
-            if (a > 0) porAno[a] = (porAno[a] || 0) + 1;
+            if (a > 0) porAnoLista[a] = (porAnoLista[a] || 0) + 1;
         });
-        var anos = Object.keys(porAno).map(Number).sort();
-        if (!anos.length) return '';
-        var anoId = Number(estado.ano_letivo || 0);
-        var anoEv = anos[0];
+        var anosLista = Object.keys(porAnoLista).map(Number).sort();
+        if (!anosLista.length) return '';
+        var anoEvLista = anosLista[0];
         var html = '<div class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 mb-2">';
-        html += 'O ano da identidade está em <strong>' + esc(String(anoId || '—')) + '</strong>, mas os eventos desta peça são de <strong>' + esc(anos.join(', ')) + '</strong>.';
+        html += 'O ano da identidade está em <strong>' + esc(String(anoId || '—')) + '</strong>, mas os eventos desta peça são de <strong>' + esc(anosLista.join(', ')) + '</strong>.';
         html += ' A lista abaixo usa esses eventos.';
-        html += ' <button type="button" class="bw-usar-ano-eventos underline font-semibold" data-ano="' + anoEv + '">Usar o ano ' + anoEv + '</button>.';
+        html += ' <button type="button" class="bw-usar-ano-eventos underline font-semibold" data-ano="' + anoEvLista + '">Usar o ano ' + anoEvLista + '</button>.';
         html += '</div>';
         return html;
     }
@@ -2042,8 +2061,11 @@ $boletimWizardSteps = [
     }
 
     function eventosDaPecaNoBimestre(key, bim) {
+        var ano = Number((estado && estado.ano_letivo) || 0);
         var noAno = eventosDaPecaFiltrados(key, bim, true);
         if (noAno.length) return noAno;
+        // Com ano na identidade, não mistura evento de outro ano (ex.: SM24 CH no boletim 2020).
+        if (ano > 0) return [];
         return eventosDaPecaFiltrados(key, bim, false);
     }
 
@@ -7902,15 +7924,24 @@ $boletimWizardSteps = [
             if (src == null) return null;
         }
         src = omitirAusentesMaxMinJs(src, notas);
-        var faltouNota = false;
+        var usouNota = false;
         src = src.replace(/[A-Za-z_][A-Za-z0-9_]*/g, function (nome) {
             var baixo = nome.toLowerCase();
             if (baixo === 'max' || baixo === 'min' || baixo === 'chamada' || baixo === 'substituta' || baixo === 'composicao' || baixo === 'media_lancado' || baixo === 'media_ponderada' || baixo === 'se' || baixo === 'if') return baixo;
             var v = notaFormulaGrupo(notas, nome);
-            if (v == null || !isFinite(v)) { faltouNota = true; return '0'; }
+            // Peça opcional (ex.: REC em max(mt, rec)) já foi omitida acima; se sobrar
+            // referência sem nota, não anula a fórmula inteira — só ignora o termo.
+            if (v == null || !isFinite(v)) return '__sem_nota';
+            usouNota = true;
             return String(v);
         });
-        if (faltouNota) return null;
+        if (!usouNota) return null;
+        if (src.indexOf('__sem_nota') >= 0) {
+            // Remove parcelas soltas que ficaram sem nota (a+__sem_nota → a).
+            src = src.replace(/\s*[+\-]\s*__sem_nota\b/g, '');
+            src = src.replace(/\b__sem_nota\s*[+\-]\s*/g, '');
+            src = src.replace(/\b__sem_nota\b/g, '0');
+        }
         if (!/^[\d\s+\-*/().,]+$/.test(src.replace(/\b(?:max|min|chamada|substituta|composicao|media_lancado|media_ponderada|se|if)\b/g, ''))) return null;
         src = src.replace(/\bmax\b/g, 'Math.max').replace(/\bmin\b/g, 'Math.min');
         try {
@@ -7965,6 +7996,52 @@ $boletimWizardSteps = [
             }
         }
         return notas;
+    }
+
+    /** Quando a fórmula da área não fecha, herda a média (ou soma) das filhas. */
+    function preencherCalculadosVaziosDaMae(notasPai, membros, outras) {
+        if (!notasPai || !membros || !membros.length) return notasPai;
+        var codigos = {};
+        (outras || []).forEach(function (col) {
+            if (!col || !col.codigo) return;
+            if (colunaEhCalculadaFormula(col) || ehCodigoBlocoCalc(col.codigo) || colunaEhFaltas(col)
+                || String(col.layout_type || '') === 'rec'
+                || /rec/i.test(String(col.codigo || ''))) {
+                codigos[String(col.codigo).toLowerCase()] = col;
+            }
+        });
+        (membros || []).forEach(function (lin) {
+            Object.keys((lin && lin.notas) || {}).forEach(function (cod) {
+                var low = String(cod || '').toLowerCase();
+                if (!low || codigos[low] || /__(n|q)$/.test(low)) return;
+                if (ehCodigoBlocoCalc(cod) || /rec/i.test(low) || low === 'mt' || low === 'ma' || low === 'mf') {
+                    codigos[low] = { codigo: cod };
+                }
+            });
+        });
+        Object.keys(codigos).forEach(function (low) {
+            var atual = notaDaLinhaPreview(notasPai, low);
+            if (atual != null && atual !== '' && atual !== '—' && atual !== '-' && isFinite(Number(atual))) {
+                return;
+            }
+            var vals = [];
+            (membros || []).forEach(function (lin) {
+                var v = notaDaLinhaPreview((lin && lin.notas) || {}, low);
+                if (v == null || v === '' || v === '—' || v === '-') return;
+                var n = Number(v);
+                if (!isFinite(n)) return;
+                vals.push(n);
+            });
+            if (!vals.length) return;
+            var total = vals.reduce(function (a, b) { return a + b; }, 0);
+            var col = codigos[low];
+            if (colunaEhFaltas(col)) {
+                notasPai[low] = Math.round(total);
+            } else {
+                notasPai[low] = roundNotaGrupo(total / vals.length, 'mae');
+            }
+        });
+        return notasPai;
     }
 
     /**
@@ -8120,6 +8197,9 @@ $boletimWizardSteps = [
             });
         }
         aplicarFormulasNaLinhaGrupo(notasPai, gl);
+        // MT/REC/MA etc.: se a fórmula da mãe falhou, usa a média das filhas
+        // (mesma lógica da peça AP que já agrega).
+        preencherCalculadosVaziosDaMae(notasPai, membros, outras);
         out[pos] = {
             materia_id: 0,
             materia_nome: nomePai,
@@ -8256,10 +8336,12 @@ $boletimWizardSteps = [
             membros.push(lin);
         });
         if (membros.length < 2 || pos < 0) return ordenarLinhasPorNome(linhas);
+        var notasArea = aplicarFormulasNaLinhaGrupo(agregarNotasLinhas(membros, outras, 'media', [], gl), gl);
+        preencherCalculadosVaziosDaMae(notasArea, membros, outras);
         out[pos] = {
             materia_id: 0,
             materia_nome: String(gl.nome || 'Grupo').trim() || 'Grupo',
-            notas: aplicarFormulasNaLinhaGrupo(agregarNotasLinhas(membros, outras, 'media', [], gl), gl)
+            notas: notasArea
         };
         return ordenarLinhasPorNome(out);
     }

@@ -257,15 +257,19 @@
         var msg = el.getAttribute('data-csp-confirm') || 'Confirmar?';
         e.preventDefault();
         e.stopPropagation();
-        var formRefBtn = el.form || null;
+        // data-csp-confirm pode estar no FORM: el.form seria undefined.
+        var formRefBtn = el.tagName === 'FORM'
+          ? el
+          : (el.form || (el.closest ? el.closest('form') : null));
         var snapshotBtn = formRefBtn ? serializarFormulario(formRefBtn) : null;
         pedirConfirmacao(msg, function () {
-          if (formRefBtn && (el.type === 'submit' || el.tagName === 'BUTTON')) {
-            submeterFormularioConfirmado(snapshotBtn, formRefBtn, el);
+          // Sempre preferir snapshot: o dropdown de ações some do DOM ao abrir o diálogo.
+          if (snapshotBtn && snapshotBtn.action) {
+            submeterFormularioConfirmado(snapshotBtn, null, null);
             return;
           }
-          if (snapshotBtn) {
-            submeterFormularioConfirmado(snapshotBtn, null, null);
+          if (formRefBtn && document.body.contains(formRefBtn)) {
+            submeterFormularioConfirmado(null, formRefBtn, null);
             return;
           }
           el.setAttribute('data-csp-confirmed', '1');
@@ -337,6 +341,11 @@
         e.stopPropagation();
         var snapshotForm = serializarFormulario(form);
         pedirConfirmacao(cmsg, function () {
+          // Snapshot primeiro: menu/dropdown pode ter removido o form do DOM.
+          if (snapshotForm && snapshotForm.action) {
+            submeterFormularioConfirmado(snapshotForm, null, null);
+            return;
+          }
           submeterFormularioConfirmado(snapshotForm, form, null);
         });
         return;

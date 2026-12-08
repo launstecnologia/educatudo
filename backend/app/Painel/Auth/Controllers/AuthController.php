@@ -889,11 +889,23 @@ if (!class_exists(__NAMESPACE__ . '\\AuthController', false)) {
             return;
         }
 
+        if (!empty($_SESSION['impersonated_by_master'])) {
+            $data = [
+                'title' => 'Acesso assistido - EducaTudo',
+                'csrf_token' => $this->generateCsrfToken(),
+                'user_type' => 'assistido',
+                'acesso_assistido' => true,
+            ];
+            $this->view('auth/consent', $data);
+            return;
+        }
+
         $user = $this->authManager->getUser();
         $data = [
             'title' => 'Aceite de Termos - EducaTudo',
             'csrf_token' => $this->generateCsrfToken(),
-            'user_type' => $user['tipo']
+            'user_type' => $user['tipo'],
+            'acesso_assistido' => false,
         ];
 
         $this->view('auth/consent', $data);

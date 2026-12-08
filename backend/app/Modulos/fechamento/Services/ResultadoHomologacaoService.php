@@ -133,7 +133,10 @@ class ResultadoHomologacaoService
             if (!$somenteResumo) {
                 $linhas[] = $linha;
             }
-            $resumo['total']++;
+            // Transferido/encerrado entra na lista com TR, mas não no total "Alunos".
+            if (empty($aluno['transferido']) && (string) ($linha['situacao'] ?? '') !== 'transferido') {
+                $resumo['total']++;
+            }
             $persistido = ($linha['status'] ?? '') === 'homologado' || !empty($linha['_persistido_homologado']);
             if ($persistido) {
                 $resumo['homologados']++;
