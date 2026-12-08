@@ -955,7 +955,8 @@ class HistoricoEscolarService
      */
     private function notaAnualDaLinha(array $notas, array $finalCodes, array $lin, bool $quadroAnual = true): mixed
     {
-        $anuaisFortes = ['ma', 'media_anual', 'mf', 'resultado_final'];
+        // media_4 = MA no boletim oficial EM 2020 (MT I/II/III = media_bim/media_final/media_3).
+        $anuaisFortes = ['ma', 'media_anual', 'mf', 'resultado_final', 'media_4'];
         $porCodigo = [];
         foreach ($notas as $codigo => $valor) {
             $num = $this->valorNumericoNota($valor);
@@ -1044,7 +1045,7 @@ class HistoricoEscolarService
             return true;
         }
 
-        return preg_match('/^(?:b[1-4]_)?mt$|^media_[1-4]$|^mt[1-4]$/', $cod) === 1;
+        return preg_match('/^(?:b[1-4]_)?mt$|^media_[1-3]$|^mt[1-4]$/', $cod) === 1;
     }
 
     /**
@@ -1129,10 +1130,11 @@ class HistoricoEscolarService
     {
         $cod = strtolower(trim($code));
         $mapa = [
-            't1' => 1, 'mt1' => 1, 'media_t1' => 1, 'b1' => 1, 'media_b1' => 1, 'b1_media' => 1, 'b1_mt' => 1, 'b1_mu' => 1, 'mt' => 1, 'media_1' => 1,
+            // media_bim = MT I no EM 2020 oficial; media_4 é MA (não período).
+            't1' => 1, 'mt1' => 1, 'media_t1' => 1, 'b1' => 1, 'media_b1' => 1, 'b1_media' => 1, 'b1_mt' => 1, 'b1_mu' => 1, 'mt' => 1, 'media_1' => 1, 'media_bim' => 1,
             't2' => 2, 'mt2' => 2, 'media_t2' => 2, 'b2' => 2, 'media_b2' => 2, 'b2_media' => 2, 'b2_mt' => 2, 'b2_mu' => 2, 'media_2' => 2,
             't3' => 3, 'mt3' => 3, 'media_t3' => 3, 'b3' => 3, 'media_b3' => 3, 'b3_media' => 3, 'b3_mt' => 3, 'b3_mu' => 3, 'media_3' => 3,
-            't4' => 4, 'mt4' => 4, 'media_t4' => 4, 'b4' => 4, 'media_b4' => 4, 'b4_media' => 4, 'b4_mt' => 4, 'b4_mu' => 4, 'media_4' => 4,
+            't4' => 4, 'mt4' => 4, 'media_t4' => 4, 'b4' => 4, 'media_b4' => 4, 'b4_media' => 4, 'b4_mt' => 4, 'b4_mu' => 4,
         ];
         if (isset($mapa[$cod])) {
             return $mapa[$cod];
@@ -1141,7 +1143,8 @@ class HistoricoEscolarService
         if (preg_match('/^b([1-4])_(?:media|mt|mu)$/', $cod, $m) === 1) {
             return (int) $m[1];
         }
-        if (preg_match('/^media_([1-4])$/', $cod, $m) === 1) {
+        // media_4 é MA no layout EM 2020; media_1..3 são MTs. Não mapear media_4 como período.
+        if (preg_match('/^media_([1-3])$/', $cod, $m) === 1) {
             return (int) $m[1];
         }
         if (preg_match('/^(?:mt|media_t|media_b|t|s)[_\-]?([1-4])$/', $cod, $m) === 1) {

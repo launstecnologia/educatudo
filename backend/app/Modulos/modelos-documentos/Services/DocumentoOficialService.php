@@ -971,10 +971,10 @@ class DocumentoOficialService
     private function periodosDeNotasJson(array $notas): array
     {
         $mapaMedia = [
-            't1' => 1, 'mt1' => 1, 'media_t1' => 1, 'b1' => 1, 'media_b1' => 1, 'b1_media' => 1, 'b1_mt' => 1, 'mt' => 1, 'media_1' => 1,
+            't1' => 1, 'mt1' => 1, 'media_t1' => 1, 'b1' => 1, 'media_b1' => 1, 'b1_media' => 1, 'b1_mt' => 1, 'mt' => 1, 'media_1' => 1, 'media_bim' => 1,
             't2' => 2, 'mt2' => 2, 'media_t2' => 2, 'b2' => 2, 'media_b2' => 2, 'b2_media' => 2, 'b2_mt' => 2, 'media_2' => 2,
             't3' => 3, 'mt3' => 3, 'media_t3' => 3, 'b3' => 3, 'media_b3' => 3, 'b3_media' => 3, 'b3_mt' => 3, 'media_3' => 3,
-            't4' => 4, 'mt4' => 4, 'media_t4' => 4, 'b4' => 4, 'media_b4' => 4, 'b4_media' => 4, 'b4_mt' => 4, 'media_4' => 4,
+            't4' => 4, 'mt4' => 4, 'media_t4' => 4, 'b4' => 4, 'media_b4' => 4, 'b4_media' => 4, 'b4_mt' => 4,
         ];
         $mapaMu = [
             'b1_mu' => 1, 'b2_mu' => 2, 'b3_mu' => 3, 'b4_mu' => 4,
@@ -988,11 +988,14 @@ class DocumentoOficialService
                 continue;
             }
             $chave = strtolower(trim((string) $codigo));
-            if (in_array($chave, ['ma', 'media_anual', 'mf'], true)) {
+            if (in_array($chave, ['ma', 'media_anual', 'mf', 'media_4'], true)) {
                 $temMa = true;
             }
             if ($chave === 'media_final') {
                 $mediaFinalPeriodo = (float) $val;
+                continue;
+            }
+            if ($chave === 'media_4') {
                 continue;
             }
             if (isset($mapaMu[$chave])) {
@@ -1003,7 +1006,7 @@ class DocumentoOficialService
             if ($numero === null && preg_match('/^b([1-4])_(?:media|mt)$/', $chave, $m) === 1) {
                 $numero = (int) $m[1];
             }
-            if ($numero === null && preg_match('/^media_([1-4])$/', $chave, $m) === 1) {
+            if ($numero === null && preg_match('/^media_([1-3])$/', $chave, $m) === 1) {
                 $numero = (int) $m[1];
             }
             if ($numero === null && preg_match('/^(?:mt|media_t|media_b|t|b|s)[_\-]?([1-4])$/', $chave, $m) === 1) {
@@ -1039,7 +1042,7 @@ class DocumentoOficialService
             }
             $porCodigo[strtolower(trim((string) $codigo))] = (float) $val;
         }
-        foreach (['ma', 'media_anual', 'mf', 'resultado_final'] as $codigo) {
+        foreach (['ma', 'media_anual', 'mf', 'resultado_final', 'media_4'] as $codigo) {
             if (isset($porCodigo[$codigo])) {
                 return $porCodigo[$codigo];
             }
