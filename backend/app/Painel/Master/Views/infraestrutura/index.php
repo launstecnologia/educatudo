@@ -21,6 +21,14 @@ $nonce = \App\Core\CspPolitica::attrNonce();
 @keyframes infra-pulso{0%{box-shadow:0 0 0 0 rgba(34,197,94,.55)}100%{box-shadow:0 0 0 10px rgba(34,197,94,0)}}
 .infra-botao{background:#16233d;border:1px solid var(--borda);color:var(--texto);border-radius:10px;padding:6px 12px;font-size:12px;cursor:pointer}
 .infra-botao:hover{border-color:#334a74}
+.infra-zoom{display:flex}
+.infra-zoom .infra-botao{border-radius:0;margin-left:-1px;min-width:34px}
+.infra-zoom .infra-botao:first-child{border-radius:10px 0 0 10px;margin-left:0}
+.infra-zoom .infra-botao:last-child{border-radius:0 10px 10px 0}
+#infra-zoom-valor{min-width:56px;font-variant-numeric:tabular-nums}
+/* O mapa não "segura" a rolagem ao ser redesenhado (scroll anchoring desligado). */
+.infra{overflow-anchor:none}
+.infra-janela{overflow-x:auto;overflow-y:hidden;padding-bottom:2px}
 .infra-cards{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin-bottom:16px}
 .infra-card{background:var(--grupo);border:1px solid var(--borda);border-radius:14px;padding:12px 14px;min-width:0;position:relative;overflow:hidden}
 .infra-card[data-status=alerta]{border-color:rgba(245,158,11,.7)}
@@ -29,7 +37,7 @@ $nonce = \App\Core\CspPolitica::attrNonce();
 .infra-card b{display:block;font-size:24px;font-weight:700;margin-top:4px;white-space:nowrap}
 .infra-card span{display:block;font-size:11.5px;color:var(--fraco);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .infra-card svg.spark{position:absolute;right:12px;top:30px;width:38%;height:26px;opacity:.75}
-.infra-mapa{position:relative;display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,2.7fr) minmax(0,1.1fr);gap:40px;align-items:start}
+.infra-mapa{position:relative;display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,3fr) minmax(0,1.05fr);gap:40px;align-items:start}
 .infra-mapa>div,.infra-vm-grade>*,.infra-pilha>*{min-width:0}
 .infra-col-dir .infra-grupo+.infra-grupo{margin-top:18px}
 .infra-arestas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1;overflow:visible}
@@ -40,7 +48,9 @@ $nonce = \App\Core\CspPolitica::attrNonce();
 .infra-pilha{display:flex;flex-direction:column;gap:14px}
 .infra-col-esq .infra-pilha{gap:30px}
 .infra-oci-grade{display:grid;grid-template-columns:minmax(170px,.75fr) minmax(0,2fr);gap:36px;align-items:center}
-.infra-oci-vms{display:flex;flex-direction:column;gap:18px}
+.infra-oci-vms{display:flex;flex-direction:column;gap:22px}
+.infra-oci-futuras{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px 40px}
+.infra-pilha-vm{gap:22px}
 .infra-sub{border:1px solid var(--borda);border-radius:14px;padding:12px}
 .infra-sub h4{margin:0 0 10px;font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#9fb3d6}
 .infra-sub h4 em{font-style:normal;font-weight:500;color:var(--fraco);letter-spacing:0;text-transform:none}
@@ -126,6 +136,7 @@ $nonce = \App\Core\CspPolitica::attrNonce();
   .infra-mapa{grid-template-columns:minmax(0,1fr);gap:18px}
   .infra-col-esq .infra-pilha{grid-template-columns:minmax(0,1fr)}
   .infra-faixa-grade{grid-template-columns:minmax(0,1fr)}
+  .infra-oci-futuras{grid-template-columns:minmax(0,1fr)}
   .infra-arestas{display:none}
   .infra-baixo{grid-template-columns:1fr}
   .infra-vm-cab{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -139,6 +150,11 @@ $nonce = \App\Core\CspPolitica::attrNonce();
         <div class="infra-ao-vivo" id="infra-ao-vivo"><i></i><span>conectando…</span></div>
         <div style="display:flex;gap:8px">
             <button type="button" class="infra-botao" id="infra-pausar">Pausar</button>
+            <div class="infra-zoom" role="group" aria-label="Zoom do mapa">
+                <button type="button" class="infra-botao" id="infra-zoom-menos" title="Diminuir zoom" aria-label="Diminuir zoom">−</button>
+                <button type="button" class="infra-botao" id="infra-zoom-valor" title="Voltar para 100%">100%</button>
+                <button type="button" class="infra-botao" id="infra-zoom-mais" title="Aumentar zoom" aria-label="Aumentar zoom">+</button>
+            </div>
             <button type="button" class="infra-botao" id="infra-tela-cheia">Tela cheia</button>
         </div>
     </div>
@@ -152,6 +168,7 @@ $nonce = \App\Core\CspPolitica::attrNonce();
         <div class="infra-card" id="card-realtime"><small>Realtime</small><b>—</b><span>usuários online</span></div>
     </div>
 
+    <div class="infra-janela" id="infra-janela">
     <div class="infra-mapa" id="infra-mapa">
         <svg class="infra-arestas" id="infra-arestas" aria-hidden="true"></svg>
 
@@ -186,20 +203,22 @@ $nonce = \App\Core\CspPolitica::attrNonce();
                                 <div class="infra-no" data-no="fila_ia"></div>
                             </div>
                         </section>
-                        <section class="infra-sub infra-futuro">
-                            <h4>VM 02 · desabilitada</h4>
-                            <div class="infra-vm-grade">
-                                <div class="infra-no" data-no="vm2_futuro"></div>
-                                <div class="infra-no" data-no="proxysql2_futuro"></div>
-                            </div>
-                        </section>
-                        <section class="infra-sub infra-futuro">
-                            <h4>VM 03 · desabilitada</h4>
-                            <div class="infra-vm-grade">
-                                <div class="infra-no" data-no="vm3_futuro"></div>
-                                <div class="infra-no" data-no="proxysql3_futuro"></div>
-                            </div>
-                        </section>
+                        <div class="infra-oci-futuras">
+                            <section class="infra-sub infra-futuro">
+                                <h4>VM 02 · desabilitada</h4>
+                                <div class="infra-pilha infra-pilha-vm">
+                                    <div class="infra-no" data-no="vm2_futuro"></div>
+                                    <div class="infra-no" data-no="proxysql2_futuro"></div>
+                                </div>
+                            </section>
+                            <section class="infra-sub infra-futuro">
+                                <h4>VM 03 · desabilitada</h4>
+                                <div class="infra-pilha infra-pilha-vm">
+                                    <div class="infra-no" data-no="vm3_futuro"></div>
+                                    <div class="infra-no" data-no="proxysql3_futuro"></div>
+                                </div>
+                            </section>
+                        </div>
                     </div>
                 </div>
                 <div class="infra-oci-base">
@@ -232,6 +251,7 @@ $nonce = \App\Core\CspPolitica::attrNonce();
                 </div>
             </section>
         </div>
+    </div>
     </div>
 
     <div class="infra-baixo">
@@ -336,12 +356,10 @@ $nonce = \App\Core\CspPolitica::attrNonce();
         var futuras = [
             f('cloudflare', 'lb_futuro'), f('lb_futuro', 'nginx'), f('lb_futuro', 'vm2_futuro'), f('lb_futuro', 'vm3_futuro'),
             f('php', 'proxysql_futuro'), f('vm2_futuro', 'proxysql2_futuro'), f('vm3_futuro', 'proxysql3_futuro'),
-            f('proxysql_futuro', 'celula2_futuro'), f('proxysql_futuro', 'celula3_futuro'),
-            f('php', 'fss_futuro')
+            f('proxysql_futuro', 'celula2_futuro'), f('proxysql_futuro', 'celula3_futuro')
         ];
         if (principal) {
-            futuras.push(f('proxysql_futuro', principal), f('proxysql2_futuro', principal), f('proxysql3_futuro', principal),
-                f('cron_vm_futuro', principal), f(principal, 'backup_oci_futuro', 'outra região'));
+            futuras.push(f('proxysql_futuro', principal), f(principal, 'backup_oci_futuro', 'outra região'));
         }
         futuras.push(f('backup_oci_futuro', 'backup_banco', 'cópia externa'));
         return reais.concat(futuras);
@@ -502,8 +520,26 @@ $nonce = \App\Core\CspPolitica::attrNonce();
 
     function selecionar(id) { selecionado = id; render(); }
 
+    // Contêiner que rola a página (no Master é uma div com overflow, não a janela).
+    function rolador() {
+        if (document.fullscreenElement === raiz) return raiz;
+        for (var n = raiz.parentElement; n && n !== document.body; n = n.parentElement) {
+            var o = getComputedStyle(n).overflowY;
+            if (o === 'auto' || o === 'scroll') return n;
+        }
+        return document.scrollingElement || document.documentElement;
+    }
+
     function render() {
         if (!estado) return;
+        // Redesenhar troca o conteúdo das caixas: guarda e devolve a rolagem para a tela não pular.
+        var rol = rolador(), topo = rol.scrollTop, esquerda = janela.scrollLeft;
+        renderizar();
+        if (Math.abs(rol.scrollTop - topo) > 1) rol.scrollTop = topo;
+        if (Math.abs(janela.scrollLeft - esquerda) > 1) janela.scrollLeft = esquerda;
+    }
+
+    function renderizar() {
         pintarBancos();
         var nos = todosNos(), p = noPresenca();
         document.querySelectorAll('#infra-mapa [data-no]').forEach(function (caixa) {
@@ -516,7 +552,7 @@ $nonce = \App\Core\CspPolitica::attrNonce();
 
     // Arestas: rotas em ângulo reto numa grade fina que desviam das caixas (nada passa por trás de um card).
     // Caixas vizinhas frente a frente, sem nada no meio, ligam por uma reta curta.
-    var CEL = 6, FOLGA = 6, CURVA = 9, cacheRotas = { chave: '', rotas: null };
+    var CEL = 6, FOLGA = 6, CURVA = 9, zoom = 1, cacheRotas = { chave: '', rotas: null };
     var PASSO = [[1, 0], [0, 1], [-1, 0], [0, -1]]; // direita, baixo, esquerda, cima
 
     function relativo(n, base) {
@@ -642,6 +678,7 @@ $nonce = \App\Core\CspPolitica::attrNonce();
     }
 
     function calcularRotas(base) {
+        CEL = 6 * zoom; FOLGA = 6 * zoom; CURVA = 9 * zoom;
         var obst = [];
         mapaEl.querySelectorAll('.infra-no, .infra-bloqueios:not([hidden]), .infra-grupo > h3, .infra-sub > h4, #infra-vm-cab').forEach(function (n) {
             var r = relativo(n, base);
@@ -649,7 +686,7 @@ $nonce = \App\Core\CspPolitica::attrNonce();
         });
         var arestas = arestasTodas();
         var chave = Math.round(base.width) + 'x' + Math.round(base.height) + '|' + obst.map(function (o) { return [Math.round(o.x), Math.round(o.y), Math.round(o.w), Math.round(o.h)].join(','); }).join(';')
-            + '|' + arestas.map(function (a) { return a.de + '>' + a.para; }).join(',');
+            + '|' + zoom + '|' + arestas.map(function (a) { return a.de + '>' + a.para; }).join(',');
         if (cacheRotas.chave === chave) return cacheRotas.rotas;
         var g = montarGrade(base, obst), rotas = [];
         // Retas primeiro (ocupam o corredor), depois as rotas mais longas.
@@ -712,13 +749,13 @@ $nonce = \App\Core\CspPolitica::attrNonce();
                 // Rótulo no meio do trecho mais longo; desliza ao longo dele se bater em outro rótulo.
                 var maior = 1, tam = 0;
                 for (var k = 1; k < pts.length; k++) { var l = Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]); if (l > tam) { tam = l; maior = k; } }
-                var A = pts[maior - 1], B = pts[maior], w = a.rotulo.length * 5.6 + 12, pos = 0.5, mx, my;
-                var bate = function (x, y) { return rotulos.some(function (r) { return Math.abs(r[0] - x) < (r[2] + w) / 2 + 2 && Math.abs(r[1] - y) < 18; }); };
+                var A = pts[maior - 1], B = pts[maior], w = (a.rotulo.length * 5.6 + 12) * zoom, pos = 0.5, mx, my;
+                var bate = function (x, y) { return rotulos.some(function (r) { return Math.abs(r[0] - x) < (r[2] + w) / 2 + 2 && Math.abs(r[1] - y) < 18 * zoom; }); };
                 var opcoes = [0.5, 0.35, 0.65, 0.22, 0.78, 0.12, 0.88];
                 for (var o = 0; o < opcoes.length; o++) { pos = opcoes[o]; mx = A[0] + (B[0] - A[0]) * pos; my = A[1] + (B[1] - A[1]) * pos; if (!bate(mx, my)) break; }
                 mx = Math.max(w / 2 + 2, Math.min(base.width - w / 2 - 2, mx)); // não corta na borda do mapa
                 rotulos.push([mx, my, w]);
-                textos.push('<rect class="infra-rotulo-fundo" x="' + (mx - w / 2).toFixed(1) + '" y="' + (my - 8).toFixed(1) + '" width="' + w.toFixed(1) + '" height="16" rx="8"/><text class="infra-rotulo" x="' + mx.toFixed(1) + '" y="' + (my + 3.5).toFixed(1) + '" text-anchor="middle">' + a.rotulo.replace(/[<&]/g, '') + '</text>');
+                textos.push('<rect class="infra-rotulo-fundo" x="' + (mx - w / 2).toFixed(1) + '" y="' + (my - 8 * zoom).toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + (16 * zoom).toFixed(1) + '" rx="' + (8 * zoom).toFixed(1) + '"/><text class="infra-rotulo" style="font-size:' + (10 * zoom).toFixed(1) + 'px" x="' + mx.toFixed(1) + '" y="' + (my + 3.5 * zoom).toFixed(1) + '" text-anchor="middle">' + a.rotulo.replace(/[<&]/g, '') + '</text>');
             }
         });
         svg.innerHTML = partes.join('') + textos.join('');
@@ -790,7 +827,39 @@ $nonce = \App\Core\CspPolitica::attrNonce();
         var caixa = ev.target.closest('[data-no]');
         if (caixa) selecionar(caixa.getAttribute('data-no'));
     });
-    window.addEventListener('resize', function () { desenharArestas(); });
+    // Zoom do mapa: o layout fica com a largura de 100% e é ampliado/reduzido por inteiro;
+    // acima de 100% a janela do mapa rola para os lados.
+    var janela = document.getElementById('infra-janela');
+    var NIVEIS = [0.6, 0.7, 0.8, 0.9, 1, 1.15, 1.3, 1.5, 1.75, 2];
+    function aplicarZoom(z) {
+        var centro = janela.scrollWidth > janela.clientWidth ? (janela.scrollLeft + janela.clientWidth / 2) / janela.scrollWidth : 0.5;
+        zoom = z;
+        if (zoom === 1) { mapaEl.style.zoom = ''; mapaEl.style.width = ''; }
+        else { mapaEl.style.width = janela.clientWidth + 'px'; mapaEl.style.zoom = String(zoom); }
+        document.getElementById('infra-zoom-valor').textContent = Math.round(zoom * 100) + '%';
+        try { localStorage.setItem('infra_mapa_zoom', String(zoom)); } catch (e) {}
+        janela.scrollLeft = Math.max(0, centro * janela.scrollWidth - janela.clientWidth / 2);
+        desenharArestas();
+    }
+    function passoZoom(dir) {
+        var i = NIVEIS.indexOf(zoom);
+        if (i < 0) i = NIVEIS.indexOf(1);
+        aplicarZoom(NIVEIS[Math.max(0, Math.min(NIVEIS.length - 1, i + dir))]);
+    }
+    document.getElementById('infra-zoom-mais').addEventListener('click', function () { passoZoom(1); });
+    document.getElementById('infra-zoom-menos').addEventListener('click', function () { passoZoom(-1); });
+    document.getElementById('infra-zoom-valor').addEventListener('click', function () { aplicarZoom(1); });
+    // Pinça do trackpad / Ctrl + roda sobre o mapa.
+    janela.addEventListener('wheel', function (ev) {
+        if (!ev.ctrlKey) return;
+        ev.preventDefault();
+        passoZoom(ev.deltaY < 0 ? 1 : -1);
+    }, { passive: false });
+    try { var salvo = parseFloat(localStorage.getItem('infra_mapa_zoom')); if (NIVEIS.indexOf(salvo) >= 0 && salvo !== 1) aplicarZoom(salvo); } catch (e) {}
+
+    window.addEventListener('resize', function () {
+        if (zoom !== 1) { mapaEl.style.width = ''; mapaEl.style.zoom = ''; aplicarZoom(zoom); } else desenharArestas();
+    });
     document.addEventListener('fullscreenchange', function () { setTimeout(desenharArestas, 80); });
 
     // Presença: o mesmo ws-server que alimenta o dashboard do Master.
