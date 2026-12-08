@@ -89,17 +89,22 @@ final class ColetorCloudflare implements ColetorInfraestrutura
             ]);
         }
 
+        // Dataset fora do plano da zona (ex.: firewallEventsAdaptiveGroups no Free) não é falha:
+        // a caixa segue verde e só os "Barrados" ficam indisponíveis.
+        [$limitacoes, $falhas] = self::separarLimitacoesDoPlano($erros);
+        $indisponivel = $limitacoes ? 'indisponível no plano da zona' : 'indisponível';
+
         $linhas = [
             ['Pedidos/min (último minuto fechado)', $pedidosMin === null ? '—' : ResultadoColeta::numero($pedidosMin)],
-            ['Barrados na última hora', $hora === null ? 'indisponível' : ResultadoColeta::numero($hora['total'])],
-            ['Barrados hoje', $dia === null ? 'indisponível' : ResultadoColeta::numero($dia['total'])],
+            ['Barrados na última hora', $hora === null ? $indisponivel : ResultadoColeta::numero($hora['total'])],
+            ['Barrados hoje', $dia === null ? $indisponivel : ResultadoColeta::numero($dia['total'])],
         ];
-        if ($erros) {
-            $linhas[] = ['Avisos da API', implode(' | ', array_unique($erros))];
+        if ($falhas) {
+            $linhas[] = ['Avisos da API', implode(' | ', array_unique($falhas))];
         }
 
         return ResultadoColeta::montar(
-            $erros ? ResultadoColeta::ALERTA : ResultadoColeta::OK,
+            $falhas ? ResultadoColeta::ALERTA : ResultadoColeta::OK,
             ($pedidosMin === null ? '—' : ResultadoColeta::numero($pedidosMin)) . ' pedidos/min',
             [
                 'linhas' => $linhas,
@@ -145,6 +150,27 @@ final class ColetorCloudflare implements ColetorInfraestrutura
             $total += (int) $ev['count'];
         }
         return ['total' => $total, 'categorias' => $categorias];
+    }
+
+    /**
+     * Separa "a zona não tem acesso a este dataset" (limitação do plano) das falhas reais
+     * (rede, token, HTTP, erro de consulta).
+     *
+     * @param list<string> $erros
+     * @return array{0:list<string>,1:list<string>} [limitações do plano, falhas]
+     */
+    public static function separarLimitacoesDoPlano(array $erros): array
+    {
+        $limitacoes = [];
+        $falhas = [];
+        foreach ($erros as $erro) {
+            if (stripos($erro, 'does not have access to the path') !== false) {
+                $limitacoes[] = $erro;
+            } else {
+                $falhas[] = $erro;
+            }
+        }
+        return [$limitacoes, $falhas];
     }
 
     private function acaoBarrou(string $acao): bool

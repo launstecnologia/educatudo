@@ -96,6 +96,15 @@ class MontagemDashboardService
         return self::montado($perfil)['personalizada'];
     }
 
+    /**
+     * Dashboard do aluno no layout "cards de ação" (aparência: dashboard_aluno_layout = acao_cards).
+     * Usado por StudentController::isDashboardAcaoCardsLayout(); antes era lido direto no controller.
+     */
+    public static function layoutAcaoCards(): bool
+    {
+        return LayoutHelper::get('dashboard_aluno_layout', '') === 'acao_cards';
+    }
+
     public static function posicao(string $perfil, string $chave): int
     {
         $i = 0;

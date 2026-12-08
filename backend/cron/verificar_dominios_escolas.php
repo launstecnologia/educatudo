@@ -15,7 +15,7 @@ date_default_timezone_set('America/Sao_Paulo');
 require_once $basePath . '/vendor/autoload.php';
 require_once $basePath . '/config/app.php';
 require_once $basePath . '/app/Core/Database.php';
-require_once $basePath . '/app/Services/DominioEscolaService.php';
+require_once $basePath . '/app/Dominio/Escola/Services/DominioEscolaService.php';
 
 function logVerificarDominios(string $msg, string $basePath): void
 {

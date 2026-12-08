@@ -19,7 +19,7 @@ if (file_exists($cronMultiTenantPath)) {
     require_once $cronMultiTenantPath;
 }
 
-require_once $basePath . '/app/Services/MasterDashboardKpisService.php';
+require_once $basePath . '/app/Painel/Master/Services/MasterDashboardKpisService.php';
 
 function logMasterKpis(string $msg, string $basePath): void
 {

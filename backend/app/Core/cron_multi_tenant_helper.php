@@ -19,6 +19,16 @@ namespace App\Core;
 // "Call to undefined function mb_*()" ao processar jobs de IA.
 require_once __DIR__ . '/../Helpers/mbstring_polyfill.php';
 
+// Crons que só incluem este helper (finance_daily, finance_regua, presenca_corte, bancario_fila,
+// rss_update) não carregavam autoload/.env/Database e morriam com 'Class "App\Core\Database" not found'.
+// Carrega o mesmo bootstrap dos crons que funcionam; require_once evita carga dupla.
+foreach (['/vendor/autoload.php', '/config/app.php', '/app/Core/Database.php'] as $arquivoBootstrapCron) {
+    if (is_file(dirname(__DIR__, 2) . $arquivoBootstrapCron)) {
+        require_once dirname(__DIR__, 2) . $arquivoBootstrapCron;
+    }
+}
+unset($arquivoBootstrapCron);
+
 class CronMultiTenantHelper
 {
     /**
