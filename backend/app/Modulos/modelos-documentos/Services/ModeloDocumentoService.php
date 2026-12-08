@@ -2994,7 +2994,7 @@ class ModeloDocumentoService
         }
         $tituloDocEsc = htmlspecialchars($tituloDoc, ENT_QUOTES, 'UTF-8');
 
-        return <<<HTML
+        $htmlFinal = <<<HTML
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -3014,6 +3014,9 @@ class ModeloDocumentoService
 </body>
 </html>
 HTML;
+
+        // Limpeza no HTML montado (não só por fragmento): espaço/nbsp antes de vírgula.
+        return $this->limparPontuacaoAposPlaceholders($htmlFinal);
     }
 
     /** @return 'portrait'|'landscape' */
@@ -4045,8 +4048,19 @@ HTML;
         $html = preg_replace('/CPF\/CIN:\s*(?=<)/iu', '', $html) ?? $html;
         $html = preg_replace('/\s+e\s+CPF\s*,/iu', '', $html) ?? $html;
         $html = preg_replace('/\s+e\s+CPF(?=\s*[.,]|\s*<|\s*$)/iu', '', $html) ?? $html;
-        // "RA IMP123 ," / "RA IMP123&nbsp;," quando o trecho do CPF some.
-        $html = preg_replace('/(?:&nbsp;|\s|\x{00A0})+,/u', ',', $html) ?? $html;
+
+        return $this->limparPontuacaoAposPlaceholders($html);
+    }
+
+    /**
+     * Depois de substituir variáveis (CPF vazio, etc.): tira espaço/nbsp/quebra
+     * e tags vazias imediatamente antes de , . ;
+     */
+    private function limparPontuacaoAposPlaceholders(string $html): string
+    {
+        // Tags vazias entre o RA e a vírgula (ex.: </span> , / <span></span> ,).
+        $html = preg_replace('/(?:<(?:\/)?span[^>]*>\s*)+(?=[,.;])/iu', '', $html) ?? $html;
+        $html = preg_replace('/(?:&nbsp;|\s|\x{00A0}|\r|\n|\t)+([,.;])/u', '$1', $html) ?? $html;
 
         return $html;
     }

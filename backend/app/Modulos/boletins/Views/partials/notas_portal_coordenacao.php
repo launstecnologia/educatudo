@@ -163,6 +163,14 @@ if ($alunoIdPortal > 0) {
         ) ?: [];
         $anoFiltroPortal = (int) ($filtroAnoLetivo ?? $filtro_ano_letivo ?? 0);
         $bimFiltroPortal = (int) ($filtroBimestre ?? $filtro_bimestre ?? 0);
+        // Portal do aluno: só anos da matrícula (Rafael/Gabriel 2020 não veem Santa Maria 2024).
+        $anosMatriculaPortal = [];
+        foreach ((array) ($anos_letivos_aluno_portal ?? []) as $anoMat) {
+            $anoMat = (int) $anoMat;
+            if ($anoMat > 0) {
+                $anosMatriculaPortal[$anoMat] = $anoMat;
+            }
+        }
         foreach ($regrasPortal as $regraPortal) {
             if (!is_array($regraPortal)) {
                 continue;
@@ -173,6 +181,9 @@ if ($alunoIdPortal > 0) {
                 && class_exists(\App\Modulos\BoletimColag\Services\BoletimColagModelo::class)
                 && \App\Modulos\BoletimColag\Services\BoletimColagModelo::ativo()
             ) {
+                continue;
+            }
+            if ($anosMatriculaPortal !== [] && $anoRegra > 0 && !isset($anosMatriculaPortal[$anoRegra])) {
                 continue;
             }
             if ($anoFiltroPortal > 0 && $anoRegra !== $anoFiltroPortal) {

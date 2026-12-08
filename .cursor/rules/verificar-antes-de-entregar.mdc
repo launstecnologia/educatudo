@@ -1,0 +1,10 @@
+---
+description: Nunca declarar correção sem prova
+alwaysApply: true
+---
+
+- Antes de editar: identifique, a partir da rota/URL da tela, a função que realmente produz o dado exibido. Cite arquivo e função.
+- Para todo bug: escreva primeiro um teste que reproduz o caso e FALHA; depois corrija até PASSAR. Mostre as duas saídas.
+- Se a tela lê snapshot/cache/versão gerada, diga como regenerar os dados existentes; correção que só vale para dados novos não está completa.
+- Nunca use as palavras "feito", "corrigido" ou "resolvido" sem: teste passando + valor conferido na tela após deploy. Sem isso, escreva "NÃO VERIFICADO" e o motivo.
+- Ao terminar, rode também os testes de regressão listados no documento de pendências.

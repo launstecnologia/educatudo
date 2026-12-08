@@ -1755,6 +1755,8 @@ if (!class_exists(__NAMESPACE__ . '\\StudentController', false)) {
             // Snapshots gerados (exibir_em=notas) — sem isso o 1º/2º ficam cinza se o ao vivo não montar.
             'boletins_gerados_notas' => $boletinsPortalNotas,
             'notas_eventos_ao_vivo' => $notasEventosAoVivo,
+            // Aba Notas (partial) filtra o catálogo de regras por estes anos.
+            'anos_letivos_aluno_portal' => $this->anosLetivosDoAlunoPortal((int) ($aluno['id'] ?? 0)),
             'boletins_gerados_notas_extra' => [],
             'boletins_gerados_boletim' => $boletinsPortalOficiais,
             'boletim_oficial' => $boletimOficial,

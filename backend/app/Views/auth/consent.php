@@ -10,10 +10,11 @@
     <div class="max-w-2xl w-full bg-white shadow-lg rounded-lg p-6">
         <?php if (!empty($acesso_assistido)): ?>
         <h1 class="text-2xl font-bold text-gray-900 mb-4">Acesso assistido</h1>
-        <p class="text-sm text-gray-700 mb-6">O aceite dos termos é feito pelo próprio aluno. Neste acesso assistido ele não pode ser gravado.</p>
+        <p class="text-sm text-gray-700 mb-2">Você está acessando como coordenação. Só o próprio aluno pode aceitar os termos.</p>
+        <p class="text-sm text-gray-700 mb-6">O aceite não é gravado neste modo — o 1º acesso do aluno continua pendente.</p>
         <a href="<?= URL ?>/logout?portal=aluno"
            class="inline-flex w-full items-center justify-center bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-4 rounded-lg">
-            Sair do acesso assistido
+            Voltar ao admin
         </a>
         <?php else: ?>
         <h1 class="text-2xl font-bold text-gray-900 mb-4">Aceite obrigatório</h1>

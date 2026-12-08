@@ -846,6 +846,14 @@ class DocumentoOficialService
                 ? (float) $payload['frequencia']['percentual']
                 : (is_array($freq) && is_numeric($freq['percentual'] ?? null) ? (float) $freq['percentual'] : null);
             $avaliadoComp = $this->avaliarComponenteFicha($payload, $alunoId, $turmaId, $anoLetivo, $mediaAnual, $recAno, $freqGeral);
+            $homologado = ($payload['status'] ?? '') === 'homologado';
+            // Ano ainda aberto: nunca "Aprovado após recuperação" com média abaixo do mínimo.
+            $situacaoLinha = $homologado
+                ? ($avaliadoComp['situacao'] ?? ($snap['situacao'] ?? null))
+                : 'cursando';
+            $rotuloLinha = $homologado
+                ? ($avaliadoComp['rotulo'] ?? ($snap['rotulo'] ?? '—'))
+                : 'Cursando';
             $linhaFicha = [
                 'materia_id' => $mid,
                 'materia_nome' => $nome,
@@ -868,10 +876,10 @@ class DocumentoOficialService
                 'media_final' => $mediaAnual ?? ($avaliadoComp['media_final'] ?? null),
                 'faltas' => is_array($freq) ? (int) $freq['faltas'] : null,
                 'frequencia_percentual' => is_array($freq) ? $freq['percentual'] : null,
-                'situacao' => $avaliadoComp['situacao'] ?? ($snap['situacao'] ?? null),
-                'rotulo' => $avaliadoComp['rotulo'] ?? ($snap['rotulo'] ?? '—'),
+                'situacao' => $situacaoLinha,
+                'rotulo' => $rotuloLinha,
             ];
-            if (($payload['status'] ?? '') === 'homologado' && is_array($snap)) {
+            if ($homologado && is_array($snap)) {
                 $campos = ['media', 'media_final', 'recuperacao', 'situacao', 'rotulo', 'faltas', 'frequencia_percentual'];
                 $linhaFicha = array_replace($linhaFicha, array_intersect_key($snap, array_flip($campos)));
             }
@@ -963,10 +971,10 @@ class DocumentoOficialService
     private function periodosDeNotasJson(array $notas): array
     {
         $mapa = [
-            't1' => 1, 'mt1' => 1, 'media_t1' => 1, 'b1' => 1, 'media_b1' => 1,
-            't2' => 2, 'mt2' => 2, 'media_t2' => 2, 'b2' => 2, 'media_b2' => 2,
-            't3' => 3, 'mt3' => 3, 'media_t3' => 3, 'b3' => 3, 'media_b3' => 3,
-            't4' => 4, 'mt4' => 4, 'media_t4' => 4, 'b4' => 4, 'media_b4' => 4,
+            't1' => 1, 'mt1' => 1, 'media_t1' => 1, 'b1' => 1, 'media_b1' => 1, 'b1_media' => 1,
+            't2' => 2, 'mt2' => 2, 'media_t2' => 2, 'b2' => 2, 'media_b2' => 2, 'b2_media' => 2,
+            't3' => 3, 'mt3' => 3, 'media_t3' => 3, 'b3' => 3, 'media_b3' => 3, 'b3_media' => 3,
+            't4' => 4, 'mt4' => 4, 'media_t4' => 4, 'b4' => 4, 'media_b4' => 4, 'b4_media' => 4,
         ];
         $out = [];
         foreach ($notas as $codigo => $val) {
@@ -975,6 +983,9 @@ class DocumentoOficialService
             }
             $chave = strtolower(trim((string) $codigo));
             $numero = $mapa[$chave] ?? null;
+            if ($numero === null && preg_match('/^b([1-4])_media$/', $chave, $m) === 1) {
+                $numero = (int) $m[1];
+            }
             if ($numero === null && preg_match('/^(?:mt|media_t|media_b|t|b|s)[_\-]?(\d+)$/', $chave, $m) === 1) {
                 $numero = (int) $m[1];
             }
@@ -1004,17 +1015,13 @@ class DocumentoOficialService
                 return $porCodigo[$codigo];
             }
         }
-        // media_final só se não for um período disfarçado e houver MA de fato no quadro.
-        if (isset($porCodigo['media_final'])) {
-            $periodos = $this->periodosDeNotasJson($notas);
-            if (count($periodos) >= 2) {
-                return round(array_sum($periodos) / count($periodos), 2);
-            }
-            return $porCodigo['media_final'];
-        }
+        // Períodos (b1_media = MT I…) antes de media_final — este último costuma ser o MT.
         $periodos = $this->periodosDeNotasJson($notas);
         if (count($periodos) >= 2) {
             return round(array_sum($periodos) / count($periodos), 2);
+        }
+        if (isset($porCodigo['media_final']) && $periodos === []) {
+            return $porCodigo['media_final'];
         }
         if (is_numeric($mediaFinal)) {
             // Coluna media_final de um trimestre isolado não vira MA.
@@ -1022,6 +1029,9 @@ class DocumentoOficialService
                 return null;
             }
             return (float) $mediaFinal;
+        }
+        if (count($periodos) === 1) {
+            return round((float) reset($periodos), 2);
         }
 
         return null;

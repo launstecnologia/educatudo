@@ -969,17 +969,32 @@ class HistoricoEscolarService
             }
         }
 
-        // media_final da linha/JSON só conta no quadro anual (nos trimestres é o MT).
+        // Média dos períodos (b1_media/mt1/…) ANTES de media_final: no quadro anual
+        // a coluna media_final costuma repetir o último MT (ex.: 6,5) em vez da MA.
+        $periodos = [];
+        foreach ($porCodigo as $cod => $valor) {
+            if ($this->codigoEhDePeriodo((string) $cod) && !$this->codigoEhDeRecuperacao((string) $cod)) {
+                $periodos[] = (float) $valor;
+            }
+        }
+        if (count($periodos) >= 2) {
+            return array_sum($periodos) / count($periodos);
+        }
+
+        // media_final só no quadro anual e só se não houver períodos reconhecidos.
         if ($quadroAnual) {
-            if (isset($porCodigo['media_final'])) {
+            if (isset($porCodigo['media_final']) && $periodos === []) {
                 return $porCodigo['media_final'];
             }
-            if (isset($lin['media_final']) && is_numeric($lin['media_final'])) {
+            if (isset($lin['media_final']) && is_numeric($lin['media_final']) && $periodos === []) {
                 return $lin['media_final'];
             }
             foreach ($finalCodes as $code) {
                 $cod = strtolower(trim((string) $code));
                 if ($this->codigoEhDePeriodo($cod) || $this->codigoEhDeRecuperacao($cod)) {
+                    continue;
+                }
+                if (in_array($cod, ['media_final', 'media_bim', 'media'], true) && $periodos !== []) {
                     continue;
                 }
                 if (isset($porCodigo[$cod])) {
@@ -989,17 +1004,9 @@ class HistoricoEscolarService
                     return $notas[$code];
                 }
             }
-        }
-
-        // Sem MA explícita: média dos períodos (mt/t/b/s), nunca REC nem um trimestre sozinho.
-        $periodos = [];
-        foreach ($porCodigo as $cod => $valor) {
-            if ($this->codigoEhDePeriodo((string) $cod) && !$this->codigoEhDeRecuperacao((string) $cod)) {
-                $periodos[] = (float) $valor;
+            if (count($periodos) === 1) {
+                return $periodos[0];
             }
-        }
-        if (count($periodos) >= 2) {
-            return array_sum($periodos) / count($periodos);
         }
 
         return null;
@@ -1029,6 +1036,10 @@ class HistoricoEscolarService
     private function codigoEhDePeriodo(string $code): bool
     {
         $cod = strtolower(trim($code));
+        // b1_media / b2_media = MT I/II no boletim composto (Colag/EM).
+        if (preg_match('/^b[1-4]_media$/', $cod) === 1) {
+            return true;
+        }
 
         return preg_match(
             '/^(mt|media_t|media_b|b|t|s)\d|^(bimestre|trimestre|semestre)\d?|_mu$|_pp$|_pu$/',

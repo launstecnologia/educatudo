@@ -1830,10 +1830,9 @@
 
     <?php
     $needsConsent = false;
-    // Em modo preview (professor vendo como aluno) não exibir nem exigir declaração de ciência
-    if (!empty($preview)) {
-        $needsConsent = false;
-    } elseif (!empty($user['id'])) {
+    // Preview ou acesso assistido (admin/master "entrar como"): não gravar aceite pelo aluno.
+    $acessoAssistido = !empty($preview) || !empty($_SESSION['impersonated_by_master']);
+    if (!empty($user['id'])) {
         $db = \App\Core\Database::getInstance();
         $docs = ['terms', 'privacy', 'retention'];
         $version = 'v1.0';
@@ -1857,7 +1856,18 @@
     }
     ?>
 
-    <?php if ($needsConsent): ?>
+    <?php if ($acessoAssistido && $needsConsent): ?>
+    <div id="consentOverlay" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-[9999]">
+        <div class="bg-white rounded-lg max-w-lg w-full p-6 shadow-lg">
+            <h3 class="text-lg font-semibold mb-3 text-gray-900">Acesso assistido</h3>
+            <p class="text-sm text-gray-700 mb-2">Você está acessando como coordenação. Só o próprio aluno pode aceitar os termos.</p>
+            <p class="text-sm text-gray-700">O 1º acesso deste aluno continua pendente — o aceite não é gravado neste modo.</p>
+            <div class="mt-5 flex items-center justify-end gap-2">
+                <a href="<?= URL ?>/logout?portal=aluno" class="px-3 py-2 bg-blue-600 text-white rounded-lg text-xs font-medium">Voltar ao admin</a>
+            </div>
+        </div>
+    </div>
+    <?php elseif (!$acessoAssistido && $needsConsent): ?>
     <div id="consentOverlay" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-[9999]">
         <div class="bg-white rounded-lg max-w-lg w-full p-6 shadow-lg">
             <h3 class="text-lg font-semibold mb-3 text-gray-900">Declaração de Ciência do Aluno</h3>
@@ -1872,23 +1882,32 @@
                 </ul>
                 <p>Declaro que li e estou ciente do conteúdo desses documentos, em sua versão vigente.</p>
             </div>
+            <p id="consentErro" class="hidden mt-3 text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2"></p>
             <label class="flex items-start gap-2 mt-4 text-xs text-gray-700">
                 <input type="checkbox" id="consentCheckbox" class="mt-1">
                 <span>Li e estou ciente dos Termos de Uso, da Política de Privacidade e da Política de Retenção de Dados.</span>
             </label>
-            <div class="mt-4 flex items-center justify-between text-xs text-gray-600">
+            <div class="mt-4 flex items-center justify-between gap-3 text-xs text-gray-600">
                 <div>
                     <a href="<?= URL ?>/termos-de-uso" class="hover:underline">Termos de Uso</a> •
                     <a href="<?= URL ?>/politica-privacidade" class="hover:underline">Política de Privacidade</a> •
                     <a href="<?= URL ?>/politica-retencao" class="hover:underline">Política de Retenção de Dados</a>
                 </div>
-                <button id="consentConfirm" class="px-3 py-2 bg-blue-600 text-white rounded-lg text-xs">Aceitar e continuar</button>
+                <div class="flex items-center gap-2">
+                    <a href="<?= URL ?>/logout?portal=aluno" class="px-3 py-2 border border-gray-300 rounded-lg text-xs text-gray-700 hover:bg-gray-50">Sair</a>
+                    <button type="button" id="consentConfirm" class="px-3 py-2 bg-blue-600 text-white rounded-lg text-xs">Aceitar e continuar</button>
+                </div>
             </div>
         </div>
     </div>
     <script <?= $csp_nonce_attr ?? \App\Core\CspPolitica::attrNonce() ?>>
         document.getElementById('consentConfirm')?.addEventListener('click', async function() {
             const checkbox = document.getElementById('consentCheckbox');
+            const erro = document.getElementById('consentErro');
+            if (erro) {
+                erro.textContent = '';
+                erro.classList.add('hidden');
+            }
             if (!checkbox || !checkbox.checked) {
                 return;
             }
@@ -1898,12 +1917,25 @@
             const response = await fetch('<?= URL ?>/consent/accept', { method: 'POST', body: formData });
             if (response.ok) {
                 window.location.reload();
+                return;
+            }
+            let msg = 'Não foi possível gravar o aceite.';
+            try {
+                const data = await response.json();
+                if (data && data.error) msg = String(data.error);
+            } catch (e) {}
+            if (response.status === 403) {
+                msg = 'No acesso assistido o aceite é feito pelo próprio aluno. Use Voltar ao admin.';
+            }
+            if (erro) {
+                erro.textContent = msg;
+                erro.classList.remove('hidden');
             }
         });
     </script>
     <?php endif; ?>
 
-    <?php if ($studentAccessibilityEnabled): ?>
+        <?php if ($studentAccessibilityEnabled): ?>
     <style>
         #ei-accessibility-toggle {
             background-color: #71c7bf;

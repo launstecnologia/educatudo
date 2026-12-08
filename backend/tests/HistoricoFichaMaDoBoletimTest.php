@@ -1,0 +1,104 @@
+<?php
+
+use App\Modulos\ModelosDocumentos\Services\DocumentoOficialService;
+use App\Modulos\ModelosDocumentos\Services\HistoricoEscolarService;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * Reproduz o caso Rafael 2020: quadro anual com b1_media/b2_media (MT I/II)
+ * e media_final gravado como o último MT — a nota anual tem que ser a MA.
+ */
+class HistoricoFichaMaDoBoletimTest extends TestCase
+{
+    /** @return array{0:HistoricoEscolarService,1:ReflectionMethod} */
+    private function historicoNotaAnual(): array
+    {
+        $svc = (new ReflectionClass(HistoricoEscolarService::class))->newInstanceWithoutConstructor();
+        $m = new ReflectionMethod(HistoricoEscolarService::class, 'notaAnualDaLinha');
+        $m->setAccessible(true);
+
+        return [$svc, $m];
+    }
+
+    /** @return array{0:DocumentoOficialService,1:ReflectionMethod,2:ReflectionMethod} */
+    private function fichaHelpers(): array
+    {
+        $svc = (new ReflectionClass(DocumentoOficialService::class))->newInstanceWithoutConstructor();
+        $periodos = new ReflectionMethod(DocumentoOficialService::class, 'periodosDeNotasJson');
+        $periodos->setAccessible(true);
+        $media = new ReflectionMethod(DocumentoOficialService::class, 'mediaAnualDeNotasJson');
+        $media->setAccessible(true);
+
+        return [$svc, $periodos, $media];
+    }
+
+    public function testHistoricoUsaMaNaoMt2QuandoMediaFinalRepeteUltimoPeriodo(): void
+    {
+        [$svc, $m] = $this->historicoNotaAnual();
+
+        // História: MT I 7,50 · MT II 6,50 · MA 7,00 — media_final errado = MT II
+        $historia = $m->invoke($svc, [
+            'b1_media' => 7.5,
+            'b2_media' => 6.5,
+            'media_final' => 6.5,
+        ], ['media_final'], [], true);
+        $this->assertEqualsWithDelta(7.0, (float) $historia, 0.01, 'História deve ser MA 7,0, não MT II 6,5');
+
+        // Sociologia: 5,0 / 5,5 / REC 7,5 → MA 5,25
+        $socio = $m->invoke($svc, [
+            'b1_media' => 5.0,
+            'b2_media' => 5.5,
+            'rec' => 7.5,
+            'media_final' => 5.5,
+        ], ['media_final'], [], true);
+        $this->assertEqualsWithDelta(5.25, (float) $socio, 0.01, 'Sociologia deve ser MA 5,25');
+
+        // Arte: 5,0 / 6,0 / REC 6,5 → MA 5,50
+        $arte = $m->invoke($svc, [
+            'b1_media' => 5.0,
+            'b2_media' => 6.0,
+            'rec' => 6.5,
+            'media_final' => 6.0,
+        ], ['media_final'], [], true);
+        $this->assertEqualsWithDelta(5.5, (float) $arte, 0.01, 'Arte deve ser MA 5,5');
+    }
+
+    public function testHistoricoPrefereChaveMaExplícita(): void
+    {
+        [$svc, $m] = $this->historicoNotaAnual();
+        $valor = $m->invoke($svc, [
+            'b1_media' => 7.5,
+            'b2_media' => 6.5,
+            'ma' => 7.0,
+            'media_final' => 6.5,
+        ], ['media_final', 'ma'], [], true);
+        $this->assertEqualsWithDelta(7.0, (float) $valor, 0.001);
+    }
+
+    public function testHistoricoNaoTravaMtDePeriodoIsoladoComoAnual(): void
+    {
+        [$svc, $m] = $this->historicoNotaAnual();
+        // Trimestre isolado: media_final = MT, sem chave MA
+        $valor = $m->invoke($svc, [
+            'media_final' => 6.5,
+            'media_bim' => 6.5,
+        ], ['media_final'], [], false);
+        $this->assertNull($valor, 'Período isolado não pode virar nota anual do histórico');
+    }
+
+    public function testFichaLeTrimestresDeBMediaEMediaAnual(): void
+    {
+        [$svc, $periodos, $media] = $this->fichaHelpers();
+        $notas = [
+            'b1_media' => 7.5,
+            'b2_media' => 6.5,
+            'media_final' => 6.5,
+        ];
+        $p = $periodos->invoke($svc, $notas);
+        $this->assertSame(7.5, $p[1] ?? null, '1º trimestre (= MT I) tem que sair de b1_media');
+        $this->assertSame(6.5, $p[2] ?? null, '2º trimestre (= MT II) tem que sair de b2_media');
+
+        $ma = $media->invoke($svc, $notas, 6.5);
+        $this->assertEqualsWithDelta(7.0, (float) $ma, 0.01, 'Média da ficha = MA, não media_final/MT II');
+    }
+}

@@ -1764,7 +1764,37 @@ $boletimWizardSteps = [
         return html;
     }
 
+    /** IDs marcados na peça que pertencem ao ano da identidade (descarta SM24 no boletim 2020). */
+    function blocosIdsDaPecaNoAno(opts) {
+        var ids = normalizarIdsJs(opts && opts.blocos_ids);
+        var ano = Number((estado && estado.ano_letivo) || 0);
+        if (!(ano > 0) || !ids.length) return ids;
+        var byId = {};
+        (catalogo.eventos_prova || []).forEach(function (ev) {
+            byId[Number(ev.id)] = ev;
+        });
+        return ids.filter(function (id) {
+            var ev = byId[id];
+            if (!ev) return false;
+            var ea = Number(ev.ano_letivo || 0);
+            return ea <= 0 || ea === ano;
+        });
+    }
+
+    function sanitizarBlocosIdsForaDoAno() {
+        if (!estado || !estado.pecas_opcoes) return;
+        Object.keys(estado.pecas_opcoes).forEach(function (key) {
+            var opts = estado.pecas_opcoes[key];
+            if (!opts || Number(opts.blocos_ids_manual || 0) !== 1) return;
+            var limpos = blocosIdsDaPecaNoAno(opts);
+            if (limpos.length !== normalizarIdsJs(opts.blocos_ids).length) {
+                opts.blocos_ids = limpos;
+            }
+        });
+    }
+
     function htmlEscopoPecasSelecionadas() {
+        sanitizarBlocosIdsForaDoAno();
         var pecas = estado.pecas || [];
         if (!pecas.length) return '';
         var html = '<div class="rounded-lg border border-indigo-100 bg-indigo-50/60 p-3 text-xs text-slate-700">';
@@ -1785,8 +1815,18 @@ $boletimWizardSteps = [
                 return;
             }
             var eventos = eventosSelecionaveisPeca(key, opts);
-            var total = Number(opts.blocos_ids_manual || 0) === 1 ? normalizarIdsJs(opts.blocos_ids).length : eventos.length;
-            html += '<p><strong>' + esc(pecaLabel(key)) + ':</strong> ' + esc(btxt) + ' · ' + total + ' evento(s)' + (Number(opts.blocos_ids_manual || 0) === 1 ? ' marcado(s)' : ' encontrado(s)') + '.</p>';
+            var idsAno = Number(opts.blocos_ids_manual || 0) === 1 ? blocosIdsDaPecaNoAno(opts) : [];
+            var total = Number(opts.blocos_ids_manual || 0) === 1 ? idsAno.length : eventos.length;
+            var nomes = '';
+            if (idsAno.length) {
+                var byId = {};
+                (catalogo.eventos_prova || []).forEach(function (ev) { byId[Number(ev.id)] = ev; });
+                nomes = idsAno.map(function (id) {
+                    var ev = byId[id];
+                    return ev ? labelEventoProva(ev) : ('#' + id);
+                }).filter(Boolean).join('; ');
+            }
+            html += '<p><strong>' + esc(pecaLabel(key)) + ':</strong> ' + esc(btxt) + ' · ' + total + ' evento(s)' + (Number(opts.blocos_ids_manual || 0) === 1 ? ' marcado(s)' : ' encontrado(s)') + (nomes ? (': ' + esc(nomes)) : '') + '.</p>';
         });
         html += '</div></div>';
         return html;
@@ -2347,6 +2387,7 @@ $boletimWizardSteps = [
 
     function garantirEstado() {
         if (!estado) estado = estadoVazio();
+        sanitizarBlocosIdsForaDoAno();
         if (!estado.grupo_linha) estado.grupo_linha = grupoLinhaPadrao();
         if (!estado.grupo_linha.aplicar_em) estado.grupo_linha.aplicar_em = 'boletim';
         if (estado.grupo_linha.agrupamento_id === undefined || estado.grupo_linha.agrupamento_id === null) {
