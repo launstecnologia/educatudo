@@ -155,7 +155,7 @@ class PresencaGuiaPdfService
       </td>
       <td>
         <p class="rotulo">Código do aluno</p>
-        <p class="valor">RA</p>
+        <p class="valor">Matrícula escolar</p>
       </td>
       <td class="ultima">
         <p class="rotulo">Credencial</p>
@@ -167,7 +167,7 @@ class PresencaGuiaPdfService
   <h2>1. Como funciona</h2>
   <p>A catraca não espera resposta na hora da passagem. O evento entra numa fila local e segue quando a internet volta. A licença é habilitada pela Infokings, por escola, depois dos endereços e do token.</p>
   <table class="passo">
-    <tr><td class="n">1</td><td>A escola cria a integração no EducaTudo, provedor InfoKings. O código do aluno é o RA.</td></tr>
+    <tr><td class="n">1</td><td>A escola cria a integração no EducaTudo, provedor InfoKings. O código do aluno é a matrícula escolar.</td></tr>
     <tr><td class="n">2</td><td>O token vai para a Infokings por um canal seguro, separado deste PDF. Ele aparece uma vez na tela. Gerar de novo invalida o anterior.</td></tr>
     <tr><td class="n">3</td><td>O IKAcesso busca alunos, turmas e responsáveis e grava no banco dele.</td></tr>
     <tr><td class="n">4</td><td>Cada entrada ou saída é enviada em lote. O EducaTudo grava a passagem e atualiza a chamada do dia.</td></tr>
@@ -196,7 +196,7 @@ X-API-Key: &lt;token&gt;</pre>
     <tr><td>Responsáveis</td><td><span class="metodo">GET</span></td><td>{$responsaveis}</td></tr>
   </table>
   <p>Até 500 passagens por POST. Cadastro paginado: <code>por_pagina</code> padrão 100, máximo 200. <code>alterados_desde</code> é opcional, em ISO-8601, e traz só o que mudou.</p>
-  <div class="nota">O campo <code>codigo</code> e o <code>codigo_aluno</code> das passagens são o RA. A lista traz só aluno ativo, e o total é a quantidade dessa lista. Quem saiu da escola não aparece. Não enviamos CPF, foto, endereço nem senha. Funcionário da catraca não entra nesta API.</div>
+  <div class="nota">O campo <code>codigo</code> e o <code>codigo_aluno</code> das passagens são a matrícula escolar. A lista traz só aluno ativo com matrícula cadastrada, e o total é a quantidade dessa lista. Quem saiu da escola ou não tem matrícula não aparece. Não enviamos CPF, foto, endereço nem senha. Funcionário da catraca não entra nesta API.</div>
 
   <h2>4. Passagens</h2>
   <p>Corpo em lista JSON. Um objeto único também é aceito.</p>
@@ -213,7 +213,7 @@ X-API-Key: &lt;token&gt;</pre>
   <table class="dados">
     <tr><th style="width:22%">Campo</th><th style="width:16%">Obrigatório</th><th>Uso</th></tr>
     <tr><td><code>id_evento</code></td><td>sim</td><td>Idempotência. O mesmo valor não grava a passagem duas vezes.</td></tr>
-    <tr><td><code>codigo_aluno</code></td><td>sim</td><td>RA. Zeros à esquerda casam se houver um único aluno com aquele número.</td></tr>
+    <tr><td><code>codigo_aluno</code></td><td>sim</td><td>Matrícula escolar. Zeros à esquerda casam se houver um único aluno com aquele número.</td></tr>
     <tr><td><code>operacao</code></td><td>sim</td><td>ENTRADA ou SAIDA. Também E, S, EM e SM.</td></tr>
     <tr><td><code>data_hora</code></td><td>sim</td><td>ISO-8601 com fuso. Vale a hora da catraca, mesmo se o POST atrasar.</td></tr>
     <tr><td><code>local</code>, <code>forma</code></td><td>não</td><td>Nome da portaria e cartao, facial ou manual.</td></tr>
@@ -291,16 +291,16 @@ X-API-Key: &lt;token&gt;</pre>
   <p>A entrada e a saída do dia são cruzadas com a grade de aulas. O resultado em cada aula pode ser presente, atraso, saída antecipada ou falta. Falta justificada e chamada marcada à mão pelo professor não são sobrescritas. Quem não tem nenhuma entrada até o corte depois da primeira aula fica com falta nas aulas daquele dia.</p>
 
   <h2>7. Roteiro de homologação</h2>
-  <p>No Postman, o request Passagem envia uma pessoa por vez. Preencha <code>codigo_aluno</code> com o RA de quem passou. O token da integração InfoKings HML já vai na collection. Exemplos de RA para a escola de teste:</p>
+  <p>No Postman, o request Passagem envia uma pessoa por vez. Preencha <code>codigo_aluno</code> com a matrícula escolar de quem passou. O token da integração InfoKings HML já vai na collection. Exemplos de matrícula para a escola de teste:</p>
   <table class="dados">
-    <tr><th style="width:16%">RA</th><th style="width:28%">Pessoa</th><th>Teste</th></tr>
+    <tr><th style="width:16%">Matrícula</th><th style="width:28%">Pessoa</th><th>Teste</th></tr>
     <tr><td class="num">20260001</td><td>Ana Souza Teste</td><td>Entrada 03/12/2026 07:05 e saída 12:10. id_evento ik-hml-ana-entrada e ik-hml-ana-saida.</td></tr>
     <tr><td class="num">20260002</td><td>Bruno Lima Teste</td><td>Entrada 07:18. id_evento ik-hml-bruno-entrada.</td></tr>
     <tr><td class="num">20260003</td><td>Carla Dias Teste</td><td>Entrada com data de 02/12/2026 13:02. id_evento ik-hml-carla-atrasada.</td></tr>
     <tr><td class="num">99900099</td><td>não cadastrar</td><td>id_evento ik-hml-inexistente. Resposta aluno_nao_encontrado.</td></tr>
   </table>
   <p>Reenviar <code>ik-hml-ana-entrada</code> deve voltar <code>duplicado</code>. Um lote sem <code>id_evento</code> e com operação LIBERADO deve voltar 400.</p>
-  <p>Cadastre os três primeiros RAs na escola de teste se a chamada do dia precisar mudar. O 99900099 fica sem cadastro.</p>
+  <p>Cadastre as três primeiras matrículas na escola de teste se a chamada do dia precisar mudar. O 99900099 fica sem cadastro.</p>
 
   <h2>8. Outro fornecedor</h2>
   <p>O mesmo token serve em <code>{$generico}</code>, sem o sufixo /infokings. O corpo pode usar <code>id_externo</code> ou <code>id_evento</code>, e <code>tipo</code> (entrada/saida) ou <code>operacao</code>.</p>

@@ -125,7 +125,7 @@ include __DIR__ . '/../../../../Views/admin/_partials/page_header_list.php'; ?>
                 </div>
             </div>
             <p class="mt-1">Um token por integração, no header <code>Authorization: Bearer</code> ou <code>X-API-Key</code>. O valor só aparece ao criar a integração ou em <strong>Gerar novo token</strong>. O token anterior deixa de valer. No Postman, importe a collection e o environment e cole o token na variável <code>token</code>. O guia em PDF traz o contrato com os endereços desta escola e pode ser enviado à InfoKings. O token não entra no arquivo.</p>
-            <p class="mt-1">A collection HML e o environment HML já saem com o token da integração <strong>InfoKings HML</strong>. A primeira baixa cria essa integração nesta escola. Importe os dois, selecione o environment e, no request <strong>Passagem</strong>, preencha a variável <code>codigo_aluno</code> com o RA de quem passou. Cada envio é uma pessoa só. Baixar de novo em outro login gera um token novo e o arquivo anterior deixa de autenticar.</p>
+            <p class="mt-1">A collection HML e o environment HML já saem com o token da integração <strong>InfoKings HML</strong>. A primeira baixa cria essa integração nesta escola. Importe os dois, selecione o environment e, no request <strong>Passagem</strong>, preencha a variável <code>codigo_aluno</code> com a matrícula escolar de quem passou. Cada envio é uma pessoa só. Baixar de novo em outro login gera um token novo e o arquivo anterior deixa de autenticar.</p>
             <?php if ($tokenGerado !== ''): ?>
                 <div class="mt-3 rounded-lg border border-amber-200 bg-amber-50 text-amber-950 p-3 space-y-2">
                     <p class="font-semibold">Token<?= $nomeGerado !== '' ? ' de ' . htmlspecialchars($nomeGerado, ENT_QUOTES, 'UTF-8') : '' ?><?= $provedorGerado !== '' ? ' · ' . htmlspecialchars($rotulosProvedor[$provedorGerado] ?? $provedorGerado, ENT_QUOTES, 'UTF-8') : '' ?> — copie agora</p>
@@ -197,7 +197,7 @@ include __DIR__ . '/../../../../Views/admin/_partials/page_header_list.php'; ?>
         </div>
 
         <ul class="list-disc pl-5 space-y-1">
-            <li><code>codigo_aluno</code> é o identificador da integração (padrão: RA). A lista traz só aluno ativo, e o total é a quantidade dessa lista.</li>
+            <li><code>codigo_aluno</code> é a matrícula escolar (campo código do aluno). No InfoKings esse é o padrão. A lista traz só aluno ativo com matrícula cadastrada, e o total é a quantidade dessa lista.</li>
             <li>O mesmo <code>id_evento</code> não grava a passagem de novo. Resposta 200: aceito, duplicado ou aluno não encontrado (fica gravado). 400: dado inválido ou lote acima de 500. 401: token errado. 500: a catraca pode reenviar.</li>
             <li>A falta de quem não passou na catraca depende do cron <code>presenca_corte.php</code> (a cada 15 min, no horário escolar) e do corte configurado acima. Entrada depois do corte recalcula o dia.</li>
         </ul>
@@ -229,8 +229,8 @@ include __DIR__ . '/../../../../Views/admin/_partials/page_header_list.php'; ?>
         <div>
             <label class="block text-sm font-medium text-gray-700 mb-2">Identificador padrão</label>
             <select name="mapeamento_identificador" class="w-full px-4 py-2 border border-gray-300 rounded-lg bg-white">
+                <option value="codigo_aluno" selected>Código do aluno (matrícula)</option>
                 <option value="ra">RA</option>
-                <option value="codigo_aluno">Código do aluno</option>
                 <option value="cartao">Crachá (tabela de identificadores)</option>
                 <option value="aluno_id">ID interno do aluno</option>
             </select>

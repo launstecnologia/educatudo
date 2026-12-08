@@ -4,7 +4,7 @@ namespace App\Modulos\Presenca\Services;
 
 /**
  * Cadastro que a catraca puxa (alunos, turmas, responsáveis).
- * O código estável é o da integração (RA por padrão). Sem CPF, foto ou endereço.
+ * O código estável é o da integração (matrícula/codigo_aluno no InfoKings). Sem CPF, foto ou endereço.
  */
 class PresencaCadastroCatracaService
 {
@@ -77,7 +77,7 @@ class PresencaCadastroCatracaService
             if ($nascValor !== '' && $nascValor !== '0000-00-00') {
                 $item['nascimento'] = substr($nascValor, 0, 10);
             }
-            $cartaoValor = trim((string) ($row['cartao'] ?? ''));
+            $cartaoValor = preg_replace('/\D+/', '', (string) ($row['cartao'] ?? '')) ?? '';
             if ($cartaoValor !== '') {
                 $item['cartao'] = $cartaoValor;
             }
@@ -293,16 +293,11 @@ class PresencaCadastroCatracaService
             return (string) (int) ($row['id'] ?? 0);
         }
         if ($mapa === 'codigo_aluno') {
-            $codigo = trim((string) ($row['codigo_aluno'] ?? ''));
-            if ($codigo !== '') {
-                return $codigo;
-            }
+            return trim((string) ($row['codigo_aluno'] ?? ''));
         }
         if ($mapa === 'cartao') {
-            $cartao = trim((string) ($row['cartao'] ?? ''));
-            if ($cartao !== '') {
-                return $cartao;
-            }
+            $cartao = preg_replace('/\D+/', '', (string) ($row['cartao'] ?? '')) ?? '';
+            return $cartao;
         }
         return trim((string) ($row['ra'] ?? ''));
     }
@@ -332,10 +327,10 @@ class PresencaCadastroCatracaService
             return ' AND a.id > 0';
         }
         if ($mapa === 'codigo_aluno' && isset($cols['codigo_aluno'])) {
-            return " AND (TRIM(COALESCE(a.codigo_aluno, '')) <> '' OR {$ra})";
+            return " AND TRIM(COALESCE(a.codigo_aluno, '')) <> ''";
         }
         if ($mapa === 'cartao' && $temCartao) {
-            return " AND (EXISTS (SELECT 1 FROM presenca_identificadores pi WHERE pi.aluno_id = a.id AND pi.tipo = 'cartao' AND TRIM(pi.valor) <> '') OR {$ra})";
+            return " AND EXISTS (SELECT 1 FROM presenca_identificadores pi WHERE pi.aluno_id = a.id AND pi.tipo = 'cartao' AND TRIM(pi.valor) <> '')";
         }
         return isset($cols['ra']) ? " AND {$ra}" : '';
     }

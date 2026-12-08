@@ -426,6 +426,7 @@ class PresencaAdminController extends \App\Controllers\Admin\AdminBaseController
             if ((int) ($existente['ativo'] ?? 0) !== 1) {
                 $this->integracoes->setAtivo($sessaoId, true);
             }
+            $this->integracoes->setMapeamento($sessaoId, 'codigo_aluno');
             return $sessao;
         }
         if ($existente) {
@@ -436,8 +437,12 @@ class PresencaAdminController extends \App\Controllers\Admin\AdminBaseController
                 'nome' => \App\Modulos\Presenca\Models\PresencaIntegracao::NOME_HML,
                 'provedor' => 'infokings',
                 'modo' => 'webhook',
-                'mapeamento_identificador' => 'ra',
+                'mapeamento_identificador' => 'codigo_aluno',
             ]);
+        }
+        $hmlId = (int) ($existente['id'] ?? $gerada['id'] ?? 0);
+        if ($hmlId > 0) {
+            $this->integracoes->setMapeamento($hmlId, 'codigo_aluno');
         }
         $_SESSION['presenca_hml_token'] = $gerada['token'];
         $_SESSION['presenca_hml_id'] = (int) $gerada['id'];

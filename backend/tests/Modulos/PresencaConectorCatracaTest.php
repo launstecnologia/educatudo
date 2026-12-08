@@ -81,11 +81,126 @@ class PresencaConectorCatracaTest extends TestCase
         $servico->interpretarData('ontem');
     }
 
+    public function testListaCodigoAlunoUsaMatriculaSemFallbackRa(): void
+    {
+        $servico = new PresencaCadastroCatracaService($this->bancoListaAlunos());
+        $lista = $servico->alunos(
+            ['mapeamento_identificador' => 'codigo_aluno'],
+            1,
+            100,
+            null
+        );
+
+        $this->assertSame(1, $lista['total']);
+        $this->assertCount(1, $lista['alunos']);
+        $this->assertSame('20260001', $lista['alunos'][0]['codigo']);
+        $this->assertSame('Com matricula', $lista['alunos'][0]['nome']);
+        $this->assertSame('ativo', $lista['alunos'][0]['situacao']);
+        $this->assertSame('23316', $lista['alunos'][0]['cartao']);
+        $this->assertStringNotContainsString('c001', json_encode($lista['alunos'], JSON_UNESCAPED_UNICODE));
+    }
+
+    public function testFiltroCodigoAlunoExigeMatriculaSemOuRa(): void
+    {
+        $servico = new PresencaCadastroCatracaService($this->bancoVazio());
+        $ref = new ReflectionClass($servico);
+        $metodo = $ref->getMethod('filtroCodigoPreenchido');
+        $sql = (string) $metodo->invoke(
+            $servico,
+            'codigo_aluno',
+            ['codigo_aluno' => true, 'ra' => true],
+            true
+        );
+        $this->assertStringContainsString("a.codigo_aluno", $sql);
+        $this->assertStringNotContainsString(' OR ', $sql);
+    }
+
     private function bancoVazio(): \App\Core\Database
     {
         return new class extends \App\Core\Database {
             public function __construct()
             {
+            }
+        };
+    }
+
+    private function bancoListaAlunos(): \App\Core\Database
+    {
+        return new class extends \App\Core\Database {
+            public function __construct()
+            {
+            }
+
+            public function tableExists($table = null): bool
+            {
+                return $table === 'presenca_identificadores';
+            }
+
+            public function fetch($sql = null, $params = [])
+            {
+                if (is_string($sql) && str_contains($sql, 'COUNT(*)')) {
+                    return ['n' => 1];
+                }
+                return null;
+            }
+
+            public function fetchAll($sql = null, $params = [])
+            {
+                if (isset($params['t'])) {
+                    $mapa = [
+                        'alunos' => [
+                            ['COLUMN_NAME' => 'id'],
+                            ['COLUMN_NAME' => 'nome'],
+                            ['COLUMN_NAME' => 'ra'],
+                            ['COLUMN_NAME' => 'codigo_aluno'],
+                            ['COLUMN_NAME' => 'ativo'],
+                            ['COLUMN_NAME' => 'status'],
+                            ['COLUMN_NAME' => 'data_nasc'],
+                            ['COLUMN_NAME' => 'turma_id'],
+                        ],
+                        'turmas' => [
+                            ['COLUMN_NAME' => 'id'],
+                            ['COLUMN_NAME' => 'nome'],
+                            ['COLUMN_NAME' => 'turno'],
+                            ['COLUMN_NAME' => 'ano_letivo'],
+                            ['COLUMN_NAME' => 'ativo'],
+                        ],
+                    ];
+                    return $mapa[$params['t']] ?? [];
+                }
+                if (is_string($sql) && str_contains($sql, 'FROM alunos a')) {
+                    return [
+                        [
+                            'id' => 1,
+                            'nome' => 'Sem matricula',
+                            'ra' => 'c001',
+                            'codigo_aluno' => '',
+                            'ativo' => 1,
+                            'status' => 'ACTIVE',
+                            'data_nasc' => null,
+                            'turma_id' => null,
+                            'turma_nome' => null,
+                            'turma_turno' => null,
+                            'ano_letivo' => null,
+                            'cartao' => null,
+                        ],
+                        [
+                            'id' => 2,
+                            'nome' => 'Com matricula',
+                            'ra' => 'c002',
+                            'codigo_aluno' => '20260001',
+                            'ativo' => 1,
+                            'status' => 'ACTIVE',
+                            'data_nasc' => '2015-01-01',
+                            'turma_id' => 15,
+                            'turma_nome' => '5º ano A',
+                            'turma_turno' => 'manha',
+                            'ano_letivo' => '2026',
+                            'cartao' => '23.316',
+                        ],
+                    ];
+                }
+                return [];
             }
         };
     }

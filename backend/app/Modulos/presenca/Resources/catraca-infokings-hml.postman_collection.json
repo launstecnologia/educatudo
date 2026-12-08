@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "EducaTudo — Catraca InfoKings (HML)",
-    "description": "Um envio por vez. Preencha a variável codigo_aluno com o RA de quem passou na catraca e clique em Send. id_evento e data_hora mudam sozinhos. operacao fica ENTRADA; troque para SAIDA no corpo se for saída.\n\nAuth: Authorization Bearer {{token}}.",
+    "description": "Um envio por vez. Preencha a variável codigo_aluno com a matrícula escolar de quem passou na catraca e clique em Send. id_evento e data_hora mudam sozinhos. operacao fica ENTRADA; troque para SAIDA no corpo se for saída.\n\nAuth: Authorization Bearer {{token}}.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -83,7 +83,7 @@
     },
     {
       "name": "2. Passagem",
-      "description": "Uma pessoa por envio. O RA fica na variável codigo_aluno.",
+      "description": "Uma pessoa por envio. A matrícula escolar fica na variável codigo_aluno.",
       "item": [
         {
           "name": "Passagem",
@@ -99,7 +99,7 @@
               "raw": "[\n  {\n    \"id_evento\": \"hml-{{$guid}}\",\n    \"codigo_aluno\": \"{{codigo_aluno}}\",\n    \"operacao\": \"ENTRADA\",\n    \"data_hora\": \"{{$isoTimestamp}}\"\n  }\n]\n",
               "options": { "raw": { "language": "json" } }
             },
-            "description": "Preencha codigo_aluno com o RA de quem passou. Cada Send gera outro id_evento. Para saída, troque ENTRADA por SAIDA."
+            "description": "Preencha codigo_aluno com a matrícula escolar de quem passou. Cada Send gera outro id_evento. Para saída, troque ENTRADA por SAIDA."
           }
         }
       ]

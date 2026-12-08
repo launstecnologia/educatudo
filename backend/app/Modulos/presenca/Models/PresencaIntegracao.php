@@ -89,9 +89,9 @@ class PresencaIntegracao
         if (!in_array($modo, self::MODOS, true)) {
             $modo = 'webhook';
         }
-        $mapa = (string) ($dados['mapeamento_identificador'] ?? 'ra');
+        $mapa = (string) ($dados['mapeamento_identificador'] ?? '');
         if (!in_array($mapa, self::MAPEAMENTOS, true)) {
-            $mapa = 'ra';
+            $mapa = $provedor === 'infokings' ? 'codigo_aluno' : 'ra';
         }
         $token = bin2hex(random_bytes(32));
         $id = (int) $this->db->insert(
@@ -141,6 +141,17 @@ class PresencaIntegracao
         $this->db->update(
             'UPDATE presenca_integracoes SET ativo = :ativo WHERE id = :id',
             ['ativo' => $ativo ? 1 : 0, 'id' => $id]
+        );
+    }
+
+    public function setMapeamento(int $id, string $mapeamento): void
+    {
+        if ($id <= 0 || !in_array($mapeamento, self::MAPEAMENTOS, true) || !$this->tabelasProntas()) {
+            return;
+        }
+        $this->db->update(
+            'UPDATE presenca_integracoes SET mapeamento_identificador = :mapa WHERE id = :id',
+            ['mapa' => $mapeamento, 'id' => $id]
         );
     }
 
