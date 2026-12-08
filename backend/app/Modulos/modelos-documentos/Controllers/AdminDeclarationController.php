@@ -196,9 +196,10 @@ class AdminDeclarationController extends AdminBaseController
     /** Template PHP legado (quando não há modelo HTML ativo). */
     private function renderTemplatePhp(string $tipo, array $viewData): string
     {
-        $templateFile = __DIR__ . '/../../Views/admin/declarations/templates/' . $tipo . '.php';
+        // Views fica em modelos-documentos/Views (irmã de Controllers), não em Modulos/Views.
+        $templateFile = __DIR__ . '/../Views/admin/declarations/templates/' . $tipo . '.php';
         if (!is_file($templateFile)) {
-            $templateFile = __DIR__ . '/../../Views/admin/declarations/templates/matricula.php';
+            $templateFile = __DIR__ . '/../Views/admin/declarations/templates/matricula.php';
         }
         ob_start();
         extract($viewData, EXTR_SKIP);
