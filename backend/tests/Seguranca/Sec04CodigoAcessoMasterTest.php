@@ -18,6 +18,15 @@ final class Sec04CodigoAcessoMasterTest extends TestCase
         $this->assertSame(60, CodigoAcessoMasterService::REENVIO_SEGUNDOS);
     }
 
+    public function testCodigoDeAcessoSoExisteForaDoAmbienteLocal(): void
+    {
+        $this->assertFalse(CodigoAcessoMasterService::exigeCodigoNoAmbiente('development'));
+        $this->assertFalse(CodigoAcessoMasterService::exigeCodigoNoAmbiente('local'));
+        $this->assertFalse(CodigoAcessoMasterService::exigeCodigoNoAmbiente('dev'));
+        $this->assertTrue(CodigoAcessoMasterService::exigeCodigoNoAmbiente('production'));
+        $this->assertTrue(CodigoAcessoMasterService::exigeCodigoNoAmbiente(''));
+    }
+
     public function testMascaraEmail(): void
     {
         $ref = new ReflectionClass(CodigoAcessoMasterService::class);
