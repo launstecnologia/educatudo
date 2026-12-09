@@ -148,7 +148,7 @@ final class VigiaInfraestrutura
             $partes[] = $c['alerta'] . ' em alerta';
         }
         if (!empty($c['critico'])) {
-            $partes[] = $c['critico'] . ' críticas';
+            $partes[] = $c['critico'] . ' críticos';
         }
         $linhas = [implode(' · ', $partes)];
         if (isset($snap['nos']['backup_banco']['resumo'])) {
