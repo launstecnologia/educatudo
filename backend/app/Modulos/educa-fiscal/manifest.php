@@ -1,7 +1,7 @@
 <?php
 /**
  * Educa Fiscal — documentos fiscais via Focus NFe.
- * Sem card próprio no Master — entra no toggle único "Financeiro".
+ * Sem card próprio no Master. Liga e desliga junto com o Financeiro.
  */
 return [
     'chave' => 'educa-fiscal',

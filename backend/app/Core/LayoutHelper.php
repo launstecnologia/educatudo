@@ -1143,21 +1143,9 @@ class LayoutHelper
      */
     public static function getModuleStatus($module)
     {
-        $module = (string) $module;
-        if (\App\Core\ModuloCatalogo::forcarLigado($module)) {
-            return '1';
-        }
         $config = self::getConfig();
-        $key = 'module_' . $module;
-        if (!array_key_exists($key, $config)) {
-            if (!class_exists('ModuloRegistry', false)) {
-            }
-            $value = ModuloRegistry::featureDefault((string) $module);
-        } else {
-            $value = $config[$key];
-        }
-        $v = (string) $value;
-        return ($v === '2' || $v === '0') ? $v : '1';
+
+        return \App\Core\ModuloCatalogo::statusEfetivo((string) $module, is_array($config) ? $config : []);
     }
 
     /**

@@ -168,6 +168,10 @@ class ModuloCatalogo
             }
             foreach ($mod['feature_keys'] as $backendKey) {
                 $config['module_' . $backendKey] = $value;
+                $espelho = self::featureEspelhada((string) $backendKey);
+                if ($espelho !== null) {
+                    $config['module_' . $espelho] = $value;
+                }
             }
         }
         return $config;
@@ -300,6 +304,40 @@ class ModuloCatalogo
         ];
 
         return isset($chaves[$chave]);
+    }
+
+    /**
+     * O Educa Fiscal não tem card. Ele fica no mesmo estado do Financeiro.
+     */
+    public static function featureEspelhada(string $featureKey): ?string
+    {
+        return $featureKey === 'financeiro' ? 'educa_fiscal' : null;
+    }
+
+    /**
+     * Status visto pela escola: 1 ligado, 0 desligado, 2 oculto.
+     * Quem é espelho lê o módulo de origem, não a própria chave.
+     *
+     * @param array<string, mixed> $config
+     */
+    public static function statusEfetivo(string $featureKey, array $config): string
+    {
+        $featureKey = trim($featureKey);
+        if ($featureKey === 'educa_fiscal') {
+            return self::statusEfetivo('financeiro', $config);
+        }
+        if (self::forcarLigado($featureKey)) {
+            return '1';
+        }
+        $key = 'module_' . $featureKey;
+        if (!array_key_exists($key, $config)) {
+            $value = ModuloRegistry::featureDefault($featureKey);
+        } else {
+            $value = $config[$key];
+        }
+        $valor = (string) $value;
+
+        return ($valor === '0' || $valor === '2') ? $valor : '1';
     }
 
     /**
