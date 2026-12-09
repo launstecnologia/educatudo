@@ -57,4 +57,51 @@ final class CnabDigito
         }
         return $resto;
     }
+    /** CPF com dígitos verificadores corretos (rejeita sequências repetidas como 111.111.111-11). */
+    public static function cpfValido(string $cpf): bool
+    {
+        $c = preg_replace('/\D+/', '', $cpf) ?? '';
+        if (strlen($c) !== 11 || preg_match('/^(\d)\1{10}$/', $c)) {
+            return false;
+        }
+        for ($t = 9; $t < 11; $t++) {
+            $soma = 0;
+            for ($i = 0; $i < $t; $i++) {
+                $soma += ((int) $c[$i]) * (($t + 1) - $i);
+            }
+            if (((10 * $soma) % 11) % 10 !== (int) $c[$t]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** CNPJ com dígitos verificadores corretos (rejeita sequências repetidas). */
+    public static function cnpjValido(string $cnpj): bool
+    {
+        $c = preg_replace('/\D+/', '', $cnpj) ?? '';
+        if (strlen($c) !== 14 || preg_match('/^(\d)\1{13}$/', $c)) {
+            return false;
+        }
+        foreach ([12, 13] as $t) {
+            $soma = 0;
+            $peso = $t - 7;
+            for ($i = 0; $i < $t; $i++) {
+                $soma += ((int) $c[$i]) * $peso;
+                $peso = $peso === 2 ? 9 : $peso - 1;
+            }
+            $dv = $soma % 11 < 2 ? 0 : 11 - ($soma % 11);
+            if ($dv !== (int) $c[$t]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** CPF (11 dígitos) ou CNPJ (14 dígitos) válido. */
+    public static function documentoValido(string $documento): bool
+    {
+        $d = preg_replace('/\D+/', '', $documento) ?? '';
+        return strlen($d) === 11 ? self::cpfValido($d) : (strlen($d) === 14 && self::cnpjValido($d));
+    }
 }

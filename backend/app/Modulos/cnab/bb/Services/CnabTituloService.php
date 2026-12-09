@@ -8,6 +8,7 @@ use App\Modulos\Cnab\Bb\Models\CnabCarteira;
 use App\Modulos\Cnab\Bb\Models\CnabSequencia;
 use App\Modulos\Cnab\Bb\Util\CnabBoletoCodigo;
 use App\Modulos\Cnab\Bb\Util\CnabCampo;
+use App\Modulos\Cnab\Bb\Util\CnabDigito;
 use App\Modulos\Financeiro\Models\FinanceConfig;
 
 class CnabTituloService
@@ -173,8 +174,12 @@ class CnabTituloService
 
         $doc = preg_replace('/\D+/', '', (string) ($p['responsavel_cpf'] ?? '')) ?? '';
         $nome = trim((string) ($p['responsavel_nome'] ?? ''));
-        if ($doc === '' || strlen($doc) < 11) {
-            throw new \InvalidArgumentException('CPF/CNPJ do pagador inválido.');
+        // O BB recusa CPF/CNPJ com dígito errado: barra aqui, antes de gastar um nosso número.
+        if (!CnabDigito::documentoValido($doc)) {
+            throw new \InvalidArgumentException(
+                $doc === '' ? 'CPF/CNPJ do responsável financeiro não informado no contrato.'
+                    : 'CPF/CNPJ do responsável financeiro inválido no contrato (' . $doc . '): confira os dígitos.'
+            );
         }
         if ($nome === '') {
             throw new \InvalidArgumentException('Nome do pagador ausente.');

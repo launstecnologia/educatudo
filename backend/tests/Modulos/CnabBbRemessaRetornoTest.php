@@ -7,6 +7,7 @@ use App\Modulos\Cnab\Bb\Layout\ParserCnab240Bb;
 use App\Modulos\Cnab\Bb\Services\CnabTituloService;
 use App\Modulos\Cnab\Bb\Util\CnabBoletoCodigo;
 use App\Modulos\Cnab\Bb\Util\CnabCampo;
+use App\Modulos\Cnab\Bb\Util\CnabDigito;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -282,5 +283,37 @@ final class CnabBbRemessaRetornoTest extends TestCase
         $this->assertSame('0.00', $semNada['valor_multa']);
         $this->assertNull($semNada['data_multa']);
         $this->assertNull($semNada['data_juros']);
+    }
+
+    public function testValidacaoDeCpfECnpj(): void
+    {
+        $this->assertTrue(CnabDigito::cpfValido('123.456.789-09'));
+        $this->assertTrue(CnabDigito::cpfValido('11144477735'));
+        $this->assertFalse(CnabDigito::cpfValido('042.000.000-83'), 'CPF do tenant educa: 1º DV deveria ser 3');
+        $this->assertTrue(CnabDigito::cpfValido('04200000032'));
+        $this->assertFalse(CnabDigito::cpfValido('111.111.111-11'), 'Sequência repetida');
+        $this->assertFalse(CnabDigito::cpfValido('1234567890'));
+        $this->assertTrue(CnabDigito::cnpjValido('11.222.333/0001-81'));
+        $this->assertTrue(CnabDigito::cnpjValido('12.345.678/0001-95'));
+        $this->assertFalse(CnabDigito::cnpjValido('12.345.678/0001-99'));
+        $this->assertFalse(CnabDigito::cnpjValido('00000000000000'));
+        $this->assertTrue(CnabDigito::documentoValido('11222333000181'));
+        $this->assertFalse(CnabDigito::documentoValido('123'));
+        $this->assertFalse(CnabDigito::documentoValido(''));
+    }
+
+    public function testRemessaRecusaPagadorComCpfInvalido(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('CPF/CNPJ do pagador inválido');
+        (new GeradorCnab240Bb())->gerar(self::CARTEIRA, [$this->titulo(['pagador_documento' => '04200000083'])], 1);
+    }
+
+    public function testPagadorCnpjVaiComTipo2(): void
+    {
+        $t = $this->titulo(['pagador_documento' => '11222333000181', 'pagador_tipo_doc' => 2]);
+        $l = $this->linhas((new GeradorCnab240Bb())->gerar(self::CARTEIRA, [$t], 1)['conteudo']);
+        $this->assertSame('2', $l[3][17]);
+        $this->assertSame('011222333000181', substr($l[3], 18, 15));
     }
 }

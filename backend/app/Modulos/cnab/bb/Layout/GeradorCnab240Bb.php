@@ -4,6 +4,7 @@ namespace App\Modulos\Cnab\Bb\Layout;
 
 use App\Modulos\Cnab\Bb\Util\CnabBoletoCodigo;
 use App\Modulos\Cnab\Bb\Util\CnabCampo;
+use App\Modulos\Cnab\Bb\Util\CnabDigito;
 
 /**
  * Gerador CNAB 240 cobrança BB (FEBRABAN + uso BB).
@@ -196,6 +197,10 @@ final class GeradorCnab240Bb
     {
         $doc = preg_replace('/\D+/', '', (string) $t['pagador_documento']) ?? '';
         $tipo = ((int) ($t['pagador_tipo_doc'] ?? 1)) === 2 || strlen($doc) > 11 ? '2' : '1';
+        // Títulos criados antes da validação podem ter documento errado: não deixa ir ao banco.
+        if (!CnabDigito::documentoValido($doc)) {
+            throw new \InvalidArgumentException("Título {$t['seu_numero']}: CPF/CNPJ do pagador inválido ({$doc}).");
+        }
         $endereco = self::enderecoPagador($t);
         if ($endereco['faltando'] !== []) {
             throw new \InvalidArgumentException(
