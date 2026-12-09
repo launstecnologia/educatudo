@@ -316,4 +316,11 @@ final class CnabBbRemessaRetornoTest extends TestCase
         $this->assertSame('2', $l[3][17]);
         $this->assertSame('011222333000181', substr($l[3], 18, 15));
     }
+
+    public function testVersaoDoLoteCompativelComHeaderDeArquivo(): void
+    {
+        $l = $this->linhas((new GeradorCnab240Bb())->gerar(self::CARTEIRA, [$this->titulo()], 1)['conteudo']);
+        $this->assertSame('084', substr($l[0], 163, 3), 'Header de arquivo 164-166');
+        $this->assertSame('043', substr($l[1], 13, 3), 'Header de lote 14-16: 043 acompanha 084');
+    }
 }

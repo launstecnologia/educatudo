@@ -92,8 +92,8 @@ final class GeradorCnab240Bb
         $doc = preg_replace('/\D+/', '', (string) $carteira['documento_beneficiario']) ?? '';
         $tipoInsc = strlen($doc) > 11 ? '2' : '1';
         $r = new RegistroCnab();
-        // Forma de lançamento (12-13) em branco na cobrança BB.
-        $r->add('001')->num($lote, 4)->add('1')->add('R')->add('01')->blank(2)->add('042')->add(' ')
+        // Forma de lançamento (12-13) em branco na cobrança BB. Versão do lote 043 acompanha o 084 do header de arquivo.
+        $r->add('001')->num($lote, 4)->add('1')->add('R')->add('01')->blank(2)->add('043')->add(' ')
             ->add($tipoInsc)->num($doc, 15)
             ->add($this->codigoConvenioBb($carteira)) // 20 pos. (34-53)
             ->num((string) $carteira['agencia'], 5)
