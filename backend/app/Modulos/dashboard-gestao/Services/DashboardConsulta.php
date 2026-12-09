@@ -292,7 +292,8 @@ class DashboardConsulta
     }
 
     /**
-     * Média das notas já calculadas na ficha do boletim (não recalcula a regra).
+     * Média das notas numéricas da ficha no período: calculada, externa ou mista.
+     * Célula vazia fica de fora. Não recalcula a regra.
      */
     public function mediaNotasFicha(DashboardFiltro $filtro, ?int $periodo = null): ?float
     {
@@ -325,7 +326,7 @@ class DashboardConsulta
                  INNER JOIN boletim_fichas f ON f.id = l.ficha_id
                  WHERE f.ano_letivo = :ano
                    AND c.periodo_numero = :periodo
-                   AND c.origem = 'calculada'
+                   AND " . LeituraFichaPainel::sqlOrigemNota('c') . "
                    AND c.nota IS NOT NULL{$turmaSql}
                  GROUP BY l.componente_nome
                  ORDER BY media DESC
@@ -369,7 +370,7 @@ class DashboardConsulta
                  INNER JOIN boletim_fichas f ON f.id = l.ficha_id
                  WHERE f.ano_letivo = :ano
                    AND c.periodo_numero = :periodo
-                   AND c.origem = 'calculada'
+                   AND " . LeituraFichaPainel::sqlOrigemNota('c') . "
                    AND c.nota IS NOT NULL{$turmaSql}
                  GROUP BY f.aluno_id",
                 array_merge($params, $turmaParams)
@@ -410,7 +411,7 @@ class DashboardConsulta
                  INNER JOIN turmas t ON t.id = f.turma_id
                  WHERE f.ano_letivo = :ano
                    AND c.periodo_numero = :periodo
-                   AND c.origem = 'calculada'
+                   AND " . LeituraFichaPainel::sqlOrigemNota('c') . "
                    AND c.nota IS NOT NULL{$turmaSql}
                  GROUP BY f.aluno_id, a.nome, t.nome
                  HAVING AVG(c.nota) < :minima
@@ -433,6 +434,81 @@ class DashboardConsulta
             ];
         }
         return $out;
+    }
+
+    /**
+     * Faltas do boletim no período. Aulas dadas entram no percentual quando existem.
+     *
+     * @return array{alunos:int,faltas:int,aulas:int,turmas:list<array{id:int,nome:string,alunos:int,faltas:int,aulas:int,media_faltas:?float,percentual:?float}>}
+     */
+    public function faltasBoletim(DashboardFiltro $filtro, ?int $periodo = null): array
+    {
+        $vazio = ['alunos' => 0, 'faltas' => 0, 'aulas' => 0, 'turmas' => []];
+        if ($filtro->semTurmas || !$this->fichaPronta()) {
+            return $vazio;
+        }
+        [$turmaSql, $turmaParams] = $this->sqlInTurmas($filtro->turmaIds, 'f.turma_id');
+        $params = array_merge($this->paramsFicha($filtro, $periodo), $turmaParams);
+        $origem = LeituraFichaPainel::sqlOrigemNota('c');
+        try {
+            $totais = $this->db->fetch(
+                "SELECT COUNT(DISTINCT f.aluno_id) AS alunos,
+                        COALESCE(SUM(c.faltas), 0) AS faltas,
+                        COALESCE(SUM(c.aulas_dadas), 0) AS aulas
+                 FROM boletim_ficha_celulas c
+                 INNER JOIN boletim_ficha_linhas l ON l.id = c.linha_id
+                 INNER JOIN boletim_fichas f ON f.id = l.ficha_id
+                 WHERE f.ano_letivo = :ano
+                   AND c.periodo_numero = :periodo
+                   AND c.faltas IS NOT NULL
+                   AND {$origem}{$turmaSql}",
+                $params
+            );
+            $rows = $this->db->fetchAll(
+                "SELECT t.id, t.nome,
+                        COUNT(DISTINCT f.aluno_id) AS alunos,
+                        COALESCE(SUM(c.faltas), 0) AS faltas,
+                        COALESCE(SUM(c.aulas_dadas), 0) AS aulas
+                 FROM boletim_ficha_celulas c
+                 INNER JOIN boletim_ficha_linhas l ON l.id = c.linha_id
+                 INNER JOIN boletim_fichas f ON f.id = l.ficha_id
+                 INNER JOIN turmas t ON t.id = f.turma_id
+                 WHERE f.ano_letivo = :ano
+                   AND c.periodo_numero = :periodo
+                   AND c.faltas IS NOT NULL
+                   AND {$origem}{$turmaSql}
+                 GROUP BY t.id, t.nome
+                 ORDER BY t.nome",
+                $params
+            ) ?: [];
+        } catch (\Throwable $e) {
+            return $vazio;
+        }
+        $turmas = [];
+        foreach ($rows as $row) {
+            $alunos = (int) ($row['alunos'] ?? 0);
+            $faltas = (int) ($row['faltas'] ?? 0);
+            $aulas = (int) ($row['aulas'] ?? 0);
+            if ($alunos <= 0) {
+                continue;
+            }
+            $turmas[] = [
+                'id' => (int) ($row['id'] ?? 0),
+                'nome' => (string) ($row['nome'] ?? 'Turma'),
+                'alunos' => $alunos,
+                'faltas' => $faltas,
+                'aulas' => $aulas,
+                'media_faltas' => round($faltas / $alunos, 1),
+                'percentual' => LeituraFichaPainel::percentualPresenca($aulas, $faltas),
+            ];
+        }
+
+        return [
+            'alunos' => (int) ($totais['alunos'] ?? 0),
+            'faltas' => (int) ($totais['faltas'] ?? 0),
+            'aulas' => (int) ($totais['aulas'] ?? 0),
+            'turmas' => $turmas,
+        ];
     }
 
     public function notaMinimaRegra(DashboardFiltro $filtro): ?float

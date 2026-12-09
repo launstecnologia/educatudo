@@ -4,6 +4,7 @@ namespace App\Modulos\DashboardGestao\Widgets;
 
 use App\Modulos\DashboardGestao\Services\DashboardConsulta;
 use App\Modulos\DashboardGestao\Services\DashboardFiltro;
+use App\Modulos\DashboardGestao\Services\LeituraFichaPainel;
 use App\Services\FrequencyService;
 /**
  * Evolução mensal da frequência no ano letivo (Diário, aulas finalizadas).
@@ -93,7 +94,7 @@ class EvolucaoWidget implements WidgetDashboard
                 'modo' => 'frequencia',
                 'labels' => ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'],
                 'series' => [['label' => 'Escola', 'data' => array_fill(0, 12, null)]],
-                'nota' => 'Sem chamada no diário e sem nota calculada neste ano.',
+                'nota' => 'Sem chamada no diário e sem nota no boletim neste ano.',
             ];
         }
 
@@ -101,9 +102,10 @@ class EvolucaoWidget implements WidgetDashboard
             'ok' => true,
             'disponivel' => true,
             'modo' => 'notas',
+            'escala' => LeituraFichaPainel::escala($data),
             'labels' => $labels,
             'series' => [['label' => 'Média', 'data' => $data]],
-            'nota' => 'Média das notas calculadas na ficha, por período. Não há chamada no diário neste ano.',
+            'nota' => 'Média das notas do boletim, por período. Não há chamada no diário neste ano.',
         ];
     }
 }
