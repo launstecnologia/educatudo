@@ -3,9 +3,12 @@
 namespace App\Modulos\Cnab\Bb\Services;
 
 use App\Core\Database;
+use App\Modulos\Cnab\Bb\Layout\GeradorCnab240Bb;
 use App\Modulos\Cnab\Bb\Models\CnabCarteira;
 use App\Modulos\Cnab\Bb\Models\CnabSequencia;
+use App\Modulos\Cnab\Bb\Util\CnabBoletoCodigo;
 use App\Modulos\Cnab\Bb\Util\CnabCampo;
+use App\Modulos\Financeiro\Models\FinanceConfig;
 
 class CnabTituloService
 {
@@ -144,7 +147,7 @@ class CnabTituloService
     public function criarDeParcela(array $carteira, int $parcelaId, ?array $unidadesCobranca = null): int
     {
         $p = $this->db->fetch(
-            'SELECT fi.*, fc.aluno_id, fc.responsavel_nome, fc.responsavel_cpf,
+            'SELECT fi.*, fc.aluno_id, fc.responsavel_id, fc.responsavel_nome, fc.responsavel_cpf,
                     fc.responsavel_email, a.nome AS aluno_nome
              FROM finance_installments fi
              JOIN finance_contracts fc ON fc.id = fi.contract_id
@@ -189,6 +192,22 @@ class CnabTituloService
             $snapshotBeneficiario = $this->beneficiarios()->snapshot($carteira);
         }
 
+        // Endereço é exigido pelo BB no Segmento Q: valida antes de gastar um nosso número.
+        $endereco = $this->enderecoResponsavel((int) ($p['responsavel_id'] ?? 0), $doc);
+        $checagem = GeradorCnab240Bb::enderecoPagador($endereco);
+        if ($checagem['faltando'] !== []) {
+            throw new \InvalidArgumentException(
+                'Endereço do responsável incompleto no cadastro (' . implode(', ', $checagem['faltando']) . ').'
+            );
+        }
+
+        // valor_cobrado já tem o desconto do contrato aplicado: não reenviar valor_desconto da parcela.
+        $encargos = self::encargos(
+            (string) $p['valor_cobrado'],
+            (string) $p['data_vencimento'],
+            (new FinanceConfig($this->db))->get()
+        );
+
         $nosso = $this->sequencias->reservarNossoNumero((int) $carteira['id']);
         $seu = 'P' . $parcelaId;
         $snapshot = [
@@ -198,36 +217,151 @@ class CnabTituloService
             'aluno_nome' => $p['aluno_nome'] ?? null,
             'unidade_cobranca_id' => $unidadeCobranca,
             'beneficiario' => $snapshotBeneficiario,
+            'encargos' => $encargos,
             'em' => date('c'),
         ];
 
+        $colunas = [
+            'carteira_id' => (int) $carteira['id'],
+            'origem_tipo' => 'parcela',
+            'origem_id' => $parcelaId,
+            'nosso_numero' => CnabCampo::num((string) $nosso, 10),
+            'seu_numero' => $seu,
+            'valor_nominal' => $p['valor_cobrado'],
+            'valor_desconto' => $encargos['valor_desconto'],
+            'data_desconto' => $encargos['data_desconto'],
+            'valor_juros_dia' => $encargos['valor_juros_dia'],
+            'valor_multa' => $encargos['valor_multa'],
+            'data_vencimento' => $p['data_vencimento'],
+            'pagador_nome' => $nome,
+            'pagador_documento' => $doc,
+            'pagador_tipo_doc' => strlen($doc) > 11 ? 2 : 1,
+            'pagador_logradouro' => $checagem['logradouro'],
+            'pagador_bairro' => $checagem['bairro'] !== '' ? $checagem['bairro'] : null,
+            'pagador_cep' => $checagem['cep'],
+            'pagador_cidade' => $checagem['cidade'],
+            'pagador_uf' => $checagem['uf'],
+            'aluno_id' => $p['aluno_id'] ?? null,
+            'snapshot_json' => json_encode($snapshot, JSON_UNESCAPED_UNICODE),
+            'status_bancario' => 'rascunho',
+            'status_financeiro' => 'aberto',
+        ];
+        if ($this->temDatasEncargos()) {
+            $colunas['data_juros'] = $encargos['data_juros'];
+            $colunas['data_multa'] = $encargos['data_multa'];
+        }
+
+        $nomes = array_keys($colunas);
         return (int) $this->db->insert(
-            'INSERT INTO cnab_titulos (
-                carteira_id, origem_tipo, origem_id, nosso_numero, seu_numero,
-                valor_nominal, valor_desconto, data_vencimento,
-                pagador_nome, pagador_documento, pagador_tipo_doc,
-                aluno_id, snapshot_json, status_bancario, status_financeiro
-             ) VALUES (
-                :carteira_id, \'parcela\', :origem_id, :nosso_numero, :seu_numero,
-                :valor_nominal, :valor_desconto, :data_vencimento,
-                :pagador_nome, :pagador_documento, :pagador_tipo_doc,
-                :aluno_id, :snapshot_json, \'rascunho\', \'aberto\'
-             )',
-            [
-                'carteira_id' => (int) $carteira['id'],
-                'origem_id' => $parcelaId,
-                'nosso_numero' => CnabCampo::num((string) $nosso, 10),
-                'seu_numero' => $seu,
-                'valor_nominal' => $p['valor_cobrado'],
-                'valor_desconto' => $p['valor_desconto'] ?? 0,
-                'data_vencimento' => $p['data_vencimento'],
-                'pagador_nome' => $nome,
-                'pagador_documento' => $doc,
-                'pagador_tipo_doc' => strlen($doc) > 11 ? 2 : 1,
-                'aluno_id' => $p['aluno_id'] ?? null,
-                'snapshot_json' => json_encode($snapshot, JSON_UNESCAPED_UNICODE),
-            ]
+            'INSERT INTO cnab_titulos (' . implode(', ', $nomes) . ')
+             VALUES (:' . implode(', :', $nomes) . ')',
+            $colunas
         );
+    }
+
+    /**
+     * Multa, juros e desconto de pontualidade a partir da configuração do Financeiro.
+     * Multa e juros começam no dia seguinte ao fim da carência. Desconto vale até o dia configurado
+     * do mês do vencimento (nunca depois do vencimento).
+     *
+     * @param array<string,mixed> $cfg FinanceConfig::get()
+     * @return array{valor_multa:string,data_multa:?string,valor_juros_dia:string,data_juros:?string,valor_desconto:string,data_desconto:?string}
+     */
+    public static function encargos(string $valorCobrado, string $vencimento, array $cfg, ?string $hoje = null): array
+    {
+        $hoje = new \DateTimeImmutable($hoje ?? 'today');
+        $centavos = (int) CnabCampo::dinheiro($valorCobrado, 15);
+        $fmt = static fn(int $c): string => number_format($c / 100, 2, '.', '');
+        $venc = new \DateTimeImmutable($vencimento);
+        $carencia = max(0, (int) ($cfg['dias_carencia'] ?? 0));
+        $inicioEncargos = $venc->modify('+' . ($carencia + 1) . ' day')->format('Y-m-d');
+
+        $multaPct = max(0.0, (float) ($cfg['multa_atraso'] ?? 0));
+        $jurosMesPct = max(0.0, (float) ($cfg['juros_mensal'] ?? 0));
+        $multa = (int) round($centavos * $multaPct / 100);
+        $jurosDia = (int) round($centavos * $jurosMesPct / 100 / 30);
+
+        $descPct = max(0.0, min(100.0, (float) ($cfg['desconto_pontualidade_pct'] ?? 0)));
+        $desconto = 0;
+        $dataDesconto = null;
+        if ($descPct > 0) {
+            $dia = max(1, min(31, (int) ($cfg['desconto_pontualidade_dia'] ?? 0)));
+            $ultimo = (int) $venc->format('t');
+            $limite = $venc->setDate((int) $venc->format('Y'), (int) $venc->format('m'), min($dia, $ultimo));
+            if ($limite > $venc) {
+                $limite = $venc;
+            }
+            // Prazo do desconto já passou: o título vai sem desconto.
+            $desconto = $limite < $hoje ? 0 : (int) round($centavos * $descPct / 100);
+            $dataDesconto = $desconto > 0 ? $limite->format('Y-m-d') : null;
+        }
+
+        return [
+            'valor_multa' => $fmt($multa),
+            'data_multa' => $multa > 0 ? $inicioEncargos : null,
+            'valor_juros_dia' => $fmt($jurosDia),
+            'data_juros' => $jurosDia > 0 ? $inicioEncargos : null,
+            'valor_desconto' => $fmt($desconto),
+            'data_desconto' => $dataDesconto,
+        ];
+    }
+
+    /**
+     * Endereço do responsável financeiro: pelo vínculo do contrato e, se faltar, pelo CPF.
+     *
+     * @return array<string,string>
+     */
+    private function enderecoResponsavel(int $responsavelId, string $documento): array
+    {
+        $sql = 'SELECT endereco, numero, complemento, bairro, cidade, uf, cep FROM responsaveis WHERE ';
+        try {
+            $r = null;
+            if ($responsavelId > 0) {
+                $r = $this->db->fetch($sql . 'id = :id LIMIT 1', ['id' => $responsavelId]);
+            }
+            if (!$r && $documento !== '') {
+                $r = $this->db->fetch(
+                    $sql . "REPLACE(REPLACE(REPLACE(cpf, '.', ''), '-', ''), '/', '') = :doc LIMIT 1",
+                    ['doc' => $documento]
+                );
+            }
+        } catch (\Throwable $e) {
+            $r = null;
+        }
+        if (!$r) {
+            return [];
+        }
+        $logradouro = trim((string) ($r['endereco'] ?? ''));
+        $numero = trim((string) ($r['numero'] ?? ''));
+        $compl = trim((string) ($r['complemento'] ?? ''));
+        if ($logradouro !== '' && $numero !== '') {
+            $logradouro .= ', ' . $numero;
+        }
+        if ($logradouro !== '' && $compl !== '') {
+            $logradouro .= ' ' . $compl;
+        }
+        return [
+            'pagador_logradouro' => $logradouro,
+            'pagador_bairro' => (string) ($r['bairro'] ?? ''),
+            'pagador_cep' => (string) ($r['cep'] ?? ''),
+            'pagador_cidade' => (string) ($r['cidade'] ?? ''),
+            'pagador_uf' => (string) ($r['uf'] ?? ''),
+        ];
+    }
+
+    private ?bool $temDatasEncargos = null;
+
+    /** Migration 2026_12_09_cnab_bb_ajustes_homologacao pode ainda não ter rodado neste tenant. */
+    private function temDatasEncargos(): bool
+    {
+        if ($this->temDatasEncargos === null) {
+            try {
+                $this->temDatasEncargos = !empty($this->db->fetch("SHOW COLUMNS FROM cnab_titulos LIKE 'data_multa'"));
+            } catch (\Throwable $e) {
+                $this->temDatasEncargos = false;
+            }
+        }
+        return $this->temDatasEncargos;
     }
 
     /** @return list<array<string,mixed>> */
@@ -304,16 +438,30 @@ class CnabTituloService
         return $liberado && in_array($status, ['registrado', 'liquidado'], true);
     }
 
+    /**
+     * Localiza o título pelo nosso número do retorno (ex.: convênio 7 → "CCCCCCC" + sequencial de 10).
+     * Número de outro convênio não casa: vira inconsistência em vez de baixar o título errado.
+     */
     public function buscarPorNossoNumero(int $carteiraId, string $nossoNumero): ?array
     {
-        $nn = preg_replace('/\D+/', '', $nossoNumero) ?? '';
-        $nn = ltrim($nn, '0');
+        $carteira = $this->carteiras->buscarPorId($carteiraId);
+        if ($carteira === null) {
+            return null;
+        }
+        try {
+            $nn = CnabBoletoCodigo::sequencialDoRetorno($carteira, $nossoNumero);
+        } catch (\InvalidArgumentException $e) {
+            $nn = null;
+        }
+        if ($nn === null) {
+            return null;
+        }
         return $this->db->fetch(
             'SELECT * FROM cnab_titulos
              WHERE carteira_id = :c
                AND TRIM(LEADING \'0\' FROM nosso_numero) = :nn
              LIMIT 1',
-            ['c' => $carteiraId, 'nn' => $nn === '' ? '0' : $nn]
+            ['c' => $carteiraId, 'nn' => $nn]
         ) ?: null;
     }
 }

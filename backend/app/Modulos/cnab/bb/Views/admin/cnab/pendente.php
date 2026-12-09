@@ -9,6 +9,7 @@
         <ol class="list-decimal pl-5 text-sm text-gray-700">
             <li><code class="bg-gray-100 px-1 rounded text-xs">2026_12_05_cnab_bb_carteiras.sql</code></li>
             <li><code class="bg-gray-100 px-1 rounded text-xs">2026_12_05_cnab_bb_operacao.sql</code></li>
+            <li><code class="bg-gray-100 px-1 rounded text-xs">2026_12_09_cnab_bb_ajustes_homologacao.sql</code></li>
         </ol>
         <p class="text-xs text-gray-500">Nunca rode SQL direto no banco.</p>
     </div>

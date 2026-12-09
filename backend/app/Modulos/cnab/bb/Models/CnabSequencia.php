@@ -38,10 +38,11 @@ class CnabSequencia
     public function definirIniciais(int $carteiraId, int $proximaRemessa, int $proximoNossoNumero): void
     {
         $this->garantir($carteiraId);
+        // Só avança: voltar a sequência repetiria nosso número já registrado no BB (ou no sistema antigo).
         $this->db->query(
             'UPDATE cnab_sequencias
-             SET proxima_remessa = :proxima_remessa,
-                 proximo_nosso_numero = :proximo_nosso_numero
+             SET proxima_remessa = GREATEST(proxima_remessa, :proxima_remessa),
+                 proximo_nosso_numero = GREATEST(proximo_nosso_numero, :proximo_nosso_numero)
              WHERE carteira_id = :carteira_id',
             [
                 'carteira_id' => $carteiraId,

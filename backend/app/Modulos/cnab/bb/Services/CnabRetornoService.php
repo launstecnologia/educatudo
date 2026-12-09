@@ -220,11 +220,16 @@ class CnabRetornoService
                 return $c;
             }
         }
+        // Arquivo traz convênio que não é nosso: recusa, em vez de baixar títulos na carteira errada.
+        if (ltrim($conv, '0') !== '') {
+            return null;
+        }
+        // Sem convênio no header: só aceita se houver uma carteira padrão ativa.
         foreach ($lista as $c) {
-            if (!empty($c['padrao']) && $c['ativo']) {
+            if (!empty($c['padrao']) && !empty($c['ativo'])) {
                 return $c;
             }
         }
-        return $lista[0] ?? null;
+        return null;
     }
 }

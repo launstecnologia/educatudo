@@ -114,8 +114,9 @@ include __DIR__ . '/_topo.php';
                 </div>
                 <div>
                     <label class="block text-sm font-medium text-gray-700 mb-1" for="modalidade">Modalidade</label>
-                    <input id="modalidade" name="modalidade" value="<?= $esc($val('modalidade')) ?>"
+                    <input id="modalidade" name="modalidade" value="<?= $esc($val('modalidade')) ?>" placeholder="automático"
                            class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent">
+                    <p class="text-xs text-gray-500 mt-1">Código da carteira no arquivo (posição 58). Em branco: 7 para carteira 17, 1 nas demais. Só preencha se o gerente BB indicar outro.</p>
                 </div>
                 <div>
                     <label class="block text-sm font-medium text-gray-700 mb-1" for="versao_layout">Versão de layout</label>
@@ -171,6 +172,7 @@ include __DIR__ . '/_topo.php';
                     <label class="block text-sm font-medium text-gray-700 mb-1" for="proximo_nosso_numero">Próximo Nosso Número</label>
                     <input id="proximo_nosso_numero" name="proximo_nosso_numero" type="number" min="1" value="<?= $esc($val('proximo_nosso_numero', '1')) ?>"
                            class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent">
+                    <p class="text-xs text-gray-500 mt-1">Na migração, use o número seguinte ao último emitido pelo sistema antigo. A sequência só avança; não é possível voltar.</p>
                 </div>
             </div>
 

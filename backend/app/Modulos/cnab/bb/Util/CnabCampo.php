@@ -42,13 +42,33 @@ final class CnabCampo
     public static function dinheiro(string|float $valor, int $tam = 15): string
     {
         if (is_string($valor)) {
-            $valor = str_replace(['.', ','], ['', '.'], preg_replace('/[^\d.,]/', '', $valor) ?? '0');
+            $valor = self::decimalDeTexto($valor);
         }
         $centavos = (int) round(((float) $valor) * 100);
         if ($centavos < 0) {
             throw new \InvalidArgumentException('Valor monetário negativo.');
         }
         return self::num((string) $centavos, $tam);
+    }
+
+    /**
+     * Converte texto monetário em decimal com ponto.
+     * "350.00" (DECIMAL do MySQL) → 350.00; "1.234,56" (formato BR) → 1234.56; "350,00" → 350.00.
+     * Com vírgula, o ponto é separador de milhar; sem vírgula, o ponto é o decimal.
+     */
+    public static function decimalDeTexto(string $valor): string
+    {
+        $v = preg_replace('/[^\d.,\-]/', '', trim($valor)) ?? '';
+        if ($v === '' || $v === '-') {
+            return '0';
+        }
+        if (str_contains($v, ',')) {
+            return str_replace(['.', ','], ['', '.'], $v);
+        }
+        if (substr_count($v, '.') > 1) {
+            throw new \InvalidArgumentException("Valor monetário ambíguo: {$valor}");
+        }
+        return $v;
     }
 
     public static function brancos(int $tam): string

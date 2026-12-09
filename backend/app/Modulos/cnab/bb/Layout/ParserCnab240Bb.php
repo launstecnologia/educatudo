@@ -16,8 +16,10 @@ final class ParserCnab240Bb
     public function interpretar(string $conteudo): array
     {
         $erros = [];
-        $linhas = preg_split("/\r\n|\n|\r/", trim($conteudo)) ?: [];
-        $linhas = array_values(array_filter($linhas, static fn($l) => $l !== ''));
+        // Não usar trim() no arquivo: o trailer termina em brancos e perderia as posições finais.
+        $conteudo = rtrim($conteudo, "\x1A"); // EOF de alguns sistemas Windows
+        $linhas = preg_split("/\r\n|\n|\r/", $conteudo) ?: [];
+        $linhas = array_values(array_filter($linhas, static fn($l) => trim($l) !== ''));
         if ($linhas === []) {
             return $this->falha(['Arquivo vazio.']);
         }
@@ -111,13 +113,16 @@ final class ParserCnab240Bb
 
     private function mapearEvento(string $movimento): string
     {
+        // Códigos de movimento do retorno (FEBRABAN CNAB 240, nota C044).
         return match ($movimento) {
-            '02', '03' => 'registro_aceito',
-            '06', '17' => 'liquidacao',
-            '09', '10' => 'baixa',
-            '14', '25' => 'registro_rejeitado',
-            '28' => 'tarifa',
-            '15' => 'estorno',
+            '02' => 'registro_aceito', // Entrada confirmada
+            '03' => 'registro_rejeitado', // Entrada rejeitada (antes era tratada como aceita)
+            '06', '17' => 'liquidacao', // Liquidação / liquidação após baixa
+            '09', '25' => 'baixa', // Baixa / protestado e baixado
+            '28' => 'tarifa', // Débito de tarifas/custas
+            // Confirmações de instrução: não mudam o título, só ficam no histórico.
+            '07', '08', '11', '12', '13', '14', '19', '20', '23', '24', '27' => 'alteracao',
+            // 26 (instrução rejeitada), 30 (alteração rejeitada), 15 (franco de pagamento) e demais: revisão manual.
             default => 'desconhecido',
         };
     }

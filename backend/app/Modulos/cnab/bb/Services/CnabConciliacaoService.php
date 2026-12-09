@@ -62,16 +62,31 @@ class CnabConciliacaoService
             $aplicado = true;
             switch ($tipo) {
                 case 'registro_aceito':
+                    // Só avança títulos ainda a caminho do banco: retorno fora de ordem não desfaz liquidação.
                     $this->db->query(
-                        "UPDATE cnab_titulos SET status_bancario = 'registrado', registrado_em = NOW(), pdf_liberado = 1 WHERE id = :id",
+                        "UPDATE cnab_titulos SET status_bancario = 'registrado', registrado_em = NOW(), pdf_liberado = 1
+                         WHERE id = :id AND status_bancario IN ('rascunho','incluido_remessa','enviado')",
                         ['id' => $tituloId]
                     );
                     break;
                 case 'registro_rejeitado':
+                    if (in_array($titulo['status_bancario'] ?? '', ['registrado', 'liquidado'], true)) {
+                        $aplicado = false;
+                        $this->abrirInconsistencia((int) $item['id'], $tituloId, 'rejeicao_apos_registro', 'erro',
+                            'Banco rejeitou um título que já constava como registrado. Motivo BB: ' . $this->motivo($item));
+                        $this->db->query(
+                            "UPDATE cnab_retorno_itens SET status_item = 'revisao' WHERE id = :id",
+                            ['id' => (int) $item['id']]
+                        );
+                        break;
+                    }
                     $this->db->query(
                         "UPDATE cnab_titulos SET status_bancario = 'rejeitado', pdf_liberado = 0 WHERE id = :id",
                         ['id' => $tituloId]
                     );
+                    $this->abrirInconsistencia((int) $item['id'], $tituloId, 'registro_rejeitado', 'erro',
+                        'Entrada rejeitada pelo BB. Motivo: ' . $this->motivo($item)
+                        . '. Corrija o cadastro e emita um novo título para a parcela.');
                     break;
                 case 'liquidacao':
                     $this->liquidar($titulo, $item, $atorId);
@@ -79,10 +94,13 @@ class CnabConciliacaoService
                 case 'baixa':
                     if (($titulo['status_financeiro'] ?? '') !== 'pago') {
                         $this->db->query(
-                            "UPDATE cnab_titulos SET status_bancario = 'baixado' WHERE id = :id",
+                            "UPDATE cnab_titulos SET status_bancario = 'baixado', pdf_liberado = 0 WHERE id = :id",
                             ['id' => $tituloId]
                         );
                     }
+                    break;
+                case 'alteracao':
+                    // Confirmação de instrução: fica registrada em cnab_eventos, sem mudar o título.
                     break;
                 case 'estorno':
                     $this->db->query(
@@ -152,9 +170,21 @@ class CnabConciliacaoService
             ['id' => (int) $titulo['id']]
         );
 
+        $esperado = (float) $titulo['valor_nominal'] - (float) ($titulo['valor_desconto'] ?? 0) - (float) ($titulo['valor_abatimento'] ?? 0);
+        if ($valor + 0.005 < $esperado) {
+            $this->abrirInconsistencia((int) $item['id'], (int) $titulo['id'], 'valor_pago_menor', 'aviso',
+                sprintf('Pago R$ %s, abaixo do mínimo esperado R$ %s. Parcela baixada pelo valor pago; confira.',
+                    number_format($valor, 2, ',', '.'), number_format($esperado, 2, ',', '.')));
+        }
+
         if (($titulo['origem_tipo'] ?? '') === 'parcela') {
             $parcelaId = (int) $titulo['origem_id'];
             $parcela = $this->parcelas->findById($parcelaId);
+            if ($parcela && ($parcela['status'] ?? '') === 'pago') {
+                // Baixada manualmente antes (caixa, PIX...) e o boleto também foi pago: dinheiro em dobro.
+                $this->abrirInconsistencia((int) $item['id'], (int) $titulo['id'], 'pagamento_duplicado', 'erro',
+                    'O boleto foi pago no banco, mas a parcela já estava quitada por outro meio. Verifique devolução ao responsável.');
+            }
             if ($parcela && ($parcela['status'] ?? '') !== 'pago') {
                 $this->parcelas->markPaid($parcelaId, $valor, $data);
                 $existePag = $this->db->fetch(
@@ -177,6 +207,17 @@ class CnabConciliacaoService
                 }
             }
         }
+    }
+
+    /** Código de motivo do BB (Segmento T, posições 214–223), em pares de 2 dígitos. @param array<string,mixed> $item */
+    private function motivo(array $item): string
+    {
+        $raw = trim((string) ($item['codigo_ocorrencia'] ?? ''));
+        if ($raw === '' || preg_match('/^0+$/', $raw)) {
+            return 'não informado (consulte o arquivo de retorno)';
+        }
+        $pares = array_filter(str_split($raw, 2), static fn($p) => $p !== '00');
+        return implode(', ', $pares) . ' (tabela de motivos do manual CNAB 240 BB)';
     }
 
     private function abrirInconsistencia(int $retornoItemId, ?int $tituloId, string $tipo, string $sev, string $msg): void

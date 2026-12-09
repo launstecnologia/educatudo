@@ -2,6 +2,7 @@
 
 namespace App\Modulos\Cnab\Bb\Layout;
 
+use App\Modulos\Cnab\Bb\Util\CnabBoletoCodigo;
 use App\Modulos\Cnab\Bb\Util\CnabCampo;
 
 /**
@@ -25,17 +26,22 @@ final class GeradorCnab240Bb
         $linhas[] = $this->headerLote($carteira, 1);
 
         $seqLote = 1;
-        $somaValores = 0.0;
+        $somaCentavos = 0;
         foreach ($titulos as $t) {
             $linhas[] = $this->segmentoP($carteira, $t, 1, $seqLote);
             $seqLote++;
             $linhas[] = $this->segmentoQ($t, 1, $seqLote);
             $seqLote++;
-            $somaValores += (float) $t['valor_nominal'];
+            if ($this->temMulta($t)) {
+                $linhas[] = $this->segmentoR($t, 1, $seqLote);
+                $seqLote++;
+            }
+            $somaCentavos += (int) CnabCampo::dinheiro($t['valor_nominal'], 15);
         }
+        $somaValores = $somaCentavos / 100;
 
-        // Header lote + segmentos + trailer lote.
-        $qtdRegistrosLote = 2 + (count($titulos) * 2);
+        // Header lote + segmentos (P, Q e R quando houver) + trailer lote.
+        $qtdRegistrosLote = 2 + ($seqLote - 1);
         $linhas[] = $this->trailerLote(1, $qtdRegistrosLote, count($titulos), $somaValores);
         $linhas[] = $this->trailerArquivo(1, count($linhas) + 1);
 
@@ -129,13 +135,19 @@ final class GeradorCnab240Bb
     /** @param array<string,mixed> $carteira @param array<string,mixed> $t */
     private function segmentoP(array $carteira, array $t, int $lote, int $seq): string
     {
-        $cart = CnabCampo::num((string) $carteira['carteira_cobranca'], 2);
-        $nn = CnabCampo::num((string) $t['nosso_numero'], 11);
-        $idTitulo = CnabCampo::alpha($cart . $nn, 20);
+        // Mesmo nosso número do código de barras (convênio 7: 17 dígitos; convênio 4/6: 11 + DV).
+        $idTitulo = CnabBoletoCodigo::nossoNumeroRemessa($carteira, $t);
+        $codigoCarteira = $this->codigoCarteira($carteira);
         $emissao = substr((string) ($carteira['codigo_emissao'] ?? '2') . '2', -1);
         $dist = substr((string) ($carteira['codigo_distribuicao'] ?? '2') . '2', -1);
-        $temJuros = (float) ($t['valor_juros_dia'] ?? 0) > 0;
-        $temDesc = (float) ($t['valor_desconto'] ?? 0) > 0;
+        $temJuros = (int) CnabCampo::dinheiro($t['valor_juros_dia'] ?? 0, 15) > 0;
+        $temDesc = (int) CnabCampo::dinheiro($t['valor_desconto'] ?? 0, 15) > 0;
+        if ($temDesc && empty($t['data_desconto'])) {
+            throw new \InvalidArgumentException("Título {$t['seu_numero']}: desconto sem data limite.");
+        }
+        $dataJuros = $temJuros
+            ? date('dmY', strtotime((string) ($t['data_juros'] ?? '') ?: ((string) $t['data_vencimento'] . ' +1 day')))
+            : '00000000';
 
         // FEBRABAN Segmento P — tamanhos somam 240.
         $r = new RegistroCnab();
@@ -152,7 +164,7 @@ final class GeradorCnab240Bb
             ->alpha((string) ($carteira['digito_conta'] ?? ' '), 1)
             ->add(' ')
             ->add($idTitulo) // 20
-            ->add('1') // carteira
+            ->add($codigoCarteira) // 58: código da carteira (7 = carteira 17 simples)
             ->add('1') // cadastro
             ->add('1') // tipo doc
             ->add($emissao)
@@ -163,8 +175,8 @@ final class GeradorCnab240Bb
             ->zero(5)->add('0') // agência cobradora + DV
             ->add('02')->add('N') // espécie + aceite
             ->add($this->dataEmissaoTitulo((string) $t['data_vencimento']))
-            ->add($temJuros ? '1' : '3')
-            ->zero(8) // data juros
+            ->add($temJuros ? '1' : '3') // 1 = valor por dia; 3 = isento
+            ->add($dataJuros)
             ->money($t['valor_juros_dia'] ?? 0, 15)
             ->add($temDesc ? '1' : '0')
             ->add($temDesc && !empty($t['data_desconto']) ? date('dmY', strtotime((string) $t['data_desconto'])) : '00000000')
@@ -184,17 +196,106 @@ final class GeradorCnab240Bb
     {
         $doc = preg_replace('/\D+/', '', (string) $t['pagador_documento']) ?? '';
         $tipo = ((int) ($t['pagador_tipo_doc'] ?? 1)) === 2 || strlen($doc) > 11 ? '2' : '1';
+        $endereco = self::enderecoPagador($t);
+        if ($endereco['faltando'] !== []) {
+            throw new \InvalidArgumentException(
+                "Título {$t['seu_numero']}: endereço do pagador incompleto (" . implode(', ', $endereco['faltando']) . ').'
+            );
+        }
         $r = new RegistroCnab();
         $r->add('001')->num($lote, 4)->add('3')->num($seq, 5)->add('Q')->add(' ')->add('01')
             ->add($tipo)->num($doc, 15)
             ->alphaFit((string) $t['pagador_nome'], 40)
-            ->alphaFit((string) ($t['pagador_logradouro'] ?? 'NAO INFORMADO'), 40)
-            ->alphaFit((string) ($t['pagador_bairro'] ?? 'CENTRO'), 15)
-            ->num((string) ($t['pagador_cep'] ?? '00000000'), 8)
-            ->alphaFit((string) ($t['pagador_cidade'] ?? 'CIDADE'), 15)
-            ->alpha((string) ($t['pagador_uf'] ?? 'SP'), 2)
+            ->alphaFit($endereco['logradouro'], 40)
+            ->alphaFit($endereco['bairro'] !== '' ? $endereco['bairro'] : 'NAO INFORMADO', 15)
+            ->num($endereco['cep'], 8)
+            ->alphaFit($endereco['cidade'], 15)
+            ->alpha($endereco['uf'], 2)
             ->add('0')->zero(15)->blank(40)->add('000')->blank(28);
         return $r->build();
+    }
+
+    /**
+     * Segmento R (FEBRABAN): multa. Só vai quando o título tem multa.
+     * Multa como valor fixo (código 1), a partir de data_multa ou do dia seguinte ao vencimento.
+     *
+     * @param array<string,mixed> $t
+     */
+    private function segmentoR(array $t, int $lote, int $seq): string
+    {
+        $dataMulta = !empty($t['data_multa'])
+            ? date('dmY', strtotime((string) $t['data_multa']))
+            : date('dmY', strtotime((string) $t['data_vencimento'] . ' +1 day'));
+        $r = new RegistroCnab();
+        $r->add('001')->num($lote, 4)->add('3')->num($seq, 5)->add('R')->add(' ')->add('01') // 1-17
+            ->add('0')->zero(8)->zero(15) // 18-41: desconto 2
+            ->add('0')->zero(8)->zero(15) // 42-65: desconto 3
+            ->add('1') // 66: multa em valor fixo
+            ->add($dataMulta) // 67-74
+            ->money($t['valor_multa'], 15) // 75-89
+            ->blank(10) // 90-99: informação ao pagador
+            ->blank(40)->blank(40) // 100-179: mensagens 3 e 4
+            ->blank(20) // 180-199
+            ->zero(8) // 200-207: ocorrência do pagador
+            ->zero(3)->zero(5)->blank(1)->zero(12)->blank(1)->blank(1) // 208-230: débito automático (não usado)
+            ->add('3') // 231: não emite aviso de débito
+            ->blank(9); // 232-240
+        return $r->build();
+    }
+
+    /** @param array<string,mixed> $t */
+    private function temMulta(array $t): bool
+    {
+        return (int) CnabCampo::dinheiro($t['valor_multa'] ?? 0, 15) > 0;
+    }
+
+    /**
+     * Posição 58 do Segmento P. Manual BB: 7 = carteira 17 (cobrança simples); 1 = cobrança simples nas demais.
+     * O campo "Modalidade" da carteira, quando for um dígito, tem prioridade (orientação do gerente BB).
+     *
+     * @param array<string,mixed> $carteira
+     */
+    private function codigoCarteira(array $carteira): string
+    {
+        $modalidade = trim((string) ($carteira['modalidade'] ?? ''));
+        if (preg_match('/^[1-9]$/', $modalidade)) {
+            return $modalidade;
+        }
+        $cart = CnabCampo::num((string) $carteira['carteira_cobranca'], 2);
+        return $cart === '17' ? '7' : '1';
+    }
+
+    /**
+     * Endereço do pagador normalizado para o Segmento Q. O BB recusa CEP inválido; não inventamos endereço.
+     *
+     * @param array<string,mixed> $t
+     * @return array{logradouro:string,bairro:string,cep:string,cidade:string,uf:string,faltando:list<string>}
+     */
+    public static function enderecoPagador(array $t): array
+    {
+        $cep = preg_replace('/\D+/', '', (string) ($t['pagador_cep'] ?? '')) ?? '';
+        $uf = strtoupper(trim((string) ($t['pagador_uf'] ?? '')));
+        $e = [
+            'logradouro' => trim((string) ($t['pagador_logradouro'] ?? '')),
+            'bairro' => trim((string) ($t['pagador_bairro'] ?? '')),
+            'cep' => $cep,
+            'cidade' => trim((string) ($t['pagador_cidade'] ?? '')),
+            'uf' => $uf,
+            'faltando' => [],
+        ];
+        if ($e['logradouro'] === '') {
+            $e['faltando'][] = 'logradouro';
+        }
+        if (strlen($cep) !== 8 || $cep === '00000000') {
+            $e['faltando'][] = 'CEP';
+        }
+        if ($e['cidade'] === '') {
+            $e['faltando'][] = 'cidade';
+        }
+        if (!preg_match('/^[A-Z]{2}$/', $uf)) {
+            $e['faltando'][] = 'UF';
+        }
+        return $e;
     }
 
     private function trailerLote(int $lote, int $qtdRegistros, int $qtdTitulos, float $soma): string

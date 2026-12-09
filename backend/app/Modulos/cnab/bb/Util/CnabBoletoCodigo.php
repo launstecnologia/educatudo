@@ -128,6 +128,73 @@ final class CnabBoletoCodigo
     }
 
     /**
+     * Nosso número como vai no CNAB 240 (Segmento P, posições 38–57, 20 posições, alinhado à esquerda).
+     * Convênio 7: CCCCCCCNNNNNNNNNN (17, sem DV). Convênio 4/6: nosso número (11) + DV (Anexo XI).
+     * NN de 17 posições (convênio 6, carteira 21): os 17 dígitos, sem DV.
+     * É o mesmo número impresso no boleto, para o registro bater com o código de barras.
+     *
+     * @param array<string,mixed> $carteira
+     * @param array<string,mixed> $titulo
+     */
+    public static function nossoNumeroRemessa(array $carteira, array $titulo): string
+    {
+        $convenio = self::convenioDigits($carteira);
+        $carteiraCob = CnabCampo::num((string) ($carteira['carteira_cobranca'] ?? ''), 2);
+        $sequencial = self::sequencialDoTitulo($titulo, strlen($convenio));
+        $base = self::nossoNumeroBase($convenio, $sequencial, $carteiraCob, $carteira);
+        if (strlen($base) < 17) {
+            $base .= (string) CnabDigito::modulo11Bb($base);
+        }
+        return CnabCampo::alpha($base, 20);
+    }
+
+    /**
+     * Caminho inverso: do nosso número que volta no retorno, extrai o sequencial guardado em cnab_titulos.
+     * Devolve null quando o número não é desta carteira (convênio diferente), para não casar com título errado.
+     *
+     * @param array<string,mixed> $carteira
+     */
+    public static function sequencialDoRetorno(array $carteira, string $nossoNumeroRetorno): ?string
+    {
+        $d = preg_replace('/\D+/', '', $nossoNumeroRetorno) ?? '';
+        if ($d === '') {
+            return null;
+        }
+        $convenio = self::convenioDigits($carteira);
+        $len = strlen($convenio);
+        $carteiraCob = CnabCampo::num((string) ($carteira['carteira_cobranca'] ?? ''), 2);
+        $base = self::nossoNumeroBase($convenio, '0', $carteiraCob, $carteira);
+
+        if (strlen($base) === 17) {
+            if (strlen($d) < 17) {
+                return null;
+            }
+            $d = substr($d, 0, 17);
+            if ($len === 7) {
+                if (!str_starts_with($d, $convenio)) {
+                    return null;
+                }
+                $d = substr($d, 7);
+            }
+        } else {
+            // 11 posições + DV opcional.
+            if (strlen($d) === 12) {
+                $semDv = substr($d, 0, 11);
+                if ((string) CnabDigito::modulo11Bb($semDv) !== $d[11]) {
+                    return null;
+                }
+                $d = $semDv;
+            }
+            if (strlen($d) !== 11 || !str_starts_with($d, $convenio)) {
+                return null;
+            }
+            $d = substr($d, $len);
+        }
+        $seq = ltrim($d, '0');
+        return $seq === '' ? '0' : $seq;
+    }
+
+    /**
      * Campo livre (posições 20–44 do código de barras) — manual BB / OpenBoleto / Laravel-Boleto.
      *
      * @param array<string,mixed> $carteira
