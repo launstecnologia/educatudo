@@ -122,7 +122,14 @@ class CnabBbAdminController extends \App\Controllers\Admin\AdminBaseController
             $r = (new CnabTituloService())->criarDeParcelas($carteiraId, $ids);
             $msg = count($r['criados']) . ' título(s) criado(s).';
             if ($r['invalidos'] !== []) {
-                $msg .= ' ' . count($r['invalidos']) . ' inválido(s).';
+                $msg .= ' ' . count($r['invalidos']) . ' recusado(s):';
+                // Mostra o motivo de cada parcela (CPF, endereço...) para quem cadastra corrigir.
+                foreach (array_slice($r['invalidos'], 0, 5) as $inv) {
+                    $msg .= ' parcela #' . (int) $inv['id'] . ' — ' . $inv['motivo'];
+                }
+                if (count($r['invalidos']) > 5) {
+                    $msg .= ' (e mais ' . (count($r['invalidos']) - 5) . ')';
+                }
             }
             $this->setFlashMessage($msg, $r['criados'] !== [] ? 'success' : 'error');
         } catch (\Throwable $e) {
