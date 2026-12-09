@@ -218,6 +218,11 @@ if (session_status() === PHP_SESSION_NONE) {
         }
     }
     @session_start();
+    // Master autenticado: TTL de 1 dia neste registro. Cookie continua de sessão
+    // (lifetime 0) para não alongar o EDUCATUDO_SESSION da escola.
+    if (!empty($_SESSION['master_user_id']) && \App\Core\SessaoMaster::renovar($_SESSION, time())) {
+        \App\Core\SessaoMaster::prolongarArmazenamento();
+    }
     // HSTS, X-Frame-Options, nosniff e Referrer-Policy ficam na borda (proxy / Nginx).
     // CSP: App\Core\CspPolitica — enforcement (baseline) + Report-Only (candidata SEC-02).
     if (!headers_sent()) {

@@ -11,6 +11,7 @@ use App\Core\BaseController;
 use App\Core\CreditosDecimalHelper;
 use App\Core\Database;
 use App\Core\DatabaseManager;
+use App\Core\SessaoMaster;
 use App\Painel\Master\Services\CodigoAcessoMasterService;
 if (!class_exists(__NAMESPACE__ . '\\MasterAuthController', false)) {
 
@@ -594,17 +595,14 @@ class MasterAuthController extends BaseController
         $_SESSION[self::SESSION_MASTER_USER_EMAIL] = $email;
         $_SESSION[self::SESSION_MASTER_USER_NOME] = $nome;
         $_SESSION[self::SESSION_MASTER_USER_AVATAR] = $avatarUrl ?? '';
+        SessaoMaster::renovar($_SESSION, time());
+        SessaoMaster::prolongarArmazenamento();
         $this->generateCsrfToken();
     }
 
     private function clearMasterSession(): void
     {
-        unset(
-            $_SESSION[self::SESSION_MASTER_USER_ID],
-            $_SESSION[self::SESSION_MASTER_USER_EMAIL],
-            $_SESSION[self::SESSION_MASTER_USER_NOME],
-            $_SESSION[self::SESSION_MASTER_USER_AVATAR]
-        );
+        SessaoMaster::limpar($_SESSION);
         $this->limparDesafioSegundoFator();
         $this->clearMasterAuthCookie();
     }
@@ -621,12 +619,7 @@ class MasterAuthController extends BaseController
             (string) $user['email'],
             (string) $user['nome']
         );
-        unset(
-            $_SESSION[self::SESSION_MASTER_USER_ID],
-            $_SESSION[self::SESSION_MASTER_USER_EMAIL],
-            $_SESSION[self::SESSION_MASTER_USER_NOME],
-            $_SESSION[self::SESSION_MASTER_USER_AVATAR]
-        );
+        SessaoMaster::limpar($_SESSION);
         $this->clearMasterAuthCookie();
         $_SESSION[self::SESSION_2FA_USUARIO_ID] = (int) $user['id'];
         $_SESSION[self::SESSION_2FA_CODIGO_ID] = (int) $desafio['id'];
