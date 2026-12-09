@@ -1,0 +1,133 @@
+<?php
+
+namespace App\Modulos\EducaFiscal\Servicos;
+
+use App\Modulos\EducaFiscal\Exceptions\FiscalException;
+
+/**
+ * Layout municipal. Fonte: emitir_nfse.md, schema NFSeRequest, atualizado em 22/10/2026.
+ * Não envia campo fora do schema e não calcula imposto.
+ */
+final class CorpoNfseMunicipal
+{
+    /** @param array<string,mixed> $entrada @return array<string,mixed> */
+    public static function montar(array $entrada): array
+    {
+        foreach (array_keys($entrada) as $campo) {
+            if (!in_array($campo, ['data_emissao', 'natureza_operacao', 'regime_especial_tributacao', 'optante_simples_nacional', 'incentivador_cultural', 'prestador', 'tomador', 'servico'], true)) {
+                throw new FiscalException('campo_recusado', 'Campo fora do schema municipal da NFS-e.');
+            }
+        }
+        foreach (['data_emissao', 'natureza_operacao', 'optante_simples_nacional', 'prestador', 'tomador', 'servico'] as $obrigatorio) {
+            if (!array_key_exists($obrigatorio, $entrada)) {
+                throw new FiscalException('campo_obrigatorio', 'Falta o campo ' . $obrigatorio . ' da NFS-e municipal.');
+            }
+        }
+        if (!is_string($entrada['data_emissao']) || !preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(Z|[+-]\d{2}:\d{2})$/', $entrada['data_emissao'])) {
+            throw new FiscalException('campo_invalido', 'data_emissao usa o formato ISO 8601.');
+        }
+        if (!is_string($entrada['natureza_operacao']) || !in_array($entrada['natureza_operacao'], ['1', '2', '3', '4', '5', '6'], true)) {
+            throw new FiscalException('campo_invalido', 'natureza_operacao aceita de 1 a 6.');
+        }
+        if (!is_bool($entrada['optante_simples_nacional'])) {
+            throw new FiscalException('campo_invalido', 'optante_simples_nacional é booleano.');
+        }
+        $corpo = [
+            'data_emissao' => $entrada['data_emissao'],
+            'natureza_operacao' => $entrada['natureza_operacao'],
+            'optante_simples_nacional' => $entrada['optante_simples_nacional'],
+            'prestador' => self::prestador($entrada['prestador']),
+            'tomador' => self::tomador($entrada['tomador']),
+            'servico' => self::servico($entrada['servico']),
+        ];
+        if (isset($entrada['incentivador_cultural'])) {
+            if (!is_bool($entrada['incentivador_cultural'])) {
+                throw new FiscalException('campo_invalido', 'incentivador_cultural é booleano.');
+            }
+            $corpo['incentivador_cultural'] = $entrada['incentivador_cultural'];
+        }
+        if (isset($entrada['regime_especial_tributacao'])) {
+            if (!is_string($entrada['regime_especial_tributacao']) || !in_array($entrada['regime_especial_tributacao'], ['1', '2', '3', '4', '5', '6'], true)) {
+                throw new FiscalException('campo_invalido', 'regime_especial_tributacao aceita de 1 a 6.');
+            }
+            $corpo['regime_especial_tributacao'] = $entrada['regime_especial_tributacao'];
+        }
+        return $corpo;
+    }
+
+    /** @return array<string,string> */
+    private static function prestador(mixed $prestador): array
+    {
+        if (!is_array($prestador)) {
+            throw new FiscalException('campo_obrigatorio', 'O prestador da NFS-e é obrigatório.');
+        }
+        $cnpj = strtoupper((string) ($prestador['cnpj'] ?? ''));
+        $inscricao = (string) ($prestador['inscricao_municipal'] ?? '');
+        if (!preg_match('/^[A-Z0-9]{12}[0-9]{2}$/', $cnpj) || !preg_match('/^\d{1,15}$/', $inscricao)) {
+            throw new FiscalException('campo_invalido', 'O prestador precisa de CNPJ e inscrição municipal numérica.');
+        }
+        return ['cnpj' => $cnpj, 'inscricao_municipal' => $inscricao];
+    }
+
+    /** @return array<string,string> */
+    private static function tomador(mixed $tomador): array
+    {
+        if (!is_array($tomador)) {
+            throw new FiscalException('campo_obrigatorio', 'O tomador da NFS-e é obrigatório.');
+        }
+        $saida = [];
+        if (isset($tomador['cnpj'])) {
+            $cnpj = strtoupper((string) $tomador['cnpj']);
+            if (!preg_match('/^[A-Z0-9]{12}[0-9]{2}$/', $cnpj)) {
+                throw new FiscalException('campo_invalido', 'O CNPJ do tomador está fora do padrão da Focus.');
+            }
+            $saida['cnpj'] = $cnpj;
+        }
+        if (isset($tomador['cpf'])) {
+            $cpf = (string) $tomador['cpf'];
+            if (!preg_match('/^\d{11}$/', $cpf)) {
+                throw new FiscalException('campo_invalido', 'O CPF do tomador tem 11 dígitos.');
+            }
+            $saida['cpf'] = $cpf;
+        }
+        if (!isset($saida['cnpj']) && !isset($saida['cpf'])) {
+            throw new FiscalException('campo_obrigatorio', 'O tomador precisa de CPF ou CNPJ.');
+        }
+        if (isset($tomador['razao_social']) && is_string($tomador['razao_social']) && $tomador['razao_social'] !== '') {
+            $saida['razao_social'] = $tomador['razao_social'];
+        }
+        return $saida;
+    }
+
+    /** @return array<string,string|bool> */
+    private static function servico(mixed $servico): array
+    {
+        if (!is_array($servico)) {
+            throw new FiscalException('campo_obrigatorio', 'O serviço da NFS-e é obrigatório.');
+        }
+        foreach (['valor_servicos', 'iss_retido', 'item_lista_servico', 'discriminacao', 'codigo_municipio'] as $campo) {
+            if (!array_key_exists($campo, $servico)) {
+                throw new FiscalException('campo_obrigatorio', 'Falta ' . $campo . ' no serviço.');
+            }
+        }
+        if (!is_bool($servico['iss_retido']) || !is_string($servico['discriminacao']) || $servico['discriminacao'] === '') {
+            throw new FiscalException('campo_invalido', 'O serviço precisa de discriminação e de iss_retido booleano.');
+        }
+        if (!is_string($servico['item_lista_servico']) || $servico['item_lista_servico'] === '') {
+            throw new FiscalException('campo_invalido', 'item_lista_servico é obrigatório.');
+        }
+        if (!is_string($servico['codigo_municipio']) || !preg_match('/^\d{7}$/', $servico['codigo_municipio'])) {
+            throw new FiscalException('campo_invalido', 'O município do serviço tem 7 dígitos.');
+        }
+        if (!is_string($servico['valor_servicos'])) {
+            throw new FiscalException('campo_invalido', 'valor_servicos precisa ser texto com duas casas.');
+        }
+        return [
+            'valor_servicos' => DinheiroFiscal::normalizar($servico['valor_servicos']),
+            'iss_retido' => $servico['iss_retido'],
+            'item_lista_servico' => $servico['item_lista_servico'],
+            'discriminacao' => $servico['discriminacao'],
+            'codigo_municipio' => $servico['codigo_municipio'],
+        ];
+    }
+}

@@ -1,0 +1,12 @@
+<?php
+/**
+ * Central fiscal e portal dos pais. Não emite nota.
+ *
+ * @var \App\Core\Router $router
+ */
+
+$router->get('/admin/educa-fiscal', 'Modulos/educa-fiscal/CentralFiscalAdminController@index');
+$router->get('/admin/educa-fiscal/exportar/{id}/xml', 'Modulos/educa-fiscal/CentralFiscalAdminController@xml');
+$router->get('/admin/educa-fiscal/{id}', 'Modulos/educa-fiscal/CentralFiscalAdminController@detalhe');
+$router->get('/pais/filhos/{id}/educa-fiscal', 'Modulos/educa-fiscal/CentralFiscalPaisController@index');
+$router->get('/pais/filhos/{id}/educa-fiscal/{documentoId}/xml', 'Modulos/educa-fiscal/CentralFiscalPaisController@xml');

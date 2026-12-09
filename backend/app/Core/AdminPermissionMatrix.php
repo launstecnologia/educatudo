@@ -157,6 +157,12 @@ class AdminPermissionMatrix
             'cnab' => ['label' => 'Remessa e Retorno (CNAB)', 'prefixes' => ['/admin/finance/cnab']],
             'financeiro_relatorio_pagantes' => ['label' => 'Relatório Pagantes', 'prefixes' => ['/admin/financeiro/relatorio-pagantes']],
             'educashop' => ['label' => 'EducaShop', 'prefixes' => ['/admin/educashop']],
+            'educa_fiscal_consultar' => ['label' => 'Educa Fiscal — Consultar', 'prefixes' => ['/admin/educa-fiscal']],
+            'educa_fiscal_configurar' => ['label' => 'Educa Fiscal — Configurar', 'prefixes' => ['/admin/educa-fiscal/configurar']],
+            'educa_fiscal_emitir' => ['label' => 'Educa Fiscal — Emitir', 'prefixes' => ['/admin/educa-fiscal/emitir']],
+            'educa_fiscal_cancelar' => ['label' => 'Educa Fiscal — Cancelar', 'prefixes' => ['/admin/educa-fiscal/cancelar']],
+            'educa_fiscal_exportar' => ['label' => 'Educa Fiscal — Exportar', 'prefixes' => ['/admin/educa-fiscal/exportar']],
+            'educa_fiscal_dados_pessoais' => ['label' => 'Educa Fiscal — Dados pessoais', 'prefixes' => ['/admin/educa-fiscal/dados-pessoais']],
 
             'faltas' => ['label' => 'Faltas', 'prefixes' => ['/admin/faltas', '/admin/faltas/lancar', '/admin/frequencia']],
             'presenca' => ['label' => 'Gestão de Presença', 'prefixes' => ['/admin/presenca', '/admin/frequencia']],
@@ -288,6 +294,10 @@ class AdminPermissionMatrix
                 'cnab', 'cnab_configurar', 'cnab_remessa', 'cnab_retorno', 'cnab_inconsistencias', 'cnab_homologar',
             ]],
             'educashop_grupo' => ['label' => 'EducaShop', 'items' => ['educashop']],
+            'educa_fiscal' => ['label' => 'Educa Fiscal', 'items' => [
+                'educa_fiscal_consultar', 'educa_fiscal_configurar', 'educa_fiscal_emitir', 'educa_fiscal_cancelar',
+                'educa_fiscal_exportar', 'educa_fiscal_dados_pessoais',
+            ]],
             'secretaria' => ['label' => 'Secretaria', 'items' => [
                 'censo_escolar', 'diario_classe', 'faltas', 'presenca', 'carteirinha',
                 'documentos_institucionais', 'modelos_documentos', 'documentos_professor',
