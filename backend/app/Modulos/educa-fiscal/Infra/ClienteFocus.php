@@ -232,6 +232,70 @@ final class ClienteFocus
         ]), false, $token);
     }
 
+    /**
+     * Cadastro real da empresa (sem dry_run). Usa o token de revenda da conta Focus.
+     * Devolve os tokens da empresa em separado; a resposta vem saneada.
+     * Fonte: https://doc.focusnfe.com.br/reference/criar_empresa.md
+     *
+     * @param array<string,mixed> $corpo
+     * @return array{id:int,token_homologacao:?string,token_producao:?string,resposta:array<string,mixed>}
+     */
+    public function cadastrarEmpresa(string $tokenRevenda, array $corpo): array
+    {
+        return $this->empresaComTokens($this->transporte->enviar([
+            'metodo' => 'POST',
+            'url' => self::HOST_PRODUCAO . '/v2/empresas',
+            'token' => $tokenRevenda,
+            'corpo' => $corpo,
+            'cadastro_real' => true,
+        ]), $tokenRevenda);
+    }
+
+    /**
+     * Atualização real (troca de certificado, dados, CSC). Fonte: alterar_empresa.md
+     *
+     * @param array<string,mixed> $corpo
+     * @return array{id:int,token_homologacao:?string,token_producao:?string,resposta:array<string,mixed>}
+     */
+    public function atualizarCadastroEmpresa(string $tokenRevenda, int $id, array $corpo): array
+    {
+        if ($id <= 0) {
+            throw new FiscalException('empresa_id_invalido', 'O id da empresa na Focus é inválido.');
+        }
+        return $this->empresaComTokens($this->transporte->enviar([
+            'metodo' => 'PUT',
+            'url' => self::HOST_PRODUCAO . '/v2/empresas/' . $id,
+            'token' => $tokenRevenda,
+            'corpo' => $corpo,
+            'cadastro_real' => true,
+        ]), $tokenRevenda);
+    }
+
+    /**
+     * @param array{status:int,bruto:string} $bruto
+     * @return array{id:int,token_homologacao:?string,token_producao:?string,resposta:array<string,mixed>}
+     */
+    private function empresaComTokens(array $bruto, string $tokenRevenda): array
+    {
+        $limpo = $this->interpretar($bruto, false, $tokenRevenda);
+        $json = json_decode((string) $bruto['bruto'], true);
+        $json = is_array($json) ? $json : [];
+        $id = (int) ($json['id'] ?? 0);
+        if ($id <= 0) {
+            throw new FiscalException('resposta_invalida', 'A Focus não devolveu o id da empresa.');
+        }
+        $token = static function (mixed $valor): ?string {
+            $valor = is_string($valor) ? trim($valor) : '';
+            return $valor !== '' && preg_match('/^[A-Za-z0-9]{8,128}$/', $valor) ? $valor : null;
+        };
+        return [
+            'id' => $id,
+            'token_homologacao' => $token($json['token_homologacao'] ?? null),
+            'token_producao' => $token($json['token_producao'] ?? null),
+            'resposta' => $limpo,
+        ];
+    }
+
     /** @return list<array<string,mixed>> */
     public function listarEmpresas(string $token, ?string $cnpj = null, int $offset = 0): array
     {

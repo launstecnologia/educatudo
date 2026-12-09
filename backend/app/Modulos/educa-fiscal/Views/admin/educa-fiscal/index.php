@@ -25,6 +25,9 @@ $tipos = ['nfse' => 'NFS-e municipal', 'nfsen' => 'NFS-e nacional', 'nfe' => 'NF
 $page_header_title = 'Central fiscal';
 $page_header_subtitle = 'Notas da escola, por estabelecimento, período e situação.';
 $page_header_icon = 'fa-solid fa-file-invoice';
+$page_header_actions = !empty($pode_configurar)
+    ? '<a href="' . URL . '/admin/educa-fiscal/configurar" class="px-4 py-2 rounded-lg text-sm font-semibold btn-primary-custom"><i class="fa-solid fa-gear mr-1"></i>Configuração e certificado</a>'
+    : '';
 include __DIR__ . '/../../../../../Views/admin/_partials/page_header_list.php';
 ?>
 

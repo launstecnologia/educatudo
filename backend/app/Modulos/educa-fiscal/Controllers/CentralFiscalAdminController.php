@@ -35,6 +35,7 @@ final class CentralFiscalAdminController extends \App\Painel\Admin\Controllers\A
             'lista' => (new CentralFiscal($leitura))->listar($_GET),
             'pode_exportar' => AutorizacaoFiscal::permite($permissoes, 'exportar'),
             'pode_dados' => AutorizacaoFiscal::permite($permissoes, 'dados_pessoais'),
+            'pode_configurar' => AutorizacaoFiscal::permite($permissoes, 'configurar'),
         ]);
     }
 

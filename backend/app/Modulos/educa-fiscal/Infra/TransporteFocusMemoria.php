@@ -15,7 +15,7 @@ final class TransporteFocusMemoria implements TransporteHttpFiscal
 
     public function enviar(array $pedido): array
     {
-        if (!TransporteCurlFocus::urlPermitida((string) $pedido['url'], (string) ($pedido['metodo'] ?? 'GET'))) {
+        if (!TransporteCurlFocus::urlPermitida((string) $pedido['url'], (string) ($pedido['metodo'] ?? 'GET'), !empty($pedido['cadastro_real']))) {
             throw new \App\Modulos\EducaFiscal\Exceptions\FiscalException('host_recusado', 'A URL não está na lista de hosts da Focus.');
         }
         $this->enviados[] = $pedido;
