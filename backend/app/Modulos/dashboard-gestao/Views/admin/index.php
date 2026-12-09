@@ -39,8 +39,8 @@ foreach ($anos as $anoRow) {
 
 <div id="dash-filtros-anchor" class="mb-4">
 <form id="dash-filtros" class="relative rounded-2xl border border-slate-200 bg-white px-4 py-3" method="get">
-    <div class="flex flex-col gap-3 2xl:flex-row 2xl:items-end">
-    <div class="grid min-w-0 flex-1 grid-cols-1 gap-3 sm:grid-cols-3">
+    <div class="flex flex-wrap items-end gap-x-4 gap-y-3">
+    <div class="grid min-w-0 flex-1 basis-[28rem] grid-cols-1 gap-3 sm:grid-cols-3">
     <label class="min-w-0">
         <span class="mb-1 block text-xs text-slate-500">Ano letivo</span>
         <select name="ano_letivo_id" class="<?= $selectPill ?> w-full">
