@@ -28,3 +28,10 @@ $abas = [
         <?php endforeach; ?>
     </nav>
 </div>
+<?php
+// Mensagens do controlador (sucesso/erro). Sem isto, erros como "endereço incompleto" sumiam.
+if (is_array($flash ?? null) && !empty($flash['message'])) {
+    $flash_status = ($flash['type'] ?? '') === 'success' ? 'success' : 'error';
+    $flash_message = (string) $flash['message'];
+    include \App\Core\ViewPaths::adminPartial('flash_message.php');
+}
