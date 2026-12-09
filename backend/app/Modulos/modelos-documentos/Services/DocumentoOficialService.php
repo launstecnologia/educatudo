@@ -806,6 +806,128 @@ class DocumentoOficialService
      * @param array<string,mixed> $payload
      * @return list<array<string,mixed>>
      */
+    /**
+     * Contexto da regra do ano. Trimestre, bimestre e semestre cabem em periodo_tipo ano.
+     *
+     * @param array<string,mixed> $turma
+     * @return array<string,mixed>
+     */
+    public static function contextoRegraDaFicha(array $turma, int $anoLetivo, int $alunoId = 0): array
+    {
+        return ResultadoHomologacaoService::contextoDaRegra(
+            $turma,
+            $anoLetivo,
+            ['tipo' => 'ano', 'numero' => 0],
+            $alunoId
+        );
+    }
+
+    /**
+     * A coluna de nota da ficha do ano é a nota final do fechamento, componente a componente.
+     * Ano aberto permanece Cursando. Homologado conserva o rótulo e a nota do snapshot.
+     *
+     * @param list<array<string,mixed>> $componentes
+     * @return list<array<string,mixed>>
+     */
+    public static function linhasDaFichaPeloFechamento(array $componentes, bool $homologado): array
+    {
+        $linhas = [];
+        foreach ($componentes as $comp) {
+            if (!is_array($comp)) {
+                continue;
+            }
+            $nome = trim((string) ($comp['materia_nome'] ?? $comp['nome'] ?? ''));
+            if ($nome === '') {
+                continue;
+            }
+            $nf = is_numeric($comp['media_final'] ?? null) ? (float) $comp['media_final'] : null;
+            $media = is_numeric($comp['media'] ?? null) ? (float) $comp['media'] : null;
+            $nota = $nf ?? $media;
+            $linhas[] = [
+                'materia_id' => (int) ($comp['materia_id'] ?? 0),
+                'materia_nome' => $nome,
+                'media' => $nota,
+                'media_final' => $nota,
+                'recuperacao' => is_numeric($comp['recuperacao'] ?? null) ? (float) $comp['recuperacao'] : null,
+                'situacao' => $homologado ? (string) ($comp['situacao'] ?? '') : 'cursando',
+                'rotulo' => $homologado ? (string) (($comp['rotulo'] ?? '') !== '' ? $comp['rotulo'] : '—') : 'Cursando',
+            ];
+        }
+
+        return $linhas;
+    }
+
+    /**
+     * Troca a média recalculada dos trimestres pela nota do fechamento.
+     * O boletim Colag permanece no caminho que já tinha.
+     *
+     * @param list<array<string,mixed>> $linhas
+     * @param array<string,mixed> $payload
+     * @return list<array<string,mixed>>
+     */
+    private function publicarNotaDoFechamento(array $linhas, array $payload): array
+    {
+        if (\App\Modulos\Boletim26Colag\Services\Boletim26ColagService::ativo()) {
+            return $linhas;
+        }
+        $componentes = is_array($payload['componentes'] ?? null) ? $payload['componentes'] : [];
+        $homologado = ($payload['status'] ?? '') === 'homologado' || !empty($payload['_homologado']);
+        $oficiais = self::linhasDaFichaPeloFechamento($componentes, $homologado);
+        if ($oficiais === []) {
+            return $linhas;
+        }
+        $porId = [];
+        $porNome = [];
+        foreach ($linhas as $linha) {
+            if (!is_array($linha)) {
+                continue;
+            }
+            $id = (int) ($linha['materia_id'] ?? 0);
+            if ($id > 0 && !isset($porId[$id])) {
+                $porId[$id] = $linha;
+            }
+            $nome = mb_strtolower(trim((string) ($linha['materia_nome'] ?? '')));
+            if ($nome !== '' && !isset($porNome[$nome])) {
+                $porNome[$nome] = $linha;
+            }
+        }
+        $saida = [];
+        foreach ($oficiais as $oficial) {
+            $id = (int) ($oficial['materia_id'] ?? 0);
+            $nome = mb_strtolower(trim((string) ($oficial['materia_nome'] ?? '')));
+            $base = $porId[$id] ?? $porNome[$nome] ?? [
+                'materia_id' => $id,
+                'aulas_semana' => null,
+                'carga_prevista' => null,
+                'carga_cumprida' => null,
+                'carga_horaria' => null,
+                'b1' => null,
+                'b2' => null,
+                'b3' => null,
+                'b4' => null,
+                't1' => null,
+                't2' => null,
+                't3' => null,
+                's1' => null,
+                's2' => null,
+                'faltas' => null,
+                'frequencia_percentual' => null,
+                'frequencia_decisao' => null,
+            ];
+            $base['materia_id'] = $id > 0 ? $id : (int) ($base['materia_id'] ?? 0);
+            $base['materia_nome'] = $oficial['materia_nome'];
+            $base['media'] = $oficial['media'];
+            $base['media_final'] = $oficial['media_final'];
+            $base['recuperacao'] = $oficial['recuperacao'];
+            $base['situacao'] = $oficial['situacao'];
+            $base['rotulo'] = $oficial['rotulo'];
+            $saida[] = $base;
+        }
+        usort($saida, static fn ($a, $b) => strcasecmp((string) ($a['materia_nome'] ?? ''), (string) ($b['materia_nome'] ?? '')));
+
+        return $saida;
+    }
+
     private function montarComponentesFicha(int $alunoId, int $turmaId, int $anoLetivo, array $payload): array
     {
         $periodo = is_array($payload['periodo'] ?? null) ? $payload['periodo'] : [];
@@ -988,7 +1110,7 @@ class DocumentoOficialService
                 's1' => $bims[1]['media'] ?? null,
                 's2' => $bims[2]['media'] ?? null,
                 'recuperacao' => $recAno,
-                // Coluna "Média" da ficha anual = MA do boletim (não a nota pós-REC do motor).
+                // Prévia. publicarNotaDoFechamento troca esta média pela nota final do fechamento.
                 'media' => $mediaAnual,
                 'media_final' => $nfServico ?? $mediaAnual ?? ($avaliadoComp['media_final'] ?? null),
                 'faltas' => is_array($freq) ? (int) $freq['faltas'] : null,
@@ -1005,7 +1127,8 @@ class DocumentoOficialService
 
         }
         usort($linhas, static fn ($a, $b) => strcasecmp((string) $a['materia_nome'], (string) $b['materia_nome']));
-        return $linhas;
+
+        return $this->publicarNotaDoFechamento($linhas, $payload);
     }
 
     /**
@@ -1267,15 +1390,21 @@ class DocumentoOficialService
     private function regraDaFicha(array $payload, int $alunoId, int $turmaId, int $anoLetivo): array
     {
         $turma = is_array($payload['turma'] ?? null) ? $payload['turma'] : [];
-        $regra = $this->homologacao->motor()->resolverRegra([
-            'ano_letivo' => $anoLetivo,
-            'curso_id' => (int) ($turma['curso_novo_id'] ?? $turma['curso_id'] ?? 0) ?: null,
-            'serie_id' => (int) ($turma['serie_id'] ?? 0) ?: null,
-            'matriz_curricular_id' => (int) ($turma['matriz_curricular_id'] ?? 0) ?: null,
-            'periodo_tipo' => 'bimestre',
-            'aluno_id' => $alunoId,
-            'turma_id' => $turmaId,
-        ]);
+        if ((int) ($turma['id'] ?? 0) <= 0) {
+            $turma['id'] = $turmaId;
+        }
+        $contexto = \App\Modulos\Boletim26Colag\Services\Boletim26ColagService::ativo()
+            ? [
+                'ano_letivo' => $anoLetivo,
+                'curso_id' => (int) ($turma['curso_novo_id'] ?? $turma['curso_id'] ?? 0) ?: null,
+                'serie_id' => (int) ($turma['serie_id'] ?? 0) ?: null,
+                'matriz_curricular_id' => (int) ($turma['matriz_curricular_id'] ?? 0) ?: null,
+                'periodo_tipo' => 'bimestre',
+                'aluno_id' => $alunoId,
+                'turma_id' => $turmaId,
+            ]
+            : self::contextoRegraDaFicha($turma, $anoLetivo, $alunoId);
+        $regra = $this->homologacao->motor()->resolverRegra($contexto);
         if (!is_array($regra)) {
             $regra = $this->homologacao->motor()->regraFallbackDoBoletim(['nota_minima_aprovacao' => 6]);
         }
@@ -1293,15 +1422,21 @@ class DocumentoOficialService
         ?float $freqGeral
     ): array {
         $turma = is_array($payload['turma'] ?? null) ? $payload['turma'] : [];
-        $regra = $this->homologacao->motor()->resolverRegra([
-            'ano_letivo' => $anoLetivo,
-            'curso_id' => (int) ($turma['curso_novo_id'] ?? $turma['curso_id'] ?? 0) ?: null,
-            'serie_id' => (int) ($turma['serie_id'] ?? 0) ?: null,
-            'matriz_curricular_id' => (int) ($turma['matriz_curricular_id'] ?? 0) ?: null,
-            'periodo_tipo' => 'bimestre',
-            'aluno_id' => $alunoId,
-            'turma_id' => $turmaId,
-        ]);
+        if ((int) ($turma['id'] ?? 0) <= 0) {
+            $turma['id'] = $turmaId;
+        }
+        $contexto = \App\Modulos\Boletim26Colag\Services\Boletim26ColagService::ativo()
+            ? [
+                'ano_letivo' => $anoLetivo,
+                'curso_id' => (int) ($turma['curso_novo_id'] ?? $turma['curso_id'] ?? 0) ?: null,
+                'serie_id' => (int) ($turma['serie_id'] ?? 0) ?: null,
+                'matriz_curricular_id' => (int) ($turma['matriz_curricular_id'] ?? 0) ?: null,
+                'periodo_tipo' => 'bimestre',
+                'aluno_id' => $alunoId,
+                'turma_id' => $turmaId,
+            ]
+            : self::contextoRegraDaFicha($turma, $anoLetivo, $alunoId);
+        $regra = $this->homologacao->motor()->resolverRegra($contexto);
         if ($regra === null) {
             $regra = $this->homologacao->motor()->regraFallbackDoBoletim(['nota_minima_aprovacao' => 6]);
         }

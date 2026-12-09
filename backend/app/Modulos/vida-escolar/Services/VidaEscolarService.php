@@ -2405,14 +2405,35 @@ class VidaEscolarService
         }
         $turmaId = (int) ($ficha['turma_id'] ?? 0);
         $turma = $this->turmaPorIdCache($turmaId);
-        $contexto = [
-            'ano_letivo' => (int) ($ficha['ano_letivo'] ?? 0),
-            'curso_id' => (int) ($turma['curso_novo_id'] ?? $turma['curso_id'] ?? 0) ?: null,
-            'serie_id' => (int) ($turma['serie_id'] ?? 0) ?: null,
-            'matriz_curricular_id' => (int) ($turma['matriz_curricular_id'] ?? $ficha['matriz_curricular_id'] ?? 0) ?: null,
-            'materia_id' => $materiaId > 0 ? $materiaId : null,
-            'periodo_tipo' => 'bimestre',
-        ];
+        if (!is_array($turma)) {
+            $turma = [];
+        }
+        if ((int) ($turma['id'] ?? 0) <= 0) {
+            $turma['id'] = $turmaId;
+        }
+        if ((int) ($turma['matriz_curricular_id'] ?? 0) <= 0 && (int) ($ficha['matriz_curricular_id'] ?? 0) > 0) {
+            $turma['matriz_curricular_id'] = (int) $ficha['matriz_curricular_id'];
+        }
+        if (\App\Modulos\Boletim26Colag\Services\Boletim26ColagService::ativo()) {
+            $contexto = [
+                'ano_letivo' => (int) ($ficha['ano_letivo'] ?? 0),
+                'curso_id' => (int) ($turma['curso_novo_id'] ?? $turma['curso_id'] ?? 0) ?: null,
+                'serie_id' => (int) ($turma['serie_id'] ?? 0) ?: null,
+                'matriz_curricular_id' => (int) ($turma['matriz_curricular_id'] ?? 0) ?: null,
+                'materia_id' => $materiaId > 0 ? $materiaId : null,
+                'periodo_tipo' => 'bimestre',
+            ];
+        } else {
+            $contexto = \App\Modulos\Fechamento\Services\ResultadoHomologacaoService::contextoDaRegra(
+                $turma,
+                (int) ($ficha['ano_letivo'] ?? 0),
+                ['tipo' => 'ano', 'numero' => 0],
+                (int) ($ficha['aluno_id'] ?? 0)
+            );
+            if ($materiaId > 0) {
+                $contexto['materia_id'] = $materiaId;
+            }
+        }
         try {
             $this->regraAcadCache[$chave] = $this->motor()->resolverRegra($contexto);
         } catch (\Throwable $e) {
