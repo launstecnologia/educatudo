@@ -82,11 +82,15 @@ final class ConfiguracaoEmpresaFiscal
             ?? $certificado?->validoAte?->format('Y-m-d H:i:s');
 
         $empresaId = $this->repositorio->transacionar(function () use (
-            $tenantRef, $existente, $corpo, $resultado, $certificado, $validoAte, $avisos, $usos
+            $tenantRef, $existente, $corpo, $resultado, $certificado, $validoAte, $avisos, $usos, $form
         ): int {
             $dados = self::dadosLocais($corpo);
+            $unidadeId = (int) ($form['unidade_id'] ?? 0);
+            if ($unidadeId > 0) {
+                $dados['unidade_id'] = $unidadeId;
+            }
             if ($existente === null) {
-                $empresa = $this->repositorio->salvarEmpresa($dados + ['cnpj' => $corpo['cnpj'], 'unidade_id' => null]);
+                $empresa = $this->repositorio->salvarEmpresa($dados + ['cnpj' => $corpo['cnpj'], 'unidade_id' => $dados['unidade_id'] ?? null]);
             } else {
                 $this->repositorio->atualizarDadosEmpresa((int) $existente['id'], $dados);
                 $empresa = $existente;

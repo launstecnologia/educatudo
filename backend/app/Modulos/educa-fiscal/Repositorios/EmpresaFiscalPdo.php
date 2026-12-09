@@ -163,7 +163,8 @@ final class EmpresaFiscalPdo implements EmpresaFiscalRepositorio
         $st = $this->pdo->prepare(
             'UPDATE fiscal_empresas
              SET razao_social = :razao_social, endereco_json = :endereco_json,
-                 inscricao_municipal = :inscricao_municipal, inscricao_estadual = :inscricao_estadual, crt = :crt
+                 inscricao_municipal = :inscricao_municipal, inscricao_estadual = :inscricao_estadual, crt = :crt,
+                 unidade_id = COALESCE(:unidade_id, unidade_id)
              WHERE id = :id'
         );
         $st->execute([
@@ -172,6 +173,7 @@ final class EmpresaFiscalPdo implements EmpresaFiscalRepositorio
             'inscricao_municipal' => $dados['inscricao_municipal'] ?? null,
             'inscricao_estadual' => $dados['inscricao_estadual'] ?? null,
             'crt' => $dados['crt'] ?? null,
+            'unidade_id' => isset($dados['unidade_id']) && (int) $dados['unidade_id'] > 0 ? (int) $dados['unidade_id'] : null,
             'id' => $empresaId,
         ]);
     }

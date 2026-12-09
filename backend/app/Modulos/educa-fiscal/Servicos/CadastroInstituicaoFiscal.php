@@ -3,8 +3,8 @@
 namespace App\Modulos\EducaFiscal\Servicos;
 
 /**
- * Copia o cadastro da instituição (unidade matriz) para o formulário da Focus.
- * Unidade inativa não entra. Sem matriz, vale a primeira unidade ativa.
+ * A central fiscal lista cada unidade ativa da instituição.
+ * A confirmação da nota usa os dados da unidade escolhida.
  */
 final class CadastroInstituicaoFiscal
 {
@@ -13,6 +13,77 @@ final class CadastroInstituicaoFiscal
      * @return array<string,mixed>|null
      */
     public static function escolher(array $unidades): ?array
+    {
+        $ativas = self::ativas($unidades);
+        foreach ($ativas as $unidade) {
+            if (strtolower(trim((string) ($unidade['tipo'] ?? ''))) === 'matriz') {
+                return $unidade;
+            }
+        }
+
+        return $ativas[0] ?? null;
+    }
+
+    /**
+     * @param list<array<string,mixed>> $unidades
+     * @return array<string,mixed>|null
+     */
+    public static function porId(array $unidades, int $id): ?array
+    {
+        if ($id <= 0) {
+            return null;
+        }
+        foreach (self::ativas($unidades) as $unidade) {
+            if ((int) ($unidade['id'] ?? 0) === $id) {
+                return $unidade;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param list<array<string,mixed>> $unidades
+     * @param list<array<string,mixed>> $empresas
+     * @return list<array{id:int,nome:string,tipo:string,cnpj:string,cidade:string,uf:string,empresa_id:int,pode_confirmar:bool}>
+     */
+    public static function listar(array $unidades, array $empresas): array
+    {
+        $porCnpj = [];
+        foreach ($empresas as $empresa) {
+            if (!is_array($empresa)) {
+                continue;
+            }
+            $cnpj = self::digitos((string) ($empresa['cnpj'] ?? ''));
+            $id = (int) ($empresa['id'] ?? 0);
+            if ($cnpj !== '' && $id > 0) {
+                $porCnpj[$cnpj] = $id;
+            }
+        }
+        $linhas = [];
+        foreach (self::ativas($unidades) as $unidade) {
+            $cnpj = trim((string) ($unidade['cnpj'] ?? ''));
+            $digitos = self::digitos($cnpj);
+            $linhas[] = [
+                'id' => (int) ($unidade['id'] ?? 0),
+                'nome' => trim((string) ($unidade['nome'] ?? '')),
+                'tipo' => strtolower(trim((string) ($unidade['tipo'] ?? ''))),
+                'cnpj' => $cnpj,
+                'cidade' => trim((string) ($unidade['cidade'] ?? '')),
+                'uf' => strtoupper(trim((string) ($unidade['uf'] ?? ''))),
+                'empresa_id' => $porCnpj[$digitos] ?? 0,
+                'pode_confirmar' => strlen($digitos) === 14,
+            ];
+        }
+
+        return $linhas;
+    }
+
+    /**
+     * @param list<array<string,mixed>> $unidades
+     * @return list<array<string,mixed>>
+     */
+    private static function ativas(array $unidades): array
     {
         $ativas = [];
         foreach ($unidades as $unidade) {
@@ -24,13 +95,13 @@ final class CadastroInstituicaoFiscal
             }
             $ativas[] = $unidade;
         }
-        foreach ($ativas as $unidade) {
-            if (strtolower(trim((string) ($unidade['tipo'] ?? ''))) === 'matriz') {
-                return $unidade;
-            }
-        }
 
-        return $ativas[0] ?? null;
+        return $ativas;
+    }
+
+    private static function digitos(string $valor): string
+    {
+        return preg_replace('/\D/', '', $valor) ?? '';
     }
 
     /**

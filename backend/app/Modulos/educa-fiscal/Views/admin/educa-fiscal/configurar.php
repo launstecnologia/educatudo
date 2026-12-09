@@ -11,6 +11,11 @@ $regimes = ['1' => 'Simples Nacional', '2' => 'Simples Nacional — excesso de s
 $rotulosUso = ['mensalidade' => 'Mensalidade', 'material_didatico' => 'Material didático'];
 $usosMarcados = is_array($rascunho['usos'] ?? null) ? $rascunho['usos'] : [];
 $instituicao = is_array($instituicao ?? null) ? $instituicao : [];
+$unidade_id = (int) ($unidade_id ?? 0);
+$unidade_nome = trim((string) ($unidade_nome ?? ''));
+$tituloForm = $unidade_nome !== ''
+    ? 'Confirmar nota fiscal — ' . $unidade_nome
+    : ($empresas === [] ? 'Cadastrar empresa na Focus' : 'Cadastrar outra empresa');
 
 $page_header_title = 'Configuração fiscal';
 $page_header_subtitle = 'Dados da empresa, certificado digital A1 e CSC, enviados à Focus NFe.';
@@ -121,10 +126,13 @@ include __DIR__ . '/../../../../../Views/admin/_partials/page_header_list.php';
 <form id="form-configuracao-fiscal" method="post" enctype="multipart/form-data" action="<?= URL ?>/admin/educa-fiscal/configurar" autocomplete="off"
       class="rounded-xl border border-gray-200 bg-white shadow-sm w-full overflow-hidden">
     <input type="hidden" name="_token" value="<?= $esc($csrf_token) ?>">
+    <?php if ($unidade_id > 0): ?>
+    <input type="hidden" name="unidade_id" value="<?= $unidade_id ?>">
+    <?php endif; ?>
 
     <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 bg-gray-50 px-5 py-4">
         <div>
-            <p class="text-sm font-semibold text-gray-900" id="titulo-form"><?= $empresas === [] ? 'Cadastrar empresa na Focus' : 'Cadastrar outra empresa' ?></p>
+            <p class="text-sm font-semibold text-gray-900" id="titulo-form"><?= $esc($tituloForm) ?></p>
             <p class="text-sm text-gray-500 mt-0.5">Cada CNPJ é uma empresa. Uma pode emitir a mensalidade e outra o material didático. O mesmo CNPJ atualiza a empresa que já existe. Campos em branco não apagam o que já está na Focus.</p>
         </div>
         <div class="flex flex-wrap gap-2">

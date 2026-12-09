@@ -31,7 +31,7 @@ final class ConfiguracaoFiscalAdminController extends \App\Painel\Admin\Controll
         if ($user === null) {
             return;
         }
-        $this->tela($user, $this->getFlashMessage(), []);
+        $this->tela($user, $this->getFlashMessage(), [], $this->unidadeSolicitada());
     }
 
     public function salvar(): void
@@ -56,10 +56,10 @@ final class ConfiguracaoFiscalAdminController extends \App\Painel\Admin\Controll
                 new \DateTimeImmutable('now')
             );
         } catch (FiscalException $e) {
-            $this->tela($user, ['message' => $e->getMessage(), 'type' => 'error'], $this->rascunho($_POST));
+            $this->tela($user, ['message' => $e->getMessage(), 'type' => 'error'], $this->rascunho($_POST), $this->unidadeSolicitada());
             return;
         } catch (\PDOException) {
-            $this->tela($user, ['message' => 'Não foi possível gravar. As tabelas do Educa Fiscal foram criadas (migrations)?', 'type' => 'error'], $this->rascunho($_POST));
+            $this->tela($user, ['message' => 'Não foi possível gravar. As tabelas do Educa Fiscal foram criadas (migrations)?', 'type' => 'error'], $this->rascunho($_POST), $this->unidadeSolicitada());
             return;
         }
         $mensagem = ($resultado['criada'] ? 'Empresa cadastrada na Focus' : 'Cadastro atualizado na Focus')
@@ -99,7 +99,7 @@ final class ConfiguracaoFiscalAdminController extends \App\Painel\Admin\Controll
      * @param array<string,mixed>|null $flash
      * @param array<string,mixed> $rascunho
      */
-    private function tela(array $user, ?array $flash, array $rascunho): void
+    private function tela(array $user, ?array $flash, array $rascunho, int $unidadeId = 0): void
     {
         $empresas = [];
         $erroBanco = false;
@@ -108,8 +108,14 @@ final class ConfiguracaoFiscalAdminController extends \App\Painel\Admin\Controll
         } catch (\PDOException) {
             $erroBanco = true;
         }
-        $instituicao = $this->dadosDaInstituicao();
-        if ($rascunho === [] && $empresas === []) {
+        $unidades = $this->unidadesAtivas();
+        $unidade = CadastroInstituicaoFiscal::porId($unidades, $unidadeId);
+        $instituicao = $unidade !== null
+            ? CadastroInstituicaoFiscal::paraFormulario($unidade)
+            : ($rascunho === [] && $empresas === [] && count(CadastroInstituicaoFiscal::listar($unidades, [])) === 1
+                ? CadastroInstituicaoFiscal::paraFormulario(CadastroInstituicaoFiscal::escolher($unidades) ?? [])
+                : []);
+        if ($rascunho === [] && $instituicao !== []) {
             $rascunho = CadastroInstituicaoFiscal::completar($rascunho, $instituicao);
         }
         $this->viewWithLayout('admin', 'admin/educa-fiscal/configurar', [
@@ -119,6 +125,8 @@ final class ConfiguracaoFiscalAdminController extends \App\Painel\Admin\Controll
             'empresas' => $empresas,
             'rascunho' => $rascunho,
             'instituicao' => $instituicao,
+            'unidade_id' => $unidade !== null ? (int) $unidade['id'] : 0,
+            'unidade_nome' => $unidade !== null ? trim((string) ($unidade['nome'] ?? '')) : '',
             'flash' => $flash,
             'csrf_token' => $this->generateCsrfToken(),
             'pronto' => [
@@ -151,23 +159,23 @@ final class ConfiguracaoFiscalAdminController extends \App\Painel\Admin\Controll
         return $conteudo;
     }
 
-    /** @return array<string,string> */
-    private function dadosDaInstituicao(): array
+    /** @return list<array<string,mixed>> */
+    private function unidadesAtivas(): array
     {
         try {
             $unidades = (new SchoolUnit())->getActive();
         } catch (\Throwable) {
             return [];
         }
-        if (!is_array($unidades)) {
-            return [];
-        }
-        $escolhida = CadastroInstituicaoFiscal::escolher($unidades);
-        if ($escolhida === null) {
-            return [];
-        }
 
-        return CadastroInstituicaoFiscal::paraFormulario($escolhida);
+        return is_array($unidades) ? $unidades : [];
+    }
+
+    private function unidadeSolicitada(): int
+    {
+        $id = (int) ($_POST['unidade_id'] ?? $_GET['unidade_id'] ?? 0);
+
+        return $id > 0 ? $id : 0;
     }
 
     /**
