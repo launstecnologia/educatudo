@@ -180,6 +180,43 @@ final class EducaFiscalConfiguracaoTest extends TestCase
         $this->assertFalse(TransporteCurlFocus::urlPermitida('https://evil.example/v2/empresas', 'POST', true));
     }
 
+    public function testDuasEmpresasComUsosDiferentesNaoSeFundem(): void
+    {
+        $this->assertSame([], ConfiguracaoEmpresaFiscal::usos([]));
+        $this->assertSame(['mensalidade', 'material_didatico'], ConfiguracaoEmpresaFiscal::usos([
+            'usos' => ['mensalidade', 'outro', 'material_didatico', 'mensalidade'],
+        ]));
+
+        [$servico, $repo, $focus] = $this->cenario();
+        $resposta = static fn (int $id): array => ['status' => 201, 'bruto' => json_encode([
+            'id' => $id, 'token_homologacao' => 'HOMtoken12345', 'token_producao' => 'PRODtoken6789',
+        ])];
+        $focus->respostas = [
+            ['status' => 200, 'bruto' => '{}'], $resposta(55),
+            ['status' => 200, 'bruto' => '{}'], $resposta(56),
+        ];
+        $agora = new \DateTimeImmutable('now');
+        $mensalidade = $servico->salvar('escola-a', 'token-revenda', $this->form(), $this->pfx(), self::SENHA, $agora);
+        $material = $servico->salvar('escola-a', 'token-revenda', array_merge($this->form(), [
+            'cnpj' => '12.345.678/0002-70',
+            'nome' => 'Educa Material Didático Ltda',
+            'usos' => ['material_didatico'],
+        ]), $this->pfx(), self::SENHA, $agora);
+
+        $this->assertNotSame($mensalidade['empresa_id'], $material['empresa_id']);
+        $this->assertCount(2, $repo->empresas);
+        $usos = array_map(static fn (array $c): array => $c['config']['usos'], $repo->configuracoes);
+        $this->assertSame([['mensalidade'], ['material_didatico']], $usos);
+    }
+
+    public function testEmpresaSemUsoNaoEntra(): void
+    {
+        [$servico] = $this->cenario();
+        $form = $this->form();
+        unset($form['usos']);
+        $this->assertErro('uso_obrigatorio', fn () => $servico->salvar('escola-a', 'token-revenda', $form, $this->pfx(), self::SENHA, new \DateTimeImmutable('now')));
+    }
+
     public function testFormularioViraCorpoDaFocus(): void
     {
         $e = ConfiguracaoEmpresaFiscal::entrada(array_merge($this->form(), ['nfse_tipo' => 'nacional', 'habilita_nfce' => '1', 'csc_nfce_producao' => '']));
@@ -216,6 +253,7 @@ final class EducaFiscalConfiguracaoTest extends TestCase
             'cep' => '01310-100',
             'email' => 'fiscal@escola.test',
             'nfse_tipo' => 'municipal',
+            'usos' => ['mensalidade'],
         ];
     }
 

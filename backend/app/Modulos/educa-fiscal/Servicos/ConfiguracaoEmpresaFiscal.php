@@ -51,6 +51,10 @@ final class ConfiguracaoEmpresaFiscal
         if (trim($tokenRevenda) === '') {
             throw new FiscalException('token_revenda_ausente', 'O token de revenda da Focus ainda não foi gravado no Master (Configuração › Focus NFe).');
         }
+        $usos = self::usos($form);
+        if ($usos === []) {
+            throw new FiscalException('uso_obrigatorio', 'Marque se esta empresa emite mensalidade, material didático ou os dois.');
+        }
         $entrada = self::entrada($form);
         $cnpj = (string) ($entrada['cnpj'] ?? '');
         if (!preg_match('/^\d{14}$/', $cnpj)) {
@@ -78,7 +82,7 @@ final class ConfiguracaoEmpresaFiscal
             ?? $certificado?->validoAte?->format('Y-m-d H:i:s');
 
         $empresaId = $this->repositorio->transacionar(function () use (
-            $tenantRef, $existente, $corpo, $resultado, $certificado, $validoAte, $avisos
+            $tenantRef, $existente, $corpo, $resultado, $certificado, $validoAte, $avisos, $usos
         ): int {
             $dados = self::dadosLocais($corpo);
             if ($existente === null) {
@@ -112,6 +116,7 @@ final class ConfiguracaoEmpresaFiscal
                 'focus_id' => (int) $resultado['id'],
                 'capacidades' => $capacidades,
                 'certificado_valido_ate' => $validoAte,
+                'usos' => $usos,
                 'avisos' => $avisos,
                 'resposta' => SanitizadorFiscal::limpar($resultado['resposta']),
             ]);
@@ -189,9 +194,33 @@ final class ConfiguracaoEmpresaFiscal
     }
 
     /**
-     * Converte o POST da tela no formato de CorpoEmpresaFocus. Campos vazios ficam fora,
-     * então certificado e CSC já cadastrados na Focus não são apagados numa atualização.
+     * Cada empresa atende mensalidade, material didático ou os dois.
+     * Valor desconhecido é ignorado.
      *
+     * @param array<string,mixed> $form
+     * @return list<string>
+     */
+    public static function usos(array $form): array
+    {
+        $marcados = $form['usos'] ?? [];
+        if (is_string($marcados)) {
+            $marcados = [$marcados];
+        }
+        if (!is_array($marcados)) {
+            return [];
+        }
+        $saida = [];
+        foreach ($marcados as $uso) {
+            $uso = (string) $uso;
+            if (in_array($uso, ['mensalidade', 'material_didatico'], true) && !in_array($uso, $saida, true)) {
+                $saida[] = $uso;
+            }
+        }
+
+        return $saida;
+    }
+
+    /**
      * @param array<string,mixed> $form
      * @return array<string,mixed>
      */

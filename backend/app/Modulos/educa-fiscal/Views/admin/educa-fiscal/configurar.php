@@ -8,6 +8,9 @@ $csrf_token = (string) ($csrf_token ?? '');
 $v = static fn (string $campo): string => htmlspecialchars((string) ($rascunho[$campo] ?? ''), ENT_QUOTES, 'UTF-8');
 $hoje = new DateTimeImmutable('today');
 $regimes = ['1' => 'Simples Nacional', '2' => 'Simples Nacional — excesso de sublimite', '3' => 'Regime normal', '4' => 'MEI'];
+$rotulosUso = ['mensalidade' => 'Mensalidade', 'material_didatico' => 'Material didático'];
+$usosMarcados = is_array($rascunho['usos'] ?? null) ? $rascunho['usos'] : [];
+$instituicao = is_array($instituicao ?? null) ? $instituicao : [];
 
 $page_header_title = 'Configuração fiscal';
 $page_header_subtitle = 'Dados da empresa, certificado digital A1 e CSC, enviados à Focus NFe.';
@@ -40,6 +43,7 @@ include __DIR__ . '/../../../../../Views/admin/_partials/page_header_list.php';
         <thead class="bg-gray-50">
             <tr>
                 <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Empresa</th>
+                <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Uso</th>
                 <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Focus</th>
                 <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Certificado</th>
                 <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Documentos</th>
@@ -74,13 +78,19 @@ include __DIR__ . '/../../../../../Views/admin/_partials/page_header_list.php';
                 'uf' => $end['uf'] ?? '', 'cep' => $end['cep'] ?? '', 'email' => $end['email'] ?? '', 'telefone' => $end['telefone'] ?? '',
                 'nfse_tipo' => !empty($cap['habilita_nfse']) ? 'municipal' : (!empty($cap['habilita_nfsen_producao']) ? 'nacional' : 'nenhuma'),
                 'habilita_nfe' => !empty($cap['habilita_nfe']) ? '1' : '', 'habilita_nfce' => !empty($cap['habilita_nfce']) ? '1' : '',
+                'usos' => array_values(array_filter(
+                    is_array($e['cadastro']['config']['usos'] ?? null) ? $e['cadastro']['config']['usos'] : [],
+                    static fn ($uso): bool => isset($rotulosUso[(string) $uso])
+                )),
             ];
+            $usosEmpresa = $dados['usos'];
             ?>
             <tr>
                 <td class="px-4 py-3">
                     <p class="font-medium text-gray-900"><?= $esc($e['razao_social']) ?></p>
                     <p class="text-gray-500"><?= $esc($e['cnpj']) ?></p>
                 </td>
+                <td class="px-4 py-3 text-gray-700"><?= $usosEmpresa !== [] ? $esc(implode(', ', array_map(static fn ($uso): string => $rotulosUso[(string) $uso], $usosEmpresa))) : '<span class="text-gray-400">—</span>' ?></td>
                 <td class="px-4 py-3 text-gray-700">
                     <?= $focusId !== '' ? 'id ' . $esc($focusId) : '<span class="text-gray-400">não cadastrada</span>' ?>
                     <p class="text-xs text-gray-500"><?= $tokens !== [] ? 'Token: ' . $esc(implode(' e ', $tokens)) : 'Sem token' ?></p>
@@ -114,13 +124,34 @@ include __DIR__ . '/../../../../../Views/admin/_partials/page_header_list.php';
 
     <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 bg-gray-50 px-5 py-4">
         <div>
-            <p class="text-sm font-semibold text-gray-900" id="titulo-form"><?= $empresas === [] ? 'Cadastrar empresa na Focus' : 'Cadastrar outra empresa ou atualizar' ?></p>
-            <p class="text-sm text-gray-500 mt-0.5">CNPJ, razão social e endereço vêm da unidade matriz. Se o CNPJ já estiver cadastrado, os dados são atualizados. Campos em branco não apagam o que já está na Focus.</p>
+            <p class="text-sm font-semibold text-gray-900" id="titulo-form"><?= $empresas === [] ? 'Cadastrar empresa na Focus' : 'Cadastrar outra empresa' ?></p>
+            <p class="text-sm text-gray-500 mt-0.5">Cada CNPJ é uma empresa. Uma pode emitir a mensalidade e outra o material didático. O mesmo CNPJ atualiza a empresa que já existe. Campos em branco não apagam o que já está na Focus.</p>
         </div>
-        <button type="submit" class="btn-primary-custom px-4 py-2 rounded-lg text-sm font-semibold">Enviar à Focus</button>
+        <div class="flex flex-wrap gap-2">
+            <?php if ($empresas !== []): ?>
+            <button type="button" id="js-nova-empresa" class="px-4 py-2 rounded-lg text-sm font-semibold border border-gray-300 bg-white text-gray-700 hover:bg-gray-50">Nova empresa</button>
+            <?php endif; ?>
+            <?php if ($instituicao !== []): ?>
+            <button type="button" id="js-copiar-unidade" class="px-4 py-2 rounded-lg text-sm font-semibold border border-gray-300 bg-white text-gray-700 hover:bg-gray-50">Copiar dados da unidade</button>
+            <?php endif; ?>
+            <button type="submit" class="btn-primary-custom px-4 py-2 rounded-lg text-sm font-semibold">Enviar à Focus</button>
+        </div>
     </div>
 
     <div class="p-5 space-y-6">
+        <fieldset>
+            <legend class="text-sm font-semibold text-gray-900 mb-1">O que esta empresa emite</legend>
+            <p class="text-sm text-gray-500 mb-3">Marque um ou os dois. A mensalidade e o material didático podem ficar em empresas diferentes.</p>
+            <div class="flex flex-wrap gap-4 text-sm">
+                <?php foreach ($rotulosUso as $codigo => $rotulo): ?>
+                <label class="inline-flex items-center gap-2">
+                    <input type="checkbox" name="usos[]" value="<?= $esc($codigo) ?>" <?= in_array($codigo, $usosMarcados, true) ? 'checked' : '' ?>>
+                    <?= $esc($rotulo) ?>
+                </label>
+                <?php endforeach; ?>
+            </div>
+        </fieldset>
+
         <fieldset>
             <legend class="text-sm font-semibold text-gray-900 mb-3">Empresa</legend>
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -237,20 +268,54 @@ include __DIR__ . '/../../../../../Views/admin/_partials/page_header_list.php';
 </form>
 
 <script>
+var instituicaoFiscal = <?= json_encode($instituicao, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+function preencherEmpresa(dados, titulo) {
+    var form = document.getElementById('form-configuracao-fiscal');
+    form.querySelectorAll('input, select, textarea').forEach(function (el) {
+        if (el.type === 'hidden' || el.type === 'file') { return; }
+        if (el.type === 'checkbox' || el.type === 'radio') { el.checked = false; }
+        else { el.value = ''; }
+    });
+    Object.keys(dados || {}).forEach(function (campo) {
+        if (campo === 'usos') {
+            var marcados = Array.isArray(dados.usos) ? dados.usos.map(String) : [];
+            form.querySelectorAll('[name="usos[]"]').forEach(function (el) {
+                el.checked = marcados.indexOf(el.value) !== -1;
+            });
+            return;
+        }
+        var campos = form.querySelectorAll('[name="' + campo + '"]');
+        campos.forEach(function (el) {
+            if (el.type === 'radio') { el.checked = el.value === String(dados[campo]); }
+            else if (el.type === 'checkbox') { el.checked = dados[campo] === '1' || dados[campo] === 1 || dados[campo] === true; }
+            else { el.value = dados[campo] == null ? '' : dados[campo]; }
+        });
+    });
+    document.getElementById('titulo-form').textContent = titulo;
+    form.scrollIntoView({behavior: 'smooth'});
+}
 document.querySelectorAll('.js-editar-empresa').forEach(function (botao) {
     botao.addEventListener('click', function () {
         var dados = JSON.parse(botao.getAttribute('data-empresa') || '{}');
-        var form = document.getElementById('form-configuracao-fiscal');
-        Object.keys(dados).forEach(function (campo) {
-            var campos = form.querySelectorAll('[name="' + campo + '"]');
-            campos.forEach(function (el) {
-                if (el.type === 'radio') { el.checked = el.value === String(dados[campo]); }
-                else if (el.type === 'checkbox') { el.checked = dados[campo] === '1'; }
-                else { el.value = dados[campo] == null ? '' : dados[campo]; }
-            });
-        });
-        document.getElementById('titulo-form').textContent = 'Atualizar ' + (dados.nome || 'empresa');
-        form.scrollIntoView({behavior: 'smooth'});
+        preencherEmpresa(dados, 'Atualizar ' + (dados.nome || 'empresa'));
     });
 });
+var nova = document.getElementById('js-nova-empresa');
+if (nova) {
+    nova.addEventListener('click', function () {
+        preencherEmpresa({}, 'Cadastrar outra empresa');
+    });
+}
+var copiar = document.getElementById('js-copiar-unidade');
+if (copiar) {
+    copiar.addEventListener('click', function () {
+        var form = document.getElementById('form-configuracao-fiscal');
+        Object.keys(instituicaoFiscal || {}).forEach(function (campo) {
+            var el = form.querySelector('[name="' + campo + '"]');
+            if (el && el.type !== 'checkbox' && el.type !== 'radio') {
+                el.value = instituicaoFiscal[campo] == null ? '' : instituicaoFiscal[campo];
+            }
+        });
+    });
+}
 </script>

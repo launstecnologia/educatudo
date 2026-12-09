@@ -108,13 +108,17 @@ final class ConfiguracaoFiscalAdminController extends \App\Painel\Admin\Controll
         } catch (\PDOException) {
             $erroBanco = true;
         }
-        $rascunho = $this->completarComInstituicao($rascunho);
+        $instituicao = $this->dadosDaInstituicao();
+        if ($rascunho === [] && $empresas === []) {
+            $rascunho = CadastroInstituicaoFiscal::completar($rascunho, $instituicao);
+        }
         $this->viewWithLayout('admin', 'admin/educa-fiscal/configurar', [
             'user' => $user,
             'current_page' => 'educa-fiscal',
             'title' => 'Configuração fiscal',
             'empresas' => $empresas,
             'rascunho' => $rascunho,
+            'instituicao' => $instituicao,
             'flash' => $flash,
             'csrf_token' => $this->generateCsrfToken(),
             'pronto' => [
@@ -147,37 +151,41 @@ final class ConfiguracaoFiscalAdminController extends \App\Painel\Admin\Controll
         return $conteudo;
     }
 
-    /**
-     * @param array<string,mixed> $rascunho
-     * @return array<string,mixed>
-     */
-    private function completarComInstituicao(array $rascunho): array
+    /** @return array<string,string> */
+    private function dadosDaInstituicao(): array
     {
         try {
             $unidades = (new SchoolUnit())->getActive();
         } catch (\Throwable) {
-            return $rascunho;
+            return [];
         }
         if (!is_array($unidades)) {
-            return $rascunho;
+            return [];
         }
         $escolhida = CadastroInstituicaoFiscal::escolher($unidades);
         if ($escolhida === null) {
-            return $rascunho;
+            return [];
         }
 
-        return CadastroInstituicaoFiscal::completar($rascunho, CadastroInstituicaoFiscal::paraFormulario($escolhida));
+        return CadastroInstituicaoFiscal::paraFormulario($escolhida);
     }
 
     /**
      * @param array<string,mixed> $post
-     * @return array<string,string>
+     * @return array<string,mixed>
      */
     private function rascunho(array $post): array
     {
         $saida = [];
         foreach ($post as $chave => $valor) {
-            if (is_string($chave) && is_scalar($valor) && !in_array($chave, self::SEGREDOS, true)) {
+            if (!is_string($chave) || in_array($chave, self::SEGREDOS, true)) {
+                continue;
+            }
+            if ($chave === 'usos' && is_array($valor)) {
+                $saida['usos'] = array_values(array_map('strval', $valor));
+                continue;
+            }
+            if (is_scalar($valor)) {
                 $saida[$chave] = (string) $valor;
             }
         }
