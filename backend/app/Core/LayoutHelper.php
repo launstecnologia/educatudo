@@ -1143,6 +1143,10 @@ class LayoutHelper
      */
     public static function getModuleStatus($module)
     {
+        $module = (string) $module;
+        if (\App\Core\ModuloCatalogo::forcarLigado($module)) {
+            return '1';
+        }
         $config = self::getConfig();
         $key = 'module_' . $module;
         if (!array_key_exists($key, $config)) {

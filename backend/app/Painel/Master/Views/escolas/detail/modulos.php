@@ -73,6 +73,15 @@ foreach ($modulos_catalogo as $mod) {
         $habilitados++;
     }
     $texto = mb_strtolower($nome . ' ' . $chave . ' ' . implode(' ', array_map('strval', $featureKeys)));
+    $logos = [
+        'geral_educaclub' => 'assets/logos/modulos/educaclub.png',
+        'geral_redacao_orientada' => 'assets/logos/modulos/jornada-redacao.png',
+    ];
+    $logoRelativo = $logos[$chave] ?? '';
+    $logoUrl = '';
+    if ($logoRelativo !== '' && is_file(dirname(__DIR__, 6) . '/public/' . $logoRelativo)) {
+        $logoUrl = rtrim((string) URL, '/') . '/' . $logoRelativo;
+    }
     $cards[] = [
         'chave' => $chave,
         'nome' => $nome,
@@ -80,6 +89,7 @@ foreach ($modulos_catalogo as $mod) {
         'enabled' => $enabled,
         'locked' => $locked,
         'icone' => $iconeDoModulo($texto),
+        'logo' => $logoUrl,
         'canal' => preg_match('/\bapp\b/u', $texto) === 1 ? 'App' : 'Plataforma',
         'descricao' => $descreverModulo($nome),
     ];
@@ -142,10 +152,14 @@ $total = count($cards);
                 </span>
             </div>
             <div class="min-h-[72px] flex items-center justify-center text-slate-800">
+                <?php if ($card['logo'] !== ''): ?>
+                <img src="<?= htmlspecialchars($card['logo']) ?>" alt="<?= htmlspecialchars($card['nome']) ?>" class="h-16 w-auto max-w-full object-contain">
+                <?php else: ?>
                 <div class="text-center">
                     <i class="fa-solid <?= htmlspecialchars($card['icone']) ?> text-2xl text-slate-700" aria-hidden="true"></i>
                     <p class="mt-2 text-sm font-semibold text-slate-900 leading-snug"><?= htmlspecialchars($card['nome']) ?></p>
                 </div>
+                <?php endif; ?>
             </div>
             <p class="mt-3 text-xs text-slate-500 leading-relaxed flex-1"><?= htmlspecialchars($card['descricao']) ?></p>
             <?php if ($locked): ?><p class="mt-2 text-xs text-amber-700">Exige TudiCoins.</p><?php endif; ?>

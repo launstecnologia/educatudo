@@ -57,6 +57,7 @@ class ModuloCatalogo
                         'feature_keys' => $keys,
                         'rotas' => is_array($manifest['rotas'] ?? null) ? $manifest['rotas'] : [],
                         'rotas_pais' => self::rotasPaisDoManifest($manifest, $keys),
+                        'core' => !empty($manifest['core']),
                     ]);
                     $vistos[$formKey] = true;
                     foreach ($keys as $key) {
@@ -146,18 +147,159 @@ class ModuloCatalogo
      * @param list<string> $validValues
      * @return array<string, string> config_layout module_* => 1|0|2
      */
-    public static function configFromPost(array $modules, array $validValues): array
+    public static function configFromPost(array $modules, array $validValues, ?string $slug = null): array
     {
+        $slug = strtolower(trim((string) $slug));
         $config = [];
         foreach (self::todos() as $mod) {
-            $fallback = self::valorPadrao($mod);
-            $raw = isset($modules[$mod['chave']]) ? (string) $modules[$mod['chave']] : $fallback;
-            $value = in_array($raw, $validValues, true) ? $raw : $fallback;
+            if (self::moduloSomenteColag($mod)) {
+                continue;
+            }
+            $nucleo = !empty($mod['core']);
+            if ($nucleo && $mod['chave'] === 'geral_eventos_avaliativos' && $slug === 'colag') {
+                continue;
+            }
+            if ($nucleo) {
+                $value = '1';
+            } else {
+                $fallback = self::valorPadrao($mod);
+                $raw = isset($modules[$mod['chave']]) ? (string) $modules[$mod['chave']] : $fallback;
+                $value = in_array($raw, $validValues, true) ? $raw : $fallback;
+            }
             foreach ($mod['feature_keys'] as $backendKey) {
                 $config['module_' . $backendKey] = $value;
             }
         }
         return $config;
+    }
+
+    /**
+     * O que o Master pode ligar ou desligar. O núcleo da escola não entra.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function paraMaster(): array
+    {
+        $out = [];
+        foreach (self::todos() as $mod) {
+            if (!empty($mod['core']) || self::moduloSomenteColag($mod)) {
+                continue;
+            }
+            $out[] = $mod;
+        }
+        return $out;
+    }
+
+    public static function ehFeatureCore(string $featureKey): bool
+    {
+        $featureKey = trim($featureKey);
+        if ($featureKey === '') {
+            return false;
+        }
+        foreach (self::todos() as $mod) {
+            if (empty($mod['core'])) {
+                continue;
+            }
+            foreach ($mod['feature_keys'] as $key) {
+                if ((string) $key === $featureKey) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Liga o módulo sem olhar o que foi salvo. Núcleo vale para toda escola.
+     * O modelo de evento avaliativo não é forçado no Colag. O que é só do Colag
+     * só liga no slug colag.
+     */
+    public static function forcarLigado(string $featureKey): bool
+    {
+        $featureKey = trim($featureKey);
+        if ($featureKey === '') {
+            return false;
+        }
+        $slug = defined('TENANT_SLUG') ? strtolower(trim((string) TENANT_SLUG)) : '';
+        if (self::ehFeatureFixaColag($featureKey)) {
+            return $slug === 'colag';
+        }
+        if (!self::ehFeatureCore($featureKey)) {
+            return false;
+        }
+        if ($featureKey === 'eventos_avaliativos' && $slug === 'colag') {
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public static function featuresFixasColag(): array
+    {
+        return [
+            'boletim_colag',
+            'boletim_26_colag',
+            'enac_colag',
+            'expo_colag',
+            'aluno_recuperacao',
+        ];
+    }
+
+    public static function ehFeatureFixaColag(string $featureKey): bool
+    {
+        return in_array(trim($featureKey), self::featuresFixasColag(), true);
+    }
+
+    /**
+     * @param array{feature_keys?: list<string>} $mod
+     */
+    private static function moduloSomenteColag(array $mod): bool
+    {
+        $keys = $mod['feature_keys'] ?? [];
+        if ($keys === []) {
+            return false;
+        }
+        foreach ($keys as $key) {
+            if (!self::ehFeatureFixaColag((string) $key)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static function ehChaveNucleo(string $chave): bool
+    {
+        static $chaves = [
+            'geral_bncc' => true,
+            'geral_calendario_escolar' => true,
+            'geral_calendario_letivo' => true,
+            'geral_componentes_curriculares' => true,
+            'geral_cadastro_aluno_simples' => true,
+            'geral_conformidade' => true,
+            'geral_documentos_institucionais' => true,
+            'geral_faltas' => true,
+            'geral_grade_horaria' => true,
+            'geral_matriz_curricular' => true,
+            'professor_notifications' => true,
+            'geral_planos_aula' => true,
+            'geral_salas' => true,
+            'geral_saude_academica' => true,
+            'geral_resultados_finais' => true,
+            'geral_regras_academicas' => true,
+            'geral_carteirinha' => true,
+            'geral_censo_escolar' => true,
+            'geral_conselho_classe' => true,
+            'geral_diario_classe' => true,
+            'geral_eventos_avaliativos' => true,
+            'geral_ocorrencias' => true,
+            'geral_presenca' => true,
+            'geral_vida_escolar' => true,
+            'geral_boletim' => true,
+        ];
+
+        return isset($chaves[$chave]);
     }
 
     /**
@@ -702,13 +844,15 @@ class ModuloCatalogo
                 $aliases[] = $alias;
             }
         }
+        $chave = (string) ($mod['chave'] ?? '');
         return [
-            'chave' => (string) ($mod['chave'] ?? ''),
+            'chave' => $chave,
             'nome' => (string) ($mod['nome'] ?? ''),
             'aliases' => $aliases,
             'feature_keys' => $keys,
             'rotas' => $rotas,
             'rotas_pais' => $rotasPais,
+            'core' => !empty($mod['core']) || self::ehChaveNucleo($chave),
         ];
     }
 
