@@ -172,7 +172,7 @@ class CnabTituloService
             throw new \InvalidArgumentException('Já existe título ativo para esta parcela.');
         }
 
-        $doc = preg_replace('/\D+/', '', (string) ($p['responsavel_cpf'] ?? '')) ?? '';
+        $doc = CnabDigito::normalizarDocumento((string) ($p['responsavel_cpf'] ?? ''));
         $nome = trim((string) ($p['responsavel_nome'] ?? ''));
         // O BB recusa CPF/CNPJ com dígito errado: barra aqui, antes de gastar um nosso número.
         if (!CnabDigito::documentoValido($doc)) {

@@ -4,6 +4,19 @@ namespace App\Modulos\Cnab\Bb\Util;
 
 final class CnabCampo
 {
+    /**
+     * Número de inscrição (CPF/CNPJ) no CNAB: alfanumérico, alinhado à direita com zeros à esquerda
+     * (manual BB, CNPJ alfanumérico).
+     */
+    public static function inscricao(string $documento, int $tam): string
+    {
+        $d = CnabDigito::normalizarDocumento($documento);
+        if (strlen($d) > $tam) {
+            throw new \InvalidArgumentException("Inscrição excede {$tam} posições.");
+        }
+        return str_pad($d, $tam, '0', STR_PAD_LEFT);
+    }
+
     public static function num(string|int|float $valor, int $tam): string
     {
         $digits = preg_replace('/\D+/', '', (string) $valor) ?? '';

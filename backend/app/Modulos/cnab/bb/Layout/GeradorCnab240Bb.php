@@ -61,11 +61,11 @@ final class GeradorCnab240Bb
     /** @param array<string,mixed> $carteira */
     private function headerArquivo(array $carteira, int $seq): string
     {
-        $doc = preg_replace('/\D+/', '', (string) $carteira['documento_beneficiario']) ?? '';
-        $tipoInsc = strlen($doc) > 11 ? '2' : '1';
+        $doc = CnabDigito::normalizarDocumento((string) $carteira['documento_beneficiario']);
+        $tipoInsc = CnabDigito::ehCnpj($doc) ? '2' : '1';
         $r = new RegistroCnab();
         $r->add('001')->add('0000')->add('0')->blank(9)
-            ->add($tipoInsc)->num($doc, 14)
+            ->add($tipoInsc)->add(CnabCampo::inscricao($doc, 14)) // alfanumérico (CNPJ novo)
             ->add($this->codigoConvenioBb($carteira)) // 20 pos. (33-52)
             ->num((string) $carteira['agencia'], 5)
             ->alpha((string) ($carteira['digito_agencia'] ?? ' '), 1)
@@ -89,12 +89,12 @@ final class GeradorCnab240Bb
     /** @param array<string,mixed> $carteira */
     private function headerLote(array $carteira, int $lote): string
     {
-        $doc = preg_replace('/\D+/', '', (string) $carteira['documento_beneficiario']) ?? '';
-        $tipoInsc = strlen($doc) > 11 ? '2' : '1';
+        $doc = CnabDigito::normalizarDocumento((string) $carteira['documento_beneficiario']);
+        $tipoInsc = CnabDigito::ehCnpj($doc) ? '2' : '1';
         $r = new RegistroCnab();
         // Forma de lançamento (12-13) em branco na cobrança BB. Versão do lote 043 acompanha o 084 do header de arquivo.
         $r->add('001')->num($lote, 4)->add('1')->add('R')->add('01')->blank(2)->add('043')->add(' ')
-            ->add($tipoInsc)->num($doc, 15)
+            ->add($tipoInsc)->add(CnabCampo::inscricao($doc, 15))
             ->add($this->codigoConvenioBb($carteira, true)) // 20 pos. (34-53); 52-53 = TS em homologação
             ->num((string) $carteira['agencia'], 5)
             ->alpha((string) ($carteira['digito_agencia'] ?? ' '), 1)
@@ -215,8 +215,8 @@ final class GeradorCnab240Bb
     /** @param array<string,mixed> $t */
     private function segmentoQ(array $t, int $lote, int $seq): string
     {
-        $doc = preg_replace('/\D+/', '', (string) $t['pagador_documento']) ?? '';
-        $tipo = ((int) ($t['pagador_tipo_doc'] ?? 1)) === 2 || strlen($doc) > 11 ? '2' : '1';
+        $doc = CnabDigito::normalizarDocumento((string) $t['pagador_documento']);
+        $tipo = ((int) ($t['pagador_tipo_doc'] ?? 1)) === 2 || CnabDigito::ehCnpj($doc) ? '2' : '1';
         // Títulos criados antes da validação podem ter documento errado: não deixa ir ao banco.
         if (!CnabDigito::documentoValido($doc)) {
             throw new \InvalidArgumentException("Título {$t['seu_numero']}: CPF/CNPJ do pagador inválido ({$doc}).");
@@ -229,7 +229,7 @@ final class GeradorCnab240Bb
         }
         $r = new RegistroCnab();
         $r->add('001')->num($lote, 4)->add('3')->num($seq, 5)->add('Q')->add(' ')->add('01')
-            ->add($tipo)->num($doc, 15)
+            ->add($tipo)->add(CnabCampo::inscricao($doc, 15))
             ->alphaFit((string) $t['pagador_nome'], 40)
             ->alphaFit($endereco['logradouro'], 40)
             ->alphaFit($endereco['bairro'] !== '' ? $endereco['bairro'] : 'NAO INFORMADO', 15)

@@ -76,18 +76,31 @@ final class CnabDigito
         return true;
     }
 
-    /** CNPJ com dígitos verificadores corretos (rejeita sequências repetidas). */
+    /**
+     * Documento só com letras maiúsculas e dígitos (sem pontuação). O CNPJ alfanumérico (Receita Federal,
+     * a partir de julho/2026) tem letras nas 12 primeiras posições; CPF e CNPJ antigos ficam só com dígitos.
+     */
+    public static function normalizarDocumento(string $documento): string
+    {
+        return preg_replace('/[^A-Z0-9]+/', '', strtoupper(trim($documento))) ?? '';
+    }
+
+    /**
+     * CNPJ com dígitos verificadores corretos (rejeita sequências repetidas). Aceita o CNPJ alfanumérico:
+     * 12 posições com letras ou dígitos + 2 dígitos verificadores numéricos. Cada caractere vale o código
+     * ASCII menos 48 ('0'..'9' = 0..9, 'A' = 17 ... 'Z' = 42); pesos e módulo 11 iguais ao CNPJ numérico.
+     */
     public static function cnpjValido(string $cnpj): bool
     {
-        $c = preg_replace('/\D+/', '', $cnpj) ?? '';
-        if (strlen($c) !== 14 || preg_match('/^(\d)\1{13}$/', $c)) {
+        $c = self::normalizarDocumento($cnpj);
+        if (!preg_match('/^[A-Z0-9]{12}[0-9]{2}$/', $c) || preg_match('/^(.)\1{13}$/', $c)) {
             return false;
         }
         foreach ([12, 13] as $t) {
             $soma = 0;
             $peso = $t - 7;
             for ($i = 0; $i < $t; $i++) {
-                $soma += ((int) $c[$i]) * $peso;
+                $soma += (ord($c[$i]) - 48) * $peso;
                 $peso = $peso === 2 ? 9 : $peso - 1;
             }
             $dv = $soma % 11 < 2 ? 0 : 11 - ($soma % 11);
@@ -98,10 +111,19 @@ final class CnabDigito
         return true;
     }
 
-    /** CPF (11 dígitos) ou CNPJ (14 dígitos) válido. */
+    /** CPF (11 dígitos) ou CNPJ (14 posições, numérico ou alfanumérico) válido. */
     public static function documentoValido(string $documento): bool
     {
-        $d = preg_replace('/\D+/', '', $documento) ?? '';
-        return strlen($d) === 11 ? self::cpfValido($d) : (strlen($d) === 14 && self::cnpjValido($d));
+        $d = self::normalizarDocumento($documento);
+        if (strlen($d) === 11) {
+            return ctype_digit($d) && self::cpfValido($d);
+        }
+        return strlen($d) === 14 && self::cnpjValido($d);
+    }
+
+    /** CNPJ (14 posições) ou CPF (11). Usado para o tipo de inscrição: 1 = CPF, 2 = CNPJ. */
+    public static function ehCnpj(string $documento): bool
+    {
+        return strlen(self::normalizarDocumento($documento)) > 11;
     }
 }

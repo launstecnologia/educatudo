@@ -353,4 +353,26 @@ final class CnabBbRemessaRetornoTest extends TestCase
         $this->assertSame('001234567001417019TS', substr($l[1], 33, 20), 'Header de lote 34-53 com TS');
         $this->assertSame('001234567001417019  ', substr($l[0], 32, 20), 'Header de arquivo não leva TS');
     }
+
+    /** CNPJ alfanumérico (Receita Federal, jul/2026). Exemplo oficial: 12.ABC.345/01DE-35. */
+    public function testCnpjAlfanumerico(): void
+    {
+        $this->assertTrue(CnabDigito::cnpjValido('12.ABC.345/01DE-35'));
+        $this->assertTrue(CnabDigito::documentoValido('12abc34501de35'), 'Minúsculas e sem pontuação');
+        $this->assertFalse(CnabDigito::cnpjValido('12.ABC.345/01DE-36'), 'DV errado');
+        $this->assertFalse(CnabDigito::cnpjValido('12.ABC.345/01DE-3A'), 'DV não pode ter letra');
+        $this->assertFalse(CnabDigito::documentoValido('1234567890A'), 'CPF não tem letra');
+        $this->assertTrue(CnabDigito::cnpjValido('11.222.333/0001-81'), 'CNPJ numérico continua valendo');
+
+        $t = $this->titulo(['pagador_documento' => '12.ABC.345/01DE-35', 'pagador_tipo_doc' => 2]);
+        $l = $this->linhas((new GeradorCnab240Bb())->gerar(self::CARTEIRA, [$t], 1)['conteudo']);
+        $q = $l[3];
+        $this->assertSame('2', $q[17], 'Tipo de inscrição: CNPJ');
+        $this->assertSame('012ABC34501DE35', substr($q, 18, 15), 'Alfanumérico, zeros à esquerda');
+
+        $carteira = ['documento_beneficiario' => '12.ABC.345/01DE-35'] + self::CARTEIRA;
+        $l = $this->linhas((new GeradorCnab240Bb())->gerar($carteira, [$this->titulo()], 1)['conteudo']);
+        $this->assertSame('212ABC34501DE35', substr($l[0], 17, 15), 'Header de arquivo 18-32');
+        $this->assertSame('2012ABC34501DE35', substr($l[1], 17, 16), 'Header de lote 18-33');
+    }
 }
