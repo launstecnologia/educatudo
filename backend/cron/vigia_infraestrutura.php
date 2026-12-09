@@ -118,7 +118,7 @@ if ($eventos) {
     logVigia(count($eventos) . ' evento(s): ' . implode(', ', array_map(static fn ($e) => $e['tipo'] . ':' . $e['id'], $eventos))
         . ' · telegram ' . ($envio['ok'] ? 'ok' : 'falhou: ' . implode(' | ', $envio['erros'])));
 } else {
-    logVigia('tudo como antes (' . count($snap['nos'] ?? []) . ' peças lidas)');
+    logVigia('tudo como antes (' . count($snap['nos'] ?? []) . ' componentes lidos)');
 }
 
 $estado['rodou_em'] = time();

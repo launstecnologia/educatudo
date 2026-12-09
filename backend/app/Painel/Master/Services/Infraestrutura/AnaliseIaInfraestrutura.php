@@ -82,7 +82,7 @@ final class AnaliseIaInfraestrutura
             $linhas[] = '- ' . $e['tipo'] . ' · ' . $e['titulo'] . ' · ' . $e['status'] . ' · ' . ($e['texto'] ?? '');
         }
         $linhas[] = '';
-        $linhas[] = 'PEÇAS AGORA:';
+        $linhas[] = 'COMPONENTES AGORA:';
         $comProblema = array_column($eventos, 'id');
         foreach ($snap['nos'] ?? [] as $id => $n) {
             $linhas[] = '- ' . ($n['titulo'] ?? $id) . ': ' . ($n['status'] ?? '?') . ' · ' . ($n['resumo'] ?? '');

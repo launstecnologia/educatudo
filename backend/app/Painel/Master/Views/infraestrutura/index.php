@@ -211,7 +211,7 @@ $nonce = \App\Core\CspPolitica::attrNonce();
         <div class="infra-card" id="card-cloudflare"><small><i class="infra-card-logo" data-logo="cloudflare"></i>Cloudflare</small><b>—</b><span>pedidos/min na borda</span><svg class="spark" viewBox="0 0 100 26" preserveAspectRatio="none"></svg></div>
         <div class="infra-card" id="card-origem"><small><i class="infra-card-logo" data-logo="oracle"></i>VM (origem)</small><b>—</b><span>pedidos/min no Nginx</span><svg class="spark" viewBox="0 0 100 26" preserveAspectRatio="none"></svg></div>
         <div class="infra-card" id="card-banco"><small><i class="infra-card-logo" data-logo="mysql"></i>Banco</small><b>—</b><span>queries/s</span><svg class="spark" viewBox="0 0 100 26" preserveAspectRatio="none"></svg></div>
-        <div class="infra-card" id="card-pecas"><small>Peças</small><b>—</b><span>—</span></div>
+        <div class="infra-card" id="card-pecas"><small>Componentes</small><b>—</b><span>—</span></div>
         <div class="infra-card" id="card-barrados"><small>Cloudflare barrou</small><b>—</b><span>na última hora</span></div>
         <div class="infra-card" id="card-realtime"><small>Realtime</small><b>—</b><span>usuários online</span></div>
     </div>
@@ -309,7 +309,7 @@ $nonce = \App\Core\CspPolitica::attrNonce();
         </div>
         <div class="infra-painel infra-detalhe" id="infra-detalhe">
             <h4>Detalhe</h4>
-            <p class="infra-vazio">Clique numa peça do mapa.</p>
+            <p class="infra-vazio">Clique num componente do mapa.</p>
         </div>
     </div>
 
@@ -898,7 +898,7 @@ $nonce = \App\Core\CspPolitica::attrNonce();
     function pintarDetalhe(nos) {
         var n = nos[selecionado], alvo = document.getElementById('infra-detalhe');
         alvo.innerHTML = '';
-        if (!n) { alvo.appendChild(el('h4', '', 'Detalhe')); alvo.appendChild(el('p', 'infra-vazio', 'Clique numa peça do mapa.')); return; }
+        if (!n) { alvo.appendChild(el('h4', '', 'Detalhe')); alvo.appendChild(el('p', 'infra-vazio', 'Clique num componente do mapa.')); return; }
         var h = el('h4', '', n.titulo + ' ');
         var st = el('span', '', ({ ok: '● ok', alerta: '● alerta', critico: '● crítico', sem_dados: '● sem leitura' })[n.status] || '');
         st.style.color = COR[n.status] || COR.sem_dados; st.style.fontWeight = '500'; st.style.fontSize = '12px';

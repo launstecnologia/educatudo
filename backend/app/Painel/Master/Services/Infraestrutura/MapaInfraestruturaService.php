@@ -82,7 +82,7 @@ final class MapaInfraestruturaService
         } catch (\Throwable $e) {
             error_log('[MapaInfraestrutura] ' . $chave . ': ' . $e->getMessage());
             $resultado = ResultadoColeta::montar(ResultadoColeta::ALERTA, 'falha na leitura', [
-                'mensagem' => 'A leitura desta peça falhou: ' . mb_substr($e->getMessage(), 0, 200),
+                'mensagem' => 'A leitura deste componente falhou: ' . mb_substr($e->getMessage(), 0, 200),
             ]);
         }
         $resultado['coletado_em'] = $agora;

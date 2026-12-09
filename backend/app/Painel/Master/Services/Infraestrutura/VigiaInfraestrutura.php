@@ -143,7 +143,7 @@ final class VigiaInfraestrutura
     private static function resumoDoDia(array $snap): string
     {
         $c = $snap['cards']['pecas'] ?? [];
-        $partes = [($c['ok'] ?? 0) . ' peças ok'];
+        $partes = [($c['ok'] ?? 0) . ' componentes ok'];
         if (!empty($c['alerta'])) {
             $partes[] = $c['alerta'] . ' em alerta';
         }
