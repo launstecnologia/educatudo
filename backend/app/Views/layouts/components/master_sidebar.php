@@ -228,7 +228,8 @@ $iconClass = static function (bool $active): string {
             <?php
             $activeAsaas = ($current_page ?? '') === 'asaas';
             $activeEducaMail = ($current_page ?? '') === 'educamail';
-            $configOpen = $activeAsaas || $activeEducaMail;
+            $activeFocusNfe = ($current_page ?? '') === 'focus_nfe';
+            $configOpen = $activeAsaas || $activeEducaMail || $activeFocusNfe;
             ?>
             <div class="space-y-1">
                 <button type="button"
@@ -253,6 +254,9 @@ $iconClass = static function (bool $active): string {
                     </a>
                     <a href="<?= URL ?>/master/integracoes/educamail" class="<?= $subItemClass($activeEducaMail) ?>">
                         <span>Integrações › EducaMail</span>
+                    </a>
+                    <a href="<?= URL ?>/master/focus-nfe" class="<?= $subItemClass($activeFocusNfe) ?>">
+                        <span>Focus NFe (nota fiscal)</span>
                     </a>
                 </div>
             </div>

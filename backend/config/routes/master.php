@@ -64,6 +64,10 @@ $router->get('/master/creditos-catalogo/planos/{id}/dados', 'Master/MasterCredit
 $router->post('/master/creditos-catalogo/planos/salvar', 'Master/MasterCreditosCatalogoController@planoSalvar');
 $router->post('/master/creditos-catalogo/planos/toggle', 'Master/MasterCreditosCatalogoController@planoToggle');
 $router->get('/master/asaas', 'Master/MasterAsaasConfigController@index');
+$router->get('/master/focus-nfe', 'Master/MasterFocusNfeController@index');
+$router->post('/master/focus-nfe/salvar', 'Master/MasterFocusNfeController@salvar');
+$router->post('/master/focus-nfe/testar', 'Master/MasterFocusNfeController@testarAcesso');
+$router->post('/master/focus-nfe/remover', 'Master/MasterFocusNfeController@remover');
 $router->get('/master/bancario', 'Master/MasterBancarioController@index');
 $router->post('/master/bancario/habilitar', 'Master/MasterBancarioController@habilitar');
 $router->post('/master/asaas/salvar', 'Master/MasterAsaasConfigController@salvar');

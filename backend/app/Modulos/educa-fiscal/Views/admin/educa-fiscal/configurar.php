@@ -28,8 +28,8 @@ include __DIR__ . '/../../../../../Views/admin/_partials/page_header_list.php';
     <p class="font-semibold mb-1">O servidor ainda não está pronto para cadastrar na Focus:</p>
     <ul class="list-disc ml-5 space-y-0.5">
         <?php if (!$pronto['banco']): ?><li>As tabelas do Educa Fiscal não existem. Aplique as migrations <code>2026_12_04_educa_fiscal_*</code>.</li><?php endif; ?>
-        <?php if (!$pronto['cofre']): ?><li>Falta <code>FISCAL_ENCRYPTION_KEY</code> no ambiente (cofre dos tokens).</li><?php endif; ?>
-        <?php if (!$pronto['revenda']): ?><li>Falta <code>FOCUS_TOKEN_REVENDA</code> no ambiente (token da conta de revenda da Focus).</li><?php endif; ?>
+        <?php if (!$pronto['cofre']): ?><li>Falta <code>MASTER_ENCRYPTION_KEY</code> no servidor (a chave do cofre fiscal é derivada dela).</li><?php endif; ?>
+        <?php if (!$pronto['revenda']): ?><li>O token de revenda da Focus ainda não foi gravado no Master (Configuração › Focus NFe).</li><?php endif; ?>
     </ul>
 </div>
 <?php endif; ?>

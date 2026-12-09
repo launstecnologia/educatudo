@@ -49,7 +49,7 @@ final class ConfiguracaoEmpresaFiscal
         \DateTimeImmutable $agora
     ): array {
         if (trim($tokenRevenda) === '') {
-            throw new FiscalException('token_revenda_ausente', 'O servidor não tem o token de revenda da Focus (FOCUS_TOKEN_REVENDA).');
+            throw new FiscalException('token_revenda_ausente', 'O token de revenda da Focus ainda não foi gravado no Master (Configuração › Focus NFe).');
         }
         $entrada = self::entrada($form);
         $cnpj = (string) ($entrada['cnpj'] ?? '');

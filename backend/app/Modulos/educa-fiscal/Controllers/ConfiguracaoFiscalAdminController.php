@@ -6,6 +6,7 @@ use App\Core\AdminPermissionMatrix;
 use App\Core\FeatureGate;
 use App\Modulos\EducaFiscal\Exceptions\FiscalException;
 use App\Modulos\EducaFiscal\Infra\ClienteFocus;
+use App\Modulos\EducaFiscal\Infra\FocusRevendaConfig;
 use App\Modulos\EducaFiscal\Infra\TransporteCurlFocus;
 use App\Modulos\EducaFiscal\Repositorios\EmpresaFiscalPdo;
 use App\Modulos\EducaFiscal\Seguranca\AutorizacaoFiscal;
@@ -114,7 +115,7 @@ final class ConfiguracaoFiscalAdminController extends \App\Painel\Admin\Controll
             'flash' => $flash,
             'csrf_token' => $this->generateCsrfToken(),
             'pronto' => [
-                'cofre' => self::temAmbiente('FISCAL_ENCRYPTION_KEY'),
+                'cofre' => self::cofrePronto(),
                 'revenda' => self::tokenRevenda() !== '',
                 'banco' => !$erroBanco,
             ],
@@ -167,16 +168,19 @@ final class ConfiguracaoFiscalAdminController extends \App\Painel\Admin\Controll
         );
     }
 
-    /** Token da conta de revenda da Focus: um por plataforma, fica no ambiente do servidor. */
+    /** Token da conta de revenda da Focus: um por plataforma, gravado no Master (/master/focus-nfe). */
     private static function tokenRevenda(): string
     {
-        $valor = $_ENV['FOCUS_TOKEN_REVENDA'] ?? getenv('FOCUS_TOKEN_REVENDA');
-        return is_string($valor) ? trim($valor) : '';
+        return FocusRevendaConfig::token();
     }
 
-    private static function temAmbiente(string $nome): bool
+    private static function cofrePronto(): bool
     {
-        $valor = $_ENV[$nome] ?? getenv($nome);
-        return is_string($valor) && trim($valor) !== '';
+        try {
+            CofreFiscal::doAmbiente();
+            return true;
+        } catch (FiscalException) {
+            return false;
+        }
     }
 }

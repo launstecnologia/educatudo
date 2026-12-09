@@ -49,9 +49,10 @@ CronMultiTenantHelper::run(function (?int $escolaId) {
     $feitos += fiscalEtapa($escolaId, 'webhooks', fn () => (new ProcessadorWebhookFiscal($repo))->processar($texto));
     $feitos += fiscalEtapa($escolaId, 'leases', fn () => (new ConsumidorOutboxFiscal($outbox))->recuperar($agora));
 
-    // Sem cofre (FISCAL_ENCRYPTION_KEY) nada fala com a Focus: registra e para aqui.
+    // Sem cofre (MASTER_ENCRYPTION_KEY) nada fala com a Focus: registra e para aqui.
     $contexto = fiscalEtapa($escolaId, 'cofre', function () use ($escolaId) {
-        return [CofreFiscal::doAmbiente(), fiscalTenantRef($escolaId)];
+        $tenant = fiscalTenantRef($escolaId);
+        return [CofreFiscal::doAmbiente($tenant), $tenant];
     }, null);
     if (!is_array($contexto)) {
         return $feitos;
