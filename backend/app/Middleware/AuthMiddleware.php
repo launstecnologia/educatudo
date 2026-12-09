@@ -64,6 +64,9 @@ class AuthMiddleware
 
         // Revalidação de ativo já ocorre em AuthManager::isLoggedIn() (fail closed).
         $user = $this->auth->getUser();
+        if ($user && in_array($user['tipo'] ?? '', ['admin', 'admin_escola'], true)) {
+            \App\Dominio\Escola\Services\UnidadeContextoService::reconciliar($user);
+        }
         $appliedCustomPermissions = false;
         if ($user && in_array($user['tipo'] ?? '', ['admin', 'admin_escola'], true)) {
             $appliedCustomPermissions = $this->applyCustomAdminPermissions($user);

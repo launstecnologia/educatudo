@@ -16,6 +16,8 @@ use App\Painel\Admin\Services\TrilhaCadastroService;
 use App\Models\Education\MatrizCurricular;
 use App\Models\Education\Sala;
 use App\Helpers\StudentFormHelper;
+use App\Dominio\Escola\Services\UnidadeContextoRegras;
+use App\Dominio\Escola\Services\UnidadeContextoService;
 
 if (!class_exists(__NAMESPACE__ . '\\ClassController', false)) {
 class ClassController extends BaseController
@@ -185,6 +187,9 @@ class ClassController extends BaseController
             'pode_criar_ano_letivo' => $this->podeCriarAnoLetivo($user),
             'ano_letivo_sugerido' => $this->sugerirProximoAnoLetivo($anosFiltro, $anoCivil),
             'filtros' => $filtros,
+            'unidades_turma' => UnidadeContextoService::opcoesAtribuicao(),
+            'unidade_fixa' => UnidadeContextoService::fixa(),
+            'mostrar_unidade' => UnidadeContextoService::varias(),
         ];
 
         $this->viewWithLayout('admin', 'admin/turmas/index', $data);
@@ -196,7 +201,7 @@ class ClassController extends BaseController
     public function dados($id)
     {
         $turma = $this->turmaModel->findById($id);
-        if (!$turma) {
+        if (!$turma || !UnidadeContextoService::podeTurmaId((int) $id)) {
             $this->json(['error' => 'Turma não encontrada'], 404);
             return;
         }
@@ -218,6 +223,7 @@ class ClassController extends BaseController
                 'inicio_diario' => !empty($turma['inicio_diario']) ? substr((string) $turma['inicio_diario'], 0, 10) : '',
                 'vagas' => $turma['vagas'] ?? null,
                 'ativo' => (int) ($turma['ativo'] ?? 0),
+                'unidade_id' => (int) ($turma['unidade_id'] ?? 0),
             ],
         ]);
     }
@@ -246,6 +252,7 @@ class ClassController extends BaseController
             $turno = trim($_POST['turno'] ?? '');
             $salaPadraoId = $this->validarSalaPadrao($_POST['sala_padrao_id'] ?? null);
             $observacoes = trim($_POST['observacoes'] ?? '');
+            $unidadeId = $this->unidadeDaTurmaNoPost(0);
 
             // Fluxo nova estrutura (tabela curso): curso_novo_id preenchido
             if ($cursoNovoId > 0 && $this->turmaModel->supportsCursoNovo()) {
@@ -263,8 +270,8 @@ class ClassController extends BaseController
                 if (empty($nome)) {
                     throw new \Exception('Nome da turma é obrigatório');
                 }
-                if ($this->turmaModel->nameExists($nome, null, $anoLetivo)) {
-                    throw new \Exception('Nome da turma já cadastrado neste ano letivo');
+                if ($this->turmaModel->nameExists($nome, null, $anoLetivo, $unidadeId)) {
+                    throw new \Exception('Nome da turma já cadastrado neste ano letivo nesta unidade');
                 }
                 $this->validarMatrizDaSerie($matrizCurricularId, $serieId);
                 $this->turmaModel->create([
@@ -281,6 +288,7 @@ class ClassController extends BaseController
                     'observacoes' => $observacoes,
                     'inicio_diario' => $this->inicioDiarioDoPost(),
                     'vagas' => $this->vagasDoPost(),
+                    'unidade_id' => $unidadeId,
                 ]);
                 $this->json(['success' => true, 'message' => 'Turma cadastrada com sucesso']);
                 return;
@@ -305,8 +313,8 @@ class ClassController extends BaseController
             if (empty($serie)) {
                 throw new \Exception('Curso/Série é obrigatório');
             }
-            if ($this->turmaModel->nameExists($nome, null, $anoLetivo)) {
-                throw new \Exception('Nome da turma já cadastrado neste ano letivo');
+            if ($this->turmaModel->nameExists($nome, null, $anoLetivo, $unidadeId)) {
+                throw new \Exception('Nome da turma já cadastrado neste ano letivo nesta unidade');
             }
 
             $this->turmaModel->create([
@@ -320,6 +328,7 @@ class ClassController extends BaseController
                 'observacoes' => $observacoes,
                 'inicio_diario' => $this->inicioDiarioDoPost(),
                 'vagas' => $this->vagasDoPost(),
+                'unidade_id' => $unidadeId,
             ]);
 
             $this->json(['success' => true, 'message' => 'Turma cadastrada com sucesso']);
@@ -353,12 +362,16 @@ class ClassController extends BaseController
             $turno = trim($_POST['turno'] ?? '');
             $salaPadraoId = $this->validarSalaPadrao($_POST['sala_padrao_id'] ?? null);
             $observacoes = trim($_POST['observacoes'] ?? '');
+            $unidadeId = $this->unidadeDaTurmaNoPost((int) $id);
 
             if (!$this->turmaModel->exists($id)) {
                 throw new \Exception('Turma não encontrada');
             }
-            if ($this->turmaModel->nameExists($nome, $id, $anoLetivo)) {
-                throw new \Exception('Nome da turma já cadastrado neste ano letivo');
+            if (!UnidadeContextoService::podeTurmaId((int) $id)) {
+                throw new \Exception('Turma fora da unidade selecionada.');
+            }
+            if ($this->turmaModel->nameExists($nome, $id, $anoLetivo, $unidadeId)) {
+                throw new \Exception('Nome da turma já cadastrado neste ano letivo nesta unidade');
             }
 
             // Fluxo nova estrutura (tabela curso)
@@ -392,7 +405,11 @@ class ClassController extends BaseController
                     'observacoes' => $observacoes,
                     'inicio_diario' => $this->inicioDiarioDoPost(),
                     'vagas' => $this->vagasDoPost(),
+                    'unidade_id' => $unidadeId,
                 ]);
+                if ($unidadeId) {
+                    UnidadeContextoService::alinharAlunosDaTurma((int) $id, (int) $unidadeId);
+                }
                 $this->json(['success' => true, 'message' => 'Turma atualizada com sucesso']);
                 return;
             }
@@ -427,7 +444,11 @@ class ClassController extends BaseController
                 'observacoes' => $observacoes,
                 'inicio_diario' => $this->inicioDiarioDoPost(),
                 'vagas' => $this->vagasDoPost(),
+                'unidade_id' => $unidadeId,
             ]);
+            if ($unidadeId) {
+                UnidadeContextoService::alinharAlunosDaTurma((int) $id, (int) $unidadeId);
+            }
 
             $this->json(['success' => true, 'message' => 'Turma atualizada com sucesso']);
 
@@ -503,7 +524,7 @@ class ClassController extends BaseController
      */
     private function deleteTurmaById(int $id): array
     {
-        if (!$this->turmaModel->exists($id)) {
+        if (!$this->turmaModel->exists($id) || !UnidadeContextoService::podeTurmaId($id)) {
             return ['deleted' => false, 'error' => 'Turma #' . $id . ' não encontrada.'];
         }
 
@@ -602,7 +623,7 @@ class ClassController extends BaseController
         
         try {
             // Verifica se turma existe
-            if (!$this->turmaModel->exists($id)) {
+            if (!$this->turmaModel->exists($id) || !UnidadeContextoService::podeTurmaId((int) $id)) {
                 throw new \Exception('Turma não encontrada');
             }
             
@@ -629,7 +650,7 @@ class ClassController extends BaseController
         
         $turma = $this->turmaModel->findById($turmaId);
         
-        if (!$turma) {
+        if (!$turma || !UnidadeContextoService::podeTurmaId($turmaId)) {
             $this->redirect('/admin/turmas');
         }
 
@@ -711,7 +732,7 @@ class ClassController extends BaseController
                 $this->json(['success' => false, 'error' => 'Turma inválida'], 400);
                 return;
             }
-            if (!$this->turmaModel->exists($turmaId)) {
+            if (!$this->turmaModel->exists($turmaId) || !UnidadeContextoService::podeTurmaId($turmaId)) {
                 $this->json(['success' => false, 'error' => 'Turma não encontrada'], 404);
                 return;
             }
@@ -804,7 +825,7 @@ class ClassController extends BaseController
                        {$jaVinculadoSql} AS ja_vinculado
                 FROM alunos a
                 LEFT JOIN turmas t ON t.id = a.turma_id
-                WHERE " . implode(' AND ', $termGroups) . $statusFilter . "
+                WHERE " . implode(' AND ', $termGroups) . $statusFilter . $this->sqlFiltroUnidadeAluno('a', 't', $params) . "
                 ORDER BY a.ativo DESC, {$orderNome} ASC
                 LIMIT " . max(1, min(50, $limit));
 
@@ -866,6 +887,9 @@ class ClassController extends BaseController
 
         try {
             $turmaId = (int) $id;
+            if (!UnidadeContextoService::podeTurmaId($turmaId)) {
+                throw new \Exception('Turma fora da unidade selecionada.');
+            }
             $alunoId = (int) ($_POST['aluno_id'] ?? 0);
             $anoLetivoId = (int) ($_POST['ano_letivo_id'] ?? 0);
             $dataEntrada = trim($_POST['data_entrada'] ?? '') ?: date('Y-m-d');
@@ -1115,7 +1139,7 @@ class ClassController extends BaseController
     {
         $turmaId = (int) $id;
         $turma = $this->turmaModel->findById($turmaId);
-        if (!$turma) {
+        if (!$turma || !UnidadeContextoService::podeTurmaId($turmaId)) {
             $this->redirect('/admin/turmas');
             return;
         }
@@ -1229,6 +1253,54 @@ class ClassController extends BaseController
             default:
                 $this->redirect('/admin');
         }
+    }
+
+    private function unidadeDaTurmaNoPost(int $turmaId): ?int
+    {
+        if (!UnidadeContextoService::colunaTurma()) {
+            return null;
+        }
+        $atual = 0;
+        if ($turmaId > 0) {
+            $row = $this->turmaModel->findById($turmaId);
+            $atual = (int) (is_array($row) ? ($row['unidade_id'] ?? 0) : 0);
+        }
+        $nova = UnidadeContextoRegras::unidadeParaTurma(
+            UnidadeContextoService::idsEscola(),
+            UnidadeContextoService::idsFiltro(),
+            UnidadeContextoService::fixa(),
+            UnidadeContextoService::ativa(),
+            (int) ($_POST['unidade_id'] ?? 0),
+            $atual
+        );
+        if ($nova <= 0 && count(UnidadeContextoService::idsEscola()) >= 2) {
+            throw new \Exception('Selecione a unidade da turma.');
+        }
+        if ($turmaId > 0 && $atual > 0 && $nova > 0 && $nova !== $atual && $this->turmaModel->countStudents($turmaId) > 0) {
+            throw new \Exception('Turma com aluno não troca de unidade. Cadastre a turma na unidade certa.');
+        }
+
+        return $nova > 0 ? $nova : null;
+    }
+
+    /**
+     * @param array<string,mixed> $params
+     */
+    private function sqlFiltroUnidadeAluno(string $aliasAluno, string $aliasTurma, array &$params): string
+    {
+        $aluno = UnidadeContextoService::fragmento($aliasAluno, 'uca');
+        $turma = UnidadeContextoService::fragmento($aliasTurma, 'uct');
+        if ($aluno['sql'] === '' && $turma['sql'] === '') {
+            return '';
+        }
+        foreach ([$aluno, $turma] as $frag) {
+            foreach ($frag['params'] as $chave => $valor) {
+                $params[$chave] = $valor;
+            }
+        }
+
+        return ' AND ((COALESCE(' . $aliasAluno . '.turma_id, 0) > 0 AND ' . $turma['sql']
+            . ') OR (COALESCE(' . $aliasAluno . '.turma_id, 0) = 0 AND ' . $aluno['sql'] . '))';
     }
 }
 }

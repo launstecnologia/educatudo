@@ -245,6 +245,7 @@ class AlunoMovimentacaoService
             'UPDATE alunos SET turma_id = :tid WHERE id = :aid',
             ['tid' => $turmaId, 'aid' => $alunoId]
         );
+        $this->copiarUnidadeDaTurma($alunoId, $turmaId);
 
         if ($turmaAntigaId > 0) {
             $this->db->query(
@@ -258,6 +259,30 @@ class AlunoMovimentacaoService
             $this->listaChamada->atribuirProximoNumero($alunoId, $turmaId, $anoLetivoId, $dataEntrada);
         }
         $this->garantirFichaVidaEscolar($alunoId, $turmaId, (int) $anoLetivoAno);
+    }
+
+    private function copiarUnidadeDaTurma(int $alunoId, int $turmaId): void
+    {
+        try {
+            if ($this->db->fetch("SHOW COLUMNS FROM turmas LIKE 'unidade_id'") === false
+                || $this->db->fetch("SHOW COLUMNS FROM alunos LIKE 'unidade_id'") === false) {
+                return;
+            }
+            $turma = $this->db->fetch(
+                'SELECT unidade_id FROM turmas WHERE id = :id LIMIT 1',
+                ['id' => $turmaId]
+            );
+            $unidadeId = (int) (is_array($turma) ? ($turma['unidade_id'] ?? 0) : 0);
+            if ($unidadeId <= 0) {
+                return;
+            }
+            $this->db->query(
+                'UPDATE alunos SET unidade_id = :unidade WHERE id = :aluno',
+                ['unidade' => $unidadeId, 'aluno' => $alunoId]
+            );
+        } catch (\Throwable $e) {
+            // a matrícula principal já foi gravada
+        }
     }
 
     /**

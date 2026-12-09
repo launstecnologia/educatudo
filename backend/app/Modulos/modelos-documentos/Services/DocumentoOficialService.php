@@ -1988,6 +1988,27 @@ class DocumentoOficialService
     private function unidadeDaTurma(int $turmaId): array
     {
         try {
+            $coluna = $this->db->fetch("SHOW COLUMNS FROM turmas LIKE 'unidade_id'");
+            if ($coluna !== false && $turmaId > 0) {
+                $turma = $this->db->fetch(
+                    'SELECT unidade_id FROM turmas WHERE id = :id LIMIT 1',
+                    ['id' => $turmaId]
+                );
+                $unidadeId = (int) (is_array($turma) ? ($turma['unidade_id'] ?? 0) : 0);
+                if ($unidadeId > 0) {
+                    $direta = $this->db->fetch(
+                        'SELECT * FROM unidades WHERE id = :id LIMIT 1',
+                        ['id' => $unidadeId]
+                    );
+                    if (is_array($direta)) {
+                        return $direta;
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+            // segue o aluno da turma
+        }
+        try {
             $aluno = $this->db->fetch(
                 'SELECT a.* FROM alunos a
                   INNER JOIN matricula m ON m.aluno_id = a.id AND m.turma_id = :t

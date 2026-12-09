@@ -205,6 +205,9 @@ $page_header_actions = ob_get_clean();
                     </th>
                     <?php endif; ?>
                     <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Turma</th>
+                    <?php if (!empty($mostrar_unidade)): ?>
+                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Unidade</th>
+                    <?php endif; ?>
                     <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Série</th>
                     <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" title="Vínculos da turma, inclusive quem ainda não tem matrícula ativa">Alunos</th>
                     <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" title="Só matrícula ativa, sem data de saída, sobre a capacidade">Vagas</th>
@@ -215,7 +218,7 @@ $page_header_actions = ob_get_clean();
             <tbody class="bg-white divide-y divide-gray-200">
                 <?php if (empty($turmas)): ?>
                 <tr>
-                    <td colspan="6" class="px-6 py-12 text-center text-gray-500">
+                    <td colspan="<?= !empty($mostrar_unidade) ? 7 : 6 ?>" class="px-6 py-12 text-center text-gray-500">
                         <i class="fa-solid fa-users-rectangle text-4xl text-gray-300 mb-4"></i>
                         <?php if ($filtrosAtivosCount > 0): ?>
                         <p>Nenhuma turma encontrada com esses filtros</p>
@@ -257,6 +260,11 @@ $page_header_actions = ob_get_clean();
                     <td class="px-6 py-4 whitespace-nowrap">
                         <div class="text-sm font-medium text-gray-900 truncate"><?= htmlspecialchars($turma['nome']) ?></div>
                     </td>
+                    <?php if (!empty($mostrar_unidade)): ?>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-700">
+                        <?= htmlspecialchars((string) ($turma['unidade_nome'] ?? '')) ?>
+                    </td>
+                    <?php endif; ?>
                     <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-700">
                         <?= htmlspecialchars($turma['serie']) ?>
                     </td>
@@ -583,6 +591,20 @@ $page_header_actions = ob_get_clean();
                                class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500">
                         <p class="mt-1 text-xs text-gray-500">Identificador exibido nas listagens e na ficha da turma.</p>
                     </div>
+                    <?php if (!empty($unidades_turma) && count($unidades_turma) > 1 && empty($unidade_fixa)): ?>
+                    <div>
+                        <label for="tu_unidade_id" class="block text-sm font-medium text-gray-700 mb-1">Unidade <span class="text-red-500">*</span></label>
+                        <select id="tu_unidade_id" name="unidade_id" required
+                                class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500">
+                            <option value="">Selecione</option>
+                            <?php foreach ($unidades_turma as $unidadeTurma): ?>
+                            <option value="<?= (int) $unidadeTurma['id'] ?>"><?= htmlspecialchars((string) $unidadeTurma['nome']) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <?php elseif (!empty($unidade_fixa)): ?>
+                    <input type="hidden" id="tu_unidade_id" name="unidade_id" value="<?= (int) $unidade_fixa ?>">
+                    <?php endif; ?>
                     <div>
                         <label for="tu_turno" class="block text-sm font-medium text-gray-700 mb-1">Turno</label>
                         <select id="tu_turno" name="turno"
@@ -824,6 +846,10 @@ function openTurmaDrawer(id) {
             var item = data.item;
             document.getElementById('tu_id').value = item.id;
             document.getElementById('tu_nome').value = item.nome;
+            var unidadeTurma = document.getElementById('tu_unidade_id');
+            if (unidadeTurma && unidadeTurma.tagName === 'SELECT') {
+                unidadeTurma.value = item.unidade_id || '';
+            }
             document.getElementById('tu_vagas').value = (item.vagas !== null && item.vagas !== undefined) ? item.vagas : '';
             document.getElementById('tu_ativo').checked = !!parseInt(item.ativo, 10);
             document.getElementById('tu_turno').value = item.turno || '';

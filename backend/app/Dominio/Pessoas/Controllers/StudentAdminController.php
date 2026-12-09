@@ -275,11 +275,14 @@ class StudentAdminController extends AdminBaseController
             $params['turma_id'] = $filtros['turma_id'];
             $params['turma_id_hist'] = $filtros['turma_id'];
         }
+
+        $where_clause .= $this->sqlFiltroUnidadeAluno($params);
         
         // Contar total de registros
         $total_alunos = $this->db->fetch(
             "SELECT COUNT(*) as total
              FROM alunos a
+             LEFT JOIN turmas t ON t.id = a.turma_id
              LEFT JOIN responsaveis p ON a.responsavel_id = p.id
              {$where_clause}",
             $params
@@ -313,11 +316,15 @@ class StudentAdminController extends AdminBaseController
         }
         
         // Buscar turmas para o filtro
+        $paramsTurmas = [];
+        $filtroTurmas = $this->sqlFiltroUnidadeTurma($paramsTurmas);
         $turmas = $this->db->fetchAll(
             "SELECT t.id, t.nome AS turma_nome, {$turmaLabelSql['select']}
              FROM turmas t
              {$turmaLabelSql['joins']}
-             ORDER BY {$this->sqlAlunosOrderByClause(false)}"
+             WHERE 1=1 {$filtroTurmas}
+             ORDER BY {$this->sqlAlunosOrderByClause(false)}",
+            $paramsTurmas
         );
         foreach ($turmas as $idx => $turmaRow) {
             $turmas[$idx]['label'] = TurmaLabelHelper::formatListLabel($turmaRow);
@@ -347,6 +354,39 @@ class StudentAdminController extends AdminBaseController
         ];
         
         $this->viewWithLayout('admin', 'admin/students/index', $data);
+    }
+
+    /**
+     * @param array<string,mixed> $params
+     */
+    private function sqlFiltroUnidadeAluno(array &$params): string
+    {
+        $aluno = \App\Dominio\Escola\Services\UnidadeContextoService::fragmento('a', 'uca');
+        $turma = \App\Dominio\Escola\Services\UnidadeContextoService::fragmento('t', 'uct');
+        if ($aluno['sql'] === '' && $turma['sql'] === '') {
+            return '';
+        }
+        foreach ([$aluno, $turma] as $frag) {
+            foreach ($frag['params'] as $chave => $valor) {
+                $params[$chave] = $valor;
+            }
+        }
+
+        return ' AND ((COALESCE(a.turma_id, 0) > 0 AND ' . $turma['sql']
+            . ') OR (COALESCE(a.turma_id, 0) = 0 AND ' . $aluno['sql'] . '))';
+    }
+
+    /**
+     * @param array<string,mixed> $params
+     */
+    private function sqlFiltroUnidadeTurma(array &$params): string
+    {
+        $frag = \App\Dominio\Escola\Services\UnidadeContextoService::fragmento('t', 'uctu');
+        foreach ($frag['params'] as $chave => $valor) {
+            $params[$chave] = $valor;
+        }
+
+        return $frag['sql'] === '' ? '' : ' AND ' . $frag['sql'];
     }
 
     public function transferenciaAlunos()
@@ -1017,6 +1057,11 @@ class StudentAdminController extends AdminBaseController
             return;
         }
 
+        if (!\App\Dominio\Escola\Services\UnidadeContextoService::podeAlunoId((int) $id)) {
+            $this->redirect('/admin/students');
+            return;
+        }
+
         $flash = $this->getFlashMessage();
         $alunoTrilha = is_array($data['student'] ?? null) ? $data['student'] : [];
         $nomeTrilha = trim((string) ($alunoTrilha['nome'] ?? ''));
@@ -1455,7 +1500,12 @@ class StudentAdminController extends AdminBaseController
         $user = $this->auth->getUser();
         
         // Busca turmas e pais para os selects
-        $turmas = $this->db->fetchAll("SELECT * FROM turmas WHERE ativo = 1 ORDER BY nome ASC");
+        $paramsTurmasCriacao = [];
+        $filtroTurmasCriacao = $this->sqlFiltroUnidadeTurma($paramsTurmasCriacao);
+        $turmas = $this->db->fetchAll(
+            "SELECT * FROM turmas t WHERE t.ativo = 1 {$filtroTurmasCriacao} ORDER BY t.nome ASC",
+            $paramsTurmasCriacao
+        );
         $pais = $this->db->fetchAll(
             "SELECT * FROM responsaveis WHERE ativo = 1 ORDER BY nome ASC"
         );
@@ -1633,7 +1683,7 @@ class StudentAdminController extends AdminBaseController
             ['id' => $id]
         );
         
-        if (!$aluno) {
+        if (!$aluno || !\App\Dominio\Escola\Services\UnidadeContextoService::podeAlunoId((int) $id)) {
             $this->redirect('/admin/students');
         }
 
@@ -1643,7 +1693,12 @@ class StudentAdminController extends AdminBaseController
         }
         $adminPermissions = AdminPermissionMatrix::effectivePermissionsForUser($this->db, $user ?? []);
         
-        $turmas = $this->db->fetchAll("SELECT * FROM turmas WHERE ativo = 1 ORDER BY nome ASC");
+        $paramsTurmasEdicao = [];
+        $filtroTurmasEdicao = $this->sqlFiltroUnidadeTurma($paramsTurmasEdicao);
+        $turmas = $this->db->fetchAll(
+            "SELECT * FROM turmas t WHERE t.ativo = 1 {$filtroTurmasEdicao} ORDER BY t.nome ASC",
+            $paramsTurmasEdicao
+        );
         $pais = $this->db->fetchAll(
             "SELECT * FROM responsaveis WHERE ativo = 1 ORDER BY nome ASC"
         );
@@ -1696,7 +1751,7 @@ class StudentAdminController extends AdminBaseController
             $studentModel = new Student();
 
             $alunoAtual = $studentModel->findById($id);
-            if (!$alunoAtual) {
+            if (!$alunoAtual || !\App\Dominio\Escola\Services\UnidadeContextoService::podeAlunoId((int) $id)) {
                 throw new \Exception('Aluno não encontrado');
             }
 

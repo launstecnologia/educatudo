@@ -9,6 +9,7 @@ use App\Helpers\AvatarUrlHelper;
 use App\Core\BaseController;
 use App\Core\Database;
 use App\Services\MediaStorageService;
+use App\Dominio\Escola\Services\UnidadeContextoService;
 
 if (!class_exists(__NAMESPACE__ . '\\UsuarioController', false)) {
 class UsuarioController extends BaseController
@@ -126,6 +127,7 @@ class UsuarioController extends BaseController
             'permissions_action_labels' => AdminPermissionMatrix::actionLabels(),
             'permissions_defaults_by_type' => $this->buildDefaultsByType($allowedTypes),
             'permission_profiles' => $this->fetchPermissionProfiles(),
+            'unidades_atribuicao' => UnidadeContextoService::opcoesAtribuicao(),
             'csrf_token' => $this->generateCsrfToken()
         ];
 
@@ -196,6 +198,12 @@ class UsuarioController extends BaseController
                  VALUES (?, ?, ?, 'admin_escola', ?, ?, ?, ?, TRUE)",
                 [$nome, $email, $senhaHash, $tipo, $this->permissionsToJson($permissoesAdmin), $perfilPermissaoId, $user['id']]
             );
+            $novoId = (int) $this->db->lastInsertId();
+            UnidadeContextoService::gravarUnidadesDoUsuario(
+                $novoId,
+                $tipo,
+                is_array($_POST['unidade_ids'] ?? null) ? $_POST['unidade_ids'] : []
+            );
 
             $this->json(['success' => true, 'message' => 'Usuário criado com sucesso!']);
 
@@ -238,6 +246,7 @@ class UsuarioController extends BaseController
                 'avatar_url' => $usuario['avatar_url'],
                 'created_at' => $usuario['created_at'],
                 'updated_at' => $usuario['updated_at'],
+                'unidade_ids' => UnidadeContextoService::unidadesDoUsuario((int) $usuario['id']),
             ],
             'selected_permissions' => $this->resolveStoredPermissions($usuario),
         ]);
@@ -300,6 +309,11 @@ class UsuarioController extends BaseController
             $this->db->query(
                 "UPDATE usuarios SET nome = ?, email = ?, perfil_admin = ?, permissoes_admin_json = ?, perfil_permissao_id = ?, ativo = ? WHERE id = ?",
                 [$nome, $email, $tipo, $this->permissionsToJson($permissoesAdmin), $perfilPermissaoId, $ativo, $id]
+            );
+            UnidadeContextoService::gravarUnidadesDoUsuario(
+                (int) $id,
+                $tipo,
+                is_array($_POST['unidade_ids'] ?? null) ? $_POST['unidade_ids'] : []
             );
 
             $this->json(['success' => true, 'message' => 'Usuário atualizado com sucesso!']);

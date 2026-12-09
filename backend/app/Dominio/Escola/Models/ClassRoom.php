@@ -8,6 +8,7 @@ namespace App\Dominio\Escola\Models;
 
 
 use App\Core\Database;
+use App\Dominio\Escola\Services\UnidadeContextoService;
 class ClassRoom
 {
     private $db;
@@ -30,12 +31,14 @@ class ClassRoom
         $filtro = $this->montarFiltroListagem($filtros);
         $whereSql = $filtro['sql'] !== '' ? (' WHERE ' . $filtro['sql']) : '';
 
+        $unidade = $this->joinUnidade();
         if ($this->supportsCursos()) {
             return $this->db->fetchAll(
-                "SELECT t.*, c.nome AS curso_nome, c.tipo_curso_id, tc.nome AS tipo_curso_nome
+                "SELECT t.*, c.nome AS curso_nome, c.tipo_curso_id, tc.nome AS tipo_curso_nome{$unidade['select']}
                  FROM turmas t
                  LEFT JOIN cursos c ON c.id = t.curso_id
                  LEFT JOIN tipos_curso tc ON tc.id = c.tipo_curso_id
+                 {$unidade['join']}
                  {$whereSql}
                  ORDER BY t.ano_letivo ASC, t.serie ASC, t.nome ASC" . $limitSql,
                 $filtro['params']
@@ -43,7 +46,7 @@ class ClassRoom
         }
 
         return $this->db->fetchAll(
-            "SELECT t.* FROM turmas t {$whereSql} ORDER BY t.ano_letivo ASC, t.serie ASC, t.nome ASC" . $limitSql,
+            "SELECT t.*{$unidade['select']} FROM turmas t {$unidade['join']} {$whereSql} ORDER BY t.ano_letivo ASC, t.serie ASC, t.nome ASC" . $limitSql,
             $filtro['params']
         );
     }
@@ -102,6 +105,11 @@ class ClassRoom
             $params['filtro_curso_novo_id'] = $cursoNovoId;
         }
 
+        $unidade = $this->sqlUnidade('t', $params);
+        if ($unidade !== '') {
+            $parts[] = $unidade;
+        }
+
         return [
             'sql' => implode(' AND ', $parts),
             'params' => $params,
@@ -113,19 +121,24 @@ class ClassRoom
      */
     public function getActive()
     {
+        $params = [];
+        $unidade = $this->sqlUnidade('t', $params);
+        $whereUnidade = $unidade !== '' ? ' AND ' . $unidade : '';
         if ($this->supportsCursos()) {
             return $this->db->fetchAll(
                 "SELECT t.*, c.nome AS curso_nome, c.tipo_curso_id, tc.nome AS tipo_curso_nome
                  FROM turmas t
                  LEFT JOIN cursos c ON c.id = t.curso_id
                  LEFT JOIN tipos_curso tc ON tc.id = c.tipo_curso_id
-                 WHERE t.ativo = 1
-                 ORDER BY t.ano_letivo ASC, t.serie ASC, t.nome ASC"
+                 WHERE t.ativo = 1{$whereUnidade}
+                 ORDER BY t.ano_letivo ASC, t.serie ASC, t.nome ASC",
+                $params
             );
         }
 
         return $this->db->fetchAll(
-            "SELECT * FROM turmas WHERE ativo = 1 ORDER BY ano_letivo ASC, serie ASC, nome ASC"
+            "SELECT * FROM turmas t WHERE t.ativo = 1{$whereUnidade} ORDER BY t.ano_letivo ASC, t.serie ASC, t.nome ASC",
+            $params
         );
     }
     
@@ -310,6 +323,10 @@ class ClassRoom
             $sets[] = 'observacoes = :observacoes';
             $params['observacoes'] = $raw !== '' ? $raw : null;
         }
+        if (array_key_exists('unidade_id', $data) && $this->temColunaTurma('unidade_id')) {
+            $sets[] = 'unidade_id = :unidade_id';
+            $params['unidade_id'] = (int) ($data['unidade_id'] ?? 0) > 0 ? (int) $data['unidade_id'] : null;
+        }
         if (array_key_exists('inicio_diario', $data) && $this->temColunaTurma('inicio_diario')) {
             $raw = trim((string) ($data['inicio_diario'] ?? ''));
             $valida = $raw !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $raw) === 1;
@@ -358,7 +375,7 @@ class ClassRoom
     /**
      * Verifica se nome da turma já existe
      */
-    public function nameExists($nome, $excludeId = null, $anoLetivo = null)
+    public function nameExists($nome, $excludeId = null, $anoLetivo = null, $unidadeId = null)
     {
         $sql = "SELECT id FROM turmas WHERE nome = :nome";
         $params = ['nome' => $nome];
@@ -366,6 +383,11 @@ class ClassRoom
         if ($anoLetivo !== null && $anoLetivo !== '') {
             $sql .= " AND ano_letivo = :ano_letivo";
             $params['ano_letivo'] = $anoLetivo;
+        }
+
+        if ($unidadeId !== null && (int) $unidadeId > 0 && $this->temColunaTurma('unidade_id')) {
+            $sql .= " AND unidade_id = :unidade_id";
+            $params['unidade_id'] = (int) $unidadeId;
         }
         
         if ($excludeId) {
@@ -382,9 +404,13 @@ class ClassRoom
      */
     public function getByAnoLetivo($anoLetivo)
     {
+        $params = ['ano_letivo' => $anoLetivo];
+        $unidade = $this->sqlUnidade('t', $params);
+        $whereUnidade = $unidade !== '' ? ' AND ' . $unidade : '';
+
         return $this->db->fetchAll(
-            "SELECT * FROM turmas WHERE ano_letivo = :ano_letivo AND ativo = 1 ORDER BY serie ASC, nome ASC",
-            ['ano_letivo' => $anoLetivo]
+            "SELECT * FROM turmas t WHERE t.ano_letivo = :ano_letivo AND t.ativo = 1{$whereUnidade} ORDER BY t.serie ASC, t.nome ASC",
+            $params
         );
     }
     
@@ -393,9 +419,13 @@ class ClassRoom
      */
     public function getBySerie($serie)
     {
+        $params = ['serie' => $serie];
+        $unidade = $this->sqlUnidade('t', $params);
+        $whereUnidade = $unidade !== '' ? ' AND ' . $unidade : '';
+
         return $this->db->fetchAll(
-            "SELECT * FROM turmas WHERE serie = :serie AND ativo = 1 ORDER BY ano_letivo ASC, nome ASC",
-            ['serie' => $serie]
+            "SELECT * FROM turmas t WHERE t.serie = :serie AND t.ativo = 1{$whereUnidade} ORDER BY t.ano_letivo ASC, t.nome ASC",
+            $params
         );
     }
     
@@ -404,7 +434,10 @@ class ClassRoom
      */
     public function count()
     {
-        $result = $this->db->fetch("SELECT COUNT(*) as total FROM turmas");
+        $params = [];
+        $unidade = $this->sqlUnidade('t', $params);
+        $where = $unidade !== '' ? ' WHERE ' . $unidade : '';
+        $result = $this->db->fetch("SELECT COUNT(*) as total FROM turmas t{$where}", $params);
         return $result['total'];
     }
     
@@ -413,8 +446,39 @@ class ClassRoom
      */
     public function countActive()
     {
-        $result = $this->db->fetch("SELECT COUNT(*) as total FROM turmas WHERE ativo = 1");
+        $params = [];
+        $unidade = $this->sqlUnidade('t', $params);
+        $extra = $unidade !== '' ? ' AND ' . $unidade : '';
+        $result = $this->db->fetch("SELECT COUNT(*) as total FROM turmas t WHERE t.ativo = 1{$extra}", $params);
         return $result['total'];
+    }
+
+    /**
+     * @param array<string,int> $params
+     */
+    private function sqlUnidade(string $alias, array &$params): string
+    {
+        $frag = UnidadeContextoService::fragmento($alias, 'uct');
+        foreach ($frag['params'] as $chave => $valor) {
+            $params[$chave] = $valor;
+        }
+
+        return $frag['sql'];
+    }
+
+    /**
+     * @return array{select:string,join:string}
+     */
+    private function joinUnidade(): array
+    {
+        if (!$this->temColunaTurma('unidade_id')) {
+            return ['select' => '', 'join' => ''];
+        }
+
+        return [
+            'select' => ', u.nome AS unidade_nome',
+            'join' => 'LEFT JOIN unidades u ON u.id = t.unidade_id',
+        ];
     }
     
     /**

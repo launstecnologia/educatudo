@@ -337,6 +337,20 @@ include \App\Core\ViewPaths::adminPartial('page_header_list.php');
                         </p>
                     </div>
                 </div>
+                <?php if (!empty($unidades_atribuicao)): ?>
+                <div class="mt-5">
+                    <p class="block text-sm font-medium text-gray-700 mb-2">Unidades que este usuário vê</p>
+                    <div class="flex flex-wrap gap-3" id="usuario-unidades">
+                        <?php foreach ($unidades_atribuicao as $unidadeUsuario): ?>
+                        <label class="inline-flex items-center gap-2 text-sm text-gray-700">
+                            <input type="checkbox" name="unidade_ids[]" value="<?= (int) $unidadeUsuario['id'] ?>" class="usuario-unidade rounded border-gray-300 text-green-600">
+                            <?= htmlspecialchars((string) $unidadeUsuario['nome']) ?>
+                        </label>
+                        <?php endforeach; ?>
+                    </div>
+                    <p class="text-xs text-gray-500 mt-2">Sem marca, coordenador, secretaria, financeiro e AEE veem todas. Dev e diretor sempre veem todas. Quem só pode uma unidade não abre a outra.</p>
+                </div>
+                <?php endif; ?>
             </section>
 
             <section id="user-senha-section">
@@ -939,6 +953,9 @@ function openUserDrawer(id) {
             document.getElementById('nome').value = usuario.nome;
             document.getElementById('email').value = usuario.email;
             document.getElementById('tipo').value = usuario.tipo;
+            document.querySelectorAll('.usuario-unidade').forEach(function (caixa) {
+                caixa.checked = (usuario.unidade_ids || []).map(String).indexOf(String(caixa.value)) !== -1;
+            });
 
             const perfilId = usuario.perfil_permissao_id ? String(usuario.perfil_permissao_id) : '';
             if (perfilId) {

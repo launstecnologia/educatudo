@@ -241,6 +241,24 @@ class SchoolUnitsAdminController extends AdminBaseController
 
         return $media->getDisplayUrl('layout', $nome);
     }
+
+    public function trocar(): void
+    {
+        if (!$this->verifyCsrfToken($_POST['_token'] ?? '')) {
+            $this->redirect('/admin/dashboard');
+            return;
+        }
+        $user = $this->auth->getUser();
+        \App\Dominio\Escola\Services\UnidadeContextoService::definirAtiva((int) ($_POST['unidade_id'] ?? 0), is_array($user) ? $user : null);
+        $voltar = (string) ($_SERVER['HTTP_REFERER'] ?? '');
+        $path = (string) (parse_url($voltar, PHP_URL_PATH) ?? '');
+        if ($path === '' || !str_starts_with($path, '/admin')) {
+            $this->redirect('/admin/dashboard');
+            return;
+        }
+        $query = parse_url($voltar, PHP_URL_QUERY);
+        $this->redirect($path . (is_string($query) && $query !== '' ? '?' . $query : ''));
+    }
 }
 }
 

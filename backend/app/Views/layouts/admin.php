@@ -166,6 +166,7 @@
                     </div>
                     <div id="admin-header-slot" class="hidden min-w-0"></div>
                     <div class="flex items-center space-x-2 md:space-x-4 flex-shrink-0">
+                        <?php include __DIR__ . '/components/unidade_contexto.php'; ?>
                         <!-- Notificações -->
                         <?php 
                         $notificacoesNaoLidas = 0;

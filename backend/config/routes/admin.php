@@ -333,6 +333,7 @@ $router->put('/admin/salas/{id}', 'Admin/SalaAdminController@update');
 $router->delete('/admin/salas/{id}', 'Admin/SalaAdminController@delete');
 
 // Unidades da Escola (matriz/filial + dados institucionais)
+$router->post('/admin/unidade-ativa', 'Admin/SchoolUnitsAdminController@trocar');
 $router->get('/admin/unidades', 'Admin/SchoolUnitsAdminController@index');
 $router->get('/admin/unidades/{id}/dados', 'Admin/SchoolUnitsAdminController@dados');
 $router->post('/admin/unidades', 'Admin/SchoolUnitsAdminController@store');

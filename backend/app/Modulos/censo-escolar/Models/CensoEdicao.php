@@ -246,7 +246,10 @@ class CensoEdicao
         }
         $params = ['ano' => $ano];
         $whereUnidade = '';
-        if ($unidadeId > 0 && $this->colunaExiste('alunos', 'unidade_id')) {
+        if ($unidadeId > 0 && $this->colunaExiste('turmas', 'unidade_id')) {
+            $whereUnidade = ' AND t.unidade_id = :unidade_id';
+            $params['unidade_id'] = $unidadeId;
+        } elseif ($unidadeId > 0 && $this->colunaExiste('alunos', 'unidade_id')) {
             $whereUnidade = " AND EXISTS (
                 SELECT 1 FROM alunos a
                 WHERE a.turma_id = t.id AND a.unidade_id = :unidade_id
@@ -623,7 +626,20 @@ class CensoEdicao
 
     public function unidadeIdDaTurma(int $turmaId): int
     {
-        if ($turmaId <= 0 || !$this->colunaExiste('alunos', 'unidade_id')) {
+        if ($turmaId <= 0) {
+            return 0;
+        }
+        if ($this->colunaExiste('turmas', 'unidade_id')) {
+            $daTurma = $this->db->fetch(
+                'SELECT unidade_id FROM turmas WHERE id = :tid LIMIT 1',
+                ['tid' => $turmaId]
+            );
+            $uid = (int) (is_array($daTurma) ? ($daTurma['unidade_id'] ?? 0) : 0);
+            if ($uid > 0) {
+                return $uid;
+            }
+        }
+        if (!$this->colunaExiste('alunos', 'unidade_id')) {
             return 0;
         }
         $row = $this->db->fetch(

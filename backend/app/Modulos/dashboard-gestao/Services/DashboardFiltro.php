@@ -165,6 +165,13 @@ class DashboardFiltro
             $where[] = 't.turno = :turno';
             $params['turno'] = $f->turno;
         }
+        $unidade = \App\Dominio\Escola\Services\UnidadeContextoService::fragmento('t', 'ucd');
+        if ($unidade['sql'] !== '') {
+            $where[] = $unidade['sql'];
+            foreach ($unidade['params'] as $chave => $valor) {
+                $params[$chave] = $valor;
+            }
+        }
 
         $sql = 'SELECT t.id FROM turmas t WHERE ' . implode(' AND ', $where);
         try {
