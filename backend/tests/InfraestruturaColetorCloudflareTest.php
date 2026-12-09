@@ -57,6 +57,14 @@ class InfraestruturaColetorCloudflareTest extends TestCase
         $this->assertStringNotContainsString('demorou', ColetorCloudflare::mensagemFalha(['HTTP 403']));
     }
 
+    public function testErros5xxSomaOsDezMinutosFechadosPorCodigo(): void
+    {
+        $p = static fn (int $min, int $n, ?int $st = null): array => ['count' => $n, 'dimensions' => array_filter(['datetimeMinute' => sprintf('2026-12-09T15:%02d:00Z', $min), 'edgeResponseStatus' => $st])];
+        $serie = array_map(static fn ($m) => $p($m, 30), range(0, 12));
+        $erros = [$p(1, 9, 502), $p(3, 2, 502), $p(5, 1, 500), $p(12, 50, 502)]; // minuto 12 ainda aberto; minuto 1 fora da janela
+        $this->assertSame(['502' => 2, '500' => 1], ColetorCloudflare::erros5xx($erros, $serie));
+    }
+
     public function testSemErros(): void
     {
         $this->assertSame([[], []], ColetorCloudflare::separarLimitacoesDoPlano([]));

@@ -72,6 +72,10 @@ final class ColetorCloudflare implements ColetorInfraestrutura
                   count
                   dimensions { datetimeMinute }
                 }
+                erros5xx: httpRequestsAdaptiveGroups(limit: 200, filter: {datetime_geq: $desde, datetime_lt: $ate, edgeResponseStatus_geq: 500}, orderBy: [datetimeMinute_ASC]) {
+                  count
+                  dimensions { datetimeMinute edgeResponseStatus }
+                }
                 polling: httpRequestsAdaptiveGroups(limit: 100, filter: {datetime_geq: $desde, datetime_lt: $ate, clientRequestPath_like: $polling}, orderBy: [datetimeMinute_ASC]) {
                   count
                   dimensions { datetimeMinute }
@@ -119,6 +123,7 @@ final class ColetorCloudflare implements ColetorInfraestrutura
                 'metricas' => [
                     'pedidos_min' => $pedidosMin,
                     'polling_min' => $pollingMin,
+                    'erros_5xx_10min' => self::erros5xx($serie['erros5xx'] ?? [], $serie['serie'] ?? []),
                     'serie' => array_slice($valores, 0, max(0, count($valores) - 1)),
                     'barrados_hora' => $hora['total'] ?? null,
                     'barrados_dia' => $dia['total'] ?? null,
@@ -195,6 +200,31 @@ final class ColetorCloudflare implements ColetorInfraestrutura
             }
         }
         return ['valores' => $valores, 'pedidos' => $valores[$i], 'polling' => min($pollingMin, $valores[$i])];
+    }
+
+    /**
+     * Respostas 5xx por código nos últimos 10 minutos fechados (o minuto corrente ainda está chegando).
+     *
+     * @param list<array{count:int|string,dimensions:array{datetimeMinute:string,edgeResponseStatus:int|string}}> $erros
+     * @param list<array{count:int|string,dimensions:array{datetimeMinute:string}}> $serie
+     * @return array<string,int>
+     */
+    public static function erros5xx(array $erros, array $serie): array
+    {
+        $minutos = array_unique(array_merge(
+            array_map(static fn ($p) => (string) $p['dimensions']['datetimeMinute'], $serie),
+            array_map(static fn ($p) => (string) $p['dimensions']['datetimeMinute'], $erros)
+        ));
+        sort($minutos);
+        $fechados = array_slice($minutos, -11, 10); // descarta o último (aberto), pega os 10 anteriores
+        $porCodigo = [];
+        foreach ($erros as $p) {
+            if (in_array((string) $p['dimensions']['datetimeMinute'], $fechados, true)) {
+                $c = (string) $p['dimensions']['edgeResponseStatus'];
+                $porCodigo[$c] = ($porCodigo[$c] ?? 0) + (int) $p['count'];
+            }
+        }
+        return $porCodigo;
     }
 
     /** @param list<string> $falhas */

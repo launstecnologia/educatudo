@@ -196,6 +196,8 @@ final class VigiaInfraestrutura
     /** Eventos que merecem a análise da IA. */
     public static function pedeAnalise(array $eventos): bool
     {
-        return (bool) array_filter($eventos, static fn ($e) => in_array($e['tipo'], ['problema', 'piorou'], true));
+        // Consulta lenta e erro de log já chegam explicados (e não mandamos texto de log para a IA).
+        return (bool) array_filter($eventos, static fn ($e) => in_array($e['tipo'], ['problema', 'piorou'], true)
+            && !in_array($e['id'] ?? '', ['consulta_lenta', 'log'], true));
     }
 }

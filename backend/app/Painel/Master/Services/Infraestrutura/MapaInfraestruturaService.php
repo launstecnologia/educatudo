@@ -217,6 +217,7 @@ final class MapaInfraestruturaService
                 'origem_min' => $origemMin,
                 'origem_real_min' => $origemRealMin,
                 'polling_min' => $pollingMin,
+                'erros_5xx_10min' => $f['cloudflare']['metricas']['erros_5xx_10min'] ?? [],
                 'qps' => $qps,
                 'cpu' => $f['vm']['metricas']['cpu'] ?? null,
                 'pecas' => $contagem,

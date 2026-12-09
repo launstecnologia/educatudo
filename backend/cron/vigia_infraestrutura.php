@@ -22,7 +22,9 @@ use App\Painel\Master\Services\Infraestrutura\AnaliseIaInfraestrutura;
 use App\Painel\Master\Services\Infraestrutura\MapaInfraestruturaService;
 use App\Painel\Master\Services\Infraestrutura\SuporteInfraestrutura;
 use App\Painel\Master\Services\Infraestrutura\TelegramInfraestrutura;
+use App\Painel\Master\Services\Infraestrutura\VigiaConsultasLentas;
 use App\Painel\Master\Services\Infraestrutura\VigiaInfraestrutura;
+use App\Painel\Master\Services\Infraestrutura\VigiaLogs;
 
 $basePath = dirname(__DIR__);
 date_default_timezone_set('America/Sao_Paulo');
@@ -98,6 +100,53 @@ $res = VigiaInfraestrutura::avaliar($snap, $estado, time(), [
 ]);
 $estado = $res['estado'];
 $eventos = $res['eventos'];
+$agora = time();
+
+// Nome das escolas (para dizer "COLAG" em vez de "educa_002_colag"). Só leitura no master.
+$master = null;
+$escolas = [];
+try {
+    $master = \App\Core\Database::createMasterPdo();
+    $escolas = VigiaConsultasLentas::escolas($master);
+} catch (\Throwable $e) {
+    logVigia('master indisponível para nomes de escola: ' . mb_substr($e->getMessage(), 0, 120));
+}
+
+// Logs anormais (app.log e php-error.log): só o trecho novo desde a última rodada.
+try {
+    $lidos = VigiaLogs::lerNovos([
+        'app' => $basePath . '/storage/logs/app.log',
+        'php' => $basePath . '/storage/logs/php-error.log',
+    ], $estado['logs']['pos'] ?? []);
+    $r = VigiaLogs::avaliar($lidos['entradas'], $estado['logs'] ?? [], $agora, $escolas, $lidos['inicio']);
+    $r2 = VigiaLogs::avaliar5xx($snap['cards']['erros_5xx_10min'] ?? [], $r['estado'], $agora);
+    $estado['logs'] = $r2['estado'];
+    $estado['logs']['pos'] = $lidos['posicoes'];
+    $eventos = array_merge($eventos, $r2['eventos'], $r['eventos']);
+    if ($lidos['inicio']) {
+        logVigia('logs: primeira leitura, aprendi ' . count($estado['logs']['sig'] ?? []) . ' tipos de erro (sem avisar)');
+    }
+} catch (\Throwable $e) {
+    logVigia('logs: falhou: ' . mb_substr($e->getMessage(), 0, 160));
+}
+
+// Consultas lentas por escola, de 10 em 10 min. Lê o MySQL do master (hoje todas as escolas estão nele).
+if ($master && $agora - (int) ($estado['lentas']['lido_em'] ?? 0) >= VigiaConsultasLentas::INTERVALO_SEGUNDOS - 30) {
+    try {
+        $r = VigiaConsultasLentas::avaliar(VigiaConsultasLentas::ler($master), $estado['lentas'] ?? [], $agora, $escolas);
+        $estado['lentas'] = $r['estado'];
+        $eventos = array_merge($eventos, $r['eventos']);
+    } catch (\Throwable $e) {
+        logVigia('consultas lentas: falhou: ' . mb_substr($e->getMessage(), 0, 160));
+    }
+}
+
+// Resumo diário ganha a linha dos erros de ontem.
+foreach ($eventos as $i => $e) {
+    if ($e['tipo'] === 'resumo' && ($linha = VigiaLogs::resumo($estado['logs'] ?? [], $agora, $escolas))) {
+        $eventos[$i]['texto'] = trim($e['texto'] . "\n" . $linha);
+    }
+}
 
 if ($eventos) {
     $analise = VigiaInfraestrutura::pedeAnalise($eventos) ? AnaliseIaInfraestrutura::analisar($eventos, $snap) : null;
