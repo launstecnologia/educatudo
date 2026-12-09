@@ -268,7 +268,9 @@ final class CnabBbRemessaRetornoTest extends TestCase
         $this->assertSame('2027-01-05', $e['data_desconto']);
 
         $comCarencia = CnabTituloService::encargos('350.00', '2027-01-10', ['dias_carencia' => 3] + $cfg, '2026-12-09');
-        $this->assertSame('2027-01-14', $comCarencia['data_multa']);
+        // O BB não aceita carência: multa e juros sempre a partir do dia seguinte ao vencimento.
+        $this->assertSame('2027-01-11', $comCarencia['data_multa']);
+        $this->assertSame('2027-01-11', $comCarencia['data_juros']);
 
         // Desconto até dia 15 com vencimento dia 10: limita ao vencimento.
         $depois = CnabTituloService::encargos('350.00', '2027-01-10', ['desconto_pontualidade_dia' => 15] + $cfg, '2026-12-09');
@@ -322,5 +324,33 @@ final class CnabBbRemessaRetornoTest extends TestCase
         $l = $this->linhas((new GeradorCnab240Bb())->gerar(self::CARTEIRA, [$this->titulo()], 1)['conteudo']);
         $this->assertSame('084', substr($l[0], 163, 3), 'Header de arquivo 164-166');
         $this->assertSame('043', substr($l[1], 13, 3), 'Header de lote 14-16: 043 acompanha 084');
+    }
+
+    /** Campos conferidos no manual "Particularidades BB Leiaute CNAB 240" (nov/2026). */
+    public function testCamposConformeManualBb(): void
+    {
+        $t = $this->titulo(['valor_multa' => '7.00', 'data_multa' => '2027-01-14', 'valor_juros_dia' => '0.12', 'data_juros' => '2027-01-14']);
+        $l = $this->linhas((new GeradorCnab240Bb())->gerar(self::CARTEIRA, [$t], 1)['conteudo']);
+        [$header, $lote, $p, , $r, $trailerLote] = $l;
+        $this->assertSame(str_repeat(' ', 20), substr($header, 191, 20), 'Header 192-211: brancos');
+        $this->assertSame('  ', substr($lote, 51, 2), 'Produção: sem TS');
+        $this->assertSame(' ', substr($p, 105, 1), 'P 106: DV da agência cobradora em branco');
+        $this->assertSame('00', substr($p, 227, 2), 'P 228-229: moeda Real = zeros');
+        $this->assertSame('11012027', substr($p, 118, 8), 'P 119-126: juros no máximo no dia seguinte ao vencimento');
+        $this->assertSame('11012027', substr($r, 66, 8), 'R 67-74: multa no vencimento ou dia seguinte');
+        $this->assertSame('0', substr($r, 230, 1), 'R 231: zeros');
+        $this->assertSame('000005', substr($trailerLote, 17, 6));
+        $this->assertSame(str_repeat(' ', 217), substr($trailerLote, 23), 'Trailer de lote 24-240 sem totais');
+        foreach ($l as $linha) {
+            $this->assertSame(240, strlen($linha));
+        }
+    }
+
+    public function testCarteiraEmHomologacaoGeraRemessaDeTesteTs(): void
+    {
+        $carteira = ['ambiente_operacional' => 'homologacao'] + self::CARTEIRA;
+        $l = $this->linhas((new GeradorCnab240Bb())->gerar($carteira, [$this->titulo()], 1)['conteudo']);
+        $this->assertSame('001234567001417019TS', substr($l[1], 33, 20), 'Header de lote 34-53 com TS');
+        $this->assertSame('001234567001417019  ', substr($l[0], 32, 20), 'Header de arquivo não leva TS');
     }
 }

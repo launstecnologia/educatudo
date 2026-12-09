@@ -141,6 +141,7 @@ include __DIR__ . '/_topo.php';
                         <option value="<?= $k ?>" <?= $val('ambiente_operacional', 'homologacao') === $k ? 'selected' : '' ?>><?= $label ?></option>
                         <?php endforeach; ?>
                     </select>
+                    <p class="text-xs text-gray-500 mt-1">Homologação gera remessa de <strong>teste (TS)</strong>: o BB devolve um retorno de teste e não registra os boletos. Peça antes à agência para mudar o intercâmbio da escola para TESTE. Para cobrar de verdade, use Produção.</p>
                 </div>
                 <div>
                     <label class="block text-sm font-medium text-gray-700 mb-1" for="status">Status</label>

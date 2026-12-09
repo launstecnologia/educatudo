@@ -182,7 +182,13 @@ class CnabBbAdminController extends \App\Controllers\Admin\AdminBaseController
                 array_map('intval', (array) ($_POST['titulo_ids'] ?? [])),
                 $this->atorId()
             );
-            $this->setFlashMessage('Remessa gerada. Exportar não confirma envio ao banco.', 'success');
+            $carteira = $this->servicoCarteiras()->buscar((int) ($_POST['carteira_id'] ?? 0));
+            $msg = 'Remessa gerada. Exportar não confirma envio ao banco.';
+            if (is_array($carteira) && \App\Modulos\Cnab\Bb\Layout\GeradorCnab240Bb::ehArquivoTeste($carteira)) {
+                $msg .= ' ARQUIVO DE TESTE (TS): carteira em homologação. O BB devolve retorno de teste e não registra'
+                    . ' os boletos. A agência precisa ter mudado o intercâmbio da escola para TESTE.';
+            }
+            $this->setFlashMessage($msg, 'success');
             $this->redirect('/admin/finance/cnab/remessas/' . $r['id']);
         } catch (\Throwable $e) {
             $this->setFlashMessage($e->getMessage(), 'error');

@@ -63,10 +63,12 @@ class CnabConciliacaoService
             switch ($tipo) {
                 case 'registro_aceito':
                     // Só avança títulos ainda a caminho do banco: retorno fora de ordem não desfaz liquidação.
+                    // Carteira em homologação manda remessa de teste (TS): o BB confirma, mas não registra o boleto,
+                    // então o PDF pagável continua bloqueado.
                     $this->db->query(
-                        "UPDATE cnab_titulos SET status_bancario = 'registrado', registrado_em = NOW(), pdf_liberado = 1
+                        "UPDATE cnab_titulos SET status_bancario = 'registrado', registrado_em = NOW(), pdf_liberado = :pdf
                          WHERE id = :id AND status_bancario IN ('rascunho','incluido_remessa','enviado')",
-                        ['id' => $tituloId]
+                        ['id' => $tituloId, 'pdf' => $this->carteiraEmTeste((int) ($titulo['carteira_id'] ?? 0)) ? 0 : 1]
                     );
                     break;
                 case 'registro_rejeitado':
@@ -233,5 +235,12 @@ class CnabConciliacaoService
                 'msg' => substr($msg, 0, 500),
             ]
         );
+    }
+
+    /** Carteira em homologação: remessas saem com TS e o retorno é de teste. */
+    private function carteiraEmTeste(int $carteiraId): bool
+    {
+        $c = $this->db->fetch('SELECT ambiente_operacional FROM cnab_carteiras WHERE id = :id', ['id' => $carteiraId]);
+        return ($c['ambiente_operacional'] ?? 'producao') === 'homologacao';
     }
 }

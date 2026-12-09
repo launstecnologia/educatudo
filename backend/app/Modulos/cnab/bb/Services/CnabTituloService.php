@@ -266,7 +266,7 @@ class CnabTituloService
 
     /**
      * Multa, juros e desconto de pontualidade a partir da configuração do Financeiro.
-     * Multa e juros começam no dia seguinte ao fim da carência. Desconto vale até o dia configurado
+     * Multa e juros começam no dia seguinte ao vencimento (regra do BB). Desconto vale até o dia configurado
      * do mês do vencimento (nunca depois do vencimento).
      *
      * @param array<string,mixed> $cfg FinanceConfig::get()
@@ -278,8 +278,9 @@ class CnabTituloService
         $centavos = (int) CnabCampo::dinheiro($valorCobrado, 15);
         $fmt = static fn(int $c): string => number_format($c / 100, 2, '.', '');
         $venc = new \DateTimeImmutable($vencimento);
-        $carencia = max(0, (int) ($cfg['dias_carencia'] ?? 0));
-        $inicioEncargos = $venc->modify('+' . ($carencia + 1) . ' day')->format('Y-m-d');
+        // O BB só aceita multa a partir do vencimento ou do dia seguinte e não tem carência de juros
+        // (manual BB 15.3R e 28.3P). A carência do Financeiro não vale para boleto BB registrado.
+        $inicioEncargos = $venc->modify('+1 day')->format('Y-m-d');
 
         $multaPct = max(0.0, (float) ($cfg['multa_atraso'] ?? 0));
         $jurosMesPct = max(0.0, (float) ($cfg['juros_mensal'] ?? 0));

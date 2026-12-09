@@ -80,8 +80,8 @@ final class GeradorCnab240Bb
             ->num($seq, 6)
             ->add('084')
             ->zero(5)
-            ->blank(20)
-            ->alphaFit((string) ($carteira['nome'] ?? 'EDUCATUDO'), 20)
+            ->blank(20) // 172-191: reservado banco
+            ->blank(20) // 192-211: reservado empresa (manual BB: brancos ou zeros)
             ->blank(29);
         return $r->build();
     }
@@ -95,7 +95,7 @@ final class GeradorCnab240Bb
         // Forma de lançamento (12-13) em branco na cobrança BB. Versão do lote 043 acompanha o 084 do header de arquivo.
         $r->add('001')->num($lote, 4)->add('1')->add('R')->add('01')->blank(2)->add('043')->add(' ')
             ->add($tipoInsc)->num($doc, 15)
-            ->add($this->codigoConvenioBb($carteira)) // 20 pos. (34-53)
+            ->add($this->codigoConvenioBb($carteira, true)) // 20 pos. (34-53); 52-53 = TS em homologação
             ->num((string) $carteira['agencia'], 5)
             ->alpha((string) ($carteira['digito_agencia'] ?? ' '), 1)
             ->num((string) $carteira['numero_conta'], 12)
@@ -116,12 +116,32 @@ final class GeradorCnab240Bb
      *
      * @param array<string,mixed> $carteira
      */
-    private function codigoConvenioBb(array $carteira): string
+    private function codigoConvenioBb(array $carteira, bool $headerLote = false): string
     {
         $convenio = CnabCampo::num((string) $carteira['convenio'], 9);
         $carteiraCob = CnabCampo::num((string) $carteira['carteira_cobranca'], 2);
         $variacao = CnabCampo::num((string) ($carteira['variacao'] ?? '0'), 3);
-        return $convenio . '0014' . $carteiraCob . $variacao . '  ';
+        // Manual BB, campo 11.1 (BB5): "TS" no header de lote marca remessa de teste. O BB devolve um retorno
+        // de teste e não registra os boletos. Exige o intercâmbio da empresa em situação TESTE na agência.
+        $final = $headerLote && self::ehArquivoTeste($carteira) ? 'TS' : '  ';
+        return $convenio . '0014' . $carteiraCob . $variacao . $final;
+    }
+
+    /** Carteira em ambiente de homologação gera remessa de teste (TS). @param array<string,mixed> $carteira */
+    public static function ehArquivoTeste(array $carteira): bool
+    {
+        return ($carteira['ambiente_operacional'] ?? 'producao') === 'homologacao';
+    }
+
+    /**
+     * Data de multa/juros aceita pelo BB: o dia seguinte ao vencimento ou antes (manual BB 15.3R e 28.3P:
+     * a multa aceita a data do vencimento ou o dia seguinte; não há carência de juros).
+     */
+    private function dataEncargo(?string $data, string $vencimento): string
+    {
+        $limite = date('Y-m-d', strtotime($vencimento . ' +1 day'));
+        $d = $data ? date('Y-m-d', strtotime($data)) : $limite;
+        return date('dmY', strtotime(min($d, $limite)));
     }
 
     /** Data de emissão do título: nunca posterior ao vencimento (regra BB). */
@@ -147,7 +167,7 @@ final class GeradorCnab240Bb
             throw new \InvalidArgumentException("Título {$t['seu_numero']}: desconto sem data limite.");
         }
         $dataJuros = $temJuros
-            ? date('dmY', strtotime((string) ($t['data_juros'] ?? '') ?: ((string) $t['data_vencimento'] . ' +1 day')))
+            ? $this->dataEncargo(!empty($t['data_juros']) ? (string) $t['data_juros'] : null, (string) $t['data_vencimento'])
             : '00000000';
 
         // FEBRABAN Segmento P — tamanhos somam 240.
@@ -173,7 +193,7 @@ final class GeradorCnab240Bb
             ->alpha((string) $t['seu_numero'], 15)
             ->add(date('dmY', strtotime((string) $t['data_vencimento']))) // 8
             ->money($t['valor_nominal'], 15)
-            ->zero(5)->add('0') // agência cobradora + DV
+            ->zero(5)->add(' ') // agência cobradora (zeros) + DV (manual BB 23.3P: branco)
             ->add('02')->add('N') // espécie + aceite
             ->add($this->dataEmissaoTitulo((string) $t['data_vencimento']))
             ->add($temJuros ? '1' : '3') // 1 = valor por dia; 3 = isento
@@ -187,7 +207,7 @@ final class GeradorCnab240Bb
             ->alpha((string) $t['seu_numero'], 25)
             ->add('3')->zero(2) // protesto
             ->add('0')->zero(3) // baixa/devolução
-            ->add('09') // moeda
+            ->add('00') // moeda: zeros para Real (manual BB 40.3P só trata 02 e 14)
             ->zero(10); // número contrato
         return $r->build();
     }
@@ -228,9 +248,7 @@ final class GeradorCnab240Bb
      */
     private function segmentoR(array $t, int $lote, int $seq): string
     {
-        $dataMulta = !empty($t['data_multa'])
-            ? date('dmY', strtotime((string) $t['data_multa']))
-            : date('dmY', strtotime((string) $t['data_vencimento'] . ' +1 day'));
+        $dataMulta = $this->dataEncargo(!empty($t['data_multa']) ? (string) $t['data_multa'] : null, (string) $t['data_vencimento']);
         $r = new RegistroCnab();
         $r->add('001')->num($lote, 4)->add('3')->num($seq, 5)->add('R')->add(' ')->add('01') // 1-17
             ->add('0')->zero(8)->zero(15) // 18-41: desconto 2
@@ -243,7 +261,7 @@ final class GeradorCnab240Bb
             ->blank(20) // 180-199
             ->zero(8) // 200-207: ocorrência do pagador
             ->zero(3)->zero(5)->blank(1)->zero(12)->blank(1)->blank(1) // 208-230: débito automático (não usado)
-            ->add('3') // 231: não emite aviso de débito
+            ->add('0') // 231: aviso de débito automático (manual BB 28.3R: zeros)
             ->blank(9); // 232-240
         return $r->build();
     }
@@ -308,10 +326,7 @@ final class GeradorCnab240Bb
         $r = new RegistroCnab();
         $r->add('001')->num($lote, 4)->add('5')->blank(9)
             ->num($qtdRegistros, 6)
-            ->num($qtdTitulos, 6)
-            ->money($soma, 17)
-            ->zero(6)->zero(17)->zero(6)->zero(17)->zero(6)->zero(17)
-            ->blank(8)->blank(117);
+            ->blank(217); // 24-240: manual BB 06.5 (totais por carteira não são usados na remessa)
         return $r->build();
     }
 
