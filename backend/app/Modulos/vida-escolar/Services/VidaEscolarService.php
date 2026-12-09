@@ -726,14 +726,21 @@ class VidaEscolarService
             $mid = (int) ($l['materia_id'] ?? 0);
             $orfao = $fichaCriadaTs > 0 && strtotime((string) ($l['created_at'] ?? '')) > 0
                 && strtotime((string) $l['created_at']) < ($fichaCriadaTs - 5);
+            $celulasVisiveis = $this->celulasQuadroVisiveis(
+                $porLinha[$lid] ?? [],
+                $mid,
+                $coberturaBims,
+                $orfao,
+                (string) ($l['componente_nome'] ?? '')
+            );
             $grid[] = [
                 'linha' => $l,
-                'celulas' => $this->celulasQuadroVisiveis(
-                    $porLinha[$lid] ?? [],
-                    $mid,
-                    $coberturaBims,
-                    $orfao,
-                    (string) ($l['componente_nome'] ?? '')
+                'celulas' => $celulasVisiveis,
+                'nota_final' => $this->notaFinalDoPortal(
+                    $this->regraDoPortal($ficha),
+                    $celulasVisiveis,
+                    null,
+                    ($ficha['status'] ?? '') === 'homologada'
                 ),
             ];
         }
@@ -750,6 +757,76 @@ class VidaEscolarService
             'layout_exibicao' => $layout,
             'escala_nota' => $this->escalaDaFicha($ficha, $layout),
         ];
+    }
+
+    /**
+     * Nota final do portal. Ficha homologada e o boletim Colag não são recalculados.
+     *
+     * @param array<string,mixed> $regra
+     * @param array<int,array<string,mixed>> $celulas
+     */
+    public static function notaFinalDoPortal(array $regra, array $celulas, mixed $rf, bool $homologada): ?float
+    {
+        if ($homologada || \App\Modulos\Boletim26Colag\Services\Boletim26ColagService::ativo()) {
+            return null;
+        }
+        $periodo = [];
+        foreach ($celulas as $numero => $celula) {
+            $n = (int) $numero;
+            if ($n < 1 || $n > 6 || !is_array($celula)) {
+                continue;
+            }
+            $periodo[$n] = $celula;
+        }
+        if ($periodo === []) {
+            return null;
+        }
+        $fechado = \App\Modulos\Fechamento\Services\NotaFinalSaida::doPortal($regra, $periodo, $rf);
+
+        return $fechado['nf'];
+    }
+
+    /**
+     * @param array<string,mixed> $ficha
+     * @return array<string,mixed>
+     */
+    private function regraDoPortal(array $ficha): array
+    {
+        $ano = (int) ($ficha['ano_letivo'] ?? 0);
+        $turmaId = (int) ($ficha['turma_id'] ?? 0);
+        $chave = $ano . ':' . $turmaId;
+        if (isset($this->regraAcadCache[$chave]) && is_array($this->regraAcadCache[$chave])) {
+            return $this->regraAcadCache[$chave];
+        }
+        try {
+            $turma = $turmaId > 0 ? $this->db->fetch(
+                'SELECT id, curso_novo_id, serie_id, matriz_curricular_id FROM turmas WHERE id = :id',
+                ['id' => $turmaId]
+            ) : [];
+            $regra = $this->motor()->resolverRegra(
+                \App\Modulos\Fechamento\Services\ResultadoHomologacaoService::contextoDaRegra(
+                    is_array($turma) ? $turma : ['id' => $turmaId],
+                    $ano,
+                    ['tipo' => 'ano', 'numero' => 0],
+                    (int) ($ficha['aluno_id'] ?? 0)
+                )
+            );
+        } catch (\Throwable $e) {
+            $regra = null;
+        }
+        if (!is_array($regra)) {
+            $regra = ['media_minima' => 6];
+        }
+        $recuperacoes = [];
+        try {
+            $recuperacoes = (new \App\Modulos\RegrasAcademicas\Models\RecuperacaoConfig())
+                ->listarDaRegra((int) ($regra['id'] ?? 0));
+        } catch (\Throwable $e) {
+            $recuperacoes = [];
+        }
+        $this->regraAcadCache[$chave] = \App\Modulos\Fechamento\Services\CalculoResultadoService::regraDoCadastro($regra, $recuperacoes);
+
+        return $this->regraAcadCache[$chave];
     }
 
     /**

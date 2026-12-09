@@ -18,7 +18,7 @@ use App\Models\Education\ResultadoAcademico;
  * EducaTudo - Fechamento e homologação do resultado acadêmico.
  *
  * Consome boletim gerado, frequência do diário, regras acadêmicas, conselho
- * e situações especiais. Não recalcula fórmula de nota.
+ * e situações especiais. A nota final e a frequência saem de CalculoResultadoService.
  */
 class ResultadoHomologacaoService
 {
@@ -35,6 +35,8 @@ class ResultadoHomologacaoService
     private array $cargaHorariaCache = [];
     /** @var array<int, array<int,bool>> */
     private array $idsMatrizPermitidosCache = [];
+    /** @var array<int, list<array<string,mixed>>> */
+    private array $recuperacoesCache = [];
     private ?FechamentoPeriodo $periodoModel = null;
 
     public function __construct(
@@ -94,6 +96,7 @@ class ResultadoHomologacaoService
         $idsPermitidosMatriz = $this->idsPermitidosDaMatriz((int) ($turma['matriz_curricular_id'] ?? 0));
         $notas = $this->filtrarNotasPorMatriz($notas, $idsPermitidosMatriz);
         $freqs = $this->frequenciasPorAluno($turmaId, $periodo['inicio'], $periodo['fim']);
+        $freqsPorComponente = $this->frequencia->contagemPorAlunoEComponente($turmaId, $periodo['inicio'], $periodo['fim']);
         $conselho = $this->conselhoDaTurma($turmaId, $anoLetivo, $periodoTipo, $periodoNumero);
         $homologados = $this->indexarPorAluno(
             $this->model->listarDaTurma($turmaId, $anoLetivo, $periodoTipo, $periodoNumero)
@@ -128,7 +131,8 @@ class ResultadoHomologacaoService
                 $homologados,
                 $especiaisTurma[(int) $aluno['id']] ?? [],
                 $config,
-                $somenteResumo
+                $somenteResumo,
+                $freqsPorComponente[(int) ($aluno['id'] ?? 0)] ?? []
             );
             if (!$somenteResumo) {
                 $linhas[] = $linha;
@@ -775,6 +779,7 @@ class ResultadoHomologacaoService
      * @param array<int,array<string,mixed>> $homologados
      * @param list<array<string,mixed>> $especiais
      * @param array{exigir_conselho:bool,exigir_frequencia:bool,exigir_notas:bool} $config
+     * @param array<int,array{aulas:float,faltas:float}> $freqsComponente
      * @return array<string,mixed>
      */
     private function montarLinhaPreview(
@@ -788,7 +793,8 @@ class ResultadoHomologacaoService
         array $homologados,
         array $especiais,
         array $config,
-        bool $somenteResumo = false
+        bool $somenteResumo = false,
+        array $freqsComponente = []
     ): array {
         $alunoId = (int) $aluno['id'];
         $transferido = !empty($aluno['transferido']);
@@ -839,6 +845,17 @@ class ResultadoHomologacaoService
         }
         $compsAluno = $notas['por_aluno'][$alunoId] ?? [];
         $freq = $freqs[$alunoId] ?? ['percentual' => null, 'faltas' => 0, 'total_aulas' => 0];
+        $listaFreq = [];
+        foreach ($freqsComponente as $materiaId => $contagem) {
+            if (!is_array($contagem)) {
+                continue;
+            }
+            $listaFreq[] = [
+                'chave' => (int) $materiaId,
+                'aulas' => (float) ($contagem['aulas'] ?? 0),
+                'faltas' => (float) ($contagem['faltas'] ?? 0),
+            ];
+        }
         $homolog = $homologados[$alunoId] ?? null;
         $conselhoResultado = $conselho['por_aluno'][$alunoId] ?? null;
         $especialGeral = $this->especialGeral($especiais);
@@ -848,25 +865,22 @@ class ResultadoHomologacaoService
             ? []
             : $this->idsPermitidosDaMatriz((int) ($turma['matriz_curricular_id'] ?? 0));
 
-        $contexto = [
-            'ano_letivo' => $anoLetivo,
-            'curso_id' => (int) ($turma['curso_novo_id'] ?? $turma['curso_id'] ?? 0) ?: null,
-            'serie_id' => (int) ($turma['serie_id'] ?? 0) ?: null,
-            'matriz_curricular_id' => (int) ($turma['matriz_curricular_id'] ?? 0) ?: null,
-            'periodo_tipo' => $periodo['tipo'] === 'ano' ? 'bimestre' : $periodo['tipo'],
-            'periodo_numero' => $periodo['numero'] > 0 ? $periodo['numero'] : null,
-            'aluno_id' => $alunoId,
-            'turma_id' => (int) $turma['id'],
-        ];
+        $contexto = self::contextoDaRegra($turma, $anoLetivo, $periodo, $alunoId);
         $regra = $this->motor->resolverRegra($contexto);
         if ($regra === null) {
             $regra = $this->motor->regraFallbackDoBoletim(['nota_minima_aprovacao' => $notas['nota_minima'] ?? 6]);
+        }
+        $modoFreq = (string) (CalculoResultadoService::regraDoCadastro(is_array($regra) ? $regra : [])['frequencia_modo'] ?? 'total');
+        $freqSeparada = CalculoResultadoService::separarFrequencias($listaFreq, $modoFreq);
+        if ($freqSeparada['decisao'] !== null) {
+            $freq['percentual'] = $freqSeparada['decisao'];
         }
 
         $componentes = [];
         $medias = [];
         $temNota = false;
         $ordem = 0;
+        $avisosLinha = [];
         foreach ($notas['componentes'] as $comp) {
             $chave = mb_strtolower((string) ($comp['nome'] ?? ''));
             $cel = $compsAluno[$chave] ?? null;
@@ -903,6 +917,35 @@ class ResultadoHomologacaoService
                 'data_fim' => $periodo['fim'],
             ];
             $avaliadoItem = $this->motor->avaliar($entradaItem, $regra);
+            $periodosCel = is_array($cel['periodos'] ?? null) ? $cel['periodos'] : [];
+            if ($periodosCel !== [] && is_array($regra) && !Boletim26ColagService::ativo()) {
+                $regraCalc = CalculoResultadoService::regraDoCadastro(
+                    $regra,
+                    $this->recuperacoesDa((int) ($regra['id'] ?? 0))
+                );
+                $numeros = array_keys($periodosCel);
+                $regraCalc['periodos'] = $numeros !== [] ? max($numeros) : $regraCalc['periodos'];
+                $fechado = NotaFinalSaida::doFechamento($regraCalc, $periodosCel, $recItem);
+                if ($fechado['nf'] !== null) {
+                    $avaliadoItem['media_final'] = $fechado['nf'];
+                    $maNova = $fechado['ma'];
+                    if ($medias !== []) {
+                        $medias[array_key_last($medias)] = $maNova ?? $medias[array_key_last($medias)];
+                    } elseif ($maNova !== null) {
+                        $medias[] = $maNova;
+                        $temNota = true;
+                    }
+                    $media = $maNova;
+                    if (($avaliadoItem['situacao'] ?? '') !== 'aprovado_conselho') {
+                        $avaliadoItem['situacao'] = $fechado['codigo'];
+                        $avaliadoItem['rotulo'] = $fechado['rotulo'];
+                    }
+                    foreach ($fechado['avisos'] as $aviso) {
+                        $avisosLinha[] = (string) ($comp['nome'] ?? 'Componente') . ': ' . $aviso;
+                    }
+                }
+            }
+            $freqComponente = $freqSeparada['por_chave'][$mid] ?? null;
             $ordem++;
             $componentes[] = [
                 'materia_id' => $mid > 0 ? $mid : null,
@@ -912,10 +955,12 @@ class ResultadoHomologacaoService
                 'recuperacao' => $recItem,
                 'memoria' => is_array($cel) ? trim((string) ($cel['memoria'] ?? '')) : '',
                 'media_final' => $avaliadoItem['media_final'],
-                'faltas' => $freq['faltas'] ?? null,
-                'frequencia_percentual' => $freq['percentual'],
+                'faltas' => isset($freqsComponente[$mid]) ? (int) $freqsComponente[$mid]['faltas'] : ($freq['faltas'] ?? null),
+                'frequencia_percentual' => $freqComponente,
+                'frequencia_decisao' => $freq['percentual'],
                 'situacao' => $avaliadoItem['situacao'],
                 'rotulo' => $avaliadoItem['rotulo'],
+                'periodos' => $periodosCel,
                 'situacao_especial' => $esp,
                 'observacao' => null,
                 'ordem' => $ordem,
@@ -1025,6 +1070,10 @@ class ResultadoHomologacaoService
 
         $pendencias = [];
         $pendenciasCriticas = [];
+        if (!empty($periodo['sem_datas']) && ($periodo['tipo'] ?? '') === 'ano') {
+            $pendencias[] = 'Ano Letivo sem datas';
+            $pendenciasCriticas[] = 'ano_letivo';
+        }
         if ($config['exigir_notas'] && !$temNota && !$transferido && $especialGeral !== 'dispensado') {
             $pendencias[] = 'Notas incompletas';
             $pendenciasCriticas[] = 'notas';
@@ -1057,6 +1106,7 @@ class ResultadoHomologacaoService
             'notas_completas' => $temNota,
             'componentes' => $componentes,
             'frequencia' => $freq,
+            'avisos' => $avisosLinha,
             'conselho' => [
                 'sessao_id' => $conselho['sessao']['id'] ?? null,
                 'resultado' => $conselhoResultado,
@@ -1090,10 +1140,18 @@ class ResultadoHomologacaoService
         if (!isset(ResultadoAcademico::PERIODO_TIPOS[$periodoTipo])) {
             $periodoTipo = 'ano';
         }
+        $semDatas = false;
         if ($periodoTipo === 'ano') {
             $periodoNumero = 0;
-            $inicio = sprintf('%04d-01-01', $anoLetivo);
-            $fim = sprintf('%04d-12-31', $anoLetivo);
+            $cadastro = $this->datasDoAnoLetivo($anoLetivo);
+            $intervalo = CalculoResultadoService::intervaloDoAnoLetivo(
+                isset($cadastro['data_inicio']) ? (string) $cadastro['data_inicio'] : null,
+                isset($cadastro['data_fim']) ? (string) $cadastro['data_fim'] : null,
+                $anoLetivo
+            );
+            $inicio = $intervalo['inicio'];
+            $fim = $intervalo['fim'];
+            $semDatas = ($intervalo['origem'] ?? '') !== 'ano_letivo';
         } else {
             if (!class_exists('PeriodoLetivo', false)) {
             }
@@ -1110,7 +1168,233 @@ class ResultadoHomologacaoService
             'inicio' => $inicio,
             'fim' => $fim,
             'ano_letivo' => $anoLetivo,
+            'sem_datas' => $semDatas,
         ];
+    }
+
+    /**
+     * @return array{data_inicio?:string,data_fim?:string}
+     */
+    private function datasDoAnoLetivo(int $ano): array
+    {
+        if ($ano <= 0) {
+            return [];
+        }
+        try {
+            $row = $this->db->fetch(
+                'SELECT data_inicio, data_fim FROM ano_letivo WHERE ano = :ano ORDER BY id DESC LIMIT 1',
+                ['ano' => $ano]
+            );
+        } catch (\Throwable $e) {
+            return [];
+        }
+
+        return is_array($row) ? $row : [];
+    }
+
+    /**
+     * Início e fim do ano letivo cadastrado. Sem as duas datas, cai no ano civil.
+     *
+     * @return array{inicio:string,fim:string,origem:string}
+     */
+    public function intervaloAnual(int $ano): array
+    {
+        $cadastro = $this->datasDoAnoLetivo($ano);
+
+        return CalculoResultadoService::intervaloDoAnoLetivo(
+            isset($cadastro['data_inicio']) ? (string) $cadastro['data_inicio'] : null,
+            isset($cadastro['data_fim']) ? (string) $cadastro['data_fim'] : null,
+            $ano
+        );
+    }
+
+    /**
+     * @return list<array<string,mixed>>
+     */
+    public function recuperacoesDa(int $regraId): array
+    {
+        if ($regraId <= 0) {
+            return [];
+        }
+        if (isset($this->recuperacoesCache[$regraId])) {
+            return $this->recuperacoesCache[$regraId];
+        }
+        try {
+            $this->recuperacoesCache[$regraId] = (new \App\Modulos\RegrasAcademicas\Models\RecuperacaoConfig())->listarDaRegra($regraId);
+        } catch (\Throwable $e) {
+            $this->recuperacoesCache[$regraId] = [];
+        }
+
+        return $this->recuperacoesCache[$regraId];
+    }
+
+    /**
+     * Contexto da regra de aprovação. O fechamento do ano não é um bimestre:
+     * o tipo "ano" alcança a regra trimestral, bimestral ou semestral da turma.
+     *
+     * @param array<string,mixed> $turma
+     * @param array<string,mixed> $periodo
+     * @return array<string,mixed>
+     */
+    public static function contextoDaRegra(array $turma, int $anoLetivo, array $periodo, int $alunoId = 0): array
+    {
+        $tipo = strtolower(trim((string) ($periodo['tipo'] ?? '')));
+        $numero = (int) ($periodo['numero'] ?? 0);
+        if ($tipo === '' || $tipo === 'ano') {
+            $tipo = 'ano';
+            $numero = 0;
+        }
+
+        return [
+            'ano_letivo' => $anoLetivo,
+            'curso_id' => (int) ($turma['curso_novo_id'] ?? $turma['curso_id'] ?? 0) ?: null,
+            'serie_id' => (int) ($turma['serie_id'] ?? 0) ?: null,
+            'matriz_curricular_id' => (int) ($turma['matriz_curricular_id'] ?? 0) ?: null,
+            'periodo_tipo' => $tipo,
+            'periodo_numero' => $numero > 0 ? $numero : null,
+            'aluno_id' => $alunoId,
+            'turma_id' => (int) ($turma['id'] ?? 0),
+        ];
+    }
+
+    /**
+     * Compara o ano aberto com a nota que o boletim já gravou.
+     * Homologado entra separado e não é proposta de alteração.
+     * O tenant Colag não é calculado.
+     *
+     * @return array{abertas:list<array<string,mixed>>,homologadas:list<array<string,mixed>>}
+     */
+    public function simularAnoAberto(int $turmaId, int $ano): array
+    {
+        $vazio = ['abertas' => [], 'homologadas' => []];
+        if (Boletim26ColagService::ativo() || $turmaId <= 0 || $ano <= 0) {
+            return $vazio;
+        }
+        $homologados = [];
+        try {
+            $rows = $this->db->fetchAll(
+                "SELECT aluno_id FROM resultado_academico
+                  WHERE turma_id = :turma AND ano_letivo = :ano
+                    AND periodo_tipo = 'ano' AND status = 'homologado'",
+                ['turma' => $turmaId, 'ano' => $ano]
+            );
+            foreach ($rows ?: [] as $row) {
+                $homologados[(int) ($row['aluno_id'] ?? 0)] = true;
+            }
+        } catch (\Throwable $e) {
+            $homologados = [];
+        }
+        $nomes = [];
+        try {
+            $rows = $this->db->fetchAll(
+                'SELECT a.id, a.nome
+                   FROM alunos a
+                   INNER JOIN matricula m ON m.aluno_id = a.id
+                   INNER JOIN ano_letivo al ON al.id = m.ano_letivo_id
+                  WHERE m.turma_id = :turma AND al.ano = :ano',
+                ['turma' => $turmaId, 'ano' => $ano]
+            );
+            foreach ($rows ?: [] as $row) {
+                $nomes[(int) ($row['id'] ?? 0)] = (string) ($row['nome'] ?? '');
+            }
+        } catch (\Throwable $e) {
+            $nomes = [];
+        }
+        $notas = $this->notasDoBoletim($turmaId, $ano, 'ano', 0, false);
+        $turmaRow = $this->db->fetch(
+            'SELECT id, curso_novo_id, serie_id, matriz_curricular_id FROM turmas WHERE id = :id',
+            ['id' => $turmaId]
+        ) ?: ['id' => $turmaId];
+        $regra = $this->motor->resolverRegra(self::contextoDaRegra($turmaRow, $ano, ['tipo' => 'ano', 'numero' => 0]));
+        if (!is_array($regra) || (int) ($regra['id'] ?? 0) <= 0) {
+            return [
+                'abertas' => [[
+                    'aluno_id' => 0,
+                    'aluno' => '',
+                    'componente' => '',
+                    'campo' => 'regra',
+                    'de' => '',
+                    'para' => 'nao_encontrada',
+                ]],
+                'homologadas' => [],
+            ];
+        }
+        $regraCalc = CalculoResultadoService::regraDoCadastro($regra, $this->recuperacoesDa((int) $regra['id']));
+        $periodo = $this->resolverPeriodo($ano, 'ano', 0);
+        $mapNova = [];
+        $mapAntiga = [];
+        try {
+            foreach ($this->frequencia->alunosPercentual($turmaId, $periodo['inicio'], $periodo['fim']) as $item) {
+                $mapNova[(int) ($item['aluno_id'] ?? 0)] = $item['percentual'] ?? null;
+            }
+            foreach ($this->frequencia->alunosPercentual($turmaId, sprintf('%04d-01-01', $ano), sprintf('%04d-12-31', $ano)) as $item) {
+                $mapAntiga[(int) ($item['aluno_id'] ?? 0)] = $item['percentual'] ?? null;
+            }
+        } catch (\Throwable $e) {
+            $mapNova = [];
+            $mapAntiga = [];
+        }
+        $saida = $vazio;
+        $freqVista = [];
+        foreach ($notas['por_aluno'] as $alunoId => $comps) {
+            $alunoId = (int) $alunoId;
+            if (!is_array($comps)) {
+                continue;
+            }
+            $lista = isset($homologados[$alunoId]) ? 'homologadas' : 'abertas';
+            foreach ($comps as $comp) {
+                if (!is_array($comp) || !is_numeric($comp['media'] ?? null)) {
+                    continue;
+                }
+                $antiga = (float) $comp['media'];
+                $nova = $antiga;
+                $fechado = null;
+                $periodos = is_array($comp['periodos'] ?? null) ? $comp['periodos'] : [];
+                if ($periodos !== []) {
+                    $fechado = NotaFinalSaida::doFechamento($regraCalc, $periodos, $comp['recuperacao'] ?? null);
+                    if ($fechado['nf'] !== null) {
+                        $nova = (float) $fechado['nf'];
+                    }
+                }
+                $item = [
+                    'aluno_id' => $alunoId,
+                    'aluno' => $nomes[$alunoId] ?? '',
+                    'componente' => (string) ($comp['nome'] ?? ''),
+                    'campo' => 'nota_final',
+                    'de' => $antiga,
+                    'para' => $nova,
+                ];
+                if (abs($antiga - $nova) < 0.05) {
+                    continue;
+                }
+                $saida[$lista][] = $item;
+                if (is_array($fechado) && ($fechado['rotulo'] ?? '') !== '') {
+                    $item['campo'] = 'situacao';
+                    $item['de'] = '';
+                    $item['para'] = (string) $fechado['rotulo'];
+                    $saida[$lista][] = $item;
+                }
+            }
+            if (isset($freqVista[$alunoId])) {
+                continue;
+            }
+            $freqVista[$alunoId] = true;
+            $deFreq = $mapAntiga[$alunoId] ?? null;
+            $paraFreq = $mapNova[$alunoId] ?? null;
+            if (!is_numeric($deFreq) || !is_numeric($paraFreq) || abs((float) $deFreq - (float) $paraFreq) < 0.1) {
+                continue;
+            }
+            $saida[$lista][] = [
+                'aluno_id' => $alunoId,
+                'aluno' => $nomes[$alunoId] ?? '',
+                'componente' => '',
+                'campo' => 'frequencia',
+                'de' => $deFreq,
+                'para' => $paraFreq,
+            ];
+        }
+
+        return $saida;
     }
 
     /**
@@ -1495,6 +1779,11 @@ class ResultadoHomologacaoService
                 'recuperacao' => $lido['recuperacao'],
                 'media_antes_rec' => $lido['recuperacao'] !== null ? $lido['media'] : null,
                 'memoria' => $lido['memoria'],
+                'periodos' => LeituraCicloAnual::periodosParaCalculo(
+                    is_array($item['notas'] ?? null) ? $item['notas'] : [],
+                    is_array($item['colunas'] ?? null) ? $item['colunas'] : [],
+                    $externas
+                ),
             ];
         }
 
@@ -2006,20 +2295,31 @@ class ResultadoHomologacaoService
      * @param array<int, array<string, float>> $mapa
      * @param array<string,mixed> $cel
      */
-    private function mediaAnualColag(Boletim26ColagService $colag, array $mapa, array $cel): ?float
+    private function notaDoBimestreColag(Boletim26ColagService $colag, array $mapa, array $cel, int $bimestre): ?float
     {
-        $notas = [];
         $mid = (int) ($cel['materia_id'] ?? 0);
         $nome = (string) ($cel['nome'] ?? $cel['materia_nome'] ?? '');
         $nomeColag = $this->nomeNoBoletimColag($nome);
+        $nota = $colag->buscarResultado($mapa, $bimestre, 0, $nomeColag);
+        if ($nota === null && $nomeColag !== $nome) {
+            $nota = $colag->buscarResultado($mapa, $bimestre, 0, $nome);
+        }
+        if ($nota === null && $mid > 0) {
+            $nota = $colag->buscarResultado($mapa, $bimestre, $mid, '');
+        }
+
+        return $nota;
+    }
+
+    /**
+     * @param array<int, array<string, float>> $mapa
+     * @param array<string,mixed> $cel
+     */
+    private function mediaAnualColag(Boletim26ColagService $colag, array $mapa, array $cel): ?float
+    {
+        $notas = [];
         for ($bimestre = 1; $bimestre <= 4; $bimestre++) {
-            $nota = $colag->buscarResultado($mapa, $bimestre, 0, $nomeColag);
-            if ($nota === null && $nomeColag !== $nome) {
-                $nota = $colag->buscarResultado($mapa, $bimestre, 0, $nome);
-            }
-            if ($nota === null && $mid > 0) {
-                $nota = $colag->buscarResultado($mapa, $bimestre, $mid, '');
-            }
+            $nota = $this->notaDoBimestreColag($colag, $mapa, $cel, $bimestre);
             if ($nota !== null) {
                 $notas[] = $nota;
             }

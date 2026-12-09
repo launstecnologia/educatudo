@@ -319,6 +319,7 @@ foreach ($familiasTituloJs as $paiTitulo => $cfgTitulo) {
                 <?php
                 $periodoEhRecuperacao = $periodoSel >= 60;
                 $alunosRecuperacaoMarcados = [];
+                $motivosRecuperacao = [];
                 foreach ((array) ($edicao['alunos_recuperacao'] ?? []) as $itemRec) {
                     if (is_array($itemRec)) {
                         $alunoRecId = (int) ($itemRec['aluno_id'] ?? 0);
@@ -328,7 +329,11 @@ foreach ($familiasTituloJs as $paiTitulo => $cfgTitulo) {
                         $materiaRecId = 0;
                     }
                     if ($alunoRecId > 0) {
-                        $alunosRecuperacaoMarcados[] = $alunoRecId . ':' . $materiaRecId;
+                        $chaveRec = $alunoRecId . ':' . $materiaRecId;
+                        $alunosRecuperacaoMarcados[] = $chaveRec;
+                        if (is_array($itemRec) && trim((string) ($itemRec['motivo'] ?? '')) !== '') {
+                            $motivosRecuperacao[$chaveRec] = trim((string) $itemRec['motivo']);
+                        }
                     }
                 }
                 ?>
@@ -337,7 +342,8 @@ foreach ($familiasTituloJs as $paiTitulo => $cfgTitulo) {
                      data-ano="<?= $ano ?>"
                      data-periodo="<?= $periodoSel ?>"
                      data-regra="<?= (int) ($regra_id ?? 0) ?>"
-                     data-marcados="<?= htmlspecialchars(implode(',', $alunosRecuperacaoMarcados), ENT_QUOTES, 'UTF-8') ?>">
+                     data-marcados="<?= htmlspecialchars(implode(',', $alunosRecuperacaoMarcados), ENT_QUOTES, 'UTF-8') ?>"
+                     data-motivos="<?= htmlspecialchars(json_encode($motivosRecuperacao, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>">
                     <div class="flex flex-wrap items-center justify-between gap-3">
                         <div>
                             <p class="text-sm font-medium text-gray-900">Quem faz a recuperação</p>
@@ -3104,6 +3110,12 @@ foreach ($familiasTituloJs as $paiTitulo => $cfgTitulo) {
     var botao = document.getElementById('btn-puxar-abaixo');
     var definir = document.getElementById('definir-alunos-recuperacao');
     var marcados = {};
+    var motivos = {};
+    try {
+        motivos = JSON.parse(painel.getAttribute('data-motivos') || '{}') || {};
+    } catch (e) {
+        motivos = {};
+    }
     (painel.getAttribute('data-marcados') || '').split(',').forEach(function (chave) {
         chave = String(chave || '').trim();
         if (chave.indexOf(':') > 0) marcados[chave] = true;
@@ -3252,12 +3264,18 @@ foreach ($familiasTituloJs as $paiTitulo => $cfgTitulo) {
             ? ' style="background-color:#fef2f2;box-shadow:inset 4px 0 0 #dc2626"'
             : '';
         var chave = chaveAluno(aluno);
+        var motivo = motivos[chave] || '';
+        var campoMotivo = '';
+        if (!aluno.abaixo || motivo !== '') {
+            campoMotivo = '<input type="text" name="motivo_recuperacao[' + chave + ']" value="' + escapar(motivo) + '" placeholder="Motivo se a marca fugir da regra" class="mt-1 w-full rounded border border-amber-300 px-2 py-1 text-xs">';
+        }
         return '<label class="flex items-center justify-between gap-3 border-b border-gray-100 px-3 py-2.5 cursor-pointer ' + linha + '"' + faixa + '>'
+            + '<span class="flex min-w-0 flex-col gap-1">'
             + '<span class="flex min-w-0 items-center gap-2">'
             + '<input type="checkbox" name="alunos_recuperacao[]" value="' + chave + '" class="js-aluno-rec rounded border-gray-300"'
             + (marcados[chave] ? ' checked' : '') + '>'
             + '<span class="truncate text-sm font-medium">' + escapar(aluno.nome) + '</span>'
-            + '</span>' + selo + '</label>';
+            + '</span>' + campoMotivo + '</span>' + selo + '</label>';
     }
 
     var abaAtiva = 0;

@@ -760,6 +760,47 @@ class HistoricoEscolarService
 
                 $notas = is_array($lin['notas'] ?? null) ? $lin['notas'] : [];
                 $valor = $this->notaAnualDaLinha($notas, $finalCodes, $lin, $ehQuadroAnual, $cols);
+                if ($ehQuadroAnual && !\App\Modulos\Boletim26Colag\Services\Boletim26ColagService::ativo()) {
+                    $porCodigoHist = [];
+                    foreach ($notas as $codigoNota => $valorNota) {
+                        if (is_numeric($valorNota)) {
+                            $porCodigoHist[strtolower(trim((string) $codigoNota))] = (float) $valorNota;
+                        }
+                    }
+                    $mediasHist = $this->mediasPorPeriodoDasNotas($porCodigoHist, $cols);
+                    if (count($mediasHist) >= 2 && !$this->resultadoAnualHomologado($alunoId, $anoInt)) {
+                        $regraHist = $motor->resolverRegra([
+                            'ano_letivo' => $anoInt,
+                            'periodo_tipo' => 'ano',
+                            'serie_id' => $ctxAluno['serie_id'],
+                            'curso_id' => $ctxAluno['curso_id'],
+                            'turma_id' => (int) ($ctxAluno['turma_id'] ?? 0),
+                            'materia_id' => isset($lin['materia_id']) ? (int) $lin['materia_id'] : null,
+                        ]) ?? $fallbackEv;
+                        if (is_array($regraHist)) {
+                            try {
+                                $regraHist = \App\Modulos\Fechamento\Services\CalculoResultadoService::regraDoCadastro(
+                                    $regraHist,
+                                    (new \App\Modulos\RegrasAcademicas\Models\RecuperacaoConfig())
+                                        ->listarDaRegra((int) ($regraHist['id'] ?? 0))
+                                );
+                            } catch (\Throwable $e) {
+                                $regraHist = \App\Modulos\Fechamento\Services\CalculoResultadoService::regraDoCadastro($regraHist);
+                            }
+                        }
+                        $rfHist = null;
+                        foreach ($notas as $codigoNota => $valorNota) {
+                            $codigoBaixo = strtolower(trim((string) $codigoNota));
+                            if (in_array($codigoBaixo, ['rf', 'rec_final', 'recuperacao_final'], true) && is_numeric($valorNota)) {
+                                $rfHist = (float) $valorNota;
+                            }
+                        }
+                        $fechadoHist = $this->notaFinalHistorico(is_array($regraHist) ? $regraHist : [], $mediasHist, $rfHist);
+                        if ($fechadoHist['nf'] !== null) {
+                            $valor = $fechadoHist['nf'];
+                        }
+                    }
+                }
                 // Período isolado sem MA: não trava o ano — espera o quadro anual.
                 if (!$ehQuadroAnual && !is_numeric($valor)) {
                     continue;
@@ -946,6 +987,26 @@ class HistoricoEscolarService
         return $rotulo;
     }
 
+    private function resultadoAnualHomologado(int $alunoId, int $ano): bool
+    {
+        if ($alunoId <= 0 || $ano <= 0) {
+            return false;
+        }
+        try {
+            $row = $this->db->fetch(
+                "SELECT id FROM resultado_academico
+                  WHERE aluno_id = :aluno AND ano_letivo = :ano
+                    AND periodo_tipo = 'ano' AND status = 'homologado'
+                  LIMIT 1",
+                ['aluno' => $alunoId, 'ano' => $ano]
+            );
+        } catch (\Throwable $e) {
+            return false;
+        }
+
+        return !empty($row['id']);
+    }
+
     /**
      * Média anual (MA). Prefere colunas cujo nome/layout é anual; em período isolado não usa MT.
      *
@@ -954,6 +1015,36 @@ class HistoricoEscolarService
      * @param array<string,mixed> $lin
      * @param list<array<string,mixed>> $cols
      */
+    /**
+     * @param array<string,mixed> $regra
+     * @param array<int,float|array<string,mixed>> $medias
+     * @return array{ma:?float,nf:?float,codigo:string,rotulo:string,avisos:list<string>}
+     */
+    public static function notaFinalHistorico(array $regra, array $medias, mixed $rf): array
+    {
+        if (\App\Modulos\Boletim26Colag\Services\Boletim26ColagService::ativo()) {
+            $nums = [];
+            foreach ($medias as $media) {
+                if (is_array($media) && is_numeric($media['mt'] ?? $media['media'] ?? null)) {
+                    $nums[] = (float) ($media['mt'] ?? $media['media']);
+                } elseif (is_numeric($media)) {
+                    $nums[] = (float) $media;
+                }
+            }
+            $media = $nums !== [] ? array_sum($nums) / count($nums) : null;
+
+            return [
+                'ma' => $media,
+                'nf' => $media,
+                'codigo' => 'aprovado',
+                'rotulo' => 'Aprovado',
+                'avisos' => [],
+            ];
+        }
+
+        return \App\Modulos\Fechamento\Services\NotaFinalSaida::doHistorico($regra, $medias, $rf);
+    }
+
     private function notaAnualDaLinha(
         array $notas,
         array $finalCodes,

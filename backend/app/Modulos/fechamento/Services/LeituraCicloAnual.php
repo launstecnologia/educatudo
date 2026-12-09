@@ -45,6 +45,55 @@ final class LeituraCicloAnual
         return $out;
     }
 
+    /**
+     * Médias do período (MT) e a recuperação da etapa, para o serviço único.
+     *
+     * @param array<string,mixed> $notas
+     * @param list<array<string,mixed>> $colunas
+     * @param array<int,float> $externas
+     * @return array<int,array{mt:float,rec:?float}>
+     */
+    public static function periodosParaCalculo(array $notas, array $colunas, array $externas = []): array
+    {
+        $out = [];
+        foreach (self::gruposDePeriodo($colunas) as $periodo => $grupo) {
+            $cols = $grupo['colunas'];
+            $prefixo = (string) $grupo['prefixo'];
+            $temInterna = self::temLancamentoInterno($notas, $cols, (int) $periodo, $prefixo);
+            if (!$temInterna && isset($externas[$periodo]) && is_numeric($externas[$periodo])) {
+                $out[(int) $periodo] = ['mt' => (float) $externas[$periodo], 'rec' => null];
+                continue;
+            }
+            $rec = self::recuperacaoDoPeriodo($notas, $colunas, (int) $periodo);
+            $antes = null;
+            $depois = null;
+            foreach ($cols as $col) {
+                if (!is_array($col) || strtolower(trim((string) ($col['layout_type'] ?? ''))) !== 'media') {
+                    continue;
+                }
+                $nota = self::numero($notas, trim((string) ($col['codigo'] ?? '')));
+                if ($nota === null) {
+                    continue;
+                }
+                if (self::mediaPosRecuperacao($col)) {
+                    $depois = $nota;
+                } else {
+                    $antes = $nota;
+                }
+            }
+            if ($antes !== null) {
+                $out[(int) $periodo] = ['mt' => $antes, 'rec' => $rec];
+                continue;
+            }
+            if ($depois === null) {
+                continue;
+            }
+            $out[(int) $periodo] = ['mt' => $depois, 'rec' => null];
+        }
+
+        return $out;
+    }
+
     public static function resumir(array $notas, array $colunas, array $externas): array
     {
         $periodos = self::mediasDosPeriodos($notas, $colunas, $externas);
@@ -205,6 +254,36 @@ final class LeituraCicloAnual
         }
 
         return $valorCalculado ?? $valor;
+    }
+
+    /**
+     * A coluna do assistente diz se a média já inclui a recuperação da etapa.
+     * O número da célula não entra nessa decisão.
+     *
+     * @param array<string,mixed> $coluna
+     */
+    public static function mediaPosRecuperacao(array $coluna): bool
+    {
+        if (array_key_exists('media_pos_recuperacao', $coluna)) {
+            return self::flag($coluna['media_pos_recuperacao']);
+        }
+        $config = is_array($coluna['config'] ?? null) ? $coluna['config'] : [];
+        if (array_key_exists('media_pos_recuperacao', $config)) {
+            return self::flag($config['media_pos_recuperacao']);
+        }
+        $expr = strtolower(trim((string) ($coluna['expressao'] ?? $config['expressao'] ?? '')));
+
+        return $expr !== '' && (str_contains($expr, 'rec') || str_contains($expr, 'recuper'));
+    }
+
+    private static function flag(mixed $valor): bool
+    {
+        if (is_bool($valor)) {
+            return $valor;
+        }
+        $texto = strtolower(trim((string) $valor));
+
+        return in_array($texto, ['1', 'true', 'sim', 'yes'], true);
     }
 
     /**
