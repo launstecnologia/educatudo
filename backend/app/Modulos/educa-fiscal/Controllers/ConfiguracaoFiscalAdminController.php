@@ -4,6 +4,8 @@ namespace App\Modulos\EducaFiscal\Controllers;
 
 use App\Core\AdminPermissionMatrix;
 use App\Core\FeatureGate;
+use App\Dominio\Escola\Models\SchoolUnit;
+use App\Modulos\EducaFiscal\Servicos\CadastroInstituicaoFiscal;
 use App\Modulos\EducaFiscal\Exceptions\FiscalException;
 use App\Modulos\EducaFiscal\Infra\ClienteFocus;
 use App\Modulos\EducaFiscal\Infra\FocusRevendaConfig;
@@ -106,6 +108,7 @@ final class ConfiguracaoFiscalAdminController extends \App\Painel\Admin\Controll
         } catch (\PDOException) {
             $erroBanco = true;
         }
+        $rascunho = $this->completarComInstituicao($rascunho);
         $this->viewWithLayout('admin', 'admin/educa-fiscal/configurar', [
             'user' => $user,
             'current_page' => 'educa-fiscal',
@@ -142,6 +145,28 @@ final class ConfiguracaoFiscalAdminController extends \App\Painel\Admin\Controll
         $conteudo = (string) file_get_contents($tmp);
         @unlink($tmp);
         return $conteudo;
+    }
+
+    /**
+     * @param array<string,mixed> $rascunho
+     * @return array<string,mixed>
+     */
+    private function completarComInstituicao(array $rascunho): array
+    {
+        try {
+            $unidades = (new SchoolUnit())->getActive();
+        } catch (\Throwable) {
+            return $rascunho;
+        }
+        if (!is_array($unidades)) {
+            return $rascunho;
+        }
+        $escolhida = CadastroInstituicaoFiscal::escolher($unidades);
+        if ($escolhida === null) {
+            return $rascunho;
+        }
+
+        return CadastroInstituicaoFiscal::completar($rascunho, CadastroInstituicaoFiscal::paraFormulario($escolhida));
     }
 
     /**

@@ -1,0 +1,68 @@
+<?php
+
+namespace Tests\Modulos;
+
+use App\Modulos\EducaFiscal\Servicos\CadastroInstituicaoFiscal;
+use PHPUnit\Framework\TestCase;
+
+final class CadastroInstituicaoFiscalTest extends TestCase
+{
+    public function testMatrizPreencheOFormularioEFilialNaoSubstitui(): void
+    {
+        $escolhida = CadastroInstituicaoFiscal::escolher([
+            [
+                'tipo' => 'filial',
+                'ativo' => 1,
+                'nome' => 'Unidade Centro',
+                'razao_social' => 'Filial Centro LTDA',
+                'cnpj' => '11.111.111/0001-11',
+            ],
+            [
+                'tipo' => 'matriz',
+                'ativo' => 1,
+                'nome' => 'Colégio Educa',
+                'razao_social' => 'Centro Educacional Educa LTDA',
+                'cnpj' => '22.222.222/0001-22',
+                'endereco' => 'Rua das Flores',
+                'numero' => '100',
+                'complemento' => 'Sala 2',
+                'bairro' => 'Centro',
+                'cidade' => 'Campinas',
+                'uf' => 'sp',
+                'cep' => '13010-000',
+                'email' => 'secretaria@educa.test',
+                'telefone' => '(19) 3333-0000',
+            ],
+        ]);
+
+        $formulario = CadastroInstituicaoFiscal::paraFormulario($escolhida ?? []);
+
+        $this->assertSame('22.222.222/0001-22', $formulario['cnpj']);
+        $this->assertSame('Centro Educacional Educa LTDA', $formulario['nome']);
+        $this->assertSame('Colégio Educa', $formulario['nome_fantasia']);
+        $this->assertSame('Rua das Flores', $formulario['logradouro']);
+        $this->assertSame('Campinas', $formulario['municipio']);
+        $this->assertSame('SP', $formulario['uf']);
+        $this->assertSame('secretaria@educa.test', $formulario['email']);
+    }
+
+    public function testSemMatrizUsaAUnidadeAtivaENaoApagaOQueJaFoiDigitado(): void
+    {
+        $escolhida = CadastroInstituicaoFiscal::escolher([
+            ['tipo' => 'matriz', 'ativo' => 0, 'nome' => 'Antiga', 'cnpj' => '00.000.000/0001-00', 'razao_social' => 'Antiga LTDA'],
+            ['tipo' => 'filial', 'ativo' => 1, 'nome' => 'Polo Norte', 'cnpj' => '33.333.333/0001-33', 'razao_social' => '', 'cidade' => 'Santos'],
+        ]);
+
+        $formulario = CadastroInstituicaoFiscal::paraFormulario($escolhida ?? []);
+        $this->assertSame('Polo Norte', $formulario['nome']);
+        $this->assertSame('33.333.333/0001-33', $formulario['cnpj']);
+        $this->assertSame('Santos', $formulario['municipio']);
+
+        $completo = CadastroInstituicaoFiscal::completar(
+            ['cnpj' => '99.999.999/0001-99', 'nome' => ''],
+            $formulario
+        );
+        $this->assertSame('99.999.999/0001-99', $completo['cnpj']);
+        $this->assertSame('Polo Norte', $completo['nome']);
+    }
+}

@@ -115,7 +115,7 @@ include __DIR__ . '/../../../../../Views/admin/_partials/page_header_list.php';
     <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 bg-gray-50 px-5 py-4">
         <div>
             <p class="text-sm font-semibold text-gray-900" id="titulo-form"><?= $empresas === [] ? 'Cadastrar empresa na Focus' : 'Cadastrar outra empresa ou atualizar' ?></p>
-            <p class="text-sm text-gray-500 mt-0.5">Se o CNPJ já estiver cadastrado, os dados são atualizados. Campos em branco não apagam o que já está na Focus.</p>
+            <p class="text-sm text-gray-500 mt-0.5">CNPJ, razão social e endereço vêm da unidade matriz. Se o CNPJ já estiver cadastrado, os dados são atualizados. Campos em branco não apagam o que já está na Focus.</p>
         </div>
         <button type="submit" class="btn-primary-custom px-4 py-2 rounded-lg text-sm font-semibold">Enviar à Focus</button>
     </div>
