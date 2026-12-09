@@ -30,6 +30,33 @@ class InfraestruturaColetorCloudflareTest extends TestCase
         $this->assertSame(['rede: Could not resolve host', 'HTTP 403', 'Invalid API Token'], $falhas);
     }
 
+    public function testMinutoFechadoUsaPenultimoEPollingDoMesmoMinuto(): void
+    {
+        $p = static fn (string $m, int $n): array => ['count' => $n, 'dimensions' => ['datetimeMinute' => $m]];
+        $r = ColetorCloudflare::minutoFechado(
+            [$p('2026-12-08T22:02:00Z', 30), $p('2026-12-08T22:00:00Z', 40), $p('2026-12-08T22:01:00Z', 35)],
+            [$p('2026-12-08T22:00:00Z', 14), $p('2026-12-08T22:01:00Z', 15), $p('2026-12-08T22:02:00Z', 9)]
+        );
+        $this->assertSame([40, 35, 30], $r['valores']);
+        $this->assertSame(35, $r['pedidos']);
+        $this->assertSame(15, $r['polling']);
+    }
+
+    public function testMinutoFechadoSemPollingESemSerie(): void
+    {
+        $p = static fn (string $m, int $n): array => ['count' => $n, 'dimensions' => ['datetimeMinute' => $m]];
+        $this->assertSame(0, ColetorCloudflare::minutoFechado([$p('a', 5), $p('b', 7)], [])['polling']);
+        $this->assertSame(['valores' => [], 'pedidos' => null, 'polling' => null], ColetorCloudflare::minutoFechado([], []));
+    }
+
+    public function testMensagemDeFalhaDizQueFoiAApiEOMotivo(): void
+    {
+        $msg = ColetorCloudflare::mensagemFalha(['rede: Operation timed out after 8001 milliseconds', 'rede: Operation timed out after 8001 milliseconds']);
+        $this->assertStringContainsString('A API da Cloudflare falhou (demorou demais para responder)', $msg);
+        $this->assertSame(1, substr_count($msg, 'timed out'));
+        $this->assertStringNotContainsString('demorou', ColetorCloudflare::mensagemFalha(['HTTP 403']));
+    }
+
     public function testSemErros(): void
     {
         $this->assertSame([[], []], ColetorCloudflare::separarLimitacoesDoPlano([]));

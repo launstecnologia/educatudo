@@ -172,6 +172,9 @@ final class MapaInfraestruturaService
 
         $cfMin = $f['cloudflare']['metricas']['pedidos_min'] ?? null;
         $origemMin = $f['nginx']['metricas']['pedidos_min'] ?? null;
+        // Origem sem o polling do painel (aba aberta em laço): é o que a vigia usa para pico/queda.
+        $pollingMin = $f['cloudflare']['metricas']['polling_min'] ?? null;
+        $origemRealMin = $origemMin !== null && $pollingMin !== null ? max(0, (float) $origemMin - (float) $pollingMin) : $origemMin;
         $phpMin = $f['php']['metricas']['pedidos_min'] ?? null;
         $qps = $f['mysql']['metricas']['qps'] ?? null;
 
@@ -212,6 +215,8 @@ final class MapaInfraestruturaService
                 'cloudflare_serie' => $f['cloudflare']['metricas']['serie'] ?? [],
                 'cloudflare_status' => $f['cloudflare']['status'] ?? ResultadoColeta::SEM_DADOS,
                 'origem_min' => $origemMin,
+                'origem_real_min' => $origemRealMin,
+                'polling_min' => $pollingMin,
                 'qps' => $qps,
                 'cpu' => $f['vm']['metricas']['cpu'] ?? null,
                 'pecas' => $contagem,

@@ -74,7 +74,9 @@ final class VigiaInfraestrutura
             $estado['nos'][$id] = $e;
         }
 
-        [$estado['trafego'], $evTrafego] = self::trafego($estado['trafego'] ?? [], $snap['cards']['origem_min'] ?? null);
+        // Sem o polling do painel: fechar uma aba do EducaConnect não pode parecer queda do site.
+        $origem = $snap['cards']['origem_real_min'] ?? $snap['cards']['origem_min'] ?? null;
+        [$estado['trafego'], $evTrafego] = self::trafego($estado['trafego'] ?? [], $origem);
         if ($evTrafego) {
             $eventos[] = $evTrafego;
         }

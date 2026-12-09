@@ -94,6 +94,27 @@ final class InfraestruturaVigiaTest extends TestCase
         $this->assertLessThan(70, $estado['trafego']['media']);
     }
 
+    public function testFecharAbaDePollingNaoViraQuedaDeTrafego(): void
+    {
+        // Cenário de 08/12 19h: ~33/min na origem, quase tudo polling do EducaConnect; a aba fecha e sobra 2/min.
+        $comPolling = self::snap(['nginx' => 'ok'], 33.0);
+        $comPolling['cards']['origem_real_min'] = 3.0;
+        $semAba = self::snap(['nginx' => 'ok'], 2.0);
+        $semAba['cards']['origem_real_min'] = 2.0;
+        $eventos = self::rodar(array_merge(array_fill(0, 30, $comPolling), array_fill(0, 5, $semAba)));
+        $this->assertSame([], array_merge(...$eventos));
+    }
+
+    public function testQuedaRealDosVisitantesContinuaAvisando(): void
+    {
+        $normal = self::snap(['nginx' => 'ok'], 80.0);
+        $normal['cards']['origem_real_min'] = 60.0;
+        $caiu = self::snap(['nginx' => 'ok'], 20.0);
+        $caiu['cards']['origem_real_min'] = 1.0;
+        $eventos = self::rodar(array_merge(array_fill(0, 10, $normal), array_fill(0, 2, $caiu)));
+        $this->assertSame(['problema:trafego'], $eventos[11]);
+    }
+
     public function testResumoDiarioUmaVezPorDia(): void
     {
         $snap = self::snap(['php' => 'ok']);

@@ -24,6 +24,12 @@ final class ColetorCloudflare implements ColetorInfraestrutura
         'regras' => ['firewallRules', 'firewallCustom'],
     ];
 
+    /**
+     * Rotas que a própria plataforma chama em laço (abas abertas no painel). Elas não são visitantes:
+     * a vigia desconta esse volume do tráfego da origem para não confundir "aba fechada" com queda do site.
+     */
+    public const POLLING_CAMINHO = '%/educaconnect/sincronizar%';
+
     public const ROTULOS = [
         'ataque' => 'Tentativa de ataque',
         'bots' => 'Robôs / bots',
@@ -60,26 +66,23 @@ final class ColetorCloudflare implements ColetorInfraestrutura
         $erros = [];
 
         $serie = $this->consultar($token, '
-            query ($zona: string!, $desde: Time!, $ate: Time!) {
+            query ($zona: string!, $desde: Time!, $ate: Time!, $polling: string!) {
               viewer { zones(filter: {zoneTag: $zona}) {
                 serie: httpRequestsAdaptiveGroups(limit: 100, filter: {datetime_geq: $desde, datetime_lt: $ate}, orderBy: [datetimeMinute_ASC]) {
                   count
                   dimensions { datetimeMinute }
                 }
+                polling: httpRequestsAdaptiveGroups(limit: 100, filter: {datetime_geq: $desde, datetime_lt: $ate, clientRequestPath_like: $polling}, orderBy: [datetimeMinute_ASC]) {
+                  count
+                  dimensions { datetimeMinute }
+                }
               } }
-            }', ['zona' => $zona, 'desde' => $fmt($agora->modify('-20 minutes')), 'ate' => $fmt($agora)], $erros);
+            }', ['zona' => $zona, 'desde' => $fmt($agora->modify('-20 minutes')), 'ate' => $fmt($agora), 'polling' => self::POLLING_CAMINHO], $erros);
 
         $hora = $this->consultarBloqueios($token, $zona, $fmt($agora->modify('-1 hour')), $fmt($agora), $erros);
         $dia = $this->consultarBloqueios($token, $zona, $fmt($meiaNoite), $fmt($agora), $erros);
 
-        $porMinuto = [];
-        foreach ($serie['serie'] ?? [] as $ponto) {
-            $porMinuto[(string) $ponto['dimensions']['datetimeMinute']] = (int) $ponto['count'];
-        }
-        ksort($porMinuto);
-        // O último minuto ainda está chegando: usa o penúltimo como "pedidos/min".
-        $valores = array_values($porMinuto);
-        $pedidosMin = count($valores) >= 2 ? $valores[count($valores) - 2] : ($valores[0] ?? null);
+        ['valores' => $valores, 'pedidos' => $pedidosMin, 'polling' => $pollingMin] = self::minutoFechado($serie['serie'] ?? [], $serie['polling'] ?? []);
 
         if ($serie === null && $hora === null) {
             return ResultadoColeta::montar(ResultadoColeta::ALERTA, 'API sem resposta', [
@@ -99,6 +102,9 @@ final class ColetorCloudflare implements ColetorInfraestrutura
             ['Barrados na última hora', $hora === null ? $indisponivel : ResultadoColeta::numero($hora['total'])],
             ['Barrados hoje', $dia === null ? $indisponivel : ResultadoColeta::numero($dia['total'])],
         ];
+        if ($pollingMin !== null) {
+            $linhas[] = ['Polling do painel (EducaConnect)', ResultadoColeta::numero($pollingMin) . ' pedidos/min'];
+        }
         if ($falhas) {
             $linhas[] = ['Avisos da API', implode(' | ', array_unique($falhas))];
         }
@@ -107,9 +113,12 @@ final class ColetorCloudflare implements ColetorInfraestrutura
             $falhas ? ResultadoColeta::ALERTA : ResultadoColeta::OK,
             ($pedidosMin === null ? '—' : ResultadoColeta::numero($pedidosMin)) . ' pedidos/min',
             [
+                // Sem isto o aviso chegava como "41 pedidos/min", sem dizer que o problema era a API.
+                'mensagem' => $falhas ? self::mensagemFalha($falhas) : '',
                 'linhas' => $linhas,
                 'metricas' => [
                     'pedidos_min' => $pedidosMin,
+                    'polling_min' => $pollingMin,
                     'serie' => array_slice($valores, 0, max(0, count($valores) - 1)),
                     'barrados_hora' => $hora['total'] ?? null,
                     'barrados_dia' => $dia['total'] ?? null,
@@ -159,6 +168,44 @@ final class ColetorCloudflare implements ColetorInfraestrutura
      * @param list<string> $erros
      * @return array{0:list<string>,1:list<string>} [limitações do plano, falhas]
      */
+    /**
+     * Pedidos e polling do último minuto fechado (o último da série ainda está chegando).
+     *
+     * @param list<array{count:int|string,dimensions:array{datetimeMinute:string}}> $serie
+     * @param list<array{count:int|string,dimensions:array{datetimeMinute:string}}> $polling
+     * @return array{valores:list<int>,pedidos:?int,polling:?int}
+     */
+    public static function minutoFechado(array $serie, array $polling): array
+    {
+        $porMinuto = [];
+        foreach ($serie as $ponto) {
+            $porMinuto[(string) $ponto['dimensions']['datetimeMinute']] = (int) $ponto['count'];
+        }
+        ksort($porMinuto);
+        $minutos = array_keys($porMinuto);
+        $valores = array_values($porMinuto);
+        $i = count($valores) >= 2 ? count($valores) - 2 : (count($valores) === 1 ? 0 : null);
+        if ($i === null) {
+            return ['valores' => [], 'pedidos' => null, 'polling' => null];
+        }
+        $pollingMin = 0;
+        foreach ($polling as $ponto) {
+            if ((string) $ponto['dimensions']['datetimeMinute'] === $minutos[$i]) {
+                $pollingMin = (int) $ponto['count'];
+            }
+        }
+        return ['valores' => $valores, 'pedidos' => $valores[$i], 'polling' => min($pollingMin, $valores[$i])];
+    }
+
+    /** @param list<string> $falhas */
+    public static function mensagemFalha(array $falhas): string
+    {
+        $lista = array_values(array_unique($falhas));
+        $tempo = (bool) array_filter($lista, static fn (string $f): bool => (bool) preg_match('/timed? ?out|timeout/i', $f));
+        return 'A API da Cloudflare falhou' . ($tempo ? ' (demorou demais para responder)' : '') . ': ' . implode(' | ', $lista)
+            . '. O site não depende dessa API; só os números do painel ficam incompletos.';
+    }
+
     public static function separarLimitacoesDoPlano(array $erros): array
     {
         $limitacoes = [];
