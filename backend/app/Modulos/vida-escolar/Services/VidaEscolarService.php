@@ -2135,6 +2135,23 @@ class VidaEscolarService
         return (int) date('Y');
     }
 
+    /**
+     * Nome da escola gravado no histórico de escolarização: o cadastro da escola primeiro;
+     * depois o layout (escola_nome, nome_escola, system_title). A marca "EducaTudo" não conta como nome.
+     *
+     * @param array<string,string> $layout
+     */
+    public static function nomeEscolaParaHistorico(string $tenantNome, array $layout): string
+    {
+        foreach ([$tenantNome, $layout['escola_nome'] ?? '', $layout['nome_escola'] ?? '', $layout['system_title'] ?? ''] as $nome) {
+            $nome = trim((string) preg_replace('/\s+/u', ' ', (string) $nome));
+            if ($nome !== '' && !in_array(mb_strtolower($nome), ['educatudo', 'educa tudo'], true)) {
+                return $nome;
+            }
+        }
+        return '';
+    }
+
     private function sincronizarEscolarizacaoInterna(int $fichaId): void
     {
         $ficha = $this->model->findFicha($fichaId);
@@ -2151,13 +2168,20 @@ class VidaEscolarService
                 break;
             }
         }
-        $escola = '';
-        try {
-            $cfg = $this->db->fetch("SELECT valor FROM configuracoes WHERE chave IN ('school_name','nome_escola') LIMIT 1");
-            $escola = is_array($cfg) ? (string) ($cfg['valor'] ?? '') : '';
-        } catch (\Throwable $e) {
-            $escola = '';
+        // A tabela "configuracoes" não existe nos bancos das escolas: o nome vem do cadastro da escola
+        // (TENANT_NOME, definido pelo master) e, sem ele, do layout.
+        $tenantNome = defined('TENANT_NOME') ? (string) TENANT_NOME : '';
+        $layout = [];
+        if (trim($tenantNome) === '') {
+            try {
+                foreach ($this->db->fetchAll("SELECT config_key, config_value FROM config_layout WHERE config_key IN ('escola_nome','nome_escola','system_title')") ?: [] as $r) {
+                    $layout[(string) $r['config_key']] = (string) $r['config_value'];
+                }
+            } catch (\Throwable $e) {
+                $layout = [];
+            }
         }
+        $escola = self::nomeEscolaParaHistorico($tenantNome, $layout);
         $resultado = $this->resultadoDaFicha($ficha);
         $observacao = $this->observacaoConselhoDaFicha($ficha);
         if ($existente) {
