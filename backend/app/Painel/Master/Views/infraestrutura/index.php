@@ -438,7 +438,11 @@ $nonce = \App\Core\CspPolitica::attrNonce();
             futuras.push(f('proxysql_futuro', principal), f(principal, 'backup_oci_futuro', 'outra região'));
         }
         futuras.push(f('backup_oci_futuro', 'backup_banco', 'cópia externa'));
-        var automacao = [{ de: 'seguranca', para: 'vigia', fluxo: null, rotulo: 'eventos' }, { de: 'vigia', para: 'autocorrecao', fluxo: null, rotulo: 'telegram' }];
+        // O vigia lê tudo: Cloudflare (barrados, 5xx), logs do PHP, consultas do MySQL e métricas da OCI.
+        var au = function (de, para, rotulo) { return { de: de, para: para, fluxo: null, rotulo: rotulo }; };
+        var automacao = [au('cloudflare', 'seguranca', 'waf · 5xx'), au('php', 'vigia', 'logs'), au('oci', 'vigia', 'métricas'),
+            au('seguranca', 'vigia', 'eventos'), au('vigia', 'autocorrecao', 'telegram')];
+        if (principal) automacao.push(au(principal, 'vigia', 'consultas'));
         return reais.concat(automacao, futuras);
     }
 
