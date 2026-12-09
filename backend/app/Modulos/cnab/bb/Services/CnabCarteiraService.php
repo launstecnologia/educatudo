@@ -119,7 +119,7 @@ class CnabCarteiraService
             }
         }
 
-        $documentoLegado = preg_replace('/\D+/', '', (string) ($existente['documento_beneficiario'] ?? '')) ?? '';
+        $documentoLegado = \App\Modulos\Cnab\Bb\Util\CnabDigito::normalizarDocumento((string) ($existente['documento_beneficiario'] ?? ''));
         if ($existente !== null && empty($existente['unidade_id']) && $documentoLegado !== ''
             && $unidade !== null && $documentoLegado !== $unidade['documento'] && empty($post['confirmar_divergencia'])) {
             $erros[] = 'O CNPJ gravado nesta carteira é diferente do CNPJ da unidade escolhida. Marque a confirmação para vincular mesmo assim.';

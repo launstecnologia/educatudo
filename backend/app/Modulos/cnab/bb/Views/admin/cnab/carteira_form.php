@@ -57,7 +57,7 @@ include __DIR__ . '/_topo.php';
                 $beneficiario_unidades = $unidades ?? [];
                 $beneficiario_selecionada = (int) $val('unidade_id', 0);
                 if ($beneficiario_selecionada === 0 && !empty($carteira['documento_beneficiario'])) {
-                    $docLegado = preg_replace('/\D+/', '', (string) $carteira['documento_beneficiario']);
+                    $docLegado = \App\Modulos\Cnab\Bb\Util\CnabDigito::normalizarDocumento((string) $carteira['documento_beneficiario']);
                     $mesmos = array_values(array_filter($beneficiario_unidades, static fn($u) => $u['documento'] === $docLegado));
                     if (count($mesmos) === 1) {
                         $beneficiario_selecionada = (int) $mesmos[0]['unidade_id'];

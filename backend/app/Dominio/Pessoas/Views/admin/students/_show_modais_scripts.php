@@ -1032,7 +1032,7 @@ function formatarAnalise(analise) {
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mt-3">
                             <div>
                                 <label for="resp_edit_cpf" class="block text-sm font-medium text-gray-700 mb-1">CPF / CIN</label>
-                                <input type="text" id="resp_edit_cpf" name="cpf" maxlength="14"
+                                <input type="text" id="resp_edit_cpf" name="cpf" maxlength="18"
                                        class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500"
                                        placeholder="000.000.000-00">
                             </div>
@@ -1317,7 +1317,7 @@ function formatarAnalise(analise) {
                         <div class="grid grid-cols-2 gap-3 mt-3">
                             <div>
                                 <label for="pai_cpf" class="block text-sm font-medium text-gray-700 mb-1">CPF / CIN *</label>
-                                <input type="text" id="pai_cpf" name="cpf" required maxlength="14"
+                                <input type="text" id="pai_cpf" name="cpf" required maxlength="18"
                                        class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
                                        placeholder="000.000.000-00">
                             </div>

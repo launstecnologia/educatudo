@@ -284,7 +284,8 @@ class FinanceController extends \App\Controllers\Admin\AdminBaseController
             'plan_id'             => $planId ?: null,
             'responsavel_id'      => (int) ($_POST['responsavel_id'] ?? 0) ?: null,
             'responsavel_nome'    => trim($_POST['responsavel_nome'] ?? ''),
-            'responsavel_cpf'     => trim($_POST['responsavel_cpf'] ?? '') ?: null,
+            // Sem pontuação: CNPJ formatado (18) não cabe na coluna (14). Mantém letras do CNPJ alfanumérico.
+            'responsavel_cpf'     => (preg_replace('/[^A-Z0-9]+/', '', strtoupper((string) ($_POST['responsavel_cpf'] ?? ''))) ?? '') ?: null,
             'responsavel_email'   => trim($_POST['responsavel_email'] ?? '') ?: null,
             'responsavel_telefone'=> trim($_POST['responsavel_telefone'] ?? '') ?: null,
             'valor_bruto'         => $valorBruto,

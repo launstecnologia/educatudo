@@ -375,4 +375,11 @@ final class CnabBbRemessaRetornoTest extends TestCase
         $this->assertSame('212ABC34501DE35', substr($l[0], 17, 15), 'Header de arquivo 18-32');
         $this->assertSame('2012ABC34501DE35', substr($l[1], 17, 16), 'Header de lote 18-33');
     }
+
+    public function testDocumentoDaUnidadeMantemLetrasDoCnpj(): void
+    {
+        $this->assertSame('12ABC34501DE35', \App\Dominio\Escola\Services\BeneficiarioUnidadeService::documento('12.abc.345/01de-35'));
+        $this->assertSame('11222333000181', \App\Dominio\Escola\Services\BeneficiarioUnidadeService::documento('11.222.333/0001-81'));
+        $this->assertSame('14000000', \App\Dominio\Escola\Services\BeneficiarioUnidadeService::digitos('14000-000'), 'CEP continua só dígitos');
+    }
 }

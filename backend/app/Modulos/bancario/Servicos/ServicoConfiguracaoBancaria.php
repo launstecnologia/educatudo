@@ -402,7 +402,7 @@ final class ServicoConfiguracaoBancaria
         }
         $documentoNovo = (string) ($this->beneficiarios?->resolver($unidadeNova)['documento'] ?? '');
         if ($unidadeAtual <= 0) {
-            $documentoConta = BeneficiarioUnidadeService::digitos($linha['documento_beneficiario'] ?? '');
+            $documentoConta = BeneficiarioUnidadeService::documento($linha['documento_beneficiario'] ?? '');
             if ($documentoConta !== '' && $documentoConta !== $documentoNovo && !$confirmouDivergencia) {
                 throw new BancarioException(
                     'vinculo_divergente',
@@ -652,7 +652,7 @@ final class ServicoConfiguracaoBancaria
     {
         $meta = $this->json($linha['metadados'] ?? null);
         return [
-            'documento' => BeneficiarioUnidadeService::digitos($linha['documento_beneficiario'] ?? ''),
+            'documento' => BeneficiarioUnidadeService::documento($linha['documento_beneficiario'] ?? ''),
             'razao_social' => trim((string) ($meta['razao_social'] ?? '')),
         ];
     }

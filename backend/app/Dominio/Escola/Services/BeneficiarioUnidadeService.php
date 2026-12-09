@@ -161,7 +161,7 @@ final class BeneficiarioUnidadeService
      */
     public function unidadesPorDocumento(string $documento): array
     {
-        $documento = self::digitos($documento);
+        $documento = self::documento($documento);
         if ($documento === '') {
             return [];
         }
@@ -179,10 +179,19 @@ final class BeneficiarioUnidadeService
         return preg_replace('/\D+/', '', (string) $valor) ?? '';
     }
 
+    /**
+     * CPF/CNPJ sem pontuação, em maiúsculas. Mantém as letras do CNPJ alfanumérico (Receita, jul/2026),
+     * que digitos() apagaria. CPF e CNPJ numéricos ficam iguais a digitos().
+     */
+    public static function documento(mixed $valor): string
+    {
+        return preg_replace('/[^A-Z0-9]+/', '', strtoupper((string) $valor)) ?? '';
+    }
+
     /** @param array<string,mixed> $linha @return array<string,mixed> */
     private function normalizar(array $linha): array
     {
-        $documento = self::digitos($linha['cnpj'] ?? '');
+        $documento = self::documento($linha['cnpj'] ?? '');
         $nome = trim((string) ($linha['nome'] ?? ''));
         return [
             'unidade_id' => (int) $linha['id'],

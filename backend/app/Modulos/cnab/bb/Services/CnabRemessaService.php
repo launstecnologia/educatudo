@@ -86,7 +86,7 @@ class CnabRemessaService
         }
 
         $carteira = (new CnabBeneficiarioService())->exigirCompleto($carteira);
-        $documentoAtual = preg_replace('/\D+/', '', (string) $carteira['documento_beneficiario']) ?? '';
+        $documentoAtual = \App\Modulos\Cnab\Bb\Util\CnabDigito::normalizarDocumento((string) $carteira['documento_beneficiario']);
         foreach ($titulos as $t) {
             $snap = json_decode((string) ($t['snapshot_json'] ?? ''), true);
             $documentoEmissao = is_array($snap) && is_array($snap['beneficiario'] ?? null)

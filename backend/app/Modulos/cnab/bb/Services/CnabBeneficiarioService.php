@@ -90,7 +90,7 @@ class CnabBeneficiarioService
         return [
             'unidade_id' => null,
             'razao_social' => (string) ($carteira['nome_beneficiario'] ?? ''),
-            'documento' => BeneficiarioUnidadeService::digitos($carteira['documento_beneficiario'] ?? ''),
+            'documento' => BeneficiarioUnidadeService::documento($carteira['documento_beneficiario'] ?? ''),
             'origem' => 'carteira_sem_unidade',
             'capturado_em' => date('c'),
         ];

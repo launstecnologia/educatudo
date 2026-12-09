@@ -3571,7 +3571,8 @@ class StudentAdminController extends AdminBaseController
             $alunoId = $_POST['aluno_id'] ?? null;
             $nome = trim($_POST['nome'] ?? '');
             $email = trim($_POST['email'] ?? '');
-            $cpf = preg_replace('/\D+/', '', (string)($_POST['cpf'] ?? ''));
+            // CPF/CIN só dígitos; CNPJ alfanumérico (jul/2026) mantém as letras.
+            $cpf = preg_replace('/[^A-Z0-9]+/', '', strtoupper((string) ($_POST['cpf'] ?? ''))) ?? '';
             $telefone = trim((string)($_POST['telefone'] ?? ''));
             $celular = trim((string)($_POST['celular'] ?? ''));
             $rg = trim((string)($_POST['rg'] ?? ''));
@@ -3744,7 +3745,8 @@ class StudentAdminController extends AdminBaseController
             $nome = trim((string) ($_POST['nome'] ?? ''));
             $email = trim((string) ($_POST['email'] ?? ''));
             $telefone = trim((string) ($_POST['telefone'] ?? ''));
-            $cpf = preg_replace('/\D+/', '', (string) ($_POST['cpf'] ?? ''));
+            // CPF/CIN só dígitos; CNPJ alfanumérico (jul/2026) mantém as letras.
+            $cpf = preg_replace('/[^A-Z0-9]+/', '', strtoupper((string) ($_POST['cpf'] ?? ''))) ?? '';
             $senha = (string) ($_POST['senha'] ?? '');
             $isFinanceiro = isset($_POST['is_financeiro']) ? 1 : 0;
             $ativo = isset($_POST['ativo']) ? 1 : 0;
