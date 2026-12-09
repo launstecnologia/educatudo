@@ -17,7 +17,7 @@ $visivelAdmin = static fn (string $k): bool => \App\Dominio\Escola\Services\Mont
 $ordemCustom = \App\Dominio\Escola\Services\MontagemDashboardService::ordemPersonalizada('admin');
 $tem = static fn (string $k): bool => in_array($k, $widgets, true) && $visivelAdmin($k);
 $card = 'bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 min-w-0';
-$selectPill = 'bg-transparent border-0 text-sm font-semibold text-gray-900 py-1 pl-1 pr-7 focus:outline-none focus:ring-0 cursor-pointer';
+$selectPill = 'border-0 bg-transparent py-1 pl-0 pr-7 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-0 cursor-pointer';
 
 $filtrosExtrasAtivos = ((int) ($filtro['curso_id'] ?? 0) > 0)
     || ((int) ($filtro['serie_id'] ?? 0) > 0)
@@ -30,14 +30,18 @@ foreach ($anos as $anoRow) {
         break;
     }
 }
-$rotuloPeriodo = (string) (\App\Core\PeriodoLetivo::doAno($anoDash)['rotulo_campo'] ?? 'Bimestre');
 ?>
 
-<div id="dash-filtros-anchor" class="mb-4 xl:mb-0">
-<form id="dash-filtros" class="relative flex min-w-0 flex-wrap items-center gap-2" method="get">
-    <label class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 pl-3 pr-1">
-        <span class="text-xs text-slate-500 whitespace-nowrap">Ano letivo</span>
-        <select name="ano_letivo_id" class="<?= $selectPill ?>">
+<div class="mb-4">
+    <h1 id="admin-page-title" class="text-2xl font-bold tracking-tight text-slate-900"><?= htmlspecialchars((string) ($page_heading ?? 'Visão da Escola')) ?></h1>
+    <p class="mt-0.5 text-xs text-slate-500"><?= htmlspecialchars((string) ($page_subtitle ?? 'Acompanhe o desempenho acadêmico e a rotina da escola.')) ?></p>
+</div>
+
+<div id="dash-filtros-anchor" class="mb-4">
+<form id="dash-filtros" class="relative flex min-w-0 flex-wrap items-end gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3" method="get">
+    <label class="min-w-[8.5rem]">
+        <span class="mb-1 block text-xs text-slate-500">Ano letivo</span>
+        <select name="ano_letivo_id" class="<?= $selectPill ?> w-full">
             <?php foreach ($anos as $ano): ?>
                 <option value="<?= (int) $ano['id'] ?>" <?= ((int) ($filtro['ano_letivo_id'] ?? 0) === (int) $ano['id']) ? 'selected' : '' ?>>
                     <?= (int) $ano['ano'] ?>
@@ -45,16 +49,16 @@ $rotuloPeriodo = (string) (\App\Core\PeriodoLetivo::doAno($anoDash)['rotulo_camp
             <?php endforeach; ?>
         </select>
     </label>
-    <label class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 pl-3 pr-1">
-        <span class="text-xs text-slate-500 whitespace-nowrap" data-periodo-label><?= htmlspecialchars($rotuloPeriodo) ?></span>
-        <select name="bimestre" class="<?= $selectPill ?>">
+    <label class="min-w-[9.5rem]">
+        <span class="mb-1 block text-xs text-slate-500" data-periodo-label>Período</span>
+        <select name="bimestre" class="<?= $selectPill ?> w-full">
             <?php echo \App\Core\PeriodoLetivo::optionsHtml($anoDash, (int) ($filtro['bimestre'] ?? 0)); ?>
         </select>
     </label>
-    <label class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 pl-3 pr-1">
-        <span class="text-xs text-slate-500 whitespace-nowrap">Turma</span>
-        <select name="turma_id" class="<?= $selectPill ?>">
-            <option value="">Todas</option>
+    <label class="min-w-[11rem] flex-1">
+        <span class="mb-1 block text-xs text-slate-500">Turma</span>
+        <select name="turma_id" class="<?= $selectPill ?> w-full">
+            <option value="">Todas as turmas</option>
             <?php foreach ($turmas as $t): ?>
                 <option value="<?= (int) $t['id'] ?>" <?= ((int) ($filtro['turma_id'] ?? 0) === (int) $t['id']) ? 'selected' : '' ?>>
                     <?= htmlspecialchars((string) $t['nome']) ?>
@@ -62,9 +66,12 @@ $rotuloPeriodo = (string) (\App\Core\PeriodoLetivo::doAno($anoDash)['rotulo_camp
             <?php endforeach; ?>
         </select>
     </label>
-    <button type="submit" class="btn-primary-custom inline-flex items-center rounded-xl px-4 py-2 text-sm font-semibold">Aplicar</button>
-    <button type="button" id="dash-mais-filtros" class="text-xs font-medium text-slate-500 hover:text-slate-800 px-1 py-2">
-        <?= $filtrosExtrasAtivos ? 'Menos filtros' : 'Mais filtros' ?>
+    <button type="submit" class="btn-primary-custom inline-flex items-center rounded-xl px-4 py-2.5 text-sm font-semibold">Aplicar filtros</button>
+    <button type="button" id="dash-mais-filtros" class="inline-flex items-center gap-1.5 px-1 py-2.5 text-sm font-medium text-slate-600 hover:text-slate-900">
+        <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 6h18M6 12h12M10 18h4"></path>
+        </svg>
+        <span id="dash-mais-filtros-rotulo"><?= $filtrosExtrasAtivos ? 'Menos filtros' : 'Mais filtros' ?></span>
     </button>
     <div id="dash-filtros-extra" class="<?= $filtrosExtrasAtivos ? '' : 'hidden' ?> absolute right-0 top-full z-40 mt-2 w-[32rem] max-w-[calc(100vw-2rem)] rounded-2xl border border-slate-200 bg-white p-4 shadow-lg">
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -203,7 +210,7 @@ $rotuloPeriodo = (string) (\App\Core\PeriodoLetivo::doAno($anoDash)['rotulo_camp
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
-<script src="<?= URL ?>/public/static/js/dashboard-gestao.js?v=9"></script>
+<script src="<?= URL ?>/public/static/js/dashboard-gestao.js?v=11"></script>
 <script>
 (() => {
     const countEl = document.getElementById('alunos-online-count');

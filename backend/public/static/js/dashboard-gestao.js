@@ -608,19 +608,13 @@
     function encaixarFiltros() {
         var slot = document.getElementById('admin-header-slot');
         var ancora = document.getElementById('dash-filtros-anchor');
-        if (!slot || !form || !ancora) return;
-        var largo = window.matchMedia('(min-width: 1280px)').matches;
-        if (largo) {
-            slot.appendChild(form);
-            slot.classList.remove('hidden');
-            slot.classList.add('flex', 'flex-1', 'justify-end', 'items-center');
-            ancora.classList.add('hidden');
-        } else if (form.parentElement === slot) {
+        if (!form || !ancora) return;
+        if (slot && form.parentElement === slot) {
             ancora.appendChild(form);
             slot.classList.add('hidden');
             slot.classList.remove('flex', 'flex-1', 'justify-end', 'items-center');
-            ancora.classList.remove('hidden');
         }
+        ancora.classList.remove('hidden');
     }
 
     if (form) {
@@ -639,7 +633,10 @@
             btnMais.addEventListener('click', function (ev) {
                 ev.stopPropagation();
                 extra.classList.toggle('hidden');
-                btnMais.textContent = extra.classList.contains('hidden') ? 'Mais filtros' : 'Menos filtros';
+                var rotuloMais = document.getElementById('dash-mais-filtros-rotulo');
+                if (rotuloMais) {
+                    rotuloMais.textContent = extra.classList.contains('hidden') ? 'Mais filtros' : 'Menos filtros';
+                }
             });
         }
     }

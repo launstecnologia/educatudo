@@ -152,7 +152,8 @@
         <main class="flex-1 w-full md:w-auto overflow-x-hidden min-h-0 flex flex-col">
             <div class="plataforma-pagina plataforma-pagina-preenche">
             <!-- Header com menu hamburger, título, notificações e avatar (padrão Professor) -->
-            <header class="bg-white shadow-sm border-b border-gray-200 px-4 md:px-6 py-3 md:py-4 sticky top-0 z-30 shrink-0">
+            <?php $cabecalhoDashboard = ($current_page ?? '') === 'dashboard'; ?>
+            <header class="<?= $cabecalhoDashboard ? 'border-b border-slate-200 bg-white px-4 py-2.5 md:px-6' : 'bg-white shadow-sm border-b border-gray-200 px-4 md:px-6 py-3 md:py-4' ?> sticky top-0 z-30 shrink-0">
                 <div class="flex justify-between items-center gap-3">
                     <!-- Botão menu mobile -->
                     <button id="mobileMenuToggle" type="button" class="md:hidden p-2 text-gray-600 hover:bg-gray-100 rounded-lg transition-colors" aria-label="Abrir menu">
@@ -160,10 +161,18 @@
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
                         </svg>
                     </button>
+                    <?php if ($cabecalhoDashboard): ?>
+                    <p class="min-w-0 truncate text-sm text-slate-500">
+                        <span>EducaTudo</span>
+                        <span class="mx-1.5 text-slate-300" aria-hidden="true">/</span>
+                        <span class="font-medium text-slate-800">Dashboard</span>
+                    </p>
+                    <?php else: ?>
                     <div class="min-w-0 max-w-md shrink">
                         <h1 id="admin-page-title" class="text-lg md:text-xl font-bold text-gray-900 truncate"><?= htmlspecialchars($page_heading ?? 'Painel Administrativo') ?></h1>
                         <p class="text-xs md:text-sm text-gray-500 truncate"><?= htmlspecialchars($page_subtitle ?? ('Bem-vindo, ' . ($user['nome'] ?? 'Administrador') . '!')) ?></p>
                     </div>
+                    <?php endif; ?>
                     <div id="admin-header-slot" class="hidden min-w-0"></div>
                     <div class="flex items-center space-x-2 md:space-x-4 flex-shrink-0">
                         <?php include __DIR__ . '/components/unidade_contexto.php'; ?>
@@ -189,16 +198,21 @@
                         ?>
                         
                         <!-- Avatar do usuário -->
-                        <div class="flex items-center space-x-2 md:space-x-3">
-                            <div class="w-8 h-8 bg-purple-500 rounded-full flex items-center justify-center text-white text-sm font-medium overflow-hidden">
+                        <div class="flex items-center gap-2.5">
+                            <div class="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-slate-100 text-sm font-medium text-slate-600">
                                 <?php if (!empty($user['avatar_url'])): ?>
-                                    <img src="<?= htmlspecialchars($user['avatar_url']) ?>" alt="<?= htmlspecialchars($user['nome'] ?? '') ?>" width="32" height="32" class="w-full h-full object-cover rounded-full" style="width:32px;height:32px;object-fit:cover;border-radius:50%" onerror="this.remove(); this.parentElement.querySelector('[data-avatar-initials]')?.classList.remove('hidden');">
+                                    <img src="<?= htmlspecialchars($user['avatar_url']) ?>" alt="<?= htmlspecialchars($user['nome'] ?? '') ?>" width="36" height="36" class="h-full w-full object-cover" style="width:36px;height:36px;object-fit:cover;border-radius:50%" onerror="this.remove(); this.parentElement.querySelector('[data-avatar-initials]')?.classList.remove('hidden');">
                                     <span data-avatar-initials class="hidden"><?= strtoupper(substr($user['nome'] ?? 'A', 0, 1)) ?></span>
                                 <?php else: ?>
                                     <?= strtoupper(substr($user['nome'] ?? 'A', 0, 1)) ?>
                                 <?php endif; ?>
                             </div>
-                            <span class="hidden md:inline text-sm font-medium text-gray-700"><?= htmlspecialchars($user['nome'] ?? 'Admin') ?></span>
+                            <div class="hidden min-w-0 leading-tight md:block">
+                                <p class="truncate text-sm font-semibold text-slate-900"><?= htmlspecialchars($user['nome'] ?? 'Admin') ?></p>
+                                <?php if (!empty($user['perfil_admin'])): ?>
+                                <p class="truncate text-xs text-slate-500"><?= htmlspecialchars(ucfirst((string) $user['perfil_admin'])) ?></p>
+                                <?php endif; ?>
+                            </div>
                         </div>
                     </div>
                 </div>
