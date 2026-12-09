@@ -7,6 +7,7 @@ use App\Painel\Master\Services\Infraestrutura\BloqueiosCloudflareService;
 use App\Painel\Master\Services\Infraestrutura\ConsultasLentasService;
 use App\Painel\Master\Services\Infraestrutura\MapaInfraestruturaService;
 use App\Painel\Master\Services\Infraestrutura\SuporteInfraestrutura;
+use App\Painel\Master\Services\Infraestrutura\PainelCorrecoesService;
 use App\Painel\Master\Services\Infraestrutura\TrafegoCloudflareService;
 
 /**
@@ -120,6 +121,14 @@ class MasterInfraestruturaController extends BaseController
         exit;
     }
 
+
+    /** Avisos que o vigia mandou no Telegram e propostas da rotina de correções. Só lê storage/cache. */
+    public function correcoes()
+    {
+        $this->requireMaster(true);
+        session_write_close();
+        $this->json(PainelCorrecoesService::ler(dirname(__DIR__, 4), time()));
+    }
 
     /** IPs bloqueados na Cloudflare (regras de acesso por IP da zona). */
     public function bloqueios()

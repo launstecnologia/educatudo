@@ -139,6 +139,19 @@ $nonce = \App\Core\CspPolitica::attrNonce();
 .infra-tag.ruim{background:#3a1d1d;color:#fca5a5}
 .infra-tag.alerta{background:#3a2e12;color:#fcd34d}
 .infra-tag.info{background:#172a4a;color:#93c5fd}
+.infra-tag.ok{background:#12301f;color:#86efac}
+.infra-corr-item{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 10px;align-items:start;padding:8px 0;border-top:1px solid var(--borda);font-size:12px}
+.infra-corr-item:first-of-type{border-top:0}
+.infra-corr-item b{font-weight:600;color:var(--texto)}
+.infra-corr-item .sub{grid-column:2 / 4;color:var(--fraco);font-size:11.5px}
+.infra-corr-num{font-family:ui-monospace,Menlo,monospace;color:#c7d2fe}
+.infra-corr-aviso{display:grid;grid-template-columns:48px 18px minmax(0,1fr);gap:6px;padding:5px 0;font-size:11.5px;border-top:1px solid var(--borda)}
+.infra-corr-aviso:first-of-type{border-top:0}
+.infra-corr-aviso time{color:var(--fraco);font-family:ui-monospace,Menlo,monospace}
+.infra-corr-aviso p{margin:2px 0 0;color:var(--fraco);white-space:pre-line;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+.infra-corr-hist{font-size:11.5px;color:var(--fraco);padding:4px 0;border-top:1px solid var(--borda);line-height:1.4}
+.infra-corr-hist:first-of-type{border-top:0}
+.infra-corr-hist time{font-family:ui-monospace,Menlo,monospace;color:#c7d2fe;margin-right:6px}
 .infra-trafego-chips{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
 .infra-trafego-chips .infra-tag{font-size:11.5px;padding:3px 8px}
 .infra-trafego-grade{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:12px}
@@ -229,6 +242,14 @@ $nonce = \App\Core\CspPolitica::attrNonce();
                     <div class="infra-bloqueios" id="infra-bloqueios" hidden></div>
                 </div>
             </section>
+            <section class="infra-grupo">
+                <h3>Automação</h3>
+                <div class="infra-pilha">
+                    <div class="infra-no" data-no="seguranca"></div>
+                    <div class="infra-no" data-no="vigia"></div>
+                    <div class="infra-no" data-no="autocorrecao"></div>
+                </div>
+            </section>
         </div>
 
         <div class="infra-col-meio">
@@ -315,6 +336,7 @@ $nonce = \App\Core\CspPolitica::attrNonce();
 
     <div class="infra-painel infra-consultas" id="infra-consultas" hidden></div>
     <div class="infra-painel infra-consultas" id="infra-trafego" hidden></div>
+    <div class="infra-painel infra-consultas" id="infra-correcoes"><h4>Telegram e correções</h4><p class="infra-vazio">Carregando…</p></div>
 </div>
 
 <script <?= $nonce ?>>
@@ -350,9 +372,12 @@ $nonce = \App\Core\CspPolitica::attrNonce();
         pulso: '<path d="M3 12h4l3-7 4 14 3-7h4"/>',
         pessoas: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M16 4.5a3 3 0 010 6M21 20c0-2.6-1.6-4.8-4-5.6"/>',
         robo: '<rect x="5" y="8" width="14" height="11" rx="2"/><path d="M12 4v4M9 13h.01M15 13h.01M9 16h6"/>',
-        olho: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'
+        olho: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+        binoculo: '<circle cx="6.5" cy="16" r="3.5"/><circle cx="17.5" cy="16" r="3.5"/><path d="M10 16h4M3.5 14l2-8.5h3l1.5 8M20.5 14l-2-8.5h-3l-1.5 8M10 9h4"/>',
+        escudo: '<path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6l7-3z"/><path d="M9 12l2 2 4-4"/>',
+        chave: '<path d="M14.7 6.3a4 4 0 00-5.4 5.4L3.5 17.5a1.8 1.8 0 002.5 2.5l5.8-5.8a4 4 0 005.4-5.4l-2.6 2.6-2.4-.5-.5-2.4 2.6-2.6z"/><path d="M19 3v3M17.5 4.5h3"/>'
     };
-    var ICONE_NO = { visitantes: 'pessoas', cloudflare: 'nuvem', nginx: 'servidor', php: 'servidor', redis: 'camadas', crons: 'relogio', fila_ia: 'robo', presenca: 'pulso', s3: 'pasta', oci: 'olho' };
+    var ICONE_NO = { visitantes: 'pessoas', cloudflare: 'nuvem', nginx: 'servidor', php: 'servidor', redis: 'camadas', crons: 'relogio', fila_ia: 'robo', presenca: 'pulso', s3: 'pasta', oci: 'olho', vigia: 'binoculo', seguranca: 'escudo', autocorrecao: 'chave' };
 
     // Logos das tecnologias (Simple Icons, CC0). Peças sem logo seguem com o ícone de linha.
     var LOGOS = {
@@ -413,13 +438,68 @@ $nonce = \App\Core\CspPolitica::attrNonce();
             futuras.push(f('proxysql_futuro', principal), f(principal, 'backup_oci_futuro', 'outra região'));
         }
         futuras.push(f('backup_oci_futuro', 'backup_banco', 'cópia externa'));
-        return reais.concat(futuras);
+        var automacao = [{ de: 'seguranca', para: 'vigia', fluxo: null, rotulo: 'eventos' }, { de: 'vigia', para: 'autocorrecao', fluxo: null, rotulo: 'telegram' }];
+        return reais.concat(automacao, futuras);
+    }
+
+    // Automação: vigia (cron a cada minuto), segurança (Cloudflare) e a rotina de autocorreção (Telegram).
+    function quandoFoi(t) {
+        if (!t) return '—';
+        var s = Math.max(0, Math.round(Date.now() / 1000 - t));
+        if (s < 90) return 'há ' + s + ' s';
+        if (s < 5400) return 'há ' + Math.round(s / 60) + ' min';
+        if (s < 172800) return 'há ' + Math.round(s / 3600) + ' h';
+        return 'há ' + Math.round(s / 86400) + ' dias';
+    }
+    function nosAutomacao() {
+        var d = correcoes.dados || {}, v = d.vigia || {}, c = d.correcoes || {}, r = c.resumo || {}, av = d.avisos || [];
+        var inicioDia = new Date(); inicioDia.setHours(0, 0, 0, 0);
+        var hoje = av.filter(function (a) { return a.t * 1000 >= inicioDia.getTime() && a.tipo !== 'resumo'; }).length;
+        var idade = v.rodou_em ? Date.now() / 1000 - v.rodou_em : null;
+        var stVigia = idade === null ? 'sem_dados' : idade < 180 ? 'ok' : idade < 600 ? 'alerta' : 'critico';
+        var vigia = {
+            id: 'vigia', titulo: 'Vigia', status: correcoes.dados ? stVigia : 'sem_dados',
+            resumo: v.rodou_em ? 'rodou ' + quandoFoi(v.rodou_em) + ' · ' + hoje + ' aviso' + (hoje === 1 ? '' : 's') + ' hoje' : 'aguardando leitura',
+            linhas: [['O que faz', 'Confere os componentes, logs, 5xx e consultas lentas a cada minuto e avisa no Telegram'],
+                ['Última rodada', v.rodou_em ? horaCurta(v.rodou_em) + ' (' + quandoFoi(v.rodou_em) + ')' : '—'],
+                ['Componentes acompanhados', num(v.componentes || 0)],
+                ['Avisos hoje', num(hoje)],
+                ['Último aviso', av[0] ? horaCurta(av[0].t) + ' · ' + av[0].titulo : '—']],
+            mensagem: stVigia === 'critico' ? 'O vigia não roda há mais de 10 min: confira o cron do container PHP.' : null
+        };
+        var k = (estado && estado.cards) || {}, cf = (estado && estado.nos && estado.nos.cloudflare && estado.nos.cloudflare.metricas) || {};
+        var nIps = bloqueios.lista ? bloqueios.lista.length : null, e5 = cf.erros_5xx_10min || {}, total5 = 0;
+        Object.keys(e5).forEach(function (s) { total5 += +e5[s] || 0; });
+        var seguranca = {
+            id: 'seguranca', titulo: 'Segurança', status: !estado ? 'sem_dados' : (total5 >= 100 ? 'critico' : (total5 >= 20 || bloqueios.erro ? 'alerta' : 'ok')),
+            resumo: compacto(k.barrados_hora || 0) + ' barrados/h' + (nIps !== null ? ' · ' + nIps + ' IP' + (nIps === 1 ? '' : 's') + ' bloqueado' + (nIps === 1 ? '' : 's') : ''),
+            linhas: [['Cloudflare barrou (1 h)', compacto(k.barrados_hora || 0)], ['Cloudflare barrou (hoje)', k.barrados_dia === null || k.barrados_dia === undefined ? '—' : compacto(k.barrados_dia)],
+                ['IPs bloqueados por você', nIps === null ? '—' : num(nIps)], ['Erros 5xx (10 min)', num(total5)],
+                ['Onde agir', 'Clique na Cloudflare para ver quem acessa e bloquear IPs']],
+            mensagem: bloqueios.erro || null
+        };
+        var stCorr = !c.publicado_em ? 'sem_dados' : (r.problemas ? 'critico' : (r.aguardando || c.atrasado ? 'alerta' : 'ok'));
+        var partes = [];
+        if (r.aguardando) partes.push(r.aguardando + ' aguardando ok');
+        if (r.em_andamento) partes.push(r.em_andamento + ' no ar');
+        if (r.resolvidas) partes.push(r.resolvidas + ' resolvida' + (r.resolvidas === 1 ? '' : 's'));
+        var autocorrecao = {
+            id: 'autocorrecao', titulo: 'Autocorreção', status: stCorr,
+            resumo: c.publicado_em ? (partes.join(' · ') || 'nada pendente') : 'sem dados da rotina',
+            linhas: [['Como funciona', 'Analisa erros e consultas lentas às 7h30, propõe no Telegram e sobe só depois do seu "ok N"'],
+                ['Aguardando seu ok', num(r.aguardando || 0)], ['No ar / conferindo', num(r.em_andamento || 0)],
+                ['Resolvidas', num(r.resolvidas || 0)], ['Com problema', num(r.problemas || 0)],
+                ['Rotina atualizada', c.publicado_em ? horaCurta(c.publicado_em) + ' (' + quandoFoi(c.publicado_em) + ')' : '—']],
+            mensagem: c.atrasado ? 'A rotina não atualiza há mais de 2 dias (ela roda no Mac: ligado e com o app aberto?).' : 'Lista completa no quadro "Telegram e correções", abaixo do mapa.'
+        };
+        return { vigia: vigia, seguranca: seguranca, autocorrecao: autocorrecao };
     }
 
     function todosNos() {
         if (!estado) return {};
-        var nos = Object.assign({}, estado.nos), p = noPresenca();
+        var nos = Object.assign({}, estado.nos), p = noPresenca(), au = nosAutomacao();
         nos.visitantes = p.visitantes; nos.presenca = p.presenca;
+        nos.vigia = au.vigia; nos.seguranca = au.seguranca; nos.autocorrecao = au.autocorrecao;
         Object.keys(FUTUROS).forEach(function (id) { nos[id] = FUTUROS[id]; });
         return nos;
     }
@@ -1173,6 +1253,102 @@ $nonce = \App\Core\CspPolitica::attrNonce();
         aoVivo('ao vivo · ' + new Date().toLocaleTimeString('pt-BR') + (modo === 'polling' ? ' · modo consulta' : ''), true);
         render();
     }
+
+    // ---- Telegram e correções: avisos do vigia + propostas da rotina (aprovadas pelo Telegram).
+    var correcoes = { dados: null, buscando: false };
+    function buscarCorrecoes() {
+        if (correcoes.buscando || pausado || document.hidden) return;
+        correcoes.buscando = true;
+        fetch(BASE + '/correcoes', { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+            .then(function (r) { return r.json(); })
+            .then(function (d) { correcoes.dados = d; })
+            .catch(function () { if (!correcoes.dados) correcoes.dados = { erro: 'Não foi possível carregar agora.' }; })
+            .then(function () { correcoes.buscando = false; desenharCorrecoes(); render(); });
+        if (Date.now() - (correcoes.bloqueiosEm || 0) > 300000) { correcoes.bloqueiosEm = Date.now(); buscarBloqueios().then(render); }
+    }
+    function horaCurta(t) {
+        if (!t) return '—';
+        var d = new Date(t * 1000), hoje = new Date();
+        var hm = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+        return d.toDateString() === hoje.toDateString() ? hm : d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ' ' + hm;
+    }
+    var ICONE_AVISO = { problema: '⚠️', piorou: '🔴', melhorou: '🟡', resolvido: '✅', lembrete: '⏰', resumo: '📋' };
+    function desenharCorrecoes() {
+        var painel = document.getElementById('infra-correcoes'), d = correcoes.dados;
+        painel.innerHTML = '';
+        var cab = el('div', 'infra-consultas-cab'), tit = el('div');
+        tit.appendChild(el('h4', '', 'Telegram e correções'));
+        var pub = d && d.correcoes && d.correcoes.publicado_em;
+        tit.appendChild(el('small', '', 'Avisos do vigia e correções propostas no Telegram (responda "ok N" lá para aprovar)'
+            + (pub ? ' · rotina atualizada ' + horaCurta(pub) : '')));
+        cab.appendChild(tit);
+        painel.appendChild(cab);
+        if (!d) { painel.appendChild(el('p', 'infra-vazio', 'Carregando…')); return; }
+        if (d.erro) { painel.appendChild(el('p', 'infra-vazio', d.erro)); return; }
+
+        var c = d.correcoes || {}, r = c.resumo || {};
+        var chips = el('div', 'infra-trafego-chips');
+        chips.appendChild(el('span', 'infra-tag' + (r.aguardando ? ' alerta' : ''), (r.aguardando || 0) + ' aguardando seu ok'));
+        chips.appendChild(el('span', 'infra-tag info', (r.em_andamento || 0) + ' no ar / subindo'));
+        chips.appendChild(el('span', 'infra-tag ok', (r.resolvidas || 0) + ' resolvidas'));
+        if (r.problemas) chips.appendChild(el('span', 'infra-tag ruim', r.problemas + ' com problema'));
+        if (c.atrasado) chips.appendChild(el('span', 'infra-tag alerta', 'rotina sem atualizar há mais de 2 dias (Mac desligado?)'));
+        painel.appendChild(chips);
+
+        var grade = el('div', 'infra-trafego-grade');
+
+        var lista = el('div', 'infra-trafego-lista');
+        lista.appendChild(el('h5', '', 'Correções'));
+        if (!(c.itens || []).length) lista.appendChild(el('p', 'infra-vazio', 'Nenhuma proposta ainda. A análise roda todo dia às 7h30.'));
+        (c.itens || []).forEach(function (it) {
+            var linha = el('div', 'infra-corr-item');
+            linha.appendChild(el('span', 'infra-corr-num', (it.tipo === 'migration' ? '🗄️ #' : '🛠️ #') + it.id));
+            var meio = el('div');
+            meio.appendChild(el('b', '', it.titulo));
+            linha.appendChild(meio);
+            linha.appendChild(el('span', 'infra-tag ' + (it.status_classe || ''), it.status_rotulo));
+            var partes = [];
+            if (it.escola) partes.push(it.escola);
+            partes.push('proposta ' + horaCurta(it.criado_em));
+            if (it.deploy_em) partes.push((it.tipo === 'migration' ? 'rodou ' : 'no ar ') + horaCurta(it.deploy_em));
+            if (it.status === 'no_ar' && it.verificar_em) partes.push('confere ' + horaCurta(it.verificar_em));
+            if (it.commit) partes.push('commit ' + it.commit);
+            if (it.resultado) partes.push(it.resultado);
+            linha.appendChild(el('div', 'sub', partes.join(' · ')));
+            lista.appendChild(linha);
+        });
+        grade.appendChild(lista);
+
+        var avisos = el('div', 'infra-trafego-lista');
+        avisos.appendChild(el('h5', '', 'Enviado no Telegram pelo vigia'));
+        if (!(d.avisos || []).length) avisos.appendChild(el('p', 'infra-vazio', 'Nenhum aviso ainda.'));
+        (d.avisos || []).forEach(function (a) {
+            var linha = el('div', 'infra-corr-aviso');
+            linha.appendChild(el('time', '', horaCurta(a.t)));
+            linha.appendChild(el('span', '', ICONE_AVISO[a.tipo] || '•'));
+            var corpo = el('div');
+            corpo.appendChild(el('b', '', a.titulo + (a.enviado ? '' : ' (falhou o envio)')));
+            if (a.texto) corpo.appendChild(el('p', '', a.texto));
+            linha.appendChild(corpo);
+            avisos.appendChild(linha);
+        });
+        grade.appendChild(avisos);
+
+        var hist = el('div', 'infra-trafego-lista');
+        hist.appendChild(el('h5', '', 'O que a rotina fez'));
+        if (!(c.historico || []).length) hist.appendChild(el('p', 'infra-vazio', 'Sem registros.'));
+        (c.historico || []).forEach(function (l) {
+            var x = el('div', 'infra-corr-hist'), m = /^(\S+ \S+) (.*)$/.exec(l);
+            if (m && /^\d{2}\/\d{2} \d{2}:\d{2}$/.test(m[1])) { x.appendChild(el('time', '', m[1])); x.appendChild(document.createTextNode(m[2])); }
+            else x.textContent = l;
+            hist.appendChild(x);
+        });
+        grade.appendChild(hist);
+
+        painel.appendChild(grade);
+    }
+    buscarCorrecoes();
+    setInterval(buscarCorrecoes, 60000);
 
     // Fluxo SSE com fallback para consulta a cada 3 s.
     var fonte = null, modo = 'sse', errosSse = 0, timerConsulta = null;
