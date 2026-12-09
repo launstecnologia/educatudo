@@ -1,4 +1,4 @@
-<div class="grid grid-cols-2 xl:grid-cols-4 gap-4 mb-4">
+<div class="grid grid-cols-2 2xl:grid-cols-4 gap-4 mb-4">
     <?php if ($alunosOnline > 0): ?>
     <a href="<?= URL ?>/admin/alunos-online" class="<?= $card ?> hover:shadow-md transition-shadow">
         <p class="text-xs text-slate-500">Alunos online</p>

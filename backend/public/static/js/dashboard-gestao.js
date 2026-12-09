@@ -143,7 +143,7 @@
 
     function cardsGrid(cards) {
         var n = (cards || []).length;
-        var colCls = n <= 3 ? 'grid-cols-1 sm:grid-cols-3' : 'grid-cols-1 sm:grid-cols-2 xl:grid-cols-4';
+        var colCls = n <= 3 ? 'grid-cols-1 sm:grid-cols-2 2xl:grid-cols-3' : 'grid-cols-1 sm:grid-cols-2 2xl:grid-cols-4';
         return '<div class="grid ' + colCls + ' gap-4">' + (cards || []).map(cardHtml).join('') + '</div>';
     }
 

@@ -16,10 +16,10 @@ if ((int) $seletorUnidade['ativa'] > 0) {
     }
 }
 ?>
-<form method="post" action="<?= URL ?>/admin/unidade-ativa" class="hidden md:block">
+<form method="post" action="<?= URL ?>/admin/unidade-ativa" class="hidden min-w-0 max-w-[15rem] md:block xl:max-w-[17rem]">
     <input type="hidden" name="_token" value="<?= htmlspecialchars((string) $_SESSION['csrf_token']) ?>">
     <div class="relative">
-        <div class="pointer-events-none flex min-w-[220px] items-center gap-2.5 rounded-xl border border-slate-200 bg-white py-1.5 pl-1.5 pr-3">
+        <div class="pointer-events-none flex min-w-0 items-center gap-2 rounded-xl border border-slate-200 bg-white py-1.5 pl-1.5 pr-2.5">
             <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-500">
                 <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6"></path>

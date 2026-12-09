@@ -38,8 +38,10 @@ foreach ($anos as $anoRow) {
 </div>
 
 <div id="dash-filtros-anchor" class="mb-4">
-<form id="dash-filtros" class="relative flex min-w-0 flex-wrap items-end gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3" method="get">
-    <label class="min-w-[8.5rem]">
+<form id="dash-filtros" class="relative rounded-2xl border border-slate-200 bg-white px-4 py-3" method="get">
+    <div class="flex flex-col gap-3 2xl:flex-row 2xl:items-end">
+    <div class="grid min-w-0 flex-1 grid-cols-1 gap-3 sm:grid-cols-3">
+    <label class="min-w-0">
         <span class="mb-1 block text-xs text-slate-500">Ano letivo</span>
         <select name="ano_letivo_id" class="<?= $selectPill ?> w-full">
             <?php foreach ($anos as $ano): ?>
@@ -49,13 +51,13 @@ foreach ($anos as $anoRow) {
             <?php endforeach; ?>
         </select>
     </label>
-    <label class="min-w-[9.5rem]">
+    <label class="min-w-0">
         <span class="mb-1 block text-xs text-slate-500" data-periodo-label>Período</span>
         <select name="bimestre" class="<?= $selectPill ?> w-full">
             <?php echo \App\Core\PeriodoLetivo::optionsHtml($anoDash, (int) ($filtro['bimestre'] ?? 0)); ?>
         </select>
     </label>
-    <label class="min-w-[11rem] flex-1">
+    <label class="min-w-0">
         <span class="mb-1 block text-xs text-slate-500">Turma</span>
         <select name="turma_id" class="<?= $selectPill ?> w-full">
             <option value="">Todas as turmas</option>
@@ -66,6 +68,8 @@ foreach ($anos as $anoRow) {
             <?php endforeach; ?>
         </select>
     </label>
+    </div>
+    <div class="flex shrink-0 items-center justify-end gap-3">
     <button type="submit" class="btn-primary-custom inline-flex items-center rounded-xl px-4 py-2.5 text-sm font-semibold">Aplicar filtros</button>
     <button type="button" id="dash-mais-filtros" class="inline-flex items-center gap-1.5 px-1 py-2.5 text-sm font-medium text-slate-600 hover:text-slate-900">
         <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -73,6 +77,8 @@ foreach ($anos as $anoRow) {
         </svg>
         <span id="dash-mais-filtros-rotulo"><?= $filtrosExtrasAtivos ? 'Menos filtros' : 'Mais filtros' ?></span>
     </button>
+    </div>
+    </div>
     <div id="dash-filtros-extra" class="<?= $filtrosExtrasAtivos ? '' : 'hidden' ?> absolute right-0 top-full z-40 mt-2 w-[32rem] max-w-[calc(100vw-2rem)] rounded-2xl border border-slate-200 bg-white p-4 shadow-lg">
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
@@ -134,23 +140,23 @@ foreach ($anos as $anoRow) {
     <div data-widget="kpis" class="mb-4"><?php include __DIR__ . '/_skeleton_cards.php'; ?></div>
     <?php endif; ?>
 
-    <div class="grid grid-cols-1 xl:grid-cols-5 gap-4 mb-4">
+    <div class="grid grid-cols-1 2xl:grid-cols-5 gap-4 mb-4">
         <?php if ($tem('evolucao')): ?>
-        <div data-widget="evolucao" class="<?= $card ?> <?= $tem('desempenho') ? 'xl:col-span-3' : 'xl:col-span-5' ?> min-h-[320px]"><?php include __DIR__ . '/_skeleton_bloco.php'; ?></div>
+        <div data-widget="evolucao" class="<?= $card ?> <?= $tem('desempenho') ? '2xl:col-span-3' : '2xl:col-span-5' ?> min-h-[320px]"><?php include __DIR__ . '/_skeleton_bloco.php'; ?></div>
         <?php endif; ?>
         <?php if ($tem('desempenho')): ?>
-        <div id="dash-slot-disciplinas" class="<?= $card ?> xl:col-span-2 min-h-[320px]"><?php include __DIR__ . '/_skeleton_bloco.php'; ?></div>
+        <div id="dash-slot-disciplinas" class="<?= $card ?> 2xl:col-span-2 min-h-[320px]"><?php include __DIR__ . '/_skeleton_bloco.php'; ?></div>
         <?php endif; ?>
     </div>
 
     <?php if ($tem('desempenho') || $tem('frequencia_hoje')): ?>
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-4">
+    <div class="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4 mb-4">
         <?php if ($tem('desempenho')): ?>
         <div id="dash-slot-distribuicao" class="<?= $card ?> min-h-[280px]"><?php include __DIR__ . '/_skeleton_bloco.php'; ?></div>
         <div id="dash-slot-situacao" class="<?= $card ?> self-start"><?php include __DIR__ . '/_skeleton_bloco.php'; ?></div>
         <?php endif; ?>
         <?php if ($tem('frequencia_hoje')): ?>
-        <div data-widget="frequencia_hoje" class="<?= $card ?> min-h-[280px] <?= $tem('desempenho') ? '' : 'lg:col-span-3' ?>"><?php include __DIR__ . '/_skeleton_bloco.php'; ?></div>
+        <div data-widget="frequencia_hoje" class="<?= $card ?> min-h-[280px] <?= $tem('desempenho') ? 'md:col-span-2 2xl:col-span-1' : 'md:col-span-2 2xl:col-span-3' ?>"><?php include __DIR__ . '/_skeleton_bloco.php'; ?></div>
         <?php endif; ?>
     </div>
     <?php endif; ?>
@@ -161,9 +167,9 @@ foreach ($anos as $anoRow) {
     $empilharLado = $atencaoLarga && $tem('calendario') && $tem('ocorrencias');
     ?>
     <?php if ($blocoInferior > 0): ?>
-    <div class="grid grid-cols-1 xl:grid-cols-3 gap-4 mb-4">
+    <div class="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4 mb-4">
         <?php if ($tem('atencao_pedagogica')): ?>
-        <div data-widget="atencao_pedagogica" class="<?= $card ?> min-h-[280px] <?= $blocoInferior === 1 ? 'xl:col-span-3' : 'xl:col-span-2' ?>"><?php include __DIR__ . '/_skeleton_bloco.php'; ?></div>
+        <div data-widget="atencao_pedagogica" class="<?= $card ?> min-h-[280px] <?= $blocoInferior === 1 ? 'md:col-span-2 2xl:col-span-3' : 'md:col-span-2 2xl:col-span-2' ?>"><?php include __DIR__ . '/_skeleton_bloco.php'; ?></div>
         <?php endif; ?>
         <?php if ($empilharLado): ?>
         <div class="flex min-w-0 flex-col gap-4">
@@ -194,7 +200,7 @@ foreach ($anos as $anoRow) {
     <?php endif; ?>
 
     <?php if ($tem('avaliacoes') || $tem('conselho') || $tem('matriculas')): ?>
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-4">
+    <div class="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4 mb-4">
         <?php if ($tem('avaliacoes')): ?>
         <div data-widget="avaliacoes" class="<?= $card ?> min-h-[180px]"><?php include __DIR__ . '/_skeleton_bloco.php'; ?></div>
         <?php endif; ?>
@@ -210,7 +216,7 @@ foreach ($anos as $anoRow) {
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
-<script src="<?= URL ?>/public/static/js/dashboard-gestao.js?v=11"></script>
+<script src="<?= URL ?>/public/static/js/dashboard-gestao.js?v=12"></script>
 <script>
 (() => {
     const countEl = document.getElementById('alunos-online-count');

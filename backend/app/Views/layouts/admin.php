@@ -154,7 +154,7 @@
             <!-- Header com menu hamburger, título, notificações e avatar (padrão Professor) -->
             <?php $cabecalhoDashboard = ($current_page ?? '') === 'dashboard'; ?>
             <header class="<?= $cabecalhoDashboard ? 'border-b border-slate-200 bg-white px-4 py-2.5 md:px-6' : 'bg-white shadow-sm border-b border-gray-200 px-4 md:px-6 py-3 md:py-4' ?> sticky top-0 z-30 shrink-0">
-                <div class="flex justify-between items-center gap-3">
+                <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
                     <!-- Botão menu mobile -->
                     <button id="mobileMenuToggle" type="button" class="md:hidden p-2 text-gray-600 hover:bg-gray-100 rounded-lg transition-colors" aria-label="Abrir menu">
                         <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -174,7 +174,7 @@
                     </div>
                     <?php endif; ?>
                     <div id="admin-header-slot" class="hidden min-w-0"></div>
-                    <div class="flex items-center space-x-2 md:space-x-4 flex-shrink-0">
+                    <div class="ml-auto flex min-w-0 items-center gap-2 md:gap-3">
                         <?php include __DIR__ . '/components/unidade_contexto.php'; ?>
                         <!-- Notificações -->
                         <?php 
@@ -207,7 +207,7 @@
                                     <?= strtoupper(substr($user['nome'] ?? 'A', 0, 1)) ?>
                                 <?php endif; ?>
                             </div>
-                            <div class="hidden min-w-0 leading-tight md:block">
+                            <div class="hidden min-w-0 max-w-[7.5rem] leading-tight md:block xl:max-w-[10rem] 2xl:max-w-none">
                                 <p class="truncate text-sm font-semibold text-slate-900"><?= htmlspecialchars($user['nome'] ?? 'Admin') ?></p>
                                 <?php if (!empty($user['perfil_admin'])): ?>
                                 <p class="truncate text-xs text-slate-500"><?= htmlspecialchars(ucfirst((string) $user['perfil_admin'])) ?></p>
@@ -218,7 +218,7 @@
                 </div>
             </header>
             
-            <div class="p-6 mobile-content plataforma-conteudo">
+            <div class="<?= $cabecalhoDashboard ? 'p-4 md:p-5 2xl:p-6' : 'p-6' ?> mobile-content plataforma-conteudo">
                 <?php
                 if (!\App\Helpers\TrilhaAdmin::jaRenderizada()) {
                     $trilhaUri = (string) ($_SERVER['REQUEST_URI'] ?? '');
