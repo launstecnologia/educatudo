@@ -7,7 +7,7 @@
  *
  * Os coletores do mapa só funcionam dentro do container do PHP (nomes nginx_educatudo, redis…).
  * Rodando no host (como faz o executar_agendados.php), o script se reexecuta no container
- * via "docker exec". Se o container não responder, o próprio host avisa no Telegram.
+ * via "docker exec". Se o container não responder em 2 rodadas seguidas (fora de deploy), o host avisa no Telegram.
  *
  * Uso manual:
  *   php cron/vigia_infraestrutura.php            uma rodada normal
@@ -23,6 +23,7 @@ use App\Painel\Master\Services\Infraestrutura\MapaInfraestruturaService;
 use App\Painel\Master\Services\Infraestrutura\SuporteInfraestrutura;
 use App\Painel\Master\Services\Infraestrutura\TelegramInfraestrutura;
 use App\Painel\Master\Services\Infraestrutura\VigiaConsultasLentas;
+use App\Painel\Master\Services\Infraestrutura\VigiaContainer;
 use App\Painel\Master\Services\Infraestrutura\VigiaInfraestrutura;
 use App\Painel\Master\Services\Infraestrutura\VigiaLogs;
 
@@ -51,18 +52,28 @@ if (!is_file('/.dockerenv') && $container !== 'off') {
         $cmd .= ' ' . escapeshellarg($a);
     }
     passthru($cmd . ' 2>&1', $codigo);
-    if ($codigo === 0 || $args) {
+    if ($args) {
         exit($codigo);
     }
 
-    // O container não respondeu: o host avisa (no máximo uma vez a cada 30 min).
+    // Falha do exec: só avisa se repetir (um deploy recria o container e derruba uma rodada).
     $hostArquivo = $basePath . '/storage/cache/infra_vigia_host.json';
     $hostEstado = is_file($hostArquivo) ? (json_decode((string) file_get_contents($hostArquivo), true) ?: []) : [];
-    if (time() - (int) ($hostEstado['avisado_em'] ?? 0) >= 1800) {
-        $r = TelegramInfraestrutura::enviar("🔴 EducaTudo · infraestrutura\n\n🔴 Problema: container do PHP ({$container}) não respondeu ao vigia (código {$codigo}).\n   O site pode estar fora do ar. Verifique na VM: docker ps");
-        $hostEstado['avisado_em'] = time();
-        @file_put_contents($hostArquivo, json_encode($hostEstado));
-        logVigia('container sem resposta (código ' . $codigo . '); aviso ' . ($r['ok'] ? 'enviado' : 'falhou: ' . implode(' | ', $r['erros'])));
+    $iniciadoHa = null;
+    if ($codigo !== 0) {
+        $inspect = (string) @shell_exec('docker inspect -f ' . escapeshellarg('{{.State.Running}} {{.State.StartedAt}}') . ' ' . escapeshellarg($container) . ' 2>/dev/null');
+        $iniciadoHa = VigiaContainer::iniciadoHa($inspect, time());
+    }
+    $d = VigiaContainer::decidir($hostEstado, $codigo === 0, (int) $codigo, $iniciadoHa, $container, time());
+    if ($d['mensagem'] !== null) {
+        $r = TelegramInfraestrutura::enviar($d['mensagem']);
+        $d['log'] .= '; aviso ' . ($r['ok'] ? 'enviado' : 'falhou: ' . implode(' | ', $r['erros']));
+    }
+    if ($d['estado'] !== $hostEstado) {
+        @file_put_contents($hostArquivo, json_encode($d['estado']));
+    }
+    if ($d['log'] !== null) {
+        logVigia($d['log']);
     }
     exit($codigo);
 }
