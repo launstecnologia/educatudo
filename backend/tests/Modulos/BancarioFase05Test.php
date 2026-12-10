@@ -207,6 +207,23 @@ final class BancarioFase05Test extends TestCase
         );
     }
 
+    public function testRecusaDoBancoGuardaOMotivoParaAEscolaVer(): void
+    {
+        $api = new TransporteCobrancaFase05();
+        $api->resposta = ['status' => 400, 'corpo' => json_encode(['erros' => [
+            ['codigo' => '4874915', 'versao' => '1', 'mensagem' => 'Convenio nao encontrado', 'ocorrencia' => 'x'],
+            ['codigo' => '4678420', 'mensagem' => 'CPF do pagador invalido'],
+        ]]), 'timeout' => null];
+        $provedor = $this->provedor($api)->comPagador(new PagadorBoleto(1, '12345678909', 'Aluno Exemplo'));
+        $resultado = (new EmissaoBoletoSandbox())->emitir(new NucleoMemoria(), $provedor, $this->contexto(), $this->pedido('boleto'));
+
+        $this->assertNotSame('emitido', $resultado->situacao);
+        $this->assertSame('HTTP 400: 4874915 Convenio nao encontrado; 4678420 CPF do pagador invalido', $provedor->ultimoErro());
+        $this->assertSame('HTTP 401: invalid_client', ProvedorCobrancaBancoDoBrasil::motivoDoBanco(401, '{"error":"invalid_client"}'));
+        $this->assertSame('HTTP 404', ProvedorCobrancaBancoDoBrasil::motivoDoBanco(404, '<html>'));
+        $this->assertStringNotContainsString('abc', ProvedorCobrancaBancoDoBrasil::motivoDoBanco(400, '{"errors":[{"code":"1","message":"token=abc"}]}'));
+    }
+
     private function provedor(TransporteCobrancaFase05 $api): ProvedorCobrancaBancoDoBrasil
     {
         $oauth = new ClienteOAuthBancoDoBrasil(new TransporteTokenFase05(), new CacheTokenMemoria());

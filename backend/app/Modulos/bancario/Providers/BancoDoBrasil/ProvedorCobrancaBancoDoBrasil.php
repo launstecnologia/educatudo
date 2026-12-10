@@ -2,6 +2,7 @@
 
 namespace App\Modulos\Bancario\Providers\BancoDoBrasil;
 
+use App\Modulos\Bancario\Seguranca\SanitizadorBancario;
 use App\Modulos\Bancario\Contracts\AutenticacaoBancariaInterface;
 use App\Modulos\Bancario\Contracts\ProvedorBancarioInterface;
 use App\Modulos\Bancario\Contracts\ProvedorBolePixInterface;
@@ -79,6 +80,14 @@ final class ProvedorCobrancaBancoDoBrasil implements ProvedorBancarioInterface, 
     }
 
     private ?PagadorBoleto $pagador = null;
+
+    /** Motivo devolvido pelo banco na última chamada recusada (sem segredo, curto). */
+    private ?string $ultimoErro = null;
+
+    public function ultimoErro(): ?string
+    {
+        return $this->ultimoErro;
+    }
 
     public function temPagador(): bool
     {
@@ -216,7 +225,7 @@ final class ProvedorCobrancaBancoDoBrasil implements ProvedorBancarioInterface, 
             if (in_array($status, [200, 500, 503], true)) {
                 return new ResultadoProvedor(false, 'registro_incerto', false, null, $montado['corpo']['numeroTituloCliente']);
             }
-            return $this->falhaHttp($status);
+            return $this->falhaHttp($status, (string) ($resposta['corpo'] ?? ''));
         }
         $corpo = json_decode($resposta['corpo'], true);
         if (!is_array($corpo)) {
@@ -282,8 +291,9 @@ final class ProvedorCobrancaBancoDoBrasil implements ProvedorBancarioInterface, 
         return $numero;
     }
 
-    private function falhaHttp(int $status): ResultadoProvedor
+    private function falhaHttp(int $status, string $corpo = ''): ResultadoProvedor
     {
+        $this->ultimoErro = self::motivoDoBanco($status, $corpo);
         if ($status === 401 || $status === 403) {
             return new ResultadoProvedor(false, 'credencial', false);
         }
@@ -291,6 +301,36 @@ final class ProvedorCobrancaBancoDoBrasil implements ProvedorBancarioInterface, 
             return new ResultadoProvedor(false, 'rate_limit', false);
         }
         return new ResultadoProvedor(false, 'recusado', false);
+    }
+
+    /**
+     * Junta as mensagens que o BB devolve ({"erros":[{"codigo","mensagem"}]} ou
+     * {"errors":[{"code","message"}]}) para a escola ver o motivo da recusa.
+     */
+    public static function motivoDoBanco(int $status, string $corpo): string
+    {
+        $json = json_decode($corpo, true);
+        $partes = [];
+        foreach (['erros', 'errors'] as $chave) {
+            foreach ((is_array($json) && is_array($json[$chave] ?? null)) ? $json[$chave] : [] as $erro) {
+                if (!is_array($erro)) {
+                    continue;
+                }
+                $mensagem = trim((string) ($erro['mensagem'] ?? $erro['message'] ?? $erro['textoMensagem'] ?? ''));
+                $codigo = trim((string) ($erro['codigo'] ?? $erro['code'] ?? ''));
+                if ($mensagem !== '') {
+                    $partes[] = ($codigo !== '' ? $codigo . ' ' : '') . $mensagem;
+                }
+            }
+        }
+        if ($partes === [] && is_array($json)) {
+            $mensagem = trim((string) ($json['message'] ?? $json['error_description'] ?? $json['error'] ?? ''));
+            if ($mensagem !== '') {
+                $partes[] = $mensagem;
+            }
+        }
+        $texto = 'HTTP ' . $status . ($partes === [] ? '' : ': ' . implode('; ', $partes));
+        return SanitizadorBancario::limparTexto($texto);
     }
 
     private function tipoDaExcecao(BancarioException $e): string

@@ -103,9 +103,11 @@ final class TesteSandboxService
             'admin',
             'emitir_sandbox',
             $resultado->situacao,
-            'Registro de sandbox. Nenhuma mensalidade foi quitada.'
+            $provedor->ultimoErro() !== null
+                ? 'Banco recusou: ' . $provedor->ultimoErro()
+                : 'Registro de sandbox. Nenhuma mensalidade foi quitada.'
         );
-        return ['situacao' => $resultado->situacao, 'titulo' => $titulo];
+        return ['situacao' => $resultado->situacao, 'titulo' => $titulo, 'motivo' => $provedor->ultimoErro()];
     }
 
     /** @return array<string,mixed> */
