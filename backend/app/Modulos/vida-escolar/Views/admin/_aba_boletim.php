@@ -172,6 +172,10 @@ $somenteLeitura = !empty($boletim_somente_leitura);
 $notasSomenteLeitura = $somenteLeitura || !empty($boletim_notas_somente_leitura);
 $editavelFicha = !$notasSomenteLeitura && $ficha && ($ficha['status'] ?? '') !== 'homologada';
 $fichaHomologada = (bool) $ficha && ($ficha['status'] ?? '') === 'homologada';
+// O selo vem do fechamento do aluno (resultado do ano homologado), não da ficha travada.
+$seloResultadoAno = $ficha && is_array($quadro ?? null)
+    ? \App\Modulos\VidaEscolar\Services\VidaEscolarService::seloResultadoDoAno($quadro, $somenteLeitura)
+    : null;
 $podeAlterarBoletim = !$notasSomenteLeitura && !empty($admin_permissions['vida_escolar']['alterar']);
 $podeObsBoletim = !$somenteLeitura;
 $rotuloStatusFicha = [
@@ -371,10 +375,8 @@ $rotuloAbaFicha = static function (array $f): array {
             ?></p>
             <?php if ($notasSomenteLeitura && !$somenteLeitura): ?>
             <p class="mt-2 text-sm text-slate-600">Notas somente leitura. Para registrar comentário use a observação abaixo.</p>
-            <?php elseif ($fichaHomologada && !$somenteLeitura): ?>
-            <p class="mt-2 text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">Boletim homologado — notas travadas. Para corrigir, reabra o período abaixo (motivo obrigatório; fica na auditoria).</p>
-            <?php elseif ($fichaHomologada): ?>
-            <p class="mt-2 text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">Boletim homologado.</p>
+            <?php elseif ($seloResultadoAno !== null): ?>
+            <p class="mt-2 text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2"><?= $esc($seloResultadoAno) ?></p>
             <?php endif; ?>
         </div>
         <?php if (!$somenteLeitura): ?>

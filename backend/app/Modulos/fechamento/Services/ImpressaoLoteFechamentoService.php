@@ -695,7 +695,7 @@ class ImpressaoLoteFechamentoService
             $avisos[] = $turmaNome . ' — ' . $alunoNome . ': não foi possível montar o histórico.';
             return null;
         }
-        $dados['resultado_labels'] = HistoricoEscolarService::RESULTADO_LABELS;
+        $dados['resultado_labels'] = HistoricoEscolarService::rotulosResultadoOficiais();
         try {
             return $this->pdfHistorico->htmlHistorico($dados, $configApp);
         } catch (\Throwable $e) {

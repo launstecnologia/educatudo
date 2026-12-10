@@ -618,6 +618,50 @@ class VidaEscolarService
         return null;
     }
 
+    /**
+     * O resultado do ano deste aluno nesta turma está homologado no fechamento?
+     * É o que decide o selo de homologado para a escola e para a família. A ficha
+     * travada na vida escolar ou o boletim gerado não decidem.
+     *
+     * @param array<string,mixed> $ficha
+     */
+    public function resultadoDoAnoHomologado(array $ficha): bool
+    {
+        return $this->alunoTemResultadoHomologado(
+            (int) ($ficha['aluno_id'] ?? 0),
+            (int) ($ficha['turma_id'] ?? 0),
+            (int) ($ficha['ano_letivo'] ?? 0)
+        );
+    }
+
+    /**
+     * Texto do selo do boletim do ano. Família (somente leitura): "Boletim homologado."
+     * ou "Resultado parcial: ainda não homologado.". Escola: o selo só quando o fechamento
+     * homologou; a ficha travada com o fechamento aberto diz isso, sem chamar de homologado.
+     *
+     * @param array<string,mixed> $quadro
+     */
+    public static function seloResultadoDoAno(array $quadro, bool $somenteLeitura): ?string
+    {
+        $homologado = !empty($quadro['resultado_homologado']);
+        $ficha = is_array($quadro['ficha'] ?? null) ? $quadro['ficha'] : [];
+        $travada = ($ficha['status'] ?? '') === 'homologada';
+        if ($somenteLeitura) {
+            return $homologado ? 'Boletim homologado.' : 'Resultado parcial: ainda não homologado.';
+        }
+        if ($homologado && $travada) {
+            return 'Boletim homologado — notas travadas. Para corrigir, reabra o período abaixo (motivo obrigatório; fica na auditoria).';
+        }
+        if ($homologado) {
+            return 'Boletim homologado.';
+        }
+        if ($travada) {
+            return 'Notas travadas na vida escolar, mas o resultado do ano ainda não foi homologado no fechamento. Para corrigir, reabra o período abaixo (motivo obrigatório; fica na auditoria).';
+        }
+
+        return null;
+    }
+
     private function alunoTemResultadoHomologado(int $alunoId, int $turmaId, int $anoLetivo): bool
     {
         try {
@@ -749,6 +793,7 @@ class VidaEscolarService
 
         return [
             'ficha' => $ficha,
+            'resultado_homologado' => $this->resultadoDoAnoHomologado($ficha),
             'grid' => $grid,
             'periodos' => self::PERIODOS,
             'auditoria' => $this->model->listarAuditoria($fichaId, 40),

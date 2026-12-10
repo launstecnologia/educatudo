@@ -20,7 +20,7 @@ class CalculoResultadoServiceTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->oraculo = dirname(__DIR__, 2) . '/especificacoes/oraculo';
+        $this->oraculo = \Tests\Oraculo::dir() ?? dirname(__DIR__, 2) . '/especificacoes/oraculo';
     }
 
     public function testMelissa2020BateOOraculo(): void

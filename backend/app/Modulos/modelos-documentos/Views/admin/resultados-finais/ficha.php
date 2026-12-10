@@ -33,7 +33,10 @@ $rotuloSituacao = (string) ($avaliado['rotulo'] ?? $payload['rotulo'] ?? '—');
 if (!$homologado && preg_match('/reprov/i', $rotuloSituacao)) {
     $rotuloSituacao = 'Cursando';
 }
-$rotuloSituacao = \App\Modulos\Fechamento\Services\CalculoResultadoService::textoOficial($rotuloSituacao);
+$rotuloSituacao = \App\Modulos\Fechamento\Services\CalculoResultadoService::rotuloOficialDoCodigo(
+    (string) ($avaliado['situacao'] ?? $payload['situacao'] ?? ''),
+    $rotuloSituacao
+);
 $esc = static fn ($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
 $fmtNota = static function ($v): string {
     return is_numeric($v) ? number_format((float) $v, 1, ',', '.') : '—';
@@ -165,7 +168,7 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                     <td class="px-3 py-2 font-medium"><?= $fmtNota($c['media'] ?? $c['media_final'] ?? null) ?></td>
                     <td class="px-3 py-2"><?= $esc($c['faltas'] ?? '—') ?></td>
                     <td class="px-3 py-2"><?= $esc($freqComp) ?></td>
-                    <td class="px-3 py-2"><?= $esc(\App\Modulos\Fechamento\Services\CalculoResultadoService::textoOficial((!$homologado && preg_match('/reprov/i', (string) ($c['rotulo'] ?? ''))) ? 'Cursando' : (string) ($c['rotulo'] ?? '—'))) ?></td>
+                    <td class="px-3 py-2"><?= $esc((!$homologado && preg_match('/reprov/i', (string) ($c['rotulo'] ?? ''))) ? 'Cursando' : \App\Modulos\Fechamento\Services\CalculoResultadoService::rotuloOficialDoCodigo((string) ($c['situacao'] ?? ''), (string) ($c['rotulo'] ?? '—'))) ?></td>
                 </tr>
                 <?php endforeach; endif; ?>
             </tbody>

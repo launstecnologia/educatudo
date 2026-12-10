@@ -33,6 +33,34 @@ class HistoricoEscolarService
         'Cursando' => 'Cursando',
     ];
 
+    /**
+     * Nome do resultado do ano no histórico impresso (tela, PDF, lote). O registro
+     * guarda "Aprovado_Conselho" como fato interno; o documento oficial mostra o
+     * nome oficial (D6), que sai de CalculoResultadoService.
+     */
+    public static function rotuloResultadoOficial(string $resultado): string
+    {
+        $interno = self::RESULTADO_LABELS[$resultado] ?? $resultado;
+
+        return \App\Modulos\Fechamento\Services\CalculoResultadoService::rotuloOficialDoCodigo($resultado, $interno);
+    }
+
+    /**
+     * RESULTADO_LABELS com o nome oficial, para as telas que imprimem o histórico.
+     * O formulário de edição continua com RESULTADO_LABELS (registro interno).
+     *
+     * @return array<string,string>
+     */
+    public static function rotulosResultadoOficiais(): array
+    {
+        $out = [];
+        foreach (array_keys(self::RESULTADO_LABELS) as $codigo) {
+            $out[$codigo] = self::rotuloResultadoOficial($codigo);
+        }
+
+        return $out;
+    }
+
     public function __construct(?Database $db = null)
     {
         $this->db = $db ?? Database::getInstance();

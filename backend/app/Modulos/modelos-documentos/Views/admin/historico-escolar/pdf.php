@@ -13,7 +13,6 @@ $itens = is_array($dados['itens'] ?? null) ? $dados['itens'] : [];
 $resultados = is_array($dados['resultados'] ?? null) ? $dados['resultados'] : [];
 $obsGerais = trim((string) ($dados['observacoes_gerais'] ?? $documento['observacoes_gerais'] ?? ''));
 $assinaturas = is_array($assinaturas ?? null) ? $assinaturas : [];
-$labels = is_array($resultado_labels ?? null) ? $resultado_labels : [];
 $logoData = (string) ($logo_data ?? '');
 $validationUrl = (string) ($validation_url ?? '');
 $esc = static fn ($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
@@ -382,7 +381,7 @@ if ($cidadeDataTxt === '') {
                     <?php
                     $k = $bloco['ano'] . '|' . $bloco['serie'];
                     $res = $resultMap[$k] ?? null;
-                    $resLabel = $res ? ($labels[$res['resultado']] ?? $res['resultado']) : '';
+                    $resLabel = $res ? \App\Modulos\ModelosDocumentos\Services\HistoricoEscolarService::rotuloResultadoOficial((string) $res['resultado']) : '';
                     $chTotal = 0;
                     foreach ($bloco['itens'] as $itCh) {
                         if (isset($itCh['carga_horaria']) && $itCh['carga_horaria'] !== null && $itCh['carga_horaria'] !== '') {
@@ -465,7 +464,7 @@ if ($cidadeDataTxt === '') {
                         <?php foreach ($estudos as $e): ?>
                             <?php
                             $rl = $e['resultado']
-                                ? ($labels[$e['resultado']['resultado']] ?? $e['resultado']['resultado'])
+                                ? \App\Modulos\ModelosDocumentos\Services\HistoricoEscolarService::rotuloResultadoOficial((string) $e['resultado']['resultado'])
                                 : '—';
                             ?>
                             <tr>

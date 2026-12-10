@@ -15,7 +15,7 @@ class BoletimNotaDoFechamentoTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->oraculo = dirname(__DIR__, 2) . '/especificacoes/oraculo';
+        $this->oraculo = \Tests\Oraculo::dir() ?? dirname(__DIR__, 2) . '/especificacoes/oraculo';
     }
 
     public function testGeografia2020UsaANotaDoFechamentoENaoAFormulaGravada(): void
@@ -116,6 +116,45 @@ class BoletimNotaDoFechamentoTest extends TestCase
     /**
      * @return list<array<string,mixed>>
      */
+    /**
+     * Item 0, ajuste 2: no ano aberto, a linha da área (mãe do grupo, ex.: Língua Portuguesa)
+     * não ganha média anual nem nota final por uma conta própria. Até a regra da área (C3),
+     * fica sem número; as filhas saem do serviço único.
+     */
+    public function testLinhaDaAreaNoAnoAbertoFicaSemNotaDaContaAntiga(): void
+    {
+        $colunas = $this->colunasTrimestrais();
+        $codigos = NotaFinalSaida::codigosAnuais($colunas);
+        $filha = [
+            'media_bim' => 4.0, 'rec1' => 5.0, 'media_final' => 4.0, 'rec2' => 5.5,
+            'media_3' => 6.0, 'media_4' => 4.67, 'pf' => 8.0, 'media_5' => 6.34,
+        ];
+        $linhas = NotaFinalSaida::paraAnoAberto($this->regra(), [
+            ['materia_id' => 0, 'materia_nome' => 'Língua Portuguesa', 'eh_grupo_pai' => true, 'grupo_key' => 'lp',
+                'notas' => ['media_bim' => 5.0, 'media_final' => 5.0, 'media_3' => 5.43, 'media_4' => 5.14, 'media_5' => 5.82]],
+            ['materia_id' => 149, 'materia_nome' => 'Gramática', 'eh_grupo_filho' => true, 'grupo_key' => 'lp', 'notas' => $filha],
+        ], $colunas);
+
+        $this->assertArrayHasKey($codigos['ma'], $linhas[0]['notas']);
+        $this->assertNull($linhas[0]['notas'][$codigos['ma']], 'MA da área sem a conta antiga');
+        $this->assertNull($linhas[0]['notas'][$codigos['nf']], 'NF da área sem a conta antiga');
+        $this->assertEqualsWithDelta(5.43, (float) $linhas[0]['notas']['media_3'], 0.001, 'médias do período ficam');
+        $this->assertEqualsWithDelta(5.5, (float) $linhas[1]['notas'][$codigos['ma']], 0.001);
+        $this->assertEqualsWithDelta(6.8, (float) $linhas[1]['notas'][$codigos['nf']], 0.001);
+    }
+
+    /** Outro cenário: ano homologado com a área no snapshot mantém o número homologado. */
+    public function testLinhaDaAreaHomologadaMantemOSnapshot(): void
+    {
+        $codigos = NotaFinalSaida::codigosAnuais($this->colunasTrimestrais());
+        $linhas = NotaFinalSaida::aplicarAnuais([
+            ['materia_id' => 0, 'materia_nome' => 'Língua Portuguesa', 'eh_grupo_pai' => true,
+                'notas' => ['media_4' => 5.14, 'media_5' => 5.82]],
+        ], $codigos, [['materia_id' => 0, 'materia_nome' => 'Língua Portuguesa', 'media' => 6.4, 'media_final' => 6.4]]);
+        $this->assertEqualsWithDelta(6.4, (float) $linhas[0]['notas'][$codigos['ma']], 0.001);
+        $this->assertEqualsWithDelta(6.4, (float) $linhas[0]['notas'][$codigos['nf']], 0.001);
+    }
+
     private function colunasTrimestrais(): array
     {
         return [

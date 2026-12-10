@@ -4,6 +4,7 @@ namespace App\Modulos\VidaEscolar\Services;
 
 
 use App\Modulos\ModelosDocumentos\Services\GeradorPdfFolhaService;
+use App\Modulos\ModelosDocumentos\Services\HistoricoEscolarService;
 use App\Modulos\ModelosDocumentos\Services\ModeloDocumentoService;
 use App\Modulos\ModelosDocumentos\Services\QuadroBoletimSantaMariaService;
 use App\Core\Database;
@@ -1125,7 +1126,6 @@ class VidaEscolarPdfService
     {
         $itens = is_array($dados['itens'] ?? null) ? $dados['itens'] : [];
         $resultados = is_array($dados['resultados'] ?? null) ? $dados['resultados'] : [];
-        $labels = is_array($dados['resultado_labels'] ?? null) ? $dados['resultado_labels'] : [];
         $unidade = is_array($dados['unidade'] ?? null) ? $dados['unidade'] : [];
         $escolaAtual = trim((string) ($unidade['razao_social'] ?? $unidade['nome'] ?? ''));
         $colunas = [];
@@ -1196,7 +1196,9 @@ class VidaEscolarPdfService
             $html .= '<tr class="resultado"><td class="comp">Resultado</td>';
             foreach ($colunas as $chaveCol => $col) {
                 $res = $resultMap[$chaveCol] ?? [];
-                $resLabel = (string) ($labels[$res['resultado'] ?? ''] ?? ($res['resultado'] ?? '—'));
+                $codigoRes = trim((string) ($res['resultado'] ?? ''));
+                // Documento oficial: o nome sai de uma função só, sem depender de quem chama (D6).
+                $resLabel = $codigoRes !== '' ? HistoricoEscolarService::rotuloResultadoOficial($codigoRes) : '—';
                 $html .= '<td class="num">' . $this->esc($resLabel) . '</td>';
             }
             if ($temCarga) {

@@ -1,0 +1,12 @@
+{
+  "nome": "Cenário (b) do Item 1 · bimestral, RF (Média + RF) ÷ 2 sem baixar",
+  "periodos": 4,
+  "media_minima": 6.0,
+  "casas": 1,
+  "arredondamento": "half_up",
+  "frequencia_minima": 75,
+  "rec_periodo": {"efeito": "maior", "abaixo_de": 6.0},
+  "rec_final": {"efeito": "media_sem_baixar", "abaixo_de": 6.0},
+  "nota_maxima": 10,
+  "aprovacao_por": "parte"
+}
