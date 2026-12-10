@@ -17,7 +17,7 @@ final class TransporteCurlBancoDoBrasil implements TransporteHttpBancario
     public function postFormulario(string $url, array $campos, array $cabecalhos): array
     {
         if (!ClienteOAuthBancoDoBrasil::urlPermitidaNestaFase($url)) {
-            throw new BancarioException('host_recusado', 'Host fora da lista de token de sandbox do contrato.');
+            throw new BancarioException('host_recusado', 'Host fora da lista de token de teste do contrato.');
         }
         if (!function_exists('curl_init')) {
             throw new BancarioException('comunicacao_indisponivel', 'cURL não está disponível. Nenhuma cobrança foi emitida.');

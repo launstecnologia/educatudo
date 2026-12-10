@@ -34,7 +34,7 @@ final class ClienteOAuthBancoDoBrasil
         if (!is_array($partes) || ($partes['scheme'] ?? '') !== 'https' || isset($partes['user']) || isset($partes['query']) || isset($partes['port'])) {
             return false;
         }
-        if (($partes['host'] ?? '') !== 'oauth.sandbox.bb.com.br' || ($partes['path'] ?? '') !== '/oauth/token') {
+        if ($url !== ContratosBancoDoBrasil::TOKEN_TESTE) {
             return false;
         }
         return in_array($url, ContratosBancoDoBrasil::urlsDeToken(), true);
@@ -68,7 +68,7 @@ final class ClienteOAuthBancoDoBrasil
         $descritor = new DescritorBancoDoBrasil();
         $url = $descritor->urlDoToken($ambiente);
         if (!self::urlPermitidaNestaFase($url)) {
-            throw new BancarioException('host_recusado', 'A URL de token não é a de sandbox do contrato.');
+            throw new BancarioException('host_recusado', 'A URL de token não é a do ambiente de teste do contrato.');
         }
         $escopos = $descritor->escopos($ambiente);
         sort($escopos);

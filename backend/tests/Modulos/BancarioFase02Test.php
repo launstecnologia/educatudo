@@ -56,7 +56,7 @@ final class BancarioFase02Test extends TestCase
     public function testDescritorBbNaoAbreHttpELeEscoposDoContrato(): void
     {
         $bb = new DescritorBancoDoBrasil();
-        $this->assertSame('https://oauth.sandbox.bb.com.br/oauth/token', $bb->urlDoToken(AmbienteBancario::Sandbox));
+        $this->assertSame('https://oauth.hm.bb.com.br/oauth/token', $bb->urlDoToken(AmbienteBancario::Sandbox));
         $this->assertSame('https://oauth.hm.bb.com.br/oauth/token', $bb->urlDoToken(AmbienteBancario::Homologacao));
         $this->assertSame('https://oauth.bb.com.br/oauth/token', $bb->urlDoToken(AmbienteBancario::Producao));
         $this->assertContains('cobrancas.boletos-requisicao', $bb->escopos(AmbienteBancario::Sandbox));

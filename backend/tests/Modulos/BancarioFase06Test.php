@@ -73,7 +73,7 @@ final class BancarioFase06Test extends TestCase
         $this->assertSame(0, $espiao->chamadas);
         $this->assertSame('pago', $nucleo->titulo(1)['status']);
         $this->assertSame(1, $api->chamadas);
-        $this->assertStringStartsWith('https://api.sandbox.bb.com.br/cobrancas/v2/boletos/' . self::NOSSO, $api->urls[0]);
+        $this->assertStringStartsWith('https://api.hm.bb.com.br/cobrancas/v2/boletos/' . self::NOSSO, $api->urls[0]);
         $this->assertStringContainsString('numeroConvenio=1234567', $api->urls[0]);
         $this->assertStringNotContainsString('gerar-pix', $api->urls[0]);
         $this->assertStringNotContainsString('CINE VENTURA', json_encode($nucleo->webhooks));

@@ -88,11 +88,10 @@ final class BancarioFase05Test extends TestCase
         $this->assertTrue($deNovo->reutilizado);
         $this->assertSame(1, $api->chamadas);
         $this->assertSame('POST', $api->pedidos[0]['metodo']);
-        $this->assertStringStartsWith('https://api.sandbox.bb.com.br/cobrancas/v2/boletos?', $api->pedidos[0]['url']);
+        $this->assertStringStartsWith('https://api.hm.bb.com.br/cobrancas/v2/boletos?', $api->pedidos[0]['url']);
         $this->assertStringContainsString('gw-dev-app-key=', $api->pedidos[0]['url']);
         $this->assertTrue($api->pedidos[0]['bearer']);
         $this->assertStringNotContainsString('gerar-pix', $api->pedidos[0]['url']);
-        $this->assertStringNotContainsString('api.hm.bb.com.br', $api->pedidos[0]['url']);
         $this->assertStringNotContainsString('api.bb.com.br/cobrancas', $api->pedidos[0]['url']);
 
         $json = json_decode((string) $api->pedidos[0]['corpo'], true);
@@ -129,10 +128,9 @@ final class BancarioFase05Test extends TestCase
             $this->assertSame('oauth_apenas_sandbox', $e->codigo);
         }
         $this->assertSame(0, $api->chamadas);
-        $this->assertFalse(TransporteCurlCobrancaBancoDoBrasil::urlPermitida('https://api.hm.bb.com.br/cobrancas/v2/boletos', 'POST'));
         $this->assertFalse(TransporteCurlCobrancaBancoDoBrasil::urlPermitida('https://api.bb.com.br/cobrancas/v2/boletos', 'POST'));
-        $this->assertFalse(TransporteCurlCobrancaBancoDoBrasil::urlPermitida('https://api.sandbox.bb.com.br/cobrancas/v2/boletos/00012345671000000015/gerar-pix', 'POST'));
-        $this->assertTrue(TransporteCurlCobrancaBancoDoBrasil::urlPermitida('https://api.sandbox.bb.com.br/cobrancas/v2/boletos', 'POST'));
+        $this->assertFalse(TransporteCurlCobrancaBancoDoBrasil::urlPermitida('https://api.hm.bb.com.br/cobrancas/v2/boletos/00012345671000000015/gerar-pix', 'POST'));
+        $this->assertTrue(TransporteCurlCobrancaBancoDoBrasil::urlPermitida('https://api.hm.bb.com.br/cobrancas/v2/boletos', 'POST'));
     }
 
     public function testTimeoutDepoisNaoReemite(): void

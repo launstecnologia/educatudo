@@ -64,7 +64,7 @@ final class DescritorBancoDoBrasil implements ProvedorBancarioInterface, Autenti
     {
         $urls = ContratosBancoDoBrasil::urlsDeToken();
         foreach ($urls as $url) {
-            if ($ambiente === AmbienteBancario::Sandbox && str_contains($url, 'oauth.sandbox.bb.com.br')) {
+            if ($ambiente === AmbienteBancario::Sandbox && $url === ContratosBancoDoBrasil::TOKEN_TESTE) {
                 return $url;
             }
             if ($ambiente === AmbienteBancario::Homologacao && str_contains($url, 'oauth.hm.bb.com.br')) {

@@ -2,6 +2,7 @@
 
 namespace App\Modulos\Bancario\Providers\BancoDoBrasil;
 
+use App\Modulos\Bancario\Catalogo\ContratosBancoDoBrasil;
 use App\Modulos\Bancario\Contracts\TransporteApiBancario;
 use App\Modulos\Bancario\Exceptions\BancarioException;
 
@@ -10,7 +11,7 @@ use App\Modulos\Bancario\Exceptions\BancarioException;
  */
 final class TransporteCurlCobrancaBancoDoBrasil implements TransporteApiBancario
 {
-    private const HOST = 'https://api.sandbox.bb.com.br/cobrancas/v2';
+    private const HOST = ContratosBancoDoBrasil::HOST_TESTE_COBRANCAS;
 
     public function __construct(private readonly int $timeoutSegundos = 20)
     {
@@ -19,7 +20,7 @@ final class TransporteCurlCobrancaBancoDoBrasil implements TransporteApiBancario
     public function enviar(string $metodo, string $url, ?string $corpo, array $cabecalhos): array
     {
         if (!self::urlPermitida($url, $metodo) || !in_array($metodo, ['GET', 'POST'], true)) {
-            throw new BancarioException('host_recusado', 'Host fora do sandbox de cobrança do contrato.');
+            throw new BancarioException('host_recusado', 'Host fora do ambiente de teste de cobrança do contrato.');
         }
         if (!function_exists('curl_init')) {
             throw new BancarioException('comunicacao_indisponivel', 'cURL não está disponível. Nenhuma cobrança foi emitida.');
@@ -64,7 +65,7 @@ final class TransporteCurlCobrancaBancoDoBrasil implements TransporteApiBancario
         if (!is_array($partes) || ($partes['scheme'] ?? '') !== 'https' || isset($partes['user']) || isset($partes['port'])) {
             return false;
         }
-        if (($partes['host'] ?? '') !== 'api.sandbox.bb.com.br') {
+        if (($partes['host'] ?? '') !== parse_url(self::HOST, PHP_URL_HOST)) {
             return false;
         }
         $caminho = (string) ($partes['path'] ?? '');

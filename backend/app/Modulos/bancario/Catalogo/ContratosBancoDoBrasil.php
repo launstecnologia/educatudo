@@ -10,6 +10,14 @@ use App\Modulos\Bancario\Exceptions\BancarioException;
 final class ContratosBancoDoBrasil
 {
     public const SHA_COBRANCAS = '68b5f03853ab28c876ef2053c829620f6052666f883f86c34956dfe923b1522d';
+    /**
+     * Ambiente de teste do BB. O antigo *.sandbox.bb.com.br saiu do DNS; o portal
+     * (API Cobranças v2, "Especificações e testes") indica api.hm / oauth.hm como "Teste".
+     * O ambiente "sandbox" do sistema usa estes endereços.
+     */
+    public const HOST_TESTE_COBRANCAS = 'https://api.hm.bb.com.br/cobrancas/v2';
+    public const TOKEN_TESTE = 'https://oauth.hm.bb.com.br/oauth/token';
+
     public const SHA_PIX = '9a9eb678cffb604ff4de7e8c0512fe32dd36e955d2ee00afadab8846f285cfe1';
 
     /** @var array<string,array<string,mixed>> */

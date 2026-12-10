@@ -56,11 +56,11 @@ final class BancarioFase04Test extends TestCase
         $this->assertFalse($primeiro['em_cache']);
         $this->assertTrue($segundo['em_cache']);
         $this->assertSame(1, $transporte->chamadas);
-        $this->assertSame(['https://oauth.sandbox.bb.com.br/oauth/token'], $transporte->urls);
+        $this->assertSame(['https://oauth.hm.bb.com.br/oauth/token'], $transporte->urls);
         $this->assertSame(['grant_type', 'scope'], array_keys($transporte->campos[0]));
         $this->assertSame('client_credentials', $transporte->campos[0]['grant_type']);
         $this->assertStringNotContainsString(self::SEGREDO, $transporte->campos[0]['scope']);
-        $this->assertNotContains('https://api.sandbox.bb.com.br/cobrancas/v2', $transporte->urls);
+        $this->assertNotContains('https://api.hm.bb.com.br/cobrancas/v2', $transporte->urls);
 
         $escopos = (new DescritorBancoDoBrasil())->escopos(AmbienteBancario::Sandbox);
         sort($escopos);
@@ -86,7 +86,7 @@ final class BancarioFase04Test extends TestCase
 
         $curl = new TransporteCurlBancoDoBrasil();
         try {
-            $curl->postFormulario('https://api.sandbox.bb.com.br/cobrancas/v2/boletos', ['grant_type' => 'client_credentials'], []);
+            $curl->postFormulario('https://api.hm.bb.com.br/cobrancas/v2/boletos', ['grant_type' => 'client_credentials'], []);
             $this->fail('A API de cobrança não é o host do token.');
         } catch (BancarioException $e) {
             $this->assertSame('host_recusado', $e->codigo);
