@@ -167,6 +167,51 @@ final class NotaFinalSaida
     }
 
     /**
+     * Ano aberto: a média anual e a nota final de cada linha do boletim saem da regra
+     * (daGeracao), e não da fórmula gravada. A linha da área (mãe do grupo, ex.: Língua
+     * Portuguesa) não tem conta própria até a regra da área existir (C3): fica sem
+     * número, e não com a média das médias sem a recuperação.
+     *
+     * @param array<string,mixed> $regra
+     * @param list<array<string,mixed>> $linhas
+     * @param list<array<string,mixed>> $colunasRegra
+     * @return list<array<string,mixed>>
+     */
+    public static function paraAnoAberto(array $regra, array $linhas, array $colunasRegra): array
+    {
+        $codigos = self::codigosAnuais($colunasRegra);
+        if ($codigos['ma'] === '' && $codigos['nf'] === '') {
+            return $linhas;
+        }
+        $legiveis = self::colunasLegiveis($colunasRegra);
+        $calc = [];
+        foreach ($linhas as $i => $linha) {
+            if (!is_array($linha)) {
+                continue;
+            }
+            if (!empty($linha['eh_grupo_pai'])) {
+                $notas = is_array($linha['notas'] ?? null) ? $linha['notas'] : [];
+                foreach (['ma', 'nf'] as $papel) {
+                    if ($codigos[$papel] !== '') {
+                        $notas[$codigos[$papel]] = null;
+                    }
+                }
+                $linhas[$i]['notas'] = $notas;
+                continue;
+            }
+            $fechado = self::daGeracao($regra, is_array($linha['notas'] ?? null) ? $linha['notas'] : [], $legiveis);
+            $calc[] = [
+                'materia_id' => (int) ($linha['materia_id'] ?? 0),
+                'materia_nome' => (string) ($linha['materia_nome'] ?? ''),
+                'media' => $fechado['ma'],
+                'media_final' => $fechado['nf'],
+            ];
+        }
+
+        return self::aplicarAnuais($linhas, $codigos, $calc);
+    }
+
+    /**
      * O assistente guarda o grupo dentro de config.layout. A leitura do ciclo usa o campo direto.
      *
      * @param list<array<string,mixed>> $colunas

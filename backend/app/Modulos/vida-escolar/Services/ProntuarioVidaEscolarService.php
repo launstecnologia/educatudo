@@ -2286,23 +2286,7 @@ class ProntuarioVidaEscolarService
         if ($regra === []) {
             return $linhas;
         }
-        $calc = [];
-        $legiveis = \App\Modulos\Fechamento\Services\NotaFinalSaida::colunasLegiveis($colunasRegra);
-        foreach ($linhas as $linha) {
-            if (!is_array($linha)) {
-                continue;
-            }
-            $notas = is_array($linha['notas'] ?? null) ? $linha['notas'] : [];
-            $fechado = \App\Modulos\Fechamento\Services\NotaFinalSaida::daGeracao($regra, $notas, $legiveis);
-            $calc[] = [
-                'materia_id' => (int) ($linha['materia_id'] ?? 0),
-                'materia_nome' => (string) ($linha['materia_nome'] ?? ''),
-                'media' => $fechado['ma'],
-                'media_final' => $fechado['nf'],
-            ];
-        }
-
-        return \App\Modulos\Fechamento\Services\NotaFinalSaida::aplicarAnuais($linhas, $codigos, $calc);
+        return \App\Modulos\Fechamento\Services\NotaFinalSaida::paraAnoAberto($regra, $linhas, $colunasRegra);
     }
 
     /**
