@@ -231,7 +231,7 @@ final class EducaFiscalNotaTesteTest extends TestCase
         $this->assertSame('2026-12-10T15:04:05-03:00', $corpo['data_emissao']);
         $this->assertSame('1', $corpo['natureza_operacao']);
         $this->assertFalse($corpo['optante_simples_nacional'], 'Regime normal não é optante.');
-        $this->assertSame(['cnpj' => '48361685000128', 'inscricao_municipal' => '12345678'], $corpo['prestador']);
+        $this->assertSame(['cnpj' => '48361685000128', 'inscricao_municipal' => '12345678', 'codigo_municipio' => '3550308'], $corpo['prestador'], 'A Focus exige o município do prestador.');
         $this->assertSame(['cpf' => '12345678909', 'razao_social' => 'Responsável Teste', 'email' => 'tomador@exemplo.com'], $corpo['tomador']);
         $this->assertSame('02692', $corpo['servico']['item_lista_servico']);
         $this->assertSame('3550308', $corpo['servico']['codigo_municipio']);
@@ -259,6 +259,20 @@ final class EducaFiscalNotaTesteTest extends TestCase
         } catch (FiscalException $e) {
             $this->assertSame('servico_invalido', $e->codigo);
         }
+    }
+
+    public function testCorpoMunicipalSemMunicipioNoPrestadorUsaODoServico(): void
+    {
+        // Caminho do Financeiro: a regra traz só CNPJ e inscrição no prestador.
+        $corpo = \App\Modulos\EducaFiscal\Servicos\CorpoNfseMunicipal::montar([
+            'data_emissao' => '2026-12-10T10:00:00-03:00',
+            'natureza_operacao' => '1',
+            'optante_simples_nacional' => false,
+            'prestador' => ['cnpj' => '12345678000199', 'inscricao_municipal' => '12345'],
+            'tomador' => ['cpf' => '12345678909'],
+            'servico' => ['valor_servicos' => '10.00', 'iss_retido' => false, 'item_lista_servico' => '0107', 'discriminacao' => 'Mensalidade', 'codigo_municipio' => '4106902'],
+        ]);
+        $this->assertSame('4106902', $corpo['prestador']['codigo_municipio']);
     }
 
     public function testEmpresaMunicipalEmiteNoFormatoMunicipalPelaFila(): void
@@ -290,6 +304,7 @@ final class EducaFiscalNotaTesteTest extends TestCase
         $this->assertStringStartsWith('https://homologacao.focusnfe.com.br/v2/nfse?ref=' . $r['referencia'], $envio['url'], 'Municipal vai para /v2/nfse.');
         $this->assertSame('token-homolog', $envio['token']);
         $this->assertSame('12345678', $envio['corpo']['prestador']['inscricao_municipal']);
+        $this->assertSame('3550308', $envio['corpo']['prestador']['codigo_municipio']);
         $this->assertSame('02692', $envio['corpo']['servico']['item_lista_servico']);
         $this->assertArrayNotHasKey('cnpj_prestador', $envio['corpo'], 'Nada do layout nacional.');
         $this->assertSame('nfse', $pdo->query('SELECT tipo FROM fiscal_documentos')->fetchColumn());

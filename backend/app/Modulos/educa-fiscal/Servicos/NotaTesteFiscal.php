@@ -197,7 +197,7 @@ final class NotaTesteFiscal
             'data_emissao' => $agora->format('Y-m-d\TH:i:sP'),
             'natureza_operacao' => '1',
             'optante_simples_nacional' => $regime !== null,
-            'prestador' => ['cnpj' => (string) $empresa['cnpj'], 'inscricao_municipal' => $inscricao],
+            'prestador' => ['cnpj' => (string) $empresa['cnpj'], 'inscricao_municipal' => $inscricao, 'codigo_municipio' => $municipio],
             'tomador' => [
                 strlen($documento) === 11 ? 'cpf' : 'cnpj' => $documento,
                 'razao_social' => mb_substr($nome, 0, 115),

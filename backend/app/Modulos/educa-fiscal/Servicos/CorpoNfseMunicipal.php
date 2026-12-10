@@ -36,7 +36,7 @@ final class CorpoNfseMunicipal
             'data_emissao' => $entrada['data_emissao'],
             'natureza_operacao' => $entrada['natureza_operacao'],
             'optante_simples_nacional' => $entrada['optante_simples_nacional'],
-            'prestador' => self::prestador($entrada['prestador']),
+            'prestador' => self::prestador($entrada['prestador'], is_array($entrada['servico']) ? ($entrada['servico']['codigo_municipio'] ?? null) : null),
             'tomador' => self::tomador($entrada['tomador']),
             'servico' => self::servico($entrada['servico']),
         ];
@@ -55,8 +55,13 @@ final class CorpoNfseMunicipal
         return $corpo;
     }
 
-    /** @return array<string,string> */
-    private static function prestador(mixed $prestador): array
+    /**
+     * A Focus exige o município do prestador (prestador.codigo_municipio). Sem ele no prestador,
+     * vale o município do serviço: a natureza de operação 1 é tributação no município do próprio prestador.
+     *
+     * @return array<string,string>
+     */
+    private static function prestador(mixed $prestador, mixed $municipioServico = null): array
     {
         if (!is_array($prestador)) {
             throw new FiscalException('campo_obrigatorio', 'O prestador da NFS-e é obrigatório.');
@@ -66,7 +71,11 @@ final class CorpoNfseMunicipal
         if (!preg_match('/^[A-Z0-9]{12}[0-9]{2}$/', $cnpj) || !preg_match('/^\d{1,15}$/', $inscricao)) {
             throw new FiscalException('campo_invalido', 'O prestador precisa de CNPJ e inscrição municipal numérica.');
         }
-        return ['cnpj' => $cnpj, 'inscricao_municipal' => $inscricao];
+        $municipio = (string) ($prestador['codigo_municipio'] ?? $municipioServico ?? '');
+        if (!preg_match('/^\d{7}$/', $municipio)) {
+            throw new FiscalException('campo_invalido', 'O município do prestador (código IBGE) tem 7 dígitos.');
+        }
+        return ['cnpj' => $cnpj, 'inscricao_municipal' => $inscricao, 'codigo_municipio' => $municipio];
     }
 
     /** @return array<string,string> */
