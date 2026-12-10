@@ -240,6 +240,44 @@ final class BancarioUnidadeTest extends TestCase
         $this->assertSame('Escola Exemplo LTDA', $pedido->beneficiario['razao_social']);
     }
 
+    public function testEditarComCredencialEmBrancoMantemAGravada(): void
+    {
+        $repo = new ConfiguracaoMemoria();
+        $servico = $this->servico($repo);
+        $post = [
+            'nome' => 'BB teste',
+            'provedor_codigo' => 'banco_do_brasil',
+            'ambiente' => 'sandbox',
+            'unidade_id' => 1,
+            'agencia' => '0001',
+            'numero_conta' => '12345',
+            'numeroConvenio' => 'df',
+            'client_id' => 'id-1',
+            'client_secret' => 'segredo-1',
+            'gw-dev-app-key' => 'chave-1',
+            'boleto' => '1',
+        ];
+        $gravado = $servico->gravar($post, $this->cofre(), 'escola-a', 7);
+        $versao = (int) $repo->obterIntegracao($gravado['id'])['versao_credencial'];
+
+        // A tela diz "deixe em branco para manter": editar só o convênio não pode pedir as chaves de novo.
+        $edicao = ['id' => $gravado['id'], 'numeroConvenio' => '3128557', 'client_id' => '', 'client_secret' => '', 'gw-dev-app-key' => ''] + $post;
+        $servico->gravar($edicao, $this->cofre(), 'escola-a', 7);
+
+        $linha = $repo->obterIntegracao($gravado['id']);
+        $this->assertSame('3128557', json_decode((string) $linha['configuracoes'], true)['numeroConvenio']);
+        $this->assertSame($versao, (int) $linha['versao_credencial']);
+        $this->assertEqualsCanonicalizing(['client_id', 'client_secret', 'gw-dev-app-key'], $repo->propositosComSegredo($gravado['id']));
+
+        // Integração nova continua exigindo as chaves.
+        try {
+            $servico->gravar(['client_id' => ''] + $post, $this->cofre(), 'escola-a', 7);
+            $this->fail('Integração nova sem client_id.');
+        } catch (BancarioException $e) {
+            $this->assertSame('configuracao_incompleta', $e->codigo);
+        }
+    }
+
     private function servico(ConfiguracaoMemoria $repo): ServicoConfiguracaoBancaria
     {
         $registro = new RegistroProvedores();

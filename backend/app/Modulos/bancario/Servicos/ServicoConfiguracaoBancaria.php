@@ -199,9 +199,8 @@ final class ServicoConfiguracaoBancaria
             $valor = trim((string) ($post[$chave] ?? ''));
             if (!empty($campo['segredo'])) {
                 if ($valor === '') {
-                    if (!in_array($chave, $jaGravados, true) && !empty($campo['obrigatorio'])) {
-                        $validacao[$chave] = '';
-                    }
+                    // Em branco mantém o segredo já gravado: conta como preenchido na validação.
+                    $validacao[$chave] = in_array($chave, $jaGravados, true) ? 'gravado' : '';
                     continue;
                 }
                 $segredosNovos[$chave] = $valor;
