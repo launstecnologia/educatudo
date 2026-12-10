@@ -96,6 +96,12 @@ final class CorpoNfseMunicipal
         if (isset($tomador['razao_social']) && is_string($tomador['razao_social']) && $tomador['razao_social'] !== '') {
             $saida['razao_social'] = $tomador['razao_social'];
         }
+        if (isset($tomador['email']) && is_string($tomador['email']) && $tomador['email'] !== '') {
+            if (!filter_var($tomador['email'], FILTER_VALIDATE_EMAIL)) {
+                throw new FiscalException('campo_invalido', 'O e-mail do tomador está inválido.');
+            }
+            $saida['email'] = $tomador['email'];
+        }
         return $saida;
     }
 
@@ -122,12 +128,20 @@ final class CorpoNfseMunicipal
         if (!is_string($servico['valor_servicos'])) {
             throw new FiscalException('campo_invalido', 'valor_servicos precisa ser texto com duas casas.');
         }
-        return [
+        $saida = [
             'valor_servicos' => DinheiroFiscal::normalizar($servico['valor_servicos']),
             'iss_retido' => $servico['iss_retido'],
             'item_lista_servico' => $servico['item_lista_servico'],
             'discriminacao' => $servico['discriminacao'],
             'codigo_municipio' => $servico['codigo_municipio'],
         ];
+        // Alíquota do ISS em percentual (ex.: "2.00"). Opcional: há prefeituras que calculam pelo código do serviço.
+        if (isset($servico['aliquota']) && $servico['aliquota'] !== '') {
+            if (!is_string($servico['aliquota']) || !preg_match('/^\d{1,2}\.\d{2}$/', $servico['aliquota'])) {
+                throw new FiscalException('campo_invalido', 'A alíquota do ISS usa duas casas, ex.: 2.00.');
+            }
+            $saida['aliquota'] = $servico['aliquota'];
+        }
+        return $saida;
     }
 }

@@ -180,11 +180,15 @@ final class LeituraFiscalPdo implements LeituraFiscal
              LIMIT " . max(1, min(50, $limite))
         );
         $st->execute();
+        // Último evento gravado (maior id), não o de maior horário: emissão e consulta podem vir de relógios diferentes.
+        $ultimo = $this->pdo->prepare(
+            'SELECT payload_sanitizado FROM fiscal_documento_eventos WHERE documento_id = :documento ORDER BY id DESC LIMIT 1'
+        );
         $saida = [];
         foreach ($st->fetchAll(\PDO::FETCH_ASSOC) as $linha) {
-            $eventos = $this->eventos((int) $linha['id']);
-            $ultimo = $eventos === [] ? [] : $eventos[count($eventos) - 1]['payload'];
-            $linha['retorno'] = is_array($ultimo) ? $ultimo : [];
+            $ultimo->execute(['documento' => (int) $linha['id']]);
+            $payload = json_decode((string) ($ultimo->fetchColumn() ?: '{}'), true);
+            $linha['retorno'] = is_array($payload) ? $payload : [];
             $saida[] = $linha;
         }
         return $saida;

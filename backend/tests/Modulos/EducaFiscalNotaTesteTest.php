@@ -222,24 +222,77 @@ final class EducaFiscalNotaTesteTest extends TestCase
         $this->assertSame('Código de tributação nacional inexistente', $notas[0]['retorno']['erros'][0]['mensagem']);
     }
 
-    public function testEmpresaMunicipalNaoEmiteNotaDeTesteNacional(): void
+    public function testCorpoMunicipalComCcmEServicoDaPrefeitura(): void
+    {
+        $empresa = ['cnpj' => '48361685000128', 'crt' => '3', 'inscricao_municipal' => '1.234.567-8'];
+        $form = ['codigo_servico_municipal' => '02.692', 'aliquota_iss' => '2,9', 'email_tomador' => 'tomador@exemplo.com'] + self::FORM;
+        $corpo = NotaTesteFiscal::corpoMunicipal($empresa, $form, new \DateTimeImmutable('2026-12-10 15:04:05', new \DateTimeZone('America/Sao_Paulo')));
+
+        $this->assertSame('2026-12-10T15:04:05-03:00', $corpo['data_emissao']);
+        $this->assertSame('1', $corpo['natureza_operacao']);
+        $this->assertFalse($corpo['optante_simples_nacional'], 'Regime normal não é optante.');
+        $this->assertSame(['cnpj' => '48361685000128', 'inscricao_municipal' => '12345678'], $corpo['prestador']);
+        $this->assertSame(['cpf' => '12345678909', 'razao_social' => 'Responsável Teste', 'email' => 'tomador@exemplo.com'], $corpo['tomador']);
+        $this->assertSame('02692', $corpo['servico']['item_lista_servico']);
+        $this->assertSame('3550308', $corpo['servico']['codigo_municipio']);
+        $this->assertSame('1.00', $corpo['servico']['valor_servicos']);
+        $this->assertSame('2.90', $corpo['servico']['aliquota']);
+        $this->assertFalse($corpo['servico']['iss_retido']);
+    }
+
+    public function testCorpoMunicipalSimplesSemAliquotaEExigeCcm(): void
+    {
+        $corpo = NotaTesteFiscal::corpoMunicipal(['cnpj' => '12345678000199', 'crt' => '1', 'inscricao_municipal' => '999'], ['codigo_servico_municipal' => '08567'] + self::FORM, new \DateTimeImmutable('2027-02-01 09:00:00'));
+        $this->assertTrue($corpo['optante_simples_nacional']);
+        $this->assertArrayNotHasKey('aliquota', $corpo['servico'], 'Em branco, a prefeitura calcula.');
+        $this->assertArrayNotHasKey('email', $corpo['tomador']);
+
+        try {
+            NotaTesteFiscal::corpoMunicipal(['cnpj' => '12345678000199', 'crt' => '3', 'inscricao_municipal' => null], ['codigo_servico_municipal' => '02692'] + self::FORM, new \DateTimeImmutable('2026-12-10'));
+            $this->fail('Emitiu municipal sem inscrição municipal.');
+        } catch (FiscalException $e) {
+            $this->assertSame('sem_inscricao_municipal', $e->codigo);
+        }
+        try {
+            NotaTesteFiscal::corpoMunicipal(['cnpj' => '12345678000199', 'crt' => '3', 'inscricao_municipal' => '1'], self::FORM, new \DateTimeImmutable('2026-12-10'));
+            $this->fail('Emitiu municipal sem código de serviço.');
+        } catch (FiscalException $e) {
+            $this->assertSame('servico_invalido', $e->codigo);
+        }
+    }
+
+    public function testEmpresaMunicipalEmiteNoFormatoMunicipalPelaFila(): void
     {
         $pdo = $this->bancoDescartavel();
         $cofre = new CofreFiscal(['v2' => str_repeat('k', 32)], 'v2');
         $empresas = new EmpresaFiscalPdo($pdo);
-        $empresaId = (int) $empresas->salvarEmpresa(['cnpj' => '12345678000199', 'razao_social' => 'Municipal', 'crt' => '3'])['id'];
-        $integracao = $empresas->garantirIntegracao($empresaId, 'homologacao');
-        $empresas->salvarCredencial((int) $integracao['id'], 'token', $cofre->cifrar('t', CofreFiscal::aad('e', (int) $integracao['id'], 'homologacao', 'token')));
-        $empresas->salvarConfiguracao($empresaId, 'homologacao', 'cadastro_focus', ['capacidades' => ['habilita_nfse' => true]]);
-        $servico = new NotaTesteFiscal($empresas, new WebhookFiscalPdo($pdo), new IntencaoFiscalService(new ArmazenamentoIntencaoPdo($pdo)));
-
-        try {
-            $servico->emitir($empresaId, self::FORM, new \DateTimeImmutable('2026-12-10 15:00:00'));
-            $this->fail('Emitiu nacional para empresa municipal.');
-        } catch (FiscalException $e) {
-            $this->assertSame('so_nacional', $e->codigo);
+        $empresaId = (int) $empresas->salvarEmpresa(['cnpj' => '48361685000128', 'razao_social' => 'Municipal', 'crt' => '3', 'inscricao_municipal' => '12345678'])['id'];
+        foreach (['homologacao' => 'token-homolog', 'producao' => 'token-producao'] as $ambiente => $token) {
+            $integracao = $empresas->garantirIntegracao($empresaId, $ambiente);
+            $empresas->salvarCredencial((int) $integracao['id'], 'token', $cofre->cifrar($token, CofreFiscal::aad('escola-teste', (int) $integracao['id'], $ambiente, 'token')));
         }
-        $this->assertSame('0', (string) $pdo->query('SELECT COUNT(*) FROM fiscal_documentos')->fetchColumn());
+        $empresas->salvarConfiguracao($empresaId, 'homologacao', 'cadastro_focus', ['capacidades' => ['habilita_nfse' => true, 'habilita_nfsen_producao' => false]]);
+        $this->assertSame('A', NotaTesteFiscal::cenarioDaEmpresa($empresas->resumoEmpresas()[0]));
+
+        $transporte = new TransporteFocusMemoria();
+        $transporte->respostas[] = ['status' => 202, 'bruto' => '{"status":"processando_autorizacao"}'];
+        $repo = new WebhookFiscalPdo($pdo);
+        $servico = new NotaTesteFiscal(
+            $empresas,
+            $repo,
+            new IntencaoFiscalService(new ArmazenamentoIntencaoPdo($pdo)),
+            new EmissorServicoFiscal($repo, new OutboxPdo($pdo), new ClienteFocus($transporte), $cofre, 'escola-teste')
+        );
+        $r = $servico->emitir($empresaId, ['codigo_servico_municipal' => '02692'] + self::FORM, new \DateTimeImmutable('2026-12-10 15:00:00'));
+
+        $this->assertSame('processando', $r['situacao']);
+        $envio = $transporte->enviados[0];
+        $this->assertStringStartsWith('https://homologacao.focusnfe.com.br/v2/nfse?ref=' . $r['referencia'], $envio['url'], 'Municipal vai para /v2/nfse.');
+        $this->assertSame('token-homolog', $envio['token']);
+        $this->assertSame('12345678', $envio['corpo']['prestador']['inscricao_municipal']);
+        $this->assertSame('02692', $envio['corpo']['servico']['item_lista_servico']);
+        $this->assertArrayNotHasKey('cnpj_prestador', $envio['corpo'], 'Nada do layout nacional.');
+        $this->assertSame('nfse', $pdo->query('SELECT tipo FROM fiscal_documentos')->fetchColumn());
     }
 
     private function bancoDescartavel(): \PDO

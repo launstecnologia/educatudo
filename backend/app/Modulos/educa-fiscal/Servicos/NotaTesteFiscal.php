@@ -12,7 +12,8 @@ use App\Modulos\EducaFiscal\Repositorios\WebhookFiscalRepositorio;
  * Nota de teste em HOMOLOGAÇÃO, pela tela. Passa pelo mesmo caminho de qualquer nota:
  * intenção gravada → fila → EmissorServicoFiscal → Focus. Nunca usa a integração de produção.
  *
- * Layout nacional (cenário C). Fonte: emitir_dps_nacional e campos.focusnfe.com.br/nfse_nacional (10/12/2026).
+ * Formato pelo cenário do cadastro: municipal (A, ex.: NFS-e Paulistana) ou nacional (C).
+ * Fontes: emitir_nfse, emitir_dps_nacional e campos.focusnfe.com.br/nfse_nacional (10/12/2026).
  */
 final class NotaTesteFiscal
 {
@@ -42,26 +43,31 @@ final class NotaTesteFiscal
         if ($cenario === null) {
             throw new FiscalException('sem_nfse', 'Esta empresa não tem NFS-e ligada no cadastro da Focus.');
         }
-        if ($cenario['cenario'] !== 'C') {
-            throw new FiscalException('so_nacional', 'A nota de teste desta tela usa a NFS-e nacional. Esta empresa está na NFS-e municipal.');
-        }
         if ($this->repositorio->contextoNfse($integracaoId) === null) {
             // Empresa cadastrada antes de o cenário ser gravado no cadastro: grava agora, a partir do mesmo cadastro.
             $this->empresas->salvarConfiguracao($empresaId, AmbienteFiscal::Homologacao->value, 'cenario_nfse', $cenario);
         }
 
-        $corpo = self::corpo($empresa, $form, $agora);
+        // O formato segue o cenário do cadastro: A municipal (/v2/nfse), C nacional (/v2/nfsen).
+        $tipo = CenarioNfse::tipo($cenario['cenario']);
+        if ($tipo === TipoDocumentoFiscal::Nfse) {
+            $corpo = self::corpoMunicipal($empresa, $form, $agora);
+            $valor = (string) $corpo['servico']['valor_servicos'];
+        } else {
+            $corpo = self::corpo($empresa, $form, $agora);
+            $valor = (string) $corpo['valor_servico'];
+        }
         $referencia = 'teste' . $empresaId . $agora->format('ymdHis') . bin2hex(random_bytes(2));
         $documento = $this->intencoes->registrar([
             'empresa_id' => $empresaId,
             'integracao_id' => $integracaoId,
             'ambiente' => AmbienteFiscal::Homologacao->value,
-            'tipo' => TipoDocumentoFiscal::Nfsen->value,
+            'tipo' => $tipo->value,
             'referencia' => $referencia,
             'chave_negocio' => self::PREFIXO_CHAVE . $referencia,
             'competencia' => $agora->format('Y-m'),
-            'total' => (string) $corpo['valor_servico'],
-            'base_tributavel' => (string) $corpo['valor_servico'],
+            'total' => $valor,
+            'base_tributavel' => $valor,
             'snapshot' => $corpo,
             'agora' => $agora->format('Y-m-d H:i:s'),
         ]);
@@ -148,6 +154,75 @@ final class NotaTesteFiscal
             'tipo_retencao_iss' => '1',
         ] + self::reforma($form);
         return CorpoNfseNacional::montar($corpo);
+    }
+
+    /**
+     * Corpo da NFS-e municipal (cenário A, sistema da própria prefeitura, ex.: NFS-e Paulistana).
+     * Prestador e regime saem do cadastro; código do serviço e município, da tela.
+     *
+     * @param array<string,mixed> $empresa linha de EmpresaFiscalRepositorio::resumoEmpresas()
+     * @param array<string,mixed> $form
+     * @return array<string,mixed>
+     */
+    public static function corpoMunicipal(array $empresa, array $form, \DateTimeImmutable $agora): array
+    {
+        $municipio = self::digitos($form['codigo_municipio'] ?? '');
+        if (strlen($municipio) !== 7) {
+            throw new FiscalException('municipio_invalido', 'Informe o código IBGE do município com 7 dígitos.');
+        }
+        $inscricao = self::digitos($empresa['inscricao_municipal'] ?? '');
+        if ($inscricao === '') {
+            throw new FiscalException('sem_inscricao_municipal', 'A NFS-e municipal exige a inscrição municipal (em São Paulo, o CCM). Preencha no cadastro da empresa e envie à Focus.');
+        }
+        $servico = trim((string) ($form['codigo_servico_municipal'] ?? ''));
+        if ($servico === '' || !preg_match('/^[0-9.]{1,10}$/', $servico)) {
+            throw new FiscalException('servico_invalido', 'Informe o código do serviço na prefeitura (em São Paulo, 5 dígitos).');
+        }
+        $documento = self::digitos($form['documento_tomador'] ?? '');
+        if (strlen($documento) !== 11 && strlen($documento) !== 14) {
+            throw new FiscalException('tomador_invalido', 'Informe o CPF (11 dígitos) ou o CNPJ (14 dígitos) do tomador.');
+        }
+        $nome = trim((string) ($form['nome_tomador'] ?? ''));
+        if ($nome === '') {
+            throw new FiscalException('tomador_invalido', 'Informe o nome do tomador.');
+        }
+        $descricao = trim((string) ($form['descricao'] ?? ''));
+        $aliquota = trim(str_replace(',', '.', (string) ($form['aliquota_iss'] ?? '')));
+        if ($aliquota !== '' && preg_match('/^\d{1,2}(\.\d{1,2})?$/', $aliquota)) {
+            $aliquota = number_format((float) $aliquota, 2, '.', '');
+        }
+        $regime = CenarioNfse::regime($empresa['crt'] === null ? null : (string) $empresa['crt']);
+
+        return CorpoNfseMunicipal::montar([
+            'data_emissao' => $agora->format('Y-m-d\TH:i:sP'),
+            'natureza_operacao' => '1',
+            'optante_simples_nacional' => $regime !== null,
+            'prestador' => ['cnpj' => (string) $empresa['cnpj'], 'inscricao_municipal' => $inscricao],
+            'tomador' => [
+                strlen($documento) === 11 ? 'cpf' : 'cnpj' => $documento,
+                'razao_social' => mb_substr($nome, 0, 115),
+                'email' => self::email($form['email_tomador'] ?? '') ?? '',
+            ],
+            'servico' => [
+                'valor_servicos' => self::valor((string) ($form['valor'] ?? '1,00')),
+                'iss_retido' => false,
+                'item_lista_servico' => str_replace('.', '', $servico),
+                'discriminacao' => mb_substr($descricao !== '' ? $descricao : 'Nota de teste em homologação.', 0, 2000),
+                'codigo_municipio' => $municipio,
+                'aliquota' => $aliquota,
+            ],
+        ]);
+    }
+
+    /**
+     * Cenário que a tela vai usar para a empresa: 'A' municipal, 'C' nacional, null sem NFS-e.
+     *
+     * @param array<string,mixed> $empresa
+     */
+    public static function cenarioDaEmpresa(array $empresa): ?string
+    {
+        $capacidades = is_array($empresa['cadastro']['config']['capacidades'] ?? null) ? $empresa['cadastro']['config']['capacidades'] : [];
+        return CenarioNfse::doCadastro($capacidades, $empresa['crt'] === null ? null : (string) $empresa['crt'])['cenario'] ?? null;
     }
 
     /**

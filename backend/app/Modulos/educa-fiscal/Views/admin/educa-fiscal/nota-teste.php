@@ -15,7 +15,8 @@ $classes = ['autorizado' => 'bg-green-100 text-green-800', 'rejeitado' => 'bg-re
 $input = 'w-full rounded-lg border border-gray-300 px-3 py-2 text-sm';
 
 $page_header_title = 'Nota de teste (homologação)';
-$page_header_subtitle = 'Emite uma NFS-e nacional no ambiente de homologação da Focus. Não tem valor fiscal.';
+$page_header_subtitle = 'Emite uma NFS-e no ambiente de homologação da Focus, no formato do cadastro da empresa (municipal ou nacional). Não tem valor fiscal.';
+$cenarios = is_array($cenarios ?? null) ? $cenarios : [];
 $page_header_icon = 'fa-solid fa-flask';
 $page_header_actions = '<a href="' . URL . '/admin/educa-fiscal" class="px-4 py-2 rounded-lg text-sm font-semibold border border-gray-300 bg-white text-gray-700 hover:bg-gray-50">Voltar à central</a>';
 include __DIR__ . '/../../../../../Views/admin/_partials/page_header_list.php';
@@ -40,9 +41,9 @@ include __DIR__ . '/../../../../../Views/admin/_partials/page_header_list.php';
     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
         <label class="block text-sm">
             <span class="text-gray-700 font-medium">Empresa (prestador)</span>
-            <select name="empresa_id" class="<?= $input ?> mt-1">
+            <select name="empresa_id" id="nota-teste-empresa" class="<?= $input ?> mt-1">
                 <?php foreach ($empresas as $e): ?>
-                <option value="<?= (int) $e['id'] ?>" <?= (string) ($form['empresa_id'] ?? '') === (string) $e['id'] ? 'selected' : '' ?>><?= $esc($e['razao_social']) ?> — <?= $esc($e['cnpj']) ?></option>
+                <option value="<?= (int) $e['id'] ?>" data-cenario="<?= $esc($cenarios[(int) $e['id']] ?? '') ?>" <?= (string) ($form['empresa_id'] ?? '') === (string) $e['id'] ? 'selected' : '' ?>><?= $esc($e['razao_social']) ?> — <?= $esc($e['cnpj']) ?></option>
                 <?php endforeach; ?>
             </select>
         </label>
@@ -50,10 +51,19 @@ include __DIR__ . '/../../../../../Views/admin/_partials/page_header_list.php';
             <span class="text-gray-700 font-medium">Código IBGE do município do prestador</span>
             <input name="codigo_municipio" value="<?= $v('codigo_municipio') ?>" class="<?= $input ?> mt-1" inputmode="numeric" maxlength="7" placeholder="7 dígitos, ex.: 3550308 (São Paulo)" required>
         </label>
-        <label class="block text-sm">
+        <label class="block text-sm" data-formato="C">
             <span class="text-gray-700 font-medium">Código de tributação nacional do serviço</span>
-            <input name="codigo_tributacao_nacional_iss" value="<?= $v('codigo_tributacao_nacional_iss') ?>" class="<?= $input ?> mt-1" inputmode="numeric" maxlength="6" placeholder="6 dígitos, ex.: 080101 (ensino regular)" required>
+            <input name="codigo_tributacao_nacional_iss" value="<?= $v('codigo_tributacao_nacional_iss') ?>" class="<?= $input ?> mt-1" inputmode="numeric" maxlength="6" placeholder="6 dígitos, ex.: 010101 (desenvolvimento de sistemas)">
             <span class="text-xs text-gray-500">O mesmo item da lista de serviços que o contador usa nas notas da empresa.</span>
+        </label>
+        <label class="block text-sm" data-formato="A">
+            <span class="text-gray-700 font-medium">Código do serviço na prefeitura</span>
+            <input name="codigo_servico_municipal" value="<?= $v('codigo_servico_municipal') ?>" class="<?= $input ?> mt-1" maxlength="10" placeholder="Em São Paulo, 5 dígitos (o mesmo das notas da Paulistana)">
+            <span class="text-xs text-gray-500">O código que aparece nas notas que a empresa já emite pela prefeitura.</span>
+        </label>
+        <label class="block text-sm" data-formato="A">
+            <span class="text-gray-700 font-medium">Alíquota do ISS (%) — opcional</span>
+            <input name="aliquota_iss" value="<?= $v('aliquota_iss') ?>" class="<?= $input ?> mt-1" placeholder="ex.: 2,00 (em branco, a prefeitura calcula)">
         </label>
         <label class="block text-sm">
             <span class="text-gray-700 font-medium">Valor (R$)</span>
@@ -77,20 +87,22 @@ include __DIR__ . '/../../../../../Views/admin/_partials/page_header_list.php';
         </label>
     </div>
 
-    <fieldset class="rounded-lg border border-gray-200 p-4">
+    <p id="nota-teste-formato" class="text-sm text-gray-700"></p>
+
+    <fieldset class="rounded-lg border border-gray-200 p-4" data-formato="C">
         <legend class="text-sm font-semibold text-gray-900 px-1">Reforma tributária (IBS/CBS)</legend>
         <p class="text-xs text-gray-500 mb-3">Obrigatórios no layout novo. Em homologação, 000 e 000001 (tributação integral) servem para o teste; para produção, confirme com o contador.</p>
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
             <label class="block text-sm"><span class="text-gray-700 font-medium">CST do IBS/CBS (3 dígitos)</span>
-                <input name="ibs_cbs_situacao_tributaria" value="<?= $v('ibs_cbs_situacao_tributaria', '000') ?>" class="<?= $input ?> mt-1" maxlength="3" required></label>
+                <input name="ibs_cbs_situacao_tributaria" value="<?= $v('ibs_cbs_situacao_tributaria', '000') ?>" class="<?= $input ?> mt-1" maxlength="3"></label>
             <label class="block text-sm"><span class="text-gray-700 font-medium">Classificação tributária (cClassTrib, 6 dígitos)</span>
-                <input name="ibs_cbs_classificacao_tributaria" value="<?= $v('ibs_cbs_classificacao_tributaria', '000001') ?>" class="<?= $input ?> mt-1" maxlength="6" required></label>
+                <input name="ibs_cbs_classificacao_tributaria" value="<?= $v('ibs_cbs_classificacao_tributaria', '000001') ?>" class="<?= $input ?> mt-1" maxlength="6"></label>
             <label class="block text-sm"><span class="text-gray-700 font-medium">Indicador de operação (cIndOp, opcional)</span>
                 <input name="codigo_indicador_operacao" value="<?= $v('codigo_indicador_operacao') ?>" class="<?= $input ?> mt-1" maxlength="6"></label>
         </div>
     </fieldset>
 
-    <details class="text-sm">
+    <details class="text-sm" data-formato="C">
         <summary class="cursor-pointer font-semibold text-gray-900">Códigos opcionais (só se a Focus pedir)</summary>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-3">
             <label class="block"><span class="text-gray-700">Código de tributação municipal (3 dígitos)</span>
@@ -103,6 +115,27 @@ include __DIR__ . '/../../../../../Views/admin/_partials/page_header_list.php';
     <p class="text-xs text-gray-500">Vai para <strong>homologação</strong> (série <?= (int) \App\Modulos\EducaFiscal\Servicos\NotaTesteFiscal::SERIE_TESTE ?>). A integração de produção não é usada nesta tela.</p>
     <button type="submit" class="btn-primary-custom px-4 py-2 rounded-lg text-sm font-semibold">Emitir nota de teste</button>
 </form>
+<script>
+(function () {
+    var select = document.getElementById('nota-teste-empresa');
+    var aviso = document.getElementById('nota-teste-formato');
+    if (!select) { return; }
+    var textos = {
+        A: 'Formato: NFS-e municipal (sistema da prefeitura, ex.: NFS-e Paulistana).',
+        C: 'Formato: NFS-e nacional (Emissor Nacional).',
+        '': 'Esta empresa não tem NFS-e ligada no cadastro da Focus.'
+    };
+    function aplicar() {
+        var cenario = select.options[select.selectedIndex].getAttribute('data-cenario') || '';
+        document.querySelectorAll('[data-formato]').forEach(function (el) {
+            el.style.display = el.getAttribute('data-formato') === cenario ? '' : 'none';
+        });
+        aviso.textContent = textos[cenario] || '';
+    }
+    select.addEventListener('change', aplicar);
+    aplicar();
+})();
+</script>
 <?php endif; ?>
 
 <div class="rounded-xl border border-gray-200 bg-white shadow-sm overflow-hidden">

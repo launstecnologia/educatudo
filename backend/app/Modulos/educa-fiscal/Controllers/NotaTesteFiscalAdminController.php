@@ -26,7 +26,7 @@ use App\Modulos\EducaFiscal\Servicos\ReconciliadorDocumentosFiscal;
 final class NotaTesteFiscalAdminController extends \App\Painel\Admin\Controllers\AdminBaseController
 {
     private const CAMPOS = [
-        'empresa_id', 'codigo_municipio', 'codigo_tributacao_nacional_iss', 'codigo_tributacao_municipal_iss',
+        'empresa_id', 'codigo_municipio', 'codigo_tributacao_nacional_iss', 'codigo_servico_municipal', 'aliquota_iss', 'codigo_tributacao_municipal_iss',
         'codigo_nbs', 'documento_tomador', 'nome_tomador', 'email_tomador', 'valor', 'descricao',
         'codigo_indicador_operacao', 'ibs_cbs_situacao_tributaria', 'ibs_cbs_classificacao_tributaria',
     ];
@@ -154,6 +154,10 @@ final class NotaTesteFiscalAdminController extends \App\Painel\Admin\Controllers
             'current_page' => 'educa-fiscal',
             'title' => 'Nota de teste',
             'empresas' => $empresas,
+            'cenarios' => array_combine(
+                array_map(static fn (array $e): int => (int) $e['id'], $empresas),
+                array_map(static fn (array $e): ?string => NotaTesteFiscal::cenarioDaEmpresa($e), $empresas)
+            ) ?: [],
             'notas' => $notas,
             'form' => $form,
             'flash' => $flash,
