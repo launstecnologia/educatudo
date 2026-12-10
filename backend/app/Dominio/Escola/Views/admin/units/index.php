@@ -146,8 +146,16 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                     </div>
                     <div>
                         <label for="unit_cnpj" class="block text-sm font-medium text-gray-700 mb-1">CNPJ</label>
-                        <input type="text" id="unit_cnpj" name="cnpj" placeholder="00.000.000/0000-00"
-                               class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500">
+                        <div class="flex gap-2">
+                            <input type="text" id="unit_cnpj" name="cnpj" inputmode="numeric" maxlength="18"
+                                   placeholder="00.000.000/0000-00" autocomplete="off"
+                                   class="min-w-0 flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500">
+                            <button type="button" id="unit_cnpj_buscar" data-csp-click="buscarDadosCnpj" data-csp-arg="true"
+                                    class="shrink-0 px-3 py-2 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 bg-white hover:bg-gray-50">
+                                Buscar
+                            </button>
+                        </div>
+                        <p id="unit_cnpj_status" class="mt-1 text-xs text-gray-500">Busca razão social, endereço e contato na Receita.</p>
                     </div>
                     <div>
                         <label for="unit_inep" class="block text-sm font-medium text-gray-700 mb-1">Código INEP</label>
@@ -390,12 +398,101 @@ function closeUnitDrawer() {
     document.body.style.overflow = '';
 }
 
+let cnpjConsultado = '';
+let cnpjBuscaSeq = 0;
+
+function digitosCnpj(valor) {
+    return String(valor || '').replace(/\D/g, '').slice(0, 14);
+}
+
+function mascaraCnpj(valor) {
+    const d = digitosCnpj(valor);
+    return d
+        .replace(/^(\d{2})(\d)/, '$1.$2')
+        .replace(/^(\d{2})\.(\d{3})(\d)/, '$1.$2.$3')
+        .replace(/\.(\d{3})(\d)/, '.$1/$2')
+        .replace(/(\d{4})(\d)/, '$1-$2');
+}
+
+function statusCnpj(texto, classe) {
+    const status = document.getElementById('unit_cnpj_status');
+    if (!status) return;
+    status.textContent = texto || 'Busca razão social, endereço e contato na Receita.';
+    status.className = 'mt-1 text-xs ' + (texto ? classe : 'text-gray-500');
+}
+
+function aplicarDadosCnpj(dados) {
+    ['razao_social', 'tipo', 'dependencia_administrativa', 'endereco', 'numero', 'complemento', 'bairro', 'cidade', 'uf', 'cep', 'telefone', 'email'].forEach((campo) => {
+        if (!dados[campo]) return;
+        const el = document.getElementById('unit_' + campo);
+        if (el) el.value = dados[campo];
+    });
+    if (dados.cnpj) {
+        document.getElementById('unit_cnpj').value = dados.cnpj;
+    }
+    const nome = document.getElementById('unit_nome');
+    if (nome && dados.nome && (dados.nome_fantasia || nome.value.trim() === '')) {
+        nome.value = dados.nome;
+    }
+}
+
+function buscarDadosCnpj(forcar) {
+    const input = document.getElementById('unit_cnpj');
+    const botao = document.getElementById('unit_cnpj_buscar');
+    const digitos = digitosCnpj(input ? input.value : '');
+    if (digitos.length !== 14) {
+        statusCnpj('Informe o CNPJ com 14 dígitos.', 'text-red-600');
+        return;
+    }
+    if (!forcar && digitos === cnpjConsultado) return;
+    cnpjConsultado = digitos;
+    const seq = ++cnpjBuscaSeq;
+    if (botao) botao.disabled = true;
+    statusCnpj('Consultando CNPJ…', 'text-gray-500');
+    fetch(URL_BASE + '/admin/unidades/consulta-cnpj?cnpj=' + encodeURIComponent(digitos), {
+        headers: { 'X-Requested-With': 'XMLHttpRequest' }
+    })
+        .then((response) => response.json())
+        .then((data) => {
+            if (seq !== cnpjBuscaSeq) return;
+            if (!data.success || !data.dados) {
+                cnpjConsultado = '';
+                statusCnpj(data.error || 'Não foi possível consultar o CNPJ.', 'text-red-600');
+                return;
+            }
+            aplicarDadosCnpj(data.dados);
+            statusCnpj(
+                data.dados.aviso ? 'Dados preenchidos. ' + data.dados.aviso : 'Dados preenchidos a partir do CNPJ.',
+                data.dados.aviso ? 'text-amber-700' : 'text-green-700'
+            );
+        })
+        .catch(() => {
+            if (seq !== cnpjBuscaSeq) return;
+            cnpjConsultado = '';
+            statusCnpj('Erro de conexão ao consultar o CNPJ.', 'text-red-600');
+        })
+        .finally(() => {
+            if (seq === cnpjBuscaSeq && botao) botao.disabled = false;
+        });
+}
+
+document.getElementById('unit_cnpj').addEventListener('input', function () {
+    const digitos = digitosCnpj(this.value);
+    this.value = mascaraCnpj(digitos);
+    if (digitos.length === 14) buscarDadosCnpj(false);
+});
+
 function openUnitDrawer(id) {
     const form = document.getElementById('unit-form');
     form.reset();
     document.getElementById('unit_id').value = '';
     document.getElementById('unit_method').value = '';
     document.getElementById('unit_method').disabled = true;
+    cnpjConsultado = '';
+    cnpjBuscaSeq += 1;
+    statusCnpj('', 'text-gray-500');
+    const buscar = document.getElementById('unit_cnpj_buscar');
+    if (buscar) buscar.disabled = false;
     resetLogoPreview();
 
     if (!id) {

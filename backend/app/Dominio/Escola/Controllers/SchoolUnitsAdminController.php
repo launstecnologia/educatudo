@@ -2,6 +2,7 @@
 
 namespace App\Dominio\Escola\Controllers;
 
+use App\Dominio\Escola\Services\ConsultaCnpjUnidade;
 use App\Painel\Admin\Controllers\AdminBaseController;
 /**
  * EducaTudo - SchoolUnitsAdminController
@@ -98,6 +99,32 @@ class SchoolUnitsAdminController extends AdminBaseController
         $this->json(['success' => true, 'unit' => $unit]);
     }
 
+    public function consultaCnpj(): void
+    {
+        if (!$this->enforceAdminPermissionKey('unidades', 'visualizar', true)) {
+            return;
+        }
+        header('Cache-Control: no-store');
+        if (!$this->consultaCnpjLiberada()) {
+            $this->json(['error' => 'Muitas consultas de CNPJ. Espere um instante e tente de novo.'], 429);
+        }
+        try {
+            $dados = (new ConsultaCnpjUnidade())->consultar((string) ($_GET['cnpj'] ?? ''));
+            $this->json(['success' => true, 'dados' => $dados]);
+        } catch (\InvalidArgumentException $e) {
+            $this->json(['error' => $e->getMessage()], 400);
+        } catch (\RuntimeException $e) {
+            $mensagem = $e->getMessage();
+            if ($mensagem === 'CNPJ não encontrado na Receita Federal.') {
+                $this->json(['error' => $mensagem], 404);
+            }
+            if ($mensagem === 'Não foi possível consultar o CNPJ agora. Tente de novo.') {
+                $this->json(['error' => $mensagem], 502);
+            }
+            $this->json(['error' => 'Não foi possível consultar o CNPJ agora. Tente de novo.'], 502);
+        }
+    }
+
     public function update($id): void
     {
         if (!$this->enforceAdminPermissionKey('unidades', 'alterar', true)) {
@@ -155,6 +182,19 @@ class SchoolUnitsAdminController extends AdminBaseController
         } catch (\Throwable $e) {
             $this->json(['error' => $e->getMessage()], 400);
         }
+    }
+
+    private function consultaCnpjLiberada(): bool
+    {
+        $agora = time();
+        $janela = $_SESSION['consulta_cnpj_unidade'] ?? null;
+        if (!is_array($janela) || ($agora - (int) ($janela['inicio'] ?? 0)) >= 60) {
+            $janela = ['inicio' => $agora, 'n' => 0];
+        }
+        $janela['n'] = (int) ($janela['n'] ?? 0) + 1;
+        $_SESSION['consulta_cnpj_unidade'] = $janela;
+
+        return $janela['n'] <= 20;
     }
 
     /**
