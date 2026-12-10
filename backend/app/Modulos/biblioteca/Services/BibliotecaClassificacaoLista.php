@@ -158,6 +158,14 @@ class BibliotecaClassificacaoLista
             $hex = '#' . strtoupper($comoHex[1]);
             $nome = '';
         }
+        // "Rosa #D86ECC": nome e código da cor no mesmo campo.
+        if ($nome !== '' && $hex === '' && preg_match('/^(.*\S)\s+#([0-9A-Fa-f]{6})$/u', $nome, $partes) === 1) {
+            $nome = $partes[1];
+            $hex = '#' . strtoupper($partes[2]);
+        }
+        if (str_contains($nome, '#')) {
+            return ['ok' => false, 'erro' => 'Use a cor como nome, #RRGGBB ou Nome #RRGGBB.', 'cor_nome' => null, 'cor_hex' => null];
+        }
         if ($nome !== '' && mb_strlen($nome) > 30) {
             return ['ok' => false, 'erro' => 'O nome da cor deve ter até 30 caracteres.', 'cor_nome' => null, 'cor_hex' => null];
         }

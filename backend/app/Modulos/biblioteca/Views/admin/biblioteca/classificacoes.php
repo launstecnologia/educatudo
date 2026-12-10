@@ -16,11 +16,11 @@ $itens = is_array($painel['itens'] ?? null) ? $painel['itens'] : [];
 $usaCodigo = !empty($painel['usa_codigo']);
 $esquemas = ['cdd' => 'CDD', 'cdd_cor' => 'CDD e cor', 'cor' => 'Somente cor', 'cdu' => 'CDU'];
 $exemplo = $usaCodigo
-    ? '869.93 ; Romance/Conto/Crônica ; rosa'
-    : 'Literatura infantil ; Azul escuro';
+    ? '869.93 ; Romance/Conto/Crônica ; Rosa #D86ECC'
+    : 'Literatura infantil ; Azul escuro #0048A8';
 $ajudaLista = $usaCodigo
-    ? 'Uma linha por item: código ; descrição ; cor. A cor pode ser o nome ou #RRGGBB. Se uma linha falhar, nada entra.'
-    : 'Uma linha por item: descrição ; cor. Este esquema não usa código. Se uma linha falhar, nada entra.';
+    ? 'Uma linha por item: código ; descrição ; cor. A cor pode ser o nome, #RRGGBB ou os dois (Rosa #D86ECC). Se uma linha falhar, nada entra.'
+    : 'Uma linha por item: descrição ; cor. A cor pode ser o nome, #RRGGBB ou os dois (Azul escuro #0048A8). Este esquema não usa código. Se uma linha falhar, nada entra.';
 $actionSalvar = $base . '/admin/biblioteca/classificacoes/salvar';
 $actionOrdenar = $base . '/admin/biblioteca/classificacoes/ordenar';
 $actionImportar = $base . '/admin/biblioteca/classificacoes/importar';

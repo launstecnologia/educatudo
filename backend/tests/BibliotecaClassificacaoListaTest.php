@@ -63,4 +63,25 @@ class BibliotecaClassificacaoListaTest extends TestCase
         $this->assertTrue(BibliotecaClassificacaoLista::visivelNoCadastro($inativa, 7));
         $this->assertTrue(BibliotecaClassificacaoLista::visivelNoCadastro(['id' => 7, 'ativo' => 1], null));
     }
+
+    /** (a) Caso da lista da Machado de Assis: nome e código da cor no mesmo campo. */
+    public function testCorComNomeECodigoJuntos(): void
+    {
+        $lido = BibliotecaClassificacaoLista::interpretar("869.93 ; Romance ; Rosa #d86ecc\n330 ; Economia ; Azul-petróleo  #084F6A", 'cdd');
+        $this->assertSame([], $lido['erros']);
+        $this->assertSame(['Rosa', '#D86ECC'], [$lido['itens'][0]['cor_nome'], $lido['itens'][0]['cor_hex']]);
+        $this->assertSame(['Azul-petróleo', '#084F6A'], [$lido['itens'][1]['cor_nome'], $lido['itens'][1]['cor_hex']]);
+    }
+
+    /** (b) Esquema somente cor, e as formas antigas continuam valendo. */
+    public function testCorComNomeECodigoNoEsquemaSomenteCorEFormasAntigas(): void
+    {
+        $lido = BibliotecaClassificacaoLista::interpretar("Poesia ; Amarelo #F8F040\nFábulas ; #F8F800\nOutros ; Azul", 'cor');
+        $this->assertSame([], $lido['erros']);
+        $this->assertSame(['Amarelo', '#F8F040'], [$lido['itens'][0]['cor_nome'], $lido['itens'][0]['cor_hex']]);
+        $this->assertSame([null, '#F8F800'], [$lido['itens'][1]['cor_nome'], $lido['itens'][1]['cor_hex']]);
+        $this->assertSame('Azul', $lido['itens'][2]['cor_nome']);
+        $erro = BibliotecaClassificacaoLista::interpretar("Poesia ; Amarelo #F8F04", 'cor');
+        $this->assertNotSame([], $erro['erros']);
+    }
 }
