@@ -991,9 +991,15 @@ class AdminStudentProfileService
             if ($turmaComponentes > 0) {
                 try {
                     $prontuario['componentes_turma'] = $svc->model()->componentesDaTurma($turmaComponentes);
-                    $prontuario['componentes_origem'] = $svc->componentesDoFormularioDeOrigem($prontuario['componentes_turma']);
                 } catch (\Throwable $e) {
                     $prontuario['componentes_turma'] = [];
+                }
+                try {
+                    // Item 0-C: o formulário de origem mostra a mãe e as partes da matriz.
+                    $prontuario['componentes_origem'] = $svc->componentesDoFormularioDeOrigem($turmaComponentes);
+                } catch (\Throwable $e) {
+                    error_log('[vida-escolar] componentes de origem: ' . $e->getMessage());
+                    $prontuario['componentes_origem'] = [];
                 }
             }
             $prontuario['schema_pronto'] = $schema;

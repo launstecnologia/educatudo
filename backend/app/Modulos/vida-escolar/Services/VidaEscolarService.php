@@ -4849,27 +4849,25 @@ class VidaEscolarService
      * matéria-mãe logo antes das partes dela (Item 0-C, 10/12/2026). A escola lança onde o
      * documento de origem tem nota: na mãe, nas partes ou nas duas.
      *
-     * @param list<array<string,mixed>> $componentesTurma componentesDaTurma (matriz)
      * @return list<array{id:int,nome:string,pai:int,mae:bool}>
      */
-    public function componentesDoFormularioDeOrigem(array $componentesTurma): array
+    public function componentesDoFormularioDeOrigem(int $turmaId): array
     {
+        $linhas = $this->model->componentesDaMatrizComPartes($turmaId);
         $nomes = [];
         $pais = [];
-        foreach ($componentesTurma as $c) {
+        foreach ($linhas as $c) {
             $mid = (int) ($c['materia_id'] ?? 0);
-            if ($mid <= 0) {
+            $pai = (int) ($c['pai_id'] ?? 0) ?: $this->paiIdDaMateria($mid);
+            if ($mid <= 0 || $pai <= 0) {
                 continue;
             }
-            $nomes[$mid] = (string) ($c['componente_nome'] ?? '');
-            $pai = $this->paiIdDaMateria($mid);
-            if ($pai > 0) {
-                $pais[$mid] = $pai;
-                $nomes[$pai] ??= $this->nomeDaMateria($pai);
-            }
+            $pais[$mid] = $pai;
+            $nomePai = trim((string) ($c['pai_nome'] ?? ''));
+            $nomes[$pai] ??= $nomePai !== '' ? $nomePai : $this->nomeDaMateria($pai);
         }
 
-        return self::linhasComMaes($componentesTurma, $pais, $nomes);
+        return self::linhasComMaes($linhas, $pais, $nomes);
     }
 
     /**

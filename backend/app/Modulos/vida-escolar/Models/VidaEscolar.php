@@ -1391,6 +1391,48 @@ class VidaEscolar
     }
 
     /** @return list<array<string,mixed>> */
+    /**
+     * Componentes da matriz da turma sem juntar as partes na matéria-mãe (para o formulário
+     * de notas de origem, Item 0-C). Cada linha traz o pai_id/pai_nome do cadastro.
+     * Sem matriz, cai em componentesDaTurma.
+     *
+     * @return list<array{materia_id:int,componente_nome:string,pai_id:int,pai_nome:string}>
+     */
+    public function componentesDaMatrizComPartes(int $turmaId): array
+    {
+        $turma = $this->turmaPorId($turmaId);
+        $matrizId = (int) ($turma['matriz_curricular_id'] ?? 0);
+        $rows = [];
+        if ($matrizId > 0) {
+            try {
+                foreach ((new \App\Models\Education\MatrizCurricular())->getComponentes($matrizId) as $linha) {
+                    $rows[] = [
+                        'materia_id' => (int) ($linha['materia_id'] ?? 0),
+                        'componente_nome' => (string) ($linha['materia_nome'] ?? 'Componente'),
+                        'pai_id' => (int) ($linha['pai_id'] ?? 0),
+                        'pai_nome' => (string) ($linha['pai_nome'] ?? ''),
+                    ];
+                }
+            } catch (\Throwable $e) {
+                $rows = [];
+            }
+        }
+        if ($rows !== []) {
+            return $rows;
+        }
+        $out = [];
+        foreach ($this->componentesDaTurma($turmaId) as $linha) {
+            $out[] = [
+                'materia_id' => (int) ($linha['materia_id'] ?? 0),
+                'componente_nome' => (string) ($linha['componente_nome'] ?? ''),
+                'pai_id' => 0,
+                'pai_nome' => '',
+            ];
+        }
+
+        return $out;
+    }
+
     public function componentesDaTurma(int $turmaId): array
     {
         $turma = $this->turmaPorId($turmaId);
