@@ -360,8 +360,7 @@ final class AtaCompletaTurmaServiceTest extends TestCase
         $this->assertStringContainsString('>9,5<', $html);
         $this->assertStringContainsString('>B<', $html);
         $this->assertStringContainsString('>P<', $html);
-        // Decisão 2 do parecer do Item 1: aprovado pelo conselho sai com a sigla de "Aprovado".
-        $this->assertStringNotContainsString('>PC<', $html);
+        $this->assertStringContainsString('>PC<', $html);
         $this->assertStringContainsString('>R<', $html);
         $this->assertStringContainsString('>TR<', $html);
         $this->assertStringContainsString('>D<', $html);
@@ -397,7 +396,7 @@ final class AtaCompletaTurmaServiceTest extends TestCase
         $this->assertStringContainsString('PORTUGUÊS', $html);
         $this->assertStringContainsString('GEOGRAFIA', $html);
         $this->assertStringContainsString('ED. FÍSICA', $html);
-        $this->assertStringNotContainsString('PROMOVIDO PELO CONSELHO', $html);
+        $this->assertStringContainsString('(PC) PROMOVIDO PELO CONSELHO', $html);
     }
 
     public function testNotaAbaixoDaMediaFicaEmBranco(): void
