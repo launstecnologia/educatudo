@@ -218,7 +218,7 @@ class AdminHistoricoEscolarController extends AdminBaseController
         }
 
         $doc = $dados['documento'];
-        $dados['resultado_labels'] = HistoricoEscolarService::RESULTADO_LABELS;
+        $dados['resultado_labels'] = HistoricoEscolarService::rotulosResultadoOficiais();
         $nome = preg_replace('/[^a-z0-9]+/i', '_', (string) (($dados['aluno']['nome'] ?? 'aluno'))) ?: 'aluno';
         $filename = 'historico_escolar_v' . (int) ($doc['versao'] ?? 1) . '_' . $nome . '.pdf';
         try {

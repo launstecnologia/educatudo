@@ -21,6 +21,7 @@ class ResultadoAcademicoService
         'aprovado_conselho' => 'Aprovado pelo Conselho',
         'reprovado_rendimento' => 'Reprovado por rendimento',
         'reprovado_frequencia' => 'Reprovado por frequência',
+        'retido' => 'Retido',
         'recuperacao' => 'Recuperação',
         'segue_periodo' => 'Recuperação concluída',
         'exame_final' => 'Exame final',

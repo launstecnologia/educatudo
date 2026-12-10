@@ -154,23 +154,20 @@ class CalculoResultadoService
             $preliminar = $rot['aprovado'];
         }
 
-        $decisao = trim((string) ($contexto['decisao'] ?? ''));
         $resultado = $preliminar;
-        if ($decisao === 'aprovado_conselho') {
-            $mudou = false;
-            foreach ($linhas as $nome => $linha) {
-                if (!empty($linha['dispensado']) || (string) ($linha['codigo'] ?? '') !== 'reprovado_rendimento') {
-                    continue;
-                }
-                $linhas[$nome]['situacao'] = $rot['aprovado_conselho'];
-                $linhas[$nome]['codigo'] = 'aprovado_conselho';
-                $mudou = true;
+        $codigos = [];
+        foreach ($linhas as $nome => $linha) {
+            $codigos[$nome] = (string) ($linha['codigo'] ?? '');
+        }
+        $efeito = self::aplicarDecisaoConselho($codigos, (string) ($contexto['decisao'] ?? ''), $freqOk);
+        foreach ($efeito['componentes'] as $nome => $codigo) {
+            if ($codigo !== $codigos[$nome]) {
+                $linhas[$nome]['situacao'] = $rot[$codigo] ?? $linhas[$nome]['situacao'];
+                $linhas[$nome]['codigo'] = $codigo;
             }
-            if ($mudou && $freqOk && !self::aindaReprovaDepoisDoConselho($linhas)) {
-                $resultado = $rot['aprovado_conselho'];
-            }
-        } elseif ($decisao === 'retido') {
-            $resultado = $rot['retido'];
+        }
+        if ($efeito['resultado'] !== null) {
+            $resultado = $rot[$efeito['resultado']];
         }
 
         $marcados = is_array($contexto['marcados'] ?? null) ? $contexto['marcados'] : [];
@@ -748,32 +745,102 @@ class CalculoResultadoService
     }
 
     /**
-     * Documento oficial e família leem "Aprovado".
-     * Fechamento, conselho, ata e log continuam com o texto interno.
+     * Efeito da decisão do conselho (D6), a fonte única para o fechamento e o cálculo.
+     * Entra e sai só o código da situação de cada componente: a nota nunca passa por aqui.
+     *
+     * - "aprovado_conselho": só os componentes reprovados por rendimento mudam; o ano
+     *   vira "aprovado_conselho" se nada continuar reprovado e a frequência do ano bastar.
+     * - "retido": o ano vira "retido"; os componentes ficam como estavam.
+     * - "manter" ou outra decisão: nada muda.
+     *
+     * @param array<array-key,string> $codigos
+     * @return array{componentes:array<array-key,string>,resultado:?string}
      */
-    public static function textoOficial(string $texto): string
+    public static function aplicarDecisaoConselho(array $codigos, string $decisao, bool $frequenciaOk): array
+    {
+        $decisao = trim($decisao);
+        if ($decisao === 'retido') {
+            return ['componentes' => $codigos, 'resultado' => 'retido'];
+        }
+        if ($decisao !== 'aprovado_conselho') {
+            return ['componentes' => $codigos, 'resultado' => null];
+        }
+        $mudou = false;
+        foreach ($codigos as $chave => $codigo) {
+            if ($codigo === 'reprovado_rendimento') {
+                $codigos[$chave] = 'aprovado_conselho';
+                $mudou = true;
+            }
+        }
+        $aindaReprova = in_array('reprovado_rendimento', $codigos, true) || in_array('reprovado_frequencia', $codigos, true);
+
+        return [
+            'componentes' => $codigos,
+            'resultado' => $mudou && $frequenciaOk && !$aindaReprova ? 'aprovado_conselho' : null,
+        ];
+    }
+
+    /**
+     * Resultado nos documentos oficiais e para a família (D6, C5): decide pelo código
+     * da situação. "aprovado_conselho" (ou "Aprovado_Conselho", do histórico) sai com o
+     * nome oficial da regra, padrão "Aprovado". Os outros códigos mantêm o texto interno.
+     * Sem código, compara o texto com os nomes internos que a regra conhece.
+     *
+     * @param array<string,mixed> $regra
+     */
+    public static function rotuloOficialDoCodigo(string $codigo, string $interno, array $regra = []): string
+    {
+        $chave = strtolower(trim($codigo));
+        if ($chave === '') {
+            return self::textoOficial($interno, $regra);
+        }
+        if ($chave !== 'aprovado_conselho') {
+            return $interno;
+        }
+        $oficiais = is_array($regra['rotulos_oficiais'] ?? null) ? $regra['rotulos_oficiais'] : [];
+        $oficial = $oficiais['aprovado_conselho'] ?? '';
+
+        return is_string($oficial) && trim($oficial) !== '' ? trim($oficial) : 'Aprovado';
+    }
+
+    /**
+     * Para quem só tem o texto: troca o nome interno de "aprovado pelo conselho"
+     * (o padrão ou o que a regra deu) pelo nome oficial.
+     *
+     * @param array<string,mixed> $regra
+     */
+    public static function textoOficial(string $texto, array $regra = []): string
     {
         $texto = trim($texto);
-        if ($texto === 'aprovado_conselho' || mb_strtolower($texto, 'UTF-8') === 'aprovado pelo conselho') {
-            return 'Aprovado';
+        $internos = ['aprovado_conselho', 'aprovado pelo conselho'];
+        $proprios = [
+            self::rotulos($regra)['aprovado_conselho'],
+            self::situacoesDaRegra($regra)['aprovado_conselho'] ?? '',
+        ];
+        foreach ($proprios as $nome) {
+            if (is_string($nome) && trim($nome) !== '') {
+                $internos[] = mb_strtolower(trim($nome), 'UTF-8');
+            }
+        }
+        if (in_array(mb_strtolower($texto, 'UTF-8'), $internos, true)) {
+            return self::rotuloOficialDoCodigo('aprovado_conselho', $texto, $regra);
         }
 
         return $texto;
     }
 
     /**
-     * @param array<string,array<string,mixed>> $linhas
+     * @param array<string,mixed> $regra
+     * @return array<string,mixed>
      */
-    private static function aindaReprovaDepoisDoConselho(array $linhas): bool
+    private static function situacoesDaRegra(array $regra): array
     {
-        foreach ($linhas as $linha) {
-            $codigo = (string) ($linha['codigo'] ?? '');
-            if ($codigo === 'reprovado_rendimento' || $codigo === 'reprovado_frequencia') {
-                return true;
-            }
+        $raw = $regra['situacoes_json'] ?? null;
+        if (is_string($raw) && trim($raw) !== '') {
+            $raw = json_decode($raw, true);
         }
 
-        return false;
+        return is_array($raw) ? $raw : [];
     }
 
     public static function rotuloOficial(array $regra, string $interno): string

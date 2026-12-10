@@ -967,13 +967,25 @@ class ResultadoHomologacaoService
             ];
         }
 
-        if ($conselhoResultado === 'aprovado_conselho' && !Boletim26ColagService::ativo()) {
+        // A decisão do conselho muda só a situação, pela fonte única (D6). A nota final já está acima.
+        // O tenant Colag fica com o comportamento anterior até decisão própria (Item 1, 10/12/2026).
+        $efeitoConselho = null;
+        if ((string) $conselhoResultado !== '' && !Boletim26ColagService::ativo()) {
+            $freqMinAno = isset($regra['frequencia_minima']) && is_numeric($regra['frequencia_minima'])
+                ? (float) $regra['frequencia_minima']
+                : 75.0;
+            $freqAno = isset($freq['percentual']) && is_numeric($freq['percentual']) ? (float) $freq['percentual'] : null;
+            $freqAnoOk = empty($regra['usar_frequencia']) || $freqAno === null || $freqAno >= $freqMinAno;
+            $codigos = [];
             foreach ($componentes as $i => $comp) {
-                if ((string) ($comp['situacao'] ?? '') !== 'reprovado_rendimento') {
-                    continue;
+                $codigos[$i] = (string) ($comp['situacao'] ?? '');
+            }
+            $efeitoConselho = CalculoResultadoService::aplicarDecisaoConselho($codigos, (string) $conselhoResultado, $freqAnoOk);
+            foreach ($efeitoConselho['componentes'] as $i => $codigo) {
+                if ($codigo !== $codigos[$i]) {
+                    $componentes[$i]['situacao'] = $codigo;
+                    $componentes[$i]['rotulo'] = $this->motor->rotuloSituacao($codigo, is_array($regra) ? $regra : null);
                 }
-                $componentes[$i]['situacao'] = 'aprovado_conselho';
-                $componentes[$i]['rotulo'] = $this->motor->rotuloSituacao('aprovado_conselho', is_array($regra) ? $regra : null);
             }
         }
 
@@ -1002,6 +1014,9 @@ class ResultadoHomologacaoService
             if (isset($map[$conselhoResultado])) {
                 $avaliado['situacao'] = $map[$conselhoResultado];
                 $avaliado['rotulo'] = $this->motor->rotuloSituacao($avaliado['situacao'], $regra);
+            }
+            if (($efeitoConselho['resultado'] ?? null) === 'retido') {
+                $avaliado['rotulo'] = $this->motor->rotuloSituacao('retido', $regra);
             }
         }
 
@@ -1045,28 +1060,9 @@ class ResultadoHomologacaoService
             }
         }
 
-        if ($conselhoResultado === 'aprovado_conselho' && !Boletim26ColagService::ativo()) {
-            $aindaReprova = false;
-            $teveConselho = false;
-            foreach ($componentes as $comp) {
-                $cs = (string) ($comp['situacao'] ?? '');
-                if ($cs === 'reprovado_rendimento' || $cs === 'reprovado_frequencia') {
-                    $aindaReprova = true;
-                }
-                if ($cs === 'aprovado_conselho') {
-                    $teveConselho = true;
-                }
-            }
-            $freqMinAno = isset($regra['frequencia_minima']) && is_numeric($regra['frequencia_minima'])
-                ? (float) $regra['frequencia_minima']
-                : 75.0;
-            $freqAno = isset($freq['percentual']) && is_numeric($freq['percentual']) ? (float) $freq['percentual'] : null;
-            $exigeFreq = !empty($regra['usar_frequencia']);
-            $freqAnoOk = !$exigeFreq || $freqAno === null || $freqAno >= $freqMinAno;
-            if ($teveConselho && !$aindaReprova && $freqAnoOk && (string) ($avaliado['situacao'] ?? '') !== 'reprovado_frequencia') {
-                $avaliado['situacao'] = 'aprovado_conselho';
-                $avaliado['rotulo'] = $this->motor->rotuloSituacao('aprovado_conselho', is_array($regra) ? $regra : null);
-            }
+        if (($efeitoConselho['resultado'] ?? null) === 'aprovado_conselho' && (string) ($avaliado['situacao'] ?? '') !== 'reprovado_frequencia') {
+            $avaliado['situacao'] = 'aprovado_conselho';
+            $avaliado['rotulo'] = $this->motor->rotuloSituacao('aprovado_conselho', is_array($regra) ? $regra : null);
         }
 
         $status = 'em_andamento';

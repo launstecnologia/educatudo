@@ -690,9 +690,7 @@ class DocumentoOficialService
             'situacao_matricula' => $esc($payload['situacao_matricula_label'] ?? '—'),
             'ano_letivo' => (string) $anoLetivo,
             'periodo_label' => $esc($periodo['label'] ?? 'Ano letivo'),
-            'situacao_final' => $esc(str_starts_with($tipo, 'ata')
-                ? $this->rotuloDocumento($avaliado, $payload)
-                : \App\Modulos\Fechamento\Services\CalculoResultadoService::textoOficial($this->rotuloDocumento($avaliado, $payload))),
+            'situacao_final' => $esc($this->rotuloDocumento($avaliado, $payload, !str_starts_with($tipo, 'ata'))),
             'frequencia_percentual' => $esc($freqTxt),
             'quadro_notas_html' => is_string($quadro) ? $quadro : '',
             'tabela_html' => is_string($tabela) ? $tabela : '',
@@ -1741,7 +1739,7 @@ class DocumentoOficialService
                 . '<td>' . $esc(($c['carga_prevista'] ?? $c['carga_horaria'] ?? '—')) . '</td>'
                 . '<td>' . $esc($fmt($c['media_final'] ?? $c['media'] ?? null)) . '</td>'
                 . '<td>' . $esc($c['faltas'] ?? '—') . '</td>'
-                . '<td>' . $esc($this->rotuloDocumento($c, $contexto)) . '</td></tr>';
+                . '<td>' . $esc($this->rotuloDocumento($c, $contexto, true)) . '</td></tr>';
         }
         return $html . '</table>';
     }
@@ -1801,7 +1799,7 @@ class DocumentoOficialService
                 . '<td>' . $esc($c['carga_horaria'] ?? '—') . '</td>'
                 . '<td>' . $esc($media) . '</td>'
                 . '<td>' . $esc($c['faltas'] ?? '—') . '</td>'
-                . '<td>' . $esc(\App\Modulos\Fechamento\Services\CalculoResultadoService::textoOficial((string) ($c['rotulo'] ?? '—'))) . '</td></tr>';
+                . '<td>' . $esc(\App\Modulos\Fechamento\Services\CalculoResultadoService::rotuloOficialDoCodigo((string) ($c['situacao'] ?? ''), (string) ($c['rotulo'] ?? '—'))) . '</td></tr>';
         }
         return $html . '</table>';
     }
@@ -1833,7 +1831,7 @@ class DocumentoOficialService
                 . '<td>' . $esc($fmt($c['b4'] ?? null)) . '</td>'
                 . '<td>' . $esc($fmt($c['media_final'] ?? $c['media'] ?? null)) . '</td>'
                 . '<td>' . $esc($c['faltas'] ?? '—') . '</td>'
-                . '<td>' . $esc(\App\Modulos\Fechamento\Services\CalculoResultadoService::textoOficial((string) ($c['rotulo'] ?? '—'))) . '</td></tr>';
+                . '<td>' . $esc(\App\Modulos\Fechamento\Services\CalculoResultadoService::rotuloOficialDoCodigo((string) ($c['situacao'] ?? ''), (string) ($c['rotulo'] ?? '—'))) . '</td></tr>';
         }
         return $html . '</table>';
     }
@@ -2207,13 +2205,19 @@ class DocumentoOficialService
 
     /**
      * Com o ano ainda aberto, reprovação preliminar sai como Cursando.
+     * Em documento oficial ($oficial), o resultado sai com o nome oficial do código (D6):
+     * "Aprovado pelo Conselho" é registro interno e vira "Aprovado".
      *
      * @param array<string,mixed> $linha
      * @param array<string,mixed> $payload
      */
-    private function rotuloDocumento(array $linha, array $payload): string
+    private function rotuloDocumento(array $linha, array $payload, bool $oficial = false): string
     {
         $rotulo = (string) ($linha['rotulo'] ?? $payload['rotulo'] ?? '—');
+        if ($oficial) {
+            $codigo = (string) ($linha['situacao'] ?? (isset($linha['rotulo']) ? '' : ($payload['situacao'] ?? '')));
+            $rotulo = \App\Modulos\Fechamento\Services\CalculoResultadoService::rotuloOficialDoCodigo($codigo, $rotulo);
+        }
         $homologado = !empty($payload['_homologado'])
             || (($payload['status'] ?? '') === 'homologado')
             || (($linha['status'] ?? '') === 'homologado')

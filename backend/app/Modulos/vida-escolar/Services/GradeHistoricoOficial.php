@@ -637,16 +637,7 @@ class GradeHistoricoOficial
 
     private static function rotuloResultado(string $resultado): string
     {
-        $mapa = [
-            'Aprovado' => 'Aprovado',
-            'Aprovado_Conselho' => 'Aprovado pelo Conselho',
-            'Retido' => 'Retido',
-            'Transferido' => 'Transferido',
-            'Evadido' => 'Evadido',
-            'Cursando' => 'Cursando',
-        ];
-
-        return $mapa[$resultado] ?? $resultado;
+        return \App\Modulos\ModelosDocumentos\Services\HistoricoEscolarService::rotuloResultadoOficial($resultado);
     }
 
     /**
