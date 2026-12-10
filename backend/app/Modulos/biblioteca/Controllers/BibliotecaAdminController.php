@@ -98,6 +98,27 @@ class BibliotecaAdminController extends \App\Painel\Admin\Controllers\AdminBaseC
         }
     }
 
+    /** Procura a capa da obra na internet pelo ISBN (Open Library, depois Google Livros). */
+    public function capaOnline(): void
+    {
+        // Serve tanto ao cadastro quanto à edição da obra.
+        $permissoes = \App\Core\AdminPermissionMatrix::effectivePermissionsForUser($this->db, $this->auth->getUser() ?? []);
+        $acao = \App\Core\AdminPermissionMatrix::can($permissoes, 'biblioteca_acervo', 'alterar') ? 'alterar' : 'cadastrar';
+        if (!$this->pronto('biblioteca_acervo', $acao) || !$this->csrfOk()) {
+            $this->json(['erro' => 'Atualize a página e tente de novo.'], 403);
+            return;
+        }
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
+        try {
+            $capa = (new \App\Modulos\Biblioteca\Services\BibliotecaCapaOnline())->procurar((string) ($_POST['isbn'] ?? ''));
+            $this->json($capa ?? ['erro' => 'Não encontrei a capa na internet. Tire uma foto da capa.'], $capa ? 200 : 404);
+        } catch (\Throwable $e) {
+            $this->json(['erro' => 'Busca de capa indisponível. Tire uma foto da capa.'], 503);
+        }
+    }
+
     public function obraForm($id = null): void
     {
         $id = (int) $id;
