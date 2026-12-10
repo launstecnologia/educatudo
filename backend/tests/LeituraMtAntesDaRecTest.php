@@ -125,6 +125,25 @@ class LeituraMtAntesDaRecTest extends TestCase
         $this->assertEqualsWithDelta(5.5, $n['mf3'], 0.001);
     }
 
+    /**
+     * Caminho do fechamento (ficha): as colunas chegam cruas, com tipo e grupo da REC só no
+     * config_json e o grupo da REC vazio. A REC sem grupo é do período em que ela está.
+     */
+    public function testColunasCruasDoFechamentoComRecSemGrupo(): void
+    {
+        $colunas = [];
+        foreach ([1, 2, 3] as $n) {
+            $colunas[] = ['codigo' => "mt$n", 'config_json' => json_encode(['layout' => ['group' => "t$n", 'type' => 'media']]), 'source_type' => 'calculado'];
+            $colunas[] = ['codigo' => "rec$n", 'config_json' => json_encode(['layout' => ['group' => '', 'type' => 'rec']])];
+            $colunas[] = ['codigo' => "mf$n", 'config_json' => json_encode(['layout' => ['group' => "t$n", 'type' => 'media'], 'expressao' => "max(mt$n, rec$n)"]), 'source_type' => 'calculado'];
+        }
+        $notas = ['mt1' => 5.70, 'rec1' => 7.5, 'mf1' => 7.5, 'mt2' => 5.60, 'rec2' => 6.0, 'mf2' => 6.0, 'mt3' => 5.95, 'rec3' => 6.5, 'mf3' => 6.5];
+        $periodos = LeituraCicloAnual::periodosParaCalculo($notas, $colunas);
+        $this->assertSame(['mt' => 5.95, 'rec' => 6.5], $periodos[3]);
+        $fechado = CalculoResultadoService::fecharMedias($this->regra2019(), $periodos, null);
+        $this->assertEqualsWithDelta(6.5, (float) $fechado['nf'], 0.001, 'oráculo: 6,50');
+    }
+
     /** @return list<array<string,mixed>> */
     private function layoutTrimestral(): array
     {
