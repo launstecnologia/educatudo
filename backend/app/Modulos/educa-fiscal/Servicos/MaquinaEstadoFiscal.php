@@ -47,7 +47,7 @@ final class MaquinaEstadoFiscal
         $destino = match ($statusProvedor) {
             'processando_autorizacao', 'processando' => 'processando',
             'autorizado' => 'autorizado',
-            'erro_autorizacao', 'rejeitado' => 'rejeitado',
+            'erro_autorizacao', 'rejeitado', 'negado' => 'rejeitado',
             'cancelado' => 'cancelado',
             default => throw new FiscalException('status_provedor_desconhecido', 'Status do provedor não mapeado.'),
         };

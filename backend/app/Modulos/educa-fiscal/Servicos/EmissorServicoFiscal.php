@@ -174,7 +174,7 @@ final class EmissorServicoFiscal
                 [
                     'ref' => (string) $atual['referencia'],
                     'caminho_xml' => ArquivoNfse::caminhoXml($resposta['caminho_xml_nota_fiscal'] ?? null),
-                ],
+                ] + (isset($resposta['mensagem']) ? ['mensagem' => mb_substr((string) $resposta['mensagem'], 0, 500)] : []),
                 date('Y-m-d H:i:s')
             );
             return [
@@ -189,13 +189,13 @@ final class EmissorServicoFiscal
     private function encerrarSemEnvio(int $documentoId, FiscalException $e): void
     {
         $this->transitar($documentoId, 'na_fila', 'transmitindo', null);
-        $this->transitar($documentoId, 'transmitindo', 'rejeitado', ['status' => $e->codigo]);
+        $this->transitar($documentoId, 'transmitindo', 'rejeitado', ['status' => $e->codigo, 'mensagem' => $e->getMessage()]);
     }
 
     private function depoisDaFalha(int $documentoId, string $referencia, string $tipo, int $integracaoId, FiscalException $e, string $quando): void
     {
         if ($e->codigo === 'rejeitado_provedor' && !str_contains($e->getMessage(), 'já autorizada')) {
-            $this->transitar($documentoId, 'transmitindo', 'rejeitado', ['status' => 'erro_autorizacao']);
+            $this->transitar($documentoId, 'transmitindo', 'rejeitado', ['status' => 'erro_autorizacao', 'mensagem' => $e->getMessage()]);
             $this->transitar($documentoId, 'cancelamento_pendente', 'autorizado', ['status' => 'erro_cancelamento']);
             return;
         }

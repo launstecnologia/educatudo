@@ -100,8 +100,78 @@ final class ReconciliadorDocumentosFiscal
             $this->outbox->reagendar((int) $job['id'], $this->proxima($job, $agora), $e->codigo, $texto);
             return 1;
         }
+        $this->aplicar($documento, $resposta, $texto);
+        $depois = $this->repositorio->documentoPorId((int) $documento['id']);
+        if ($depois !== null && in_array((string) $depois['situacao'], self::EM_ABERTO, true)) {
+            // Ainda sem desfecho: consulta de novo mais tarde em vez de largar a nota.
+            $this->outbox->reagendar((int) $job['id'], $this->proxima($job, $agora), 'ainda_' . (string) $depois['situacao'], $texto, self::LIMITE_ACOMPANHAMENTO);
+            return 1;
+        }
+        $this->outbox->concluir((int) $job['id'], $texto);
+        return 1;
+    }
+
+    /**
+     * Consulta a nota na Focus agora, fora da fila (botão da tela). Aplica o mesmo desfecho
+     * da consulta agendada e devolve o que a Focus disse, inclusive os erros da prefeitura.
+     *
+     * @return array{situacao:string,status:string,resumo:array<string,mixed>}
+     */
+    public function consultarAgora(int $documentoId, \DateTimeImmutable $agora): array
+    {
+        $documento = $this->repositorio->documentoPorId($documentoId);
+        if ($documento === null) {
+            throw new FiscalException('documento_ausente', 'Documento fiscal não encontrado.');
+        }
+        $resposta = $this->consultar($documento);
+        $this->aplicar($documento, $resposta, $agora->format('Y-m-d H:i:s'));
+        $depois = $this->repositorio->documentoPorId($documentoId) ?? $documento;
+        return [
+            'situacao' => (string) $depois['situacao'],
+            'status' => (string) ($resposta['status'] ?? ''),
+            'resumo' => self::resumo($resposta),
+        ];
+    }
+
+    /**
+     * O que vale guardar da resposta: número, links e os erros da autorização.
+     *
+     * @param array<string,mixed> $resposta
+     * @return array<string,mixed>
+     */
+    public static function resumo(array $resposta): array
+    {
+        $saida = [];
+        foreach (['numero', 'codigo_verificacao', 'url', 'url_danfse', 'mensagem_sefaz', 'mensagem'] as $campo) {
+            if (isset($resposta[$campo]) && is_scalar($resposta[$campo]) && (string) $resposta[$campo] !== '') {
+                $saida[$campo] = mb_substr((string) $resposta[$campo], 0, 500);
+            }
+        }
+        if (isset($resposta['erros']) && is_array($resposta['erros'])) {
+            $erros = [];
+            foreach (array_slice($resposta['erros'], 0, 10) as $erro) {
+                if (!is_array($erro)) {
+                    continue;
+                }
+                $erros[] = [
+                    'codigo' => mb_substr((string) ($erro['codigo'] ?? ''), 0, 40),
+                    'mensagem' => mb_substr((string) ($erro['mensagem'] ?? ''), 0, 500),
+                    'correcao' => mb_substr((string) ($erro['correcao'] ?? ''), 0, 500),
+                ];
+            }
+            if ($erros !== []) {
+                $saida['erros'] = $erros;
+            }
+        }
+        return $saida;
+    }
+
+    /** @param array<string,mixed> $documento @param array<string,mixed> $resposta */
+    private function aplicar(array $documento, array $resposta, string $texto): void
+    {
+        $resumo = self::resumo($resposta);
         $status = (string) ($resposta['status'] ?? '');
-        $this->repositorio->decidirDocumento((int) $documento['id'], function (array $atual) use ($status, $texto): ?array {
+        $this->repositorio->decidirDocumento((int) $documento['id'], function (array $atual) use ($status, $texto, $resumo): ?array {
             try {
                 $destino = $this->maquina->aplicarStatusProvedor((string) $atual['situacao'], $status);
             } catch (FiscalException) {
@@ -115,7 +185,7 @@ final class ReconciliadorDocumentosFiscal
                 'consulta',
                 $destino,
                 null,
-                ['ref' => (string) $atual['referencia'], 'status' => $status],
+                ['ref' => (string) $atual['referencia'], 'status' => $status] + $resumo,
                 $texto
             );
             return [
@@ -125,14 +195,6 @@ final class ReconciliadorDocumentosFiscal
                 'chave' => isset($atual['chave_acesso']) ? (string) $atual['chave_acesso'] : null,
             ];
         });
-        $depois = $this->repositorio->documentoPorId((int) $documento['id']);
-        if ($depois !== null && in_array((string) $depois['situacao'], self::EM_ABERTO, true)) {
-            // Ainda sem desfecho: consulta de novo mais tarde em vez de largar a nota.
-            $this->outbox->reagendar((int) $job['id'], $this->proxima($job, $agora), 'ainda_' . (string) $depois['situacao'], $texto, self::LIMITE_ACOMPANHAMENTO);
-            return 1;
-        }
-        $this->outbox->concluir((int) $job['id'], $texto);
-        return 1;
     }
 
     /** @param array<string,mixed> $job */

@@ -1,0 +1,247 @@
+<?php
+
+namespace Tests\Modulos;
+
+use App\Modulos\EducaFiscal\Exceptions\FiscalException;
+use App\Modulos\EducaFiscal\Infra\ClienteFocus;
+use App\Modulos\EducaFiscal\Infra\TransporteFocusMemoria;
+use App\Modulos\EducaFiscal\Repositorios\ArmazenamentoIntencaoPdo;
+use App\Modulos\EducaFiscal\Repositorios\EmpresaFiscalPdo;
+use App\Modulos\EducaFiscal\Repositorios\LeituraFiscalPdo;
+use App\Modulos\EducaFiscal\Repositorios\OutboxPdo;
+use App\Modulos\EducaFiscal\Repositorios\WebhookFiscalPdo;
+use App\Modulos\EducaFiscal\Seguranca\CofreFiscal;
+use App\Modulos\EducaFiscal\Servicos\CenarioNfse;
+use App\Modulos\EducaFiscal\Servicos\EmissorServicoFiscal;
+use App\Modulos\EducaFiscal\Servicos\IntencaoFiscalService;
+use App\Modulos\EducaFiscal\Servicos\MaquinaEstadoFiscal;
+use App\Modulos\EducaFiscal\Servicos\NotaTesteFiscal;
+use App\Modulos\EducaFiscal\Servicos\ReconciliadorDocumentosFiscal;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * Nota de teste em homologação: corpo nacional, cenário vindo do cadastro e o caminho inteiro
+ * (intenção → fila → Focus → consulta) num MySQL descartável.
+ */
+final class EducaFiscalNotaTesteTest extends TestCase
+{
+    private ?\mysqli $admin = null;
+    private string $banco = '';
+
+    protected function tearDown(): void
+    {
+        if ($this->admin instanceof \mysqli) {
+            if ($this->banco !== '') {
+                $this->admin->query('DROP DATABASE IF EXISTS `' . $this->banco . '`');
+            }
+            $this->admin->close();
+        }
+    }
+
+    private const FORM = [
+        'codigo_municipio' => '3550308',
+        'codigo_tributacao_nacional_iss' => '08.01.01',
+        'documento_tomador' => '123.456.789-09',
+        'nome_tomador' => 'Responsável Teste',
+        'valor' => '1,00',
+        'descricao' => '',
+    ];
+
+    public function testCorpoNacionalSimplesComCpf(): void
+    {
+        $empresa = ['cnpj' => '48361685000128', 'crt' => '1', 'inscricao_municipal' => '12.345'];
+        $corpo = NotaTesteFiscal::corpo($empresa, self::FORM, new \DateTimeImmutable('2026-12-10 15:04:05', new \DateTimeZone('America/Sao_Paulo')));
+
+        $this->assertSame('2026-12-10T15:04:05-03:00', $corpo['data_emissao']);
+        $this->assertSame(NotaTesteFiscal::SERIE_TESTE, $corpo['serie_dps']);
+        $this->assertSame(261210150405, $corpo['numero_dps']);
+        $this->assertSame(3550308, $corpo['codigo_municipio_emissora']);
+        $this->assertSame('3550308', $corpo['codigo_municipio_prestacao']);
+        $this->assertSame('080101', $corpo['codigo_tributacao_nacional_iss']);
+        $this->assertSame('3', $corpo['codigo_opcao_simples_nacional'], 'Simples Nacional = optante ME/EPP.');
+        $this->assertSame('1', $corpo['regime_tributario_simples_nacional']);
+        $this->assertSame('12345', $corpo['inscricao_municipal_prestador']);
+        $this->assertSame('12345678909', $corpo['cpf_tomador']);
+        $this->assertArrayNotHasKey('cnpj_tomador', $corpo);
+        $this->assertSame('1.00', $corpo['valor_servico']);
+        $this->assertSame('Nota de teste em homologação.', $corpo['descricao_servico']);
+        $this->assertSame('0', $corpo['finalidade_emissao']);
+        $this->assertArrayNotHasKey('ibs_cbs_situacao_tributaria', $corpo, 'Opcional vazio não vai.');
+    }
+
+    public function testCorpoRegimeNormalComCnpjEValorComMilhar(): void
+    {
+        $empresa = ['cnpj' => '12345678000199', 'crt' => '3', 'inscricao_municipal' => null];
+        $form = ['documento_tomador' => '11.222.333/0001-81', 'valor' => '1.000,00', 'ibs_cbs_situacao_tributaria' => '000', 'ibs_cbs_classificacao_tributaria' => '000001'] + self::FORM;
+        $corpo = NotaTesteFiscal::corpo($empresa, $form, new \DateTimeImmutable('2027-03-01 08:00:00'));
+
+        $this->assertSame('1', $corpo['codigo_opcao_simples_nacional'], 'Regime normal = não optante.');
+        $this->assertArrayNotHasKey('regime_tributario_simples_nacional', $corpo);
+        $this->assertArrayNotHasKey('inscricao_municipal_prestador', $corpo);
+        $this->assertSame('11222333000181', $corpo['cnpj_tomador']);
+        $this->assertArrayNotHasKey('cpf_tomador', $corpo);
+        $this->assertSame('1000.00', $corpo['valor_servico']);
+        $this->assertSame('000', $corpo['ibs_cbs_situacao_tributaria']);
+        $this->assertSame('000001', $corpo['ibs_cbs_classificacao_tributaria']);
+    }
+
+    public function testCorpoRecusaDadosIncompletos(): void
+    {
+        $empresa = ['cnpj' => '12345678000199', 'crt' => '1'];
+        foreach ([
+            ['codigo_municipio' => '355030'] + self::FORM,
+            ['codigo_tributacao_nacional_iss' => '0801'] + self::FORM,
+            ['documento_tomador' => '123'] + self::FORM,
+            ['valor' => '5000,00'] + self::FORM,
+            ['codigo_nbs' => '12'] + self::FORM,
+        ] as $form) {
+            try {
+                NotaTesteFiscal::corpo($empresa, $form, new \DateTimeImmutable('2026-12-10 10:00:00'));
+                $this->fail('Aceitou: ' . json_encode($form));
+            } catch (FiscalException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
+    public function testCenarioVemDoCadastroEPassaNaConferencia(): void
+    {
+        $hoje = new \DateTimeImmutable('2026-12-10');
+        $c = CenarioNfse::doCadastro(['habilita_nfse' => false, 'habilita_nfsen_producao' => true], '1');
+        $this->assertSame(['cenario' => 'C', 'regime' => 'simples_nacional', 'habilita_nfse' => false, 'habilita_nfsen_producao' => true], $c);
+        $this->assertSame('C', CenarioNfse::conferir($c['cenario'], $c['habilita_nfse'], $c['habilita_nfsen_producao'], $c['regime'], $hoje));
+
+        $a = CenarioNfse::doCadastro(['habilita_nfse' => true], '3');
+        $this->assertSame('A', $a['cenario']);
+        $this->assertNull($a['regime']);
+        $this->assertSame('A', CenarioNfse::conferir($a['cenario'], $a['habilita_nfse'], $a['habilita_nfsen_producao'], $a['regime'], $hoje));
+
+        $this->assertSame('mei', CenarioNfse::doCadastro(['habilita_nfsen_homologacao' => true], '4')['regime']);
+        $this->assertNull(CenarioNfse::doCadastro(['habilita_nfe' => true], '1'), 'Sem NFS-e não há cenário.');
+    }
+
+    public function testStatusNegadoDaFocusViraRejeitado(): void
+    {
+        $this->assertSame('rejeitado', (new MaquinaEstadoFiscal())->aplicarStatusProvedor('processando', 'negado'));
+    }
+
+    public function testResumoGuardaNumeroLinkEErrosSemOResto(): void
+    {
+        $r = ReconciliadorDocumentosFiscal::resumo([
+            'status' => 'erro_autorizacao',
+            'numero' => '15',
+            'url_danfse' => 'https://exemplo/danfse',
+            'erros' => [['codigo' => 'E0014', 'mensagem' => 'DPS já existe', 'correcao' => 'Troque o número']],
+            'caminho_xml_nota_fiscal' => '/arquivos/x.xml',
+        ]);
+        $this->assertSame('15', $r['numero']);
+        $this->assertSame('https://exemplo/danfse', $r['url_danfse']);
+        $this->assertSame([['codigo' => 'E0014', 'mensagem' => 'DPS já existe', 'correcao' => 'Troque o número']], $r['erros']);
+        $this->assertArrayNotHasKey('caminho_xml_nota_fiscal', $r);
+    }
+
+    /**
+     * Caminho inteiro no banco: emite em homologação com o token de homologação, a Focus aceita (202),
+     * a consulta traz erro da prefeitura e a tela lê o motivo.
+     */
+    public function testEmiteNaHomologacaoPelaFilaEConsultaOErro(): void
+    {
+        $pdo = $this->bancoDescartavel();
+        $cofre = new CofreFiscal(['v2' => CofreFiscal::chaveDaEscola('escola-teste', 'mestra-de-teste')], 'v2');
+        $empresas = new EmpresaFiscalPdo($pdo);
+        $empresa = $empresas->salvarEmpresa(['cnpj' => '48361685000128', 'razao_social' => 'Empresa Teste', 'crt' => '1']);
+        $empresaId = (int) $empresa['id'];
+        foreach (['homologacao' => 'token-homolog', 'producao' => 'token-producao'] as $ambiente => $token) {
+            $integracao = $empresas->garantirIntegracao($empresaId, $ambiente);
+            $empresas->salvarCredencial((int) $integracao['id'], 'token', $cofre->cifrar($token, CofreFiscal::aad('escola-teste', (int) $integracao['id'], $ambiente, 'token')));
+        }
+        // Cadastro feito antes de o cenário ser gravado: a nota de teste grava a partir das capacidades.
+        $empresas->salvarConfiguracao($empresaId, 'homologacao', 'cadastro_focus', [
+            'capacidades' => ['habilita_nfse' => false, 'habilita_nfsen_producao' => true, 'habilita_nfsen_homologacao' => true],
+        ]);
+
+        $transporte = new TransporteFocusMemoria();
+        $transporte->respostas[] = ['status' => 202, 'bruto' => '{"status":"processando_autorizacao","ref":"x"}'];
+        $transporte->respostas[] = ['status' => 200, 'bruto' => json_encode([
+            'status' => 'erro_autorizacao',
+            'erros' => [['codigo' => 'E0312', 'mensagem' => 'Código de tributação nacional inexistente', 'correcao' => 'Use um código da lista']],
+        ])];
+        $repo = new WebhookFiscalPdo($pdo);
+        $outbox = new OutboxPdo($pdo);
+        $cliente = new ClienteFocus($transporte);
+        $servico = new NotaTesteFiscal(
+            $empresas,
+            $repo,
+            new IntencaoFiscalService(new ArmazenamentoIntencaoPdo($pdo)),
+            new EmissorServicoFiscal($repo, $outbox, $cliente, $cofre, 'escola-teste')
+        );
+
+        $agora = new \DateTimeImmutable('2026-12-10 15:00:00');
+        $r = $servico->emitir($empresaId, self::FORM, $agora);
+
+        $this->assertSame('processando', $r['situacao']);
+        $this->assertCount(1, $transporte->enviados);
+        $envio = $transporte->enviados[0];
+        $this->assertSame('POST', $envio['metodo']);
+        $this->assertStringStartsWith('https://homologacao.focusnfe.com.br/v2/nfsen?ref=' . $r['referencia'], $envio['url']);
+        $this->assertSame('token-homolog', $envio['token'], 'Nunca o token de produção.');
+        $this->assertSame('12345678909', $envio['corpo']['cpf_tomador']);
+        $this->assertSame('48361685000128', $envio['corpo']['cnpj_prestador']);
+        $integracaoHomolog = (int) $repo->documentoPorId($r['documento_id'])['integracao_id'];
+        $this->assertSame('C', $repo->contextoNfse($integracaoHomolog)['cenario']);
+
+        $consulta = (new ReconciliadorDocumentosFiscal($repo, $outbox, $cliente, $cofre, 'escola-teste'))
+            ->consultarAgora($r['documento_id'], $agora->modify('+30 seconds'));
+        $this->assertSame('rejeitado', $consulta['situacao']);
+        $this->assertSame('E0312', $consulta['resumo']['erros'][0]['codigo']);
+        $this->assertStringContainsString('/v2/nfsen/' . $r['referencia'], $transporte->enviados[1]['url']);
+
+        $notas = (new LeituraFiscalPdo($pdo))->notasTeste();
+        $this->assertCount(1, $notas);
+        $this->assertSame('rejeitado', $notas[0]['situacao']);
+        $this->assertSame('Código de tributação nacional inexistente', $notas[0]['retorno']['erros'][0]['mensagem']);
+    }
+
+    public function testEmpresaMunicipalNaoEmiteNotaDeTesteNacional(): void
+    {
+        $pdo = $this->bancoDescartavel();
+        $cofre = new CofreFiscal(['v2' => str_repeat('k', 32)], 'v2');
+        $empresas = new EmpresaFiscalPdo($pdo);
+        $empresaId = (int) $empresas->salvarEmpresa(['cnpj' => '12345678000199', 'razao_social' => 'Municipal', 'crt' => '3'])['id'];
+        $integracao = $empresas->garantirIntegracao($empresaId, 'homologacao');
+        $empresas->salvarCredencial((int) $integracao['id'], 'token', $cofre->cifrar('t', CofreFiscal::aad('e', (int) $integracao['id'], 'homologacao', 'token')));
+        $empresas->salvarConfiguracao($empresaId, 'homologacao', 'cadastro_focus', ['capacidades' => ['habilita_nfse' => true]]);
+        $servico = new NotaTesteFiscal($empresas, new WebhookFiscalPdo($pdo), new IntencaoFiscalService(new ArmazenamentoIntencaoPdo($pdo)));
+
+        try {
+            $servico->emitir($empresaId, self::FORM, new \DateTimeImmutable('2026-12-10 15:00:00'));
+            $this->fail('Emitiu nacional para empresa municipal.');
+        } catch (FiscalException $e) {
+            $this->assertSame('so_nacional', $e->codigo);
+        }
+        $this->assertSame('0', (string) $pdo->query('SELECT COUNT(*) FROM fiscal_documentos')->fetchColumn());
+    }
+
+    private function bancoDescartavel(): \PDO
+    {
+        $this->admin = @new \mysqli('127.0.0.1', 'root', 'root', '', 3307);
+        if ($this->admin->connect_errno) {
+            $this->markTestSkipped('MySQL local indisponível.');
+        }
+        $this->banco = 'educatudo_fiscal_teste_' . getmypid() . '_' . bin2hex(random_bytes(3));
+        $this->admin->query('CREATE DATABASE `' . $this->banco . '` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
+        $raiz = dirname(__DIR__, 2) . '/database/migrations';
+        foreach (['2026_12_04_educa_fiscal_fundacao.sql', '2026_12_04_educa_fiscal_fundacao_aluno.sql'] as $arquivo) {
+            $db = new \mysqli('127.0.0.1', 'root', 'root', $this->banco, 3307);
+            $db->multi_query((string) file_get_contents($raiz . '/' . $arquivo));
+            do {
+                if ($res = $db->store_result()) {
+                    $res->free();
+                }
+                $this->assertSame(0, $db->errno, $arquivo . ': ' . $db->error);
+            } while ($db->more_results() && $db->next_result());
+            $db->close();
+        }
+        return new \PDO('mysql:host=127.0.0.1;port=3307;dbname=' . $this->banco . ';charset=utf8mb4', 'root', 'root', [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION]);
+    }
+}

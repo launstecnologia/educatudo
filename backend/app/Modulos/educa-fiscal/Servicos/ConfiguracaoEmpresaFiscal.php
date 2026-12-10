@@ -124,6 +124,12 @@ final class ConfiguracaoEmpresaFiscal
                 'avisos' => $avisos,
                 'resposta' => SanitizadorFiscal::limpar($resultado['resposta']),
             ]);
+            $cenario = CenarioNfse::doCadastro($capacidades, isset($corpo['regime_tributario']) ? (string) $corpo['regime_tributario'] : null);
+            if ($cenario !== null) {
+                foreach ([AmbienteFiscal::Homologacao, AmbienteFiscal::Producao] as $ambiente) {
+                    $this->repositorio->salvarConfiguracao($empresaId, $ambiente->value, 'cenario_nfse', $cenario);
+                }
+            }
             return $empresaId;
         });
 

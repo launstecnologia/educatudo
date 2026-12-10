@@ -101,6 +101,12 @@ final class EducaFiscalConfiguracaoTest extends TestCase
         $this->assertCount(1, $repo->certificados);
         $this->assertSame('enviado_focus', $repo->certificados[0]['status_provedor']);
 
+        // O cenário da NFS-e sai do mesmo cadastro, para os dois ambientes: a emissão não fica sem cenário.
+        $cenarios = array_values(array_filter($repo->configuracoes, static fn (array $c): bool => $c['tipo'] === 'cenario_nfse'));
+        $this->assertSame(['homologacao', 'producao'], array_column($cenarios, 'ambiente'));
+        $this->assertSame('A', $cenarios[0]['config']['cenario']);
+        $this->assertTrue($cenarios[0]['config']['habilita_nfse']);
+
         $estado = json_encode([$repo->empresas, $repo->integracoes, $repo->certificados, $repo->configuracoes]);
         $this->assertStringNotContainsString(self::SENHA, $estado, 'Senha do certificado não é gravada.');
         $this->assertStringNotContainsString(substr(base64_encode($this->pfx()), 0, 40), $estado, 'Arquivo do certificado não é gravado.');
@@ -205,7 +211,8 @@ final class EducaFiscalConfiguracaoTest extends TestCase
 
         $this->assertNotSame($mensalidade['empresa_id'], $material['empresa_id']);
         $this->assertCount(2, $repo->empresas);
-        $usos = array_map(static fn (array $c): array => $c['config']['usos'], $repo->configuracoes);
+        $cadastros = array_values(array_filter($repo->configuracoes, static fn (array $c): bool => $c['tipo'] === 'cadastro_focus'));
+        $usos = array_map(static fn (array $c): array => $c['config']['usos'], $cadastros);
         $this->assertSame([['mensalidade'], ['material_didatico']], $usos);
     }
 

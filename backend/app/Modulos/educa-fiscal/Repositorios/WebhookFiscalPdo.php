@@ -123,7 +123,7 @@ final class WebhookFiscalPdo implements WebhookFiscalRepositorio
     public function documentoPorId(int $id): ?array
     {
         $st = $this->pdo->prepare(
-            'SELECT id, empresa_id, integracao_id, ambiente, tipo, referencia, situacao, status_provedor, protocolo, chave_acesso, snapshot_json
+            'SELECT id, empresa_id, integracao_id, ambiente, tipo, referencia, chave_negocio, situacao, status_provedor, protocolo, chave_acesso, snapshot_json
              FROM fiscal_documentos WHERE id = :id'
         );
         $st->execute(['id' => $id]);

@@ -28,6 +28,21 @@ final class CorpoNfseNacional
         'descricao_servico' => 'string',
         'valor_servico' => 'dinheiro',
         'tributacao_iss' => 'string',
+        'tipo_retencao_iss' => 'string',
+        'inscricao_municipal_prestador' => 'string',
+        'regime_tributario_simples_nacional' => 'string',
+        'razao_social_tomador' => 'string',
+        'email_tomador' => 'string',
+        'codigo_tributacao_municipal_iss' => 'string',
+        'codigo_nbs' => 'string',
+        'percentual_total_tributos_simples_nacional' => 'string',
+        'informacoes_complementares' => 'string',
+        // Reforma tributária (layout 2026).
+        'finalidade_emissao' => 'string',
+        'consumidor_final' => 'string',
+        'indicador_destinatario' => 'string',
+        'ibs_cbs_situacao_tributaria' => 'string',
+        'ibs_cbs_classificacao_tributaria' => 'string',
     ];
 
     /** @param array<string,mixed> $entrada @return array<string,mixed> */

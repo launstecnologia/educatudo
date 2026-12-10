@@ -164,4 +164,29 @@ final class LeituraFiscalPdo implements LeituraFiscal
         $linha['aluno_id'] = $linha['aluno_id'] === null ? null : (int) $linha['aluno_id'];
         return $linha;
     }
+
+    /**
+     * Últimas notas de teste (homologação) com o último evento de cada uma.
+     *
+     * @return list<array<string,mixed>>
+     */
+    public function notasTeste(int $limite = 10): array
+    {
+        $st = $this->pdo->prepare(
+            "SELECT d.id, d.empresa_id, d.referencia, d.situacao, d.status_provedor, d.total, d.created_at
+             FROM fiscal_documentos d
+             WHERE d.ambiente = 'homologacao' AND d.chave_negocio LIKE 'teste:%'
+             ORDER BY d.id DESC
+             LIMIT " . max(1, min(50, $limite))
+        );
+        $st->execute();
+        $saida = [];
+        foreach ($st->fetchAll(\PDO::FETCH_ASSOC) as $linha) {
+            $eventos = $this->eventos((int) $linha['id']);
+            $ultimo = $eventos === [] ? [] : $eventos[count($eventos) - 1]['payload'];
+            $linha['retorno'] = is_array($ultimo) ? $ultimo : [];
+            $saida[] = $linha;
+        }
+        return $saida;
+    }
 }
