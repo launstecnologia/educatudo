@@ -131,6 +131,7 @@ return [
         'openai_api_key' => env('OPENAI_API_KEY', ''),
         'elevenlabs_api_key' => env('ELEVENLABS_API_KEY', ''),
         'serpapi_api_key' => env('SERPAPI_KEY', ''),
+        'google_books_api_key' => env('GOOGLE_BOOKS_API_KEY', ''),
         'max_tokens' => (int) env('AI_MAX_TOKENS', 2000),
         'temperature' => (float) env('AI_TEMPERATURE', 0.7),
     ],

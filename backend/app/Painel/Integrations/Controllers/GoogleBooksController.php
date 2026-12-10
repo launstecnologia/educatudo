@@ -9,17 +9,18 @@ namespace App\Painel\Integrations\Controllers;
 
 use App\Core\AuthManager;
 use App\Core\BaseController;
+use App\Infra\Services\GoogleLivros;
 if (!class_exists(__NAMESPACE__ . '\\GoogleBooksController', false)) {
 class GoogleBooksController extends BaseController
 {
     private $authManager;
-    private $apiKey = 'AIzaSyC9iaxlGVpKj-jLmW-fg4VsXoexbVDIRGo';
-    private $baseUrl = 'https://www.googleapis.com/books/v1';
+    private $apiKey;
     
     public function __construct()
     {
         parent::__construct();
         $this->authManager = new AuthManager();
+        $this->apiKey = GoogleLivros::chave();
         
         // Verifica se está logado
         if (!$this->authManager->isLoggedIn()) {
@@ -213,7 +214,6 @@ class GoogleBooksController extends BaseController
             'q' => $query,
             'startIndex' => $startIndex,
             'maxResults' => $maxResults,
-            'key' => $this->apiKey
         ];
         
         // Adiciona restrição de idioma apenas se solicitado
@@ -221,9 +221,9 @@ class GoogleBooksController extends BaseController
             $params['langRestrict'] = 'pt';
         }
         
-        $url = $this->baseUrl . '/volumes?' . http_build_query($params);
+        $url = GoogleLivros::url('volumes', $params, $this->apiKey);
         
-        error_log("Google Books API - Query: $query, URL: " . str_replace($this->apiKey, '***', $url));
+        error_log("Google Books API - Query: $query, URL: " . GoogleLivros::semChave($url));
         
         $ch = curl_init($url);
         curl_setopt_array($ch, [
@@ -271,7 +271,7 @@ class GoogleBooksController extends BaseController
      */
     private function buscarLivroPorId($bookId)
     {
-        $url = $this->baseUrl . '/volumes/' . urlencode($bookId) . '?key=' . $this->apiKey;
+        $url = GoogleLivros::url('volumes/' . rawurlencode((string) $bookId), [], $this->apiKey);
         
         $ch = curl_init($url);
         curl_setopt_array($ch, [
