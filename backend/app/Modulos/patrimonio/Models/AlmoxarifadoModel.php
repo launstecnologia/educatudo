@@ -151,9 +151,11 @@ class AlmoxarifadoModel
 
     public function categorias(string $tipo = 'consumo', bool $apenasAtivas = false): array
     {
-        $sql = 'SELECT c.*,
-                       (SELECT COUNT(*) FROM inventory_items i WHERE i.categoria_id = c.id) AS total_itens
-                FROM inventory_categories c WHERE c.tipo = :tipo';
+        $contagem = $tipo === 'patrimonio'
+            ? "(SELECT COUNT(*) FROM patrimony_assets i WHERE i.categoria_id = c.id AND i.status <> 'baixado')"
+            : '(SELECT COUNT(*) FROM inventory_items i WHERE i.categoria_id = c.id)';
+        $sql = "SELECT c.*, {$contagem} AS total_itens
+                FROM inventory_categories c WHERE c.tipo = :tipo";
         if ($apenasAtivas) {
             $sql .= ' AND c.ativo = 1';
         }

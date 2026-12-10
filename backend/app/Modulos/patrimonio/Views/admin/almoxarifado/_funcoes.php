@@ -30,7 +30,7 @@ if (!function_exists('almox_h')) {
     function almox_voltar(): string
     {
         $uri = (string) ($_SERVER['REQUEST_URI'] ?? '');
-        $pos = strpos($uri, '/admin/almoxarifado');
+        $pos = strpos($uri, '/admin/');
 
         return $pos === false ? '/admin/almoxarifado' : substr($uri, $pos);
     }
@@ -280,7 +280,7 @@ if (!function_exists('almox_h')) {
      * Offcanvas com formulário POST (design system: _partials/ui/offcanvas.php).
      *
      * @param callable():void $campos imprime os campos
-     * @param array<string,mixed> $o submit, max_w, form_attrs
+     * @param array<string,mixed> $o submit, max_w, form_attrs, metodo ('post' | 'get')
      */
     function almox_drawer(string $id, string $titulo, string $acao, string $token, callable $campos, array $o = []): void
     {
@@ -288,9 +288,12 @@ if (!function_exists('almox_h')) {
         $fn = preg_replace('/[^a-zA-Z0-9]/', '', ucwords(str_replace(['-', '_'], ' ', $id)));
         ob_start();
         ?>
-        <form id="<?= almox_h($formId) ?>" method="post" action="<?= almox_h($acao) ?>" class="flex flex-col flex-1 overflow-hidden" <?= $o['form_attrs'] ?? '' ?>>
+        <?php $get = ($o['metodo'] ?? 'post') === 'get'; ?>
+        <form id="<?= almox_h($formId) ?>" method="<?= $get ? 'get' : 'post' ?>" action="<?= almox_h($acao) ?>" class="flex flex-col flex-1 overflow-hidden" <?= $o['form_attrs'] ?? '' ?>>
+            <?php if (!$get): ?>
             <input type="hidden" name="_token" value="<?= almox_h($token) ?>">
             <input type="hidden" name="_voltar" value="<?= almox_h(almox_voltar()) ?>">
+            <?php endif; ?>
             <div class="flex-1 overflow-y-auto px-6 sm:px-8 py-6">
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-5">
                     <?php $campos(); ?>

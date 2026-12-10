@@ -3,10 +3,12 @@
 namespace App\Modulos\Patrimonio\Controllers;
 
 use App\Modulos\Patrimonio\Models\AlmoxarifadoModel;
+use App\Modulos\Patrimonio\Services\RecursosApoio;
 use App\Modulos\Patrimonio\Services\RecursosUnidade;
 use Throwable;
 
 require_once dirname(__DIR__) . '/Services/RecursosUnidade.php';
+require_once dirname(__DIR__) . '/Services/RecursosApoio.php';
 require_once dirname(__DIR__) . '/Models/AlmoxarifadoModel.php';
 
 if (!class_exists(__NAMESPACE__ . '\\InventoryAdminController', false)) {
@@ -17,6 +19,8 @@ if (!class_exists(__NAMESPACE__ . '\\InventoryAdminController', false)) {
  */
 class InventoryAdminController extends \App\Controllers\Admin\AdminBaseController
 {
+    use RecursosApoio;
+
     private const BASE = '/admin/almoxarifado';
 
     private ?AlmoxarifadoModel $modelo = null;
@@ -392,23 +396,7 @@ class InventoryAdminController extends \App\Controllers\Admin\AdminBaseControlle
                 return;
         }
 
-        $arquivo = $nome . '-' . date('Y-m-d') . '.csv';
-        header('Content-Type: text/csv; charset=UTF-8');
-        header('Content-Disposition: attachment; filename="' . $arquivo . '"');
-        header('Cache-Control: no-store');
-        $out = fopen('php://output', 'w');
-        fwrite($out, "\xEF\xBB\xBF");
-        foreach ($linhas as $linha) {
-            fputcsv($out, array_map(static fn ($v) => self::celulaCsv((string) $v), $linha), ';', '"', '\\');
-        }
-        fclose($out);
-        exit;
-    }
-
-    /** Evita que o Excel interprete a célula como fórmula. */
-    private static function celulaCsv(string $v): string
-    {
-        return $v !== '' && in_array($v[0], ['=', '+', '-', '@'], true) && !is_numeric(str_replace(',', '.', $v)) ? "'" . $v : $v;
+        $this->enviarCsv($nome, $linhas);
     }
 
     // ------------------------------------------------------------------
@@ -452,13 +440,7 @@ class InventoryAdminController extends \App\Controllers\Admin\AdminBaseControlle
 
     private function pode(string $acao): bool
     {
-        try {
-            $perm = \App\Core\AdminPermissionMatrix::effectivePermissionsForUser($this->db, $this->auth->getUser() ?: []);
-
-            return \App\Core\AdminPermissionMatrix::can($perm, 'almoxarifado', $acao);
-        } catch (Throwable $e) {
-            return false;
-        }
+        return $this->podeChave('almoxarifado', $acao);
     }
 
     /** Opções dos formulários de movimentação e requisição. */
@@ -544,32 +526,6 @@ class InventoryAdminController extends \App\Controllers\Admin\AdminBaseControlle
         }
 
         return $req;
-    }
-
-    private function usuarioId(): ?int
-    {
-        $user = $this->auth->getUser();
-
-        return isset($user['id']) ? (int) $user['id'] : null;
-    }
-
-    private function termo(string $chave): string
-    {
-        return str_replace(['%', '_'], '', trim((string) ($_GET[$chave] ?? '')));
-    }
-
-    private function paginacao(int $total, int $porPagina = 20): array
-    {
-        $paginas = max(1, (int) ceil($total / $porPagina));
-        $pagina = max(1, min((int) ($_GET['page'] ?? 1), $paginas));
-
-        return [
-            'total' => $total,
-            'por_pagina' => $porPagina,
-            'pagina' => $pagina,
-            'paginas' => $paginas,
-            'offset' => ($pagina - 1) * $porPagina,
-        ];
     }
 }
 }

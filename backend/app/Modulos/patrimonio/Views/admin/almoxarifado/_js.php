@@ -22,7 +22,7 @@ $GLOBALS['almox_js_incluido'] = true;
         var base = aside.id.replace(/Drawer$/, '');
         var nome = 'open' + base.replace(/(^|[-_])([a-z])/g, function (_, __, c) { return c.toUpperCase(); }) + 'Drawer';
         if (typeof window[nome] === 'function') { window[nome](); }
-        var primeiro = form.querySelector('input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled])');
+        var primeiro = form.querySelector('input:not([type=hidden]):not([disabled]):not([readonly]), select:not([disabled]), textarea:not([disabled])');
         if (primeiro) { setTimeout(function () { primeiro.focus(); }, 320); }
     }
 
@@ -77,7 +77,8 @@ $GLOBALS['almox_js_incluido'] = true;
         var msg = form.getAttribute && form.getAttribute('data-almox-confirmar');
         if (msg && !window.confirm(msg)) { ev.preventDefault(); return; }
         var enviar = form.querySelector('button[type=submit]');
-        if (enviar && !ev.defaultPrevented) {
+        // Formulário que abre em outra aba (PDF) continua usável.
+        if (enviar && !ev.defaultPrevented && form.getAttribute('target') !== '_blank') {
             setTimeout(function () { enviar.disabled = true; enviar.classList.add('opacity-60'); }, 0);
         }
     });
