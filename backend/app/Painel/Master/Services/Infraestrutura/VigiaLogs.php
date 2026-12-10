@@ -29,6 +29,8 @@ final class VigiaLogs
     public const CRITICO_5XX = 100;
     public const REPETIR_5XX = 3600;
 
+    /** Stack trace de script rodado à mão (php -r, php < arquivo): diagnóstico, não a plataforma. */
+    private const SCRIPT_MANUAL = '/^#\d+ (Standard input code|Command line code)\(\d+\)/m';
     private const IGNORAR = '/CSRF|Rota não encontrada|CSP violation|Standard input code|Command line code/i';
     private const SEPARADOR_APP = "\n" . '--------------------------------------------------------------------------------' . "\n";
 
@@ -89,6 +91,9 @@ final class VigiaLogs
         $saida = [];
         preg_match_all('/^(ERROR|CRITICAL|ALERT|EMERGENCY) \[(\d{4}-\d{2}-\d{2}) [\d:]+\] \[([^\]]*)\]\s*\nMessage: ([^\n]*)((?:\n(?!(?:DEBUG|INFO|NOTICE|WARNING|ERROR|CRITICAL|ALERT|EMERGENCY) \[)[^\n]*)*)/m', $texto, $m, PREG_SET_ORDER);
         foreach ($m as $x) {
+            if (preg_match(self::SCRIPT_MANUAL, $x[5])) {
+                continue; // script rodado à mão (php -r / stdin), não é a plataforma
+            }
             $uri = preg_match('/^Request URI: (\S+)/m', $x[5], $u) ? (string) strtok($u[1], '?') : '';
             $saida[] = ['fonte' => 'app', 'nivel' => $x[1] === 'ERROR' ? 'ERROR' : 'GRAVE', 'dia' => str_replace('-', '', $x[2]),
                 'canal' => $x[3], 'msg' => trim($x[4]), 'uri' => $uri];
@@ -105,8 +110,12 @@ final class VigiaLogs
     public static function parsePhp(string $texto): array
     {
         $saida = [];
-        foreach (explode("\n", $texto) as $linha) {
+        $linhas = explode("\n", $texto);
+        foreach ($linhas as $i => $linha) {
             if (!preg_match('/^\[(\d{2})-([A-Za-z]{3})-(\d{4}) [^\]]*\] (.+)$/', $linha, $x)) {
+                continue;
+            }
+            if (self::veioDeScriptManual($linhas, $i)) {
                 continue;
             }
             $msg = trim($x[4]);
@@ -119,6 +128,20 @@ final class VigiaLogs
             }
         }
         return $saida;
+    }
+
+    /** O stack trace logo abaixo da linha $i (até a próxima entrada com data) passa por script manual? */
+    private static function veioDeScriptManual(array $linhas, int $i): bool
+    {
+        for ($j = $i + 1, $fim = min(count($linhas), $i + 60); $j < $fim; $j++) {
+            if (str_starts_with($linhas[$j], '[')) {
+                return false;
+            }
+            if (preg_match(self::SCRIPT_MANUAL, $linhas[$j])) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // ------------------------------------------------------------------ regras
