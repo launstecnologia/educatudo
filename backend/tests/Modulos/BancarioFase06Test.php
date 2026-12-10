@@ -21,9 +21,10 @@ final class LiquidacaoEspiaoFase06 implements LiquidacaoFinanceiraInterface
 {
     public int $chamadas = 0;
 
-    public function quitar(string $origemTipo, int $origemId, string $valor, string $forma): void
+    public function quitar(string $origemTipo, int $origemId, string $valor, string $forma, string $data, ?string $referencia = null): string
     {
         $this->chamadas++;
+        return 'baixada';
     }
 }
 

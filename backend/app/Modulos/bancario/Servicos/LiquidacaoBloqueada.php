@@ -10,7 +10,7 @@ use App\Modulos\Bancario\Exceptions\BancarioException;
  */
 final class LiquidacaoBloqueada implements LiquidacaoFinanceiraInterface
 {
-    public function quitar(string $origemTipo, int $origemId, string $valor, string $forma): void
+    public function quitar(string $origemTipo, int $origemId, string $valor, string $forma, string $data, ?string $referencia = null): string
     {
         throw new BancarioException('ambiente_nao_quita', 'O webhook não quita parcela, pedido, estoque ou ledger.');
     }

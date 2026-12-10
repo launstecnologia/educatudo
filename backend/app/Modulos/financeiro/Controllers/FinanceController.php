@@ -623,14 +623,19 @@ class FinanceController extends \App\Controllers\Admin\AdminBaseController
         $forma        = $_POST['forma_pagamento'] ?? 'outro';
         $obs          = trim($_POST['observacoes'] ?? '') ?: null;
 
-        $this->installments->markPaid($id, $valor, $data);
-
-        $this->db->insert(
-            "INSERT INTO finance_payments (installment_id, valor, data_pagamento, forma_pagamento, observacoes, registrado_por) VALUES (?,?,?,?,?,?)",
-            [$id, $valor, $data, $forma, $obs, $user['id'] ?? null]
-        );
-
-        $this->svc->audit('payment', $id, 'baixa_manual', ['status' => $inst['status']], ['status' => 'pago', 'valor' => $valor], $user);
+        $this->db->beginTransaction();
+        try {
+            $baixa = (new \App\Modulos\Financeiro\Services\BaixaParcelaService($this->db))
+                ->baixar($id, $valor, $data, $forma, null, $obs, $user, 'manual');
+            $this->db->commit();
+        } catch (\Throwable $e) {
+            $this->db->rollback();
+            throw $e;
+        }
+        if ($baixa['situacao'] !== \App\Modulos\Financeiro\Services\BaixaParcelaService::BAIXADA) {
+            $this->setFlashMessage('Parcela não encontrada ou já paga.', 'error');
+            $this->redirect("/admin/finance/installments/{$id}"); return;
+        }
         $this->setFlashMessage('Pagamento registrado com sucesso.', 'success');
         $this->redirect("/admin/finance/contracts/{$inst['contract_id']}");
     }

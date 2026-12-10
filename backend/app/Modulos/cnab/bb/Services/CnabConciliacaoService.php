@@ -3,7 +3,7 @@
 namespace App\Modulos\Cnab\Bb\Services;
 
 use App\Core\Database;
-use App\Modulos\Financeiro\Models\FinanceInstallment;
+use App\Modulos\Financeiro\Services\BaixaParcelaService;
 
 /**
  * Aplica eventos bancários com idempotência.
@@ -13,12 +13,10 @@ class CnabConciliacaoService
 {
     /** @var Database */
     private $db;
-    private FinanceInstallment $parcelas;
 
-    public function __construct()
+    public function __construct(?Database $db = null)
     {
-        $this->db = Database::getInstance();
-        $this->parcelas = new FinanceInstallment($this->db);
+        $this->db = $db ?? Database::getInstance();
     }
 
     /** @param array<string,mixed> $item */
@@ -53,7 +51,8 @@ class CnabConciliacaoService
 
         $this->db->beginTransaction();
         try {
-            $titulo = $this->db->fetch('SELECT * FROM cnab_titulos WHERE id = :id FOR UPDATE', ['id' => $tituloId]);
+            $trava = $this->db->getPdo()->getAttribute(\PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+            $titulo = $this->db->fetch('SELECT * FROM cnab_titulos WHERE id = :id' . $trava, ['id' => $tituloId]);
             if (!$titulo) {
                 $this->db->rollback();
                 return 'erro';
@@ -180,33 +179,24 @@ class CnabConciliacaoService
         }
 
         if (($titulo['origem_tipo'] ?? '') === 'parcela') {
-            $parcelaId = (int) $titulo['origem_id'];
-            $parcela = $this->parcelas->findById($parcelaId);
-            if ($parcela && ($parcela['status'] ?? '') === 'pago') {
+            $baixa = (new BaixaParcelaService($this->db))->baixar(
+                (int) $titulo['origem_id'],
+                $valor,
+                $data,
+                'boleto',
+                'CNAB:' . ($item['identidade_evento'] ?? ''),
+                'Liquidação automática retorno CNAB',
+                $atorId === null ? null : ['id' => $atorId],
+                'cnab'
+            );
+            if ($baixa['situacao'] === BaixaParcelaService::JA_PAGA) {
                 // Baixada manualmente antes (caixa, PIX...) e o boleto também foi pago: dinheiro em dobro.
                 $this->abrirInconsistencia((int) $item['id'], (int) $titulo['id'], 'pagamento_duplicado', 'erro',
                     'O boleto foi pago no banco, mas a parcela já estava quitada por outro meio. Verifique devolução ao responsável.');
             }
-            if ($parcela && ($parcela['status'] ?? '') !== 'pago') {
-                $this->parcelas->markPaid($parcelaId, $valor, $data);
-                $existePag = $this->db->fetch(
-                    'SELECT id FROM finance_payments WHERE installment_id = :id LIMIT 1',
-                    ['id' => $parcelaId]
-                );
-                if (!$existePag) {
-                    $this->db->insert(
-                        'INSERT INTO finance_payments (installment_id, valor, data_pagamento, forma_pagamento, referencia, observacoes, registrado_por)
-                         VALUES (:i, :v, :d, \'boleto\', :ref, :obs, :ator)',
-                        [
-                            'i' => $parcelaId,
-                            'v' => number_format($valor, 2, '.', ''),
-                            'd' => $data,
-                            'ref' => 'CNAB:' . ($item['identidade_evento'] ?? ''),
-                            'obs' => 'Liquidação automática retorno CNAB',
-                            'ator' => $atorId,
-                        ]
-                    );
-                }
+            if ($baixa['situacao'] === BaixaParcelaService::NAO_ENCONTRADA) {
+                $this->abrirInconsistencia((int) $item['id'], (int) $titulo['id'], 'parcela_nao_encontrada', 'erro',
+                    'O boleto foi pago, mas a parcela de origem não existe mais. Lance o pagamento manualmente.');
             }
         }
     }
