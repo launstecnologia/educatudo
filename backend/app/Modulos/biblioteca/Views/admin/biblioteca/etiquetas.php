@@ -75,11 +75,11 @@ foreach ($itens ?? [] as $item) {
         <table class="min-w-full text-sm">
             <thead class="bg-gray-50 text-left text-gray-500"><tr>
                 <th class="px-4 py-3"><input type="checkbox" data-marcar-todos aria-label="Selecionar todos os exemplares"></th>
-                <th class="px-4 py-3">Tombo</th><th class="px-4 py-3">Exemplar</th><th class="px-4 py-3">Obra</th><th class="px-4 py-3">Cor</th>
+                <th class="px-4 py-3">Tombo</th><th class="px-4 py-3">Exemplar</th><th class="px-4 py-3">Obra</th><th class="px-4 py-3">Cor</th><th class="px-4 py-3" title="Quantas etiquetas imprimir deste exemplar">Qtd</th>
             </tr></thead>
             <tbody>
             <?php if (empty($itens)): ?>
-                <tr><td colspan="5" class="px-4 py-8 text-center text-gray-500">Nenhum exemplar nesta lista.</td></tr>
+                <tr><td colspan="6" class="px-4 py-8 text-center text-gray-500">Nenhum exemplar nesta lista.</td></tr>
             <?php else: foreach ($itens as $item): ?>
                 <tr class="border-t border-gray-100">
                     <td class="px-4 py-3"><input data-ex type="checkbox" name="exemplares[]" value="<?= (int) $item['id'] ?>" <?= isset($marcados[(int) $item['id']]) ? 'checked' : '' ?>></td>
@@ -94,6 +94,7 @@ foreach ($itens ?? [] as $item) {
                             <span class="text-amber-700" title="<?= biblioteca_h(\App\Modulos\Biblioteca\Services\BibliotecaEtiquetaFolha::motivoSemCor($item)) ?>">Sem cor</span>
                         <?php endif; ?>
                     </td>
+                    <td class="px-4 py-3"><input data-qtd type="number" name="qtd[<?= (int) $item['id'] ?>]" value="1" min="1" max="<?= \App\Modulos\Biblioteca\Services\BibliotecaEtiquetaFolha::MAX_COPIAS ?>" class="rounded-lg border border-gray-300 px-2 py-1" style="width:4.5rem" aria-label="Quantidade de etiquetas de <?= biblioteca_h($item['tombo']) ?>"></td>
                 </tr>
             <?php endforeach; endif; ?>
             </tbody>
@@ -112,7 +113,7 @@ foreach ($itens ?? [] as $item) {
         <button class="btn-primary-custom rounded-lg px-4 py-2 text-sm" type="submit">Gerar PDF</button>
     </div>
 </form>
-<script defer src="<?= biblioteca_h($base) ?>/assets/biblioteca/etiquetas.js?v=1"></script>
+<script defer src="<?= biblioteca_h($base) ?>/assets/biblioteca/etiquetas.js?v=2"></script>
 <?php if (!empty($selecionados)): ?>
     <div class="bg-white rounded-xl shadow-lg p-4 mt-4">
         <p class="text-sm text-gray-600 mb-2">Prévia igual ao PDF. Imprima em 100%.</p>
