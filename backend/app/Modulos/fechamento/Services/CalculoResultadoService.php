@@ -293,7 +293,8 @@ class CalculoResultadoService
         }
 
         return self::completarRegra([
-            'periodos' => (int) ($regra['periodos'] ?? 4),
+            // A regra cadastrada guarda o tipo do período; a quantidade sai dele (trimestre = 3).
+            'periodos' => (int) ($regra['periodos'] ?? \App\Core\PeriodoLetivo::quantidade((string) ($regra['periodo_tipo'] ?? 'bimestre'))),
             'media_minima' => $regra['media_minima'] ?? 6,
             'casas' => $casas,
             'arredondamento' => $arred,

@@ -388,7 +388,8 @@ class TransferenciaRecebidaFechamentoTest extends TestCase
             'round_mode' => 'none',
             'recuperacao_composicao' => 'maior_nota',
             'recuperacao_tipo' => 'final',
-            'periodos' => 3,
+            // Como no cadastro de produção: a regra guarda o tipo do período, não a quantidade.
+            'periodo_tipo' => 'trimestre',
         ], [
             ['quando' => 'periodo', 'efeito' => 'maior_nota', 'nota_minima' => 6],
             ['quando' => 'final', 'efeito' => 'media', 'nota_minima' => 6],
