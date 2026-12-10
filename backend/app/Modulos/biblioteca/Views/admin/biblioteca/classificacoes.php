@@ -84,7 +84,7 @@ $campo = 'w-full px-3 py-2 border border-gray-300 rounded-lg bg-white';
                             <td class="px-4 py-3"><input name="codigo[]" value="<?= biblioteca_h($item['codigo'] ?? '') ?>" maxlength="20" class="<?= $campo ?>" placeholder="869.93"></td>
                         <?php endif; ?>
                         <td class="px-4 py-3"><input name="descricao[]" value="<?= biblioteca_h($item['descricao'] ?? '') ?>" maxlength="160" class="<?= $campo ?> min-w-48" placeholder="Descrição"></td>
-                        <td class="px-4 py-3"><input name="cor_nome[]" value="<?= biblioteca_h($item['cor_nome'] ?? '') ?>" maxlength="30" class="<?= $campo ?> min-w-32" placeholder="Rosa"></td>
+                        <td class="px-4 py-3"><input name="cor_nome[]" value="<?= biblioteca_h($item['cor_nome'] ?? '') ?>" maxlength="30" class="<?= $campo ?>" style="min-width:8rem" placeholder="Rosa"></td>
                         <td class="px-4 py-3">
                             <div class="flex items-center gap-2">
                                 <input name="cor_hex[]" value="<?= biblioteca_h($hexValido ? $hex : '') ?>" maxlength="7" pattern="#[0-9A-Fa-f]{6}" class="<?= $campo ?> w-28" placeholder="#E85A9B" data-cor-hex>

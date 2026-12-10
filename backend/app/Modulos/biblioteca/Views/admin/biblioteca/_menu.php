@@ -8,6 +8,11 @@ $inativo = 'text-gray-600 hover:bg-gray-100';
 $item = 'inline-flex items-center gap-2 rounded-full px-3.5 py-2 text-sm font-medium';
 $escopo = $biblioteca_escopo ?? [];
 ?>
+<style>
+    /* Esconde a setinha padrão do <details> (o Tailwind compilado não tem marker:/webkit-details-marker). */
+    .bib-sumario::marker { content: ''; }
+    .bib-sumario::-webkit-details-marker { display: none; }
+</style>
 <?php if (!empty($escopo['sem_acesso'])): ?>
     <div class="mb-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800">Você não está na equipe de nenhuma biblioteca. Peça à direção para vincular seu usuário.</div>
 <?php elseif (!empty($escopo['mostrar'])): ?>
@@ -31,7 +36,7 @@ $escopo = $biblioteca_escopo ?? [];
         <i class="fa-solid fa-book-open text-xs" aria-hidden="true"></i> Acervo
     </a>
     <details class="relative shrink-0">
-        <summary class="<?= $item ?> cursor-pointer list-none marker:content-none [&::-webkit-details-marker]:hidden <?= $circulacao ? $ativo : $inativo ?>">
+        <summary class="<?= $item ?> cursor-pointer list-none bib-sumario <?= $circulacao ? $ativo : $inativo ?>">
             <i class="fa-solid fa-right-left text-xs" aria-hidden="true"></i> Circulação
             <i class="fa-solid fa-chevron-down text-[10px] opacity-70" aria-hidden="true"></i>
         </summary>
@@ -46,7 +51,7 @@ $escopo = $biblioteca_escopo ?? [];
         <i class="fa-solid fa-users text-xs" aria-hidden="true"></i> Leitores
     </a>
     <details class="relative shrink-0">
-        <summary class="<?= $item ?> cursor-pointer list-none marker:content-none [&::-webkit-details-marker]:hidden <?= $gestao ? $ativo : $inativo ?>">
+        <summary class="<?= $item ?> cursor-pointer list-none bib-sumario <?= $gestao ? $ativo : $inativo ?>">
             <i class="fa-solid fa-sliders text-xs" aria-hidden="true"></i> Gestão
             <i class="fa-solid fa-chevron-down text-[10px] opacity-70" aria-hidden="true"></i>
         </summary>

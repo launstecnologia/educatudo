@@ -49,7 +49,7 @@ $equipeMarcada = array_map('intval', $equipe ?? []);
                     <?php endforeach; ?>
                 </select>
             </div>
-            <label class="flex items-center gap-2 text-sm md:mt-7">
+            <label class="flex items-center gap-2 text-sm md:mt-8">
                 <input type="checkbox" name="ativo" value="1" <?= $editando && empty($b['ativo']) ? '' : 'checked' ?>> Biblioteca ativa
             </label>
         </div>
