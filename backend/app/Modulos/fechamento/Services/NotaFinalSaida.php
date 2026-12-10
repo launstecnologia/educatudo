@@ -24,6 +24,8 @@ final class NotaFinalSaida
     }
 
     /**
+     * A média do período é a coluna calculada do grupo (b1, t2, s1).
+     * Nota parcial no mesmo grupo não é essa média.
      * A média anual é a coluna calculada com as médias dos períodos.
      * A recuperação final é a coluna do grupo final. A nota final cita as duas.
      * O nome que a escola deu à coluna não entra nessa escolha.
@@ -35,7 +37,7 @@ final class NotaFinalSaida
     {
         $colunas = self::colunasLegiveis($colunas);
         $rf = '';
-        $mediasPeriodo = [];
+        $porPeriodo = [];
         foreach ($colunas as $col) {
             $codigo = trim((string) ($col['codigo'] ?? ''));
             if ($codigo === '') {
@@ -47,7 +49,26 @@ final class NotaFinalSaida
                 $rf = $codigo;
             }
             if (preg_match('/^[bts]\d+$/', $grupo) === 1 && $tipo === 'media' && !LeituraCicloAnual::mediaPosRecuperacao($col)) {
-                $mediasPeriodo[] = $codigo;
+                $porPeriodo[$grupo][] = $col;
+            }
+        }
+        $mediasPeriodo = [];
+        foreach ($porPeriodo as $colsPeriodo) {
+            $calculada = '';
+            $ultima = '';
+            foreach ($colsPeriodo as $colPeriodo) {
+                $codigoPeriodo = trim((string) ($colPeriodo['codigo'] ?? ''));
+                if ($codigoPeriodo === '') {
+                    continue;
+                }
+                $ultima = $codigoPeriodo;
+                if (strtolower(trim((string) ($colPeriodo['source_type'] ?? ''))) === 'calculado') {
+                    $calculada = $codigoPeriodo;
+                }
+            }
+            $escolhida = $calculada !== '' ? $calculada : $ultima;
+            if ($escolhida !== '') {
+                $mediasPeriodo[] = $escolhida;
             }
         }
         $ma = '';

@@ -119,6 +119,15 @@ class BoletimNotaDoFechamentoTest extends TestCase
     private function colunasTrimestrais(): array
     {
         return [
+            ['codigo' => 'b1_ap', 'nome' => 'AP', 'source_type' => 'provas_sistema', 'config' => [
+                'layout' => ['group' => 'b1', 'type' => 'media'],
+            ]],
+            ['codigo' => 'b1_pt', 'nome' => 'PT', 'source_type' => 'provas_sistema', 'config' => [
+                'layout' => ['group' => 'b1', 'type' => 'media'],
+            ]],
+            ['codigo' => 'b1_ta', 'nome' => 'TA', 'source_type' => 'provas_sistema', 'config' => [
+                'layout' => ['group' => 'b1', 'type' => 'media'],
+            ]],
             ['codigo' => 'media_bim', 'nome' => 'MT', 'source_type' => 'calculado', 'config' => [
                 'expressao' => 'media_ponderada(b1_ap, 3, b1_ta, 2, b1_pt, 5)',
                 'layout' => ['group' => 'b1', 'type' => 'media'],
