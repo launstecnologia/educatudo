@@ -2,233 +2,652 @@
 
 namespace App\Modulos\Patrimonio\Controllers;
 
+use App\Modulos\Patrimonio\Models\AlmoxarifadoModel;
+use App\Modulos\Patrimonio\Models\PatrimonioModel;
+use App\Modulos\Patrimonio\Services\RecursosApoio;
+use App\Modulos\Patrimonio\Services\RecursosUnidade;
+use RuntimeException;
 use Throwable;
 
+require_once dirname(__DIR__) . '/Services/RecursosUnidade.php';
+require_once dirname(__DIR__) . '/Services/RecursosApoio.php';
+require_once dirname(__DIR__) . '/Models/AlmoxarifadoModel.php';
+require_once dirname(__DIR__) . '/Models/PatrimonioModel.php';
 
 if (!class_exists(__NAMESPACE__ . '\\PatrimonyAdminController', false)) {
+/**
+ * Patrimônio: painel, bens (com ficha), ambientes, movimentações, inventário
+ * por campanha (leitura do QR pelo celular), categorias, termo de
+ * responsabilidade e etiquetas com QR. Tudo filtrado pela unidade marcada no
+ * topo do admin.
+ */
 class PatrimonyAdminController extends \App\Controllers\Admin\AdminBaseController
 {
-    private function schemaReady(): bool
+    use RecursosApoio;
+
+    private const BASE = '/admin/patrimonio';
+    private const LIMITE_PDF = 400;
+
+    private ?PatrimonioModel $modelo = null;
+
+    /** Destino depois da gravação, quando não é a página de origem. */
+    private ?string $destinoForcado = null;
+
+    private function model(): PatrimonioModel
     {
-        return $this->db->tableExists('patrimony_assets') && $this->db->tableExists('school_locations');
+        return $this->modelo ??= new PatrimonioModel($this->db);
     }
 
-    private function userId(): ?int
-    {
-        $user = $this->auth->getUser();
-        return isset($user['id']) ? (int) $user['id'] : null;
-    }
+    // ------------------------------------------------------------------
+    // Páginas
+    // ------------------------------------------------------------------
 
     public function index(): void
+    {
+        if (!$this->pronto('painel')) {
+            return;
+        }
+        $m = $this->model();
+        $this->pagina('painel', 'Patrimônio', [
+            'indicadores' => $m->indicadores(),
+            'por_categoria' => $m->porCategoria(),
+            'atencao' => $m->listarBens(['status' => 'nao_localizado'], 6),
+            'manutencao' => $m->listarBens(['status' => 'manutencao'], 6),
+            'emprestados' => $m->listarBens(['status' => 'emprestado'], 6),
+            'campanhas' => $m->listarCampanhas(['status' => 'aberta']),
+            'movimentos' => $m->listarMovimentos([], 8),
+        ]);
+    }
+
+    public function bens(): void
+    {
+        if (!$this->pronto('bens')) {
+            return;
+        }
+        $m = $this->model();
+        $filtros = $this->filtrosBens();
+        $pag = $this->paginacao($m->contarBens($filtros), 30);
+        $this->pagina('bens', 'Bens', [
+            'bens' => $m->listarBens($filtros, $pag['por_pagina'], $pag['offset']),
+            'filtros' => $filtros,
+            'paginacao' => $pag,
+            'responsaveis' => $m->responsaveis(),
+        ] + $this->opcoesBem());
+    }
+
+    public function ficha($id): void
+    {
+        if (!$this->pronto('bens')) {
+            return;
+        }
+        $bem = $this->model()->bem((int) $id);
+        if (!$bem || !RecursosUnidade::pode(isset($bem['unidade_id']) ? (int) $bem['unidade_id'] : null)) {
+            $this->setFlashMessage('Bem não encontrado nesta unidade.', 'error');
+            $this->redirect(self::BASE . '/bens');
+        }
+        $this->pagina('bens', $bem['numero_patrimonio'] . ' · ' . $bem['descricao'], [
+            'bem' => $bem,
+            'depreciacao' => PatrimonioModel::depreciacao($bem),
+            'historico' => $this->model()->historico((int) $bem['id']),
+            'qr' => $this->qrDataUri($this->urlQr((string) $bem['numero_patrimonio']), false),
+        ] + $this->opcoesBem(), 'ficha');
+    }
+
+    public function ambientes(): void
+    {
+        if (!$this->pronto('ambientes')) {
+            return;
+        }
+        $filtros = ['q' => $this->termo('q'), 'status' => (string) ($_GET['status'] ?? '')];
+        $this->pagina('ambientes', 'Ambientes', [
+            'ambientes' => $this->model()->listarAmbientes($filtros),
+            'filtros' => $filtros,
+        ]);
+    }
+
+    public function movimentacoes(): void
+    {
+        if (!$this->pronto('movimentacoes')) {
+            return;
+        }
+        $m = $this->model();
+        $filtros = $this->filtrosMovimento();
+        $pag = $this->paginacao($m->contarMovimentos($filtros), 30);
+        $this->pagina('movimentacoes', 'Movimentações', [
+            'movimentos' => $m->listarMovimentos($filtros, $pag['por_pagina'], $pag['offset']),
+            'filtros' => $filtros,
+            'paginacao' => $pag,
+            'ambientes' => $m->ambientesAtivos(),
+        ]);
+    }
+
+    public function inventario(): void
+    {
+        if (!$this->pronto('inventario')) {
+            return;
+        }
+        $filtros = ['status' => (string) ($_GET['status'] ?? '')];
+        $this->pagina('inventario', 'Inventário', [
+            'campanhas' => $this->model()->listarCampanhas($filtros),
+            'filtros' => $filtros,
+            'ambientes' => $this->model()->ambientesAtivos(),
+        ]);
+    }
+
+    public function campanha($id): void
+    {
+        if (!$this->pronto('inventario')) {
+            return;
+        }
+        $c = $this->campanhaDaUnidade((int) $id, false);
+        if (!$c) {
+            $this->setFlashMessage('Inventário não encontrado nesta unidade.', 'error');
+            $this->redirect(self::BASE . '/inventario');
+        }
+        $m = $this->model();
+        $filtro = in_array($_GET['ver'] ?? '', ['pendentes', 'conferidos', 'divergentes'], true) ? (string) $_GET['ver'] : '';
+        $ambientes = array_values(array_filter(
+            $m->ambientesDestino(),
+            static fn (array $a): bool => empty($c['unidade_id']) || (int) $a['unidade_id'] === (int) $c['unidade_id']
+        ));
+        $this->pagina('inventario', $c['nome'], [
+            'campanha' => $c,
+            'resumo' => $m->resumoCampanha($c),
+            'itens' => $m->itensCampanha($c, $filtro),
+            'ver' => $filtro,
+            'ambientes_conferencia' => $ambientes,
+        ], 'campanha');
+    }
+
+    public function categorias(): void
+    {
+        if (!$this->pronto('categorias')) {
+            return;
+        }
+        $this->pagina('categorias', 'Categorias', [
+            'categorias' => (new AlmoxarifadoModel($this->db))->categorias('patrimonio'),
+        ]);
+    }
+
+    /** Destino do QR da etiqueta: abre a ficha do bem. */
+    public function qr(): void
     {
         if (!$this->enforceAdminPermissionKey('patrimonio', 'visualizar', false)) {
             return;
         }
+        $bem = $this->model()->bemPorNumero(PatrimonioModel::numeroLido((string) ($_GET['n'] ?? '')));
+        if (!$bem) {
+            $this->setFlashMessage('Nenhum bem com esse número de patrimônio.', 'error');
+            $this->redirect(self::BASE . '/bens');
+        }
+        $this->redirect(self::BASE . '/bens/' . (int) $bem['id']);
+    }
 
-        $data = [
-            'title' => 'Patrimônio - EducaTudo',
+    // ------------------------------------------------------------------
+    // Gravações
+    // ------------------------------------------------------------------
+
+    public function salvarBem($id = null): void
+    {
+        $id = $id ? (int) $id : null;
+        $this->gravar($id ? 'alterar' : 'cadastrar', '/bens', function () use ($id) {
+            $atual = $id ? (int) ($this->bemDaUnidade($id)['unidade_id'] ?? 0) : 0;
+            // Sem escolha, vale a unidade marcada no topo (ou a única da escola).
+            $unidade = RecursosUnidade::paraGravar((int) ($_POST['unidade_id'] ?? 0), $atual);
+            $novo = $this->model()->salvarBem($_POST, $unidade, $id);
+            if (!$id && !empty($_POST['abrir_ficha'])) {
+                $this->destinoForcado = self::BASE . '/bens/' . $novo;
+            }
+
+            return $id ? 'Bem atualizado.' : 'Bem cadastrado.';
+        });
+    }
+
+    public function movimentar(): void
+    {
+        $this->gravar('alterar', '/movimentacoes', function () {
+            return $this->model()->movimentar($_POST, $this->usuarioId());
+        });
+    }
+
+    public function salvarAmbiente($id = null): void
+    {
+        $id = $id ? (int) $id : null;
+        $this->gravar($id ? 'alterar' : 'cadastrar', '/ambientes', function () use ($id) {
+            $atual = 0;
+            if ($id) {
+                $amb = $this->ambienteDaUnidade($id);
+                $atual = (int) ($amb['unidade_id'] ?? 0);
+            }
+            $unidade = RecursosUnidade::paraGravar((int) ($_POST['unidade_id'] ?? 0), $atual);
+            if (RecursosUnidade::varias() && $unidade <= 0) {
+                throw new RuntimeException('Escolha a unidade do ambiente.');
+            }
+            $this->model()->salvarAmbiente($_POST, $unidade, $id);
+
+            return $id ? 'Ambiente atualizado.' : 'Ambiente cadastrado.';
+        });
+    }
+
+    public function alternarAmbiente($id): void
+    {
+        $this->gravar('alterar', '/ambientes', function () use ($id) {
+            $this->ambienteDaUnidade((int) $id);
+
+            return $this->model()->alternarAmbiente((int) $id) ? 'Ambiente reativado.' : 'Ambiente inativado.';
+        });
+    }
+
+    public function salvarCategoria($id = null): void
+    {
+        $id = $id ? (int) $id : null;
+        $this->gravar($id ? 'alterar' : 'cadastrar', '/categorias', function () use ($id) {
+            $alm = new AlmoxarifadoModel($this->db);
+            if ($id && (($alm->categoria($id)['tipo'] ?? '') !== 'patrimonio')) {
+                throw new RuntimeException('Categoria não encontrada.');
+            }
+            $alm->salvarCategoria('patrimonio', (string) ($_POST['nome'] ?? ''), $id);
+
+            return $id ? 'Categoria renomeada.' : 'Categoria cadastrada.';
+        });
+    }
+
+    public function alternarCategoria($id): void
+    {
+        $this->gravar('alterar', '/categorias', function () use ($id) {
+            $alm = new AlmoxarifadoModel($this->db);
+            if (($alm->categoria((int) $id)['tipo'] ?? '') !== 'patrimonio') {
+                throw new RuntimeException('Categoria não encontrada.');
+            }
+            $alm->alternarCategoria((int) $id);
+
+            return 'Situação da categoria alterada.';
+        });
+    }
+
+    public function abrirCampanha(): void
+    {
+        $this->gravar('cadastrar', '/inventario', function () {
+            $unidade = RecursosUnidade::paraGravar((int) ($_POST['unidade_id'] ?? 0));
+            $id = $this->model()->abrirCampanha($_POST, $unidade, $this->usuarioId());
+            $this->destinoForcado = self::BASE . '/inventario/' . $id;
+
+            return 'Inventário aberto. Escolha o ambiente e comece a leitura.';
+        });
+    }
+
+    /** Conferência de um bem. Responde JSON para a tela de leitura (fetch). */
+    public function conferir($id): void
+    {
+        $json = str_contains((string) ($_SERVER['HTTP_ACCEPT'] ?? ''), 'application/json');
+        if (!$json) {
+            $this->gravar('alterar', '/inventario/' . (int) $id, function () use ($id) {
+                $this->campanhaDaUnidade((int) $id, true);
+                $r = $this->model()->conferir((int) $id, (string) ($_POST['numero'] ?? ''), (int) ($_POST['location_id'] ?? 0),
+                    (string) ($_POST['status_conferencia'] ?? 'auto'), trim((string) ($_POST['observacoes'] ?? '')), $this->usuarioId());
+
+                return $r['bem']['numero'] . ' · ' . $r['bem']['descricao'] . ': ' . $r['mensagem'];
+            });
+
+            return;
+        }
+
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+        if (!$this->enforceAdminPermissionKey('patrimonio', 'alterar', true)) {
+            return;
+        }
+        if (!$this->verifyCsrfToken($_POST['_token'] ?? '')) {
+            http_response_code(419);
+            echo json_encode(['ok' => false, 'erro' => 'Sessão expirada. Atualize a página.']);
+            exit;
+        }
+        try {
+            $this->campanhaDaUnidade((int) $id, true);
+            $r = $this->model()->conferir((int) $id, (string) ($_POST['numero'] ?? ''), (int) ($_POST['location_id'] ?? 0),
+                (string) ($_POST['status_conferencia'] ?? 'auto'), trim((string) ($_POST['observacoes'] ?? '')), $this->usuarioId());
+            $c = $this->model()->campanha((int) $id);
+            echo json_encode(['ok' => true, 'resumo' => $this->model()->resumoCampanha($c)] + $r, JSON_UNESCAPED_UNICODE);
+        } catch (RuntimeException $e) {
+            echo json_encode(['ok' => false, 'erro' => $e->getMessage()], JSON_UNESCAPED_UNICODE);
+        } catch (Throwable $e) {
+            error_log('[patrimonio] conferir: ' . $e->getMessage());
+            http_response_code(500);
+            echo json_encode(['ok' => false, 'erro' => 'Não foi possível registrar. Tente de novo.']);
+        }
+        exit;
+    }
+
+    public function encerrarCampanha($id): void
+    {
+        $this->gravar('alterar', '/inventario/' . (int) $id, function () use ($id) {
+            $this->campanhaDaUnidade((int) $id, true);
+            $n = $this->model()->encerrarCampanha((int) $id, !empty($_POST['marcar_pendentes']), $this->usuarioId());
+
+            return 'Inventário encerrado.' . ($n > 0 ? ' ' . $n . ' bem(ns) marcado(s) como não localizado(s).' : '');
+        });
+    }
+
+    public function cancelarCampanha($id): void
+    {
+        $this->gravar('alterar', '/inventario', function () use ($id) {
+            $this->campanhaDaUnidade((int) $id, true);
+            $this->model()->cancelarCampanha((int) $id, $this->usuarioId());
+
+            return 'Inventário cancelado. As conferências feitas continuam no histórico dos bens.';
+        });
+    }
+
+    // ------------------------------------------------------------------
+    // Documentos
+    // ------------------------------------------------------------------
+
+    /** Etiquetas com QR (PDF A4, 3 colunas) dos bens filtrados ou de um bem. */
+    public function etiquetas(): void
+    {
+        if (!$this->enforceAdminPermissionKey('patrimonio', 'visualizar', false) || $this->model()->esquema() !== 'ok') {
+            $this->redirect(self::BASE);
+        }
+        $bens = $this->bensDoDocumento();
+        $etiquetas = [];
+        foreach ($bens as $b) {
+            $etiquetas[] = $b + ['qr' => $this->qrDataUri($this->urlQr((string) $b['numero_patrimonio']), true)];
+        }
+        $html = $this->renderizar('pdf_etiquetas', [
+            'etiquetas' => $etiquetas,
+            'escola' => $this->nomeEscola(),
+        ]);
+        $this->enviarPdf($html, 'etiquetas-patrimonio-' . date('Y-m-d'));
+    }
+
+    /** Termo de responsabilidade dos bens filtrados ou de um bem. */
+    public function termo(): void
+    {
+        if (!$this->enforceAdminPermissionKey('patrimonio', 'visualizar', false) || $this->model()->esquema() !== 'ok') {
+            $this->redirect(self::BASE);
+        }
+        $bens = $this->bensDoDocumento();
+        $responsavel = trim((string) ($_GET['termo_responsavel'] ?? ''));
+        if ($responsavel === '' && !empty($_GET['responsavel'])) {
+            $responsavel = trim((string) $_GET['responsavel']);
+        }
+        if ($responsavel === '' && count($bens) === 1) {
+            $responsavel = (string) ($bens[0]['responsavel_nome'] ?? '');
+        }
+        $html = $this->renderizar('pdf_termo', [
+            'bens' => $bens,
+            'escola' => $this->nomeEscola(),
+            'unidade' => RecursosUnidade::varias() ? RecursosUnidade::rotuloAtual() : '',
+            'responsavel' => $responsavel,
+            'documento' => trim((string) ($_GET['termo_documento'] ?? '')),
+            'cargo' => trim((string) ($_GET['termo_cargo'] ?? '')),
+            'emissor' => (string) ($this->auth->getUser()['nome'] ?? ''),
+        ]);
+        $this->enviarPdf($html, 'termo-responsabilidade-' . date('Y-m-d'));
+    }
+
+    public function exportar($tipo): void
+    {
+        if (!$this->enforceAdminPermissionKey('patrimonio', 'visualizar', false)) {
+            return;
+        }
+        if ($this->model()->esquema() !== 'ok') {
+            $this->redirect(self::BASE);
+        }
+        $m = $this->model();
+        $r = static fn ($v): string => number_format((float) $v, 2, ',', '');
+        $d = static fn ($v): string => $v ? date('d/m/Y', strtotime((string) $v)) : '';
+        $un = static fn ($id): string => RecursosUnidade::nome(isset($id) ? (int) $id : null) ?: 'Sem unidade';
+
+        switch ((string) $tipo) {
+            case 'bens':
+                $linhas = [['Nº patrimônio', 'Descrição', 'Categoria', 'Marca', 'Modelo', 'Nº de série', 'Unidade', 'Ambiente', 'Responsável',
+                    'Situação', 'Origem', 'Aquisição', 'Nota fiscal', 'Valor de aquisição (R$)', 'Vida útil (meses)', 'Valor contábil (R$)', 'Garantia até']];
+                foreach ($m->listarBens($this->filtrosBens(), 50000) as $b) {
+                    $linhas[] = [$b['numero_patrimonio'], $b['descricao'], $b['categoria_nome'] ?? '', $b['marca'] ?? '', $b['modelo'] ?? '',
+                        $b['numero_serie'] ?? '', $un($b['unidade_id']), $b['ambiente_nome'] ?? '', $b['responsavel_nome'] ?? '',
+                        PatrimonioModel::STATUS_BEM[$b['status']] ?? $b['status'], PatrimonioModel::ORIGENS[$b['origem']] ?? $b['origem'],
+                        $d($b['data_aquisicao']), $b['nota_fiscal'] ?? '', $r($b['valor_aquisicao']), (int) $b['vida_util_meses'],
+                        $r($b['valor_contabil']), $d($b['garantia_ate'])];
+                }
+                $this->enviarCsv('bens-patrimonio', $linhas);
+                return;
+
+            case 'movimentacoes':
+                $linhas = [['Data', 'Tipo', 'Nº patrimônio', 'Bem', 'Unidade de origem', 'Ambiente de origem', 'Unidade de destino', 'Ambiente de destino',
+                    'Responsável anterior', 'Responsável novo', 'Motivo', 'Documento', 'Registrado por']];
+                foreach ($m->listarMovimentos($this->filtrosMovimento(), 50000) as $mv) {
+                    $linhas[] = [date('d/m/Y H:i', strtotime($mv['created_at'])), PatrimonioModel::TIPOS_MOVIMENTO[$mv['tipo']] ?? $mv['tipo'],
+                        $mv['numero_patrimonio'], $mv['descricao'], $un($mv['unidade_origem_id']), $mv['origem_nome'] ?? '',
+                        $un($mv['unidade_destino_id']), $mv['destino_nome'] ?? '', $mv['responsavel_origem'] ?? '', $mv['responsavel_destino'] ?? '',
+                        $mv['motivo'], $mv['documento'] ?? '', $mv['usuario_nome'] ?? ''];
+                }
+                $this->enviarCsv('movimentacoes-patrimonio', $linhas);
+                return;
+
+            case 'inventario':
+                $c = $this->campanhaDaUnidade((int) ($_GET['campanha'] ?? 0), false);
+                if (!$c) {
+                    $this->redirect(self::BASE . '/inventario');
+                }
+                $linhas = [['Nº patrimônio', 'Bem', 'Ambiente cadastrado', 'Resultado', 'Local da conferência', 'Conferido em', 'Observação']];
+                foreach ($m->itensCampanha($c, '', 100000) as $i) {
+                    $linhas[] = [$i['numero_patrimonio'], $i['descricao'], $i['ambiente_nome'] ?? '',
+                        $i['status_conferencia'] ? (PatrimonioModel::STATUS_CONFERENCIA[$i['status_conferencia']] ?? $i['status_conferencia']) : 'Pendente',
+                        $i['conferido_local'] ?? '', $i['conferido_em'] ? date('d/m/Y H:i', strtotime($i['conferido_em'])) : '', $i['conferencia_obs'] ?? ''];
+                }
+                $this->enviarCsv('inventario-' . (int) $c['id'], $linhas);
+                return;
+        }
+        $this->redirect(self::BASE);
+    }
+
+    // ------------------------------------------------------------------
+    // Apoio
+    // ------------------------------------------------------------------
+
+    private function pronto(string $nav): bool
+    {
+        if (!$this->enforceAdminPermissionKey('patrimonio', 'visualizar', false)) {
+            return false;
+        }
+        $esquema = $this->model()->esquema();
+        if ($esquema !== 'ok') {
+            $this->pagina($nav, 'Patrimônio', ['esquema' => $esquema], 'pendente');
+
+            return false;
+        }
+
+        return true;
+    }
+
+    private function pagina(string $nav, string $titulo, array $dados, ?string $view = null): void
+    {
+        $flash = $this->getFlashMessage();
+        $this->viewWithLayout('admin', 'admin/patrimonio/' . ($view ?? $nav), $dados + [
+            'title' => $titulo . ' - Patrimônio - EducaTudo',
             'user' => $this->auth->getUser(),
             'csrf_token' => $this->generateCsrfToken(),
             'current_page' => 'patrimonio',
-            'schema_ready' => $this->schemaReady(),
-            'flash' => $this->getFlashMessage(),
+            'patri_nav' => $nav,
+            'patri_titulo' => $titulo,
+            'flash_message' => $flash['message'] ?? '',
+            'flash_type' => $flash['type'] ?? 'info',
+            'unidade_varias' => RecursosUnidade::varias(),
+            'unidade_opcoes' => RecursosUnidade::opcoes(),
+            'unidade_rotulo' => RecursosUnidade::rotuloAtual(),
+            'pode_cadastrar' => $this->podeChave('patrimonio', 'cadastrar'),
+            'pode_alterar' => $this->podeChave('patrimonio', 'alterar'),
+        ]);
+    }
+
+    /** Opções dos formulários de bem, movimentação e termo. */
+    private function opcoesBem(): array
+    {
+        $m = $this->model();
+
+        return [
+            'categorias' => (new AlmoxarifadoModel($this->db))->categorias('patrimonio', true),
+            'ambientes' => $m->ambientesAtivos(),
+            'ambientes_destino' => $m->ambientesDestino(),
+            'fornecedores' => $m->fornecedoresAtivos(),
+            'proximo_numero' => $m->proximoNumero(),
         ];
-
-        if ($data['schema_ready']) {
-            $data['locations'] = $this->db->fetchAll("SELECT * FROM school_locations ORDER BY ativo DESC, nome ASC");
-            $data['suppliers'] = $this->db->tableExists('inventory_suppliers') ? $this->db->fetchAll("SELECT * FROM inventory_suppliers ORDER BY nome ASC") : [];
-            $data['assets'] = $this->db->fetchAll(
-                "SELECT a.*, l.nome AS location_nome,
-                    CASE
-                        WHEN a.data_aquisicao IS NULL OR a.valor_aquisicao <= 0 OR a.vida_util_meses <= 0 THEN a.valor_aquisicao
-                        ELSE LEAST(a.valor_aquisicao, GREATEST(0, a.valor_aquisicao - (a.valor_aquisicao / a.vida_util_meses * TIMESTAMPDIFF(MONTH, a.data_aquisicao, CURDATE()))))
-                    END AS valor_contabil
-                 FROM patrimony_assets a
-                 LEFT JOIN school_locations l ON l.id = a.location_id
-                 ORDER BY FIELD(a.status, 'ativo', 'manutencao', 'emprestado', 'nao_localizado', 'baixado'), a.descricao ASC"
-            );
-            $data['movements'] = $this->db->fetchAll(
-                "SELECT m.*, a.numero_patrimonio, a.descricao, lo.nome AS origem_nome, ld.nome AS destino_nome
-                 FROM patrimony_movements m
-                 JOIN patrimony_assets a ON a.id = m.asset_id
-                 LEFT JOIN school_locations lo ON lo.id = m.location_origem_id
-                 LEFT JOIN school_locations ld ON ld.id = m.location_destino_id
-                 ORDER BY m.created_at DESC
-                 LIMIT 80"
-            );
-            $data['checks'] = $this->db->fetchAll(
-                "SELECT c.*, a.numero_patrimonio, a.descricao, l.nome AS location_nome
-                 FROM patrimony_inventory_checks c
-                 JOIN patrimony_assets a ON a.id = c.asset_id
-                 LEFT JOIN school_locations l ON l.id = c.location_id
-                 ORDER BY c.created_at DESC
-                 LIMIT 50"
-            );
-        }
-
-        $this->viewWithLayout('admin', 'admin/patrimonio/index', $data);
     }
 
-    public function storeLocation(): void
-    {
-        if (!$this->canChange('cadastrar') || !$this->verifyPostCsrf()) {
-            return;
-        }
-        $this->db->insert(
-            "INSERT INTO school_locations (codigo, nome, tipo, bloco, andar, responsavel_nome, ativo)
-             VALUES (:codigo, :nome, :tipo, :bloco, :andar, :responsavel, 1)
-             ON DUPLICATE KEY UPDATE nome = VALUES(nome), tipo = VALUES(tipo), bloco = VALUES(bloco), andar = VALUES(andar), responsavel_nome = VALUES(responsavel_nome), ativo = 1, updated_at = NOW()",
-            [
-                'codigo' => trim($_POST['codigo'] ?? '') !== '' ? trim($_POST['codigo']) : null,
-                'nome' => trim($_POST['nome'] ?? ''),
-                'tipo' => $_POST['tipo'] ?? 'sala',
-                'bloco' => trim($_POST['bloco'] ?? ''),
-                'andar' => trim($_POST['andar'] ?? ''),
-                'responsavel' => trim($_POST['responsavel_nome'] ?? ''),
-            ]
-        );
-        $this->setFlashMessage('Ambiente físico salvo.', 'success');
-        $this->redirect('/admin/patrimonio');
-    }
-
-    public function storeAsset(): void
-    {
-        if (!$this->canChange('cadastrar') || !$this->verifyPostCsrf()) {
-            return;
-        }
-        $this->db->insert(
-            "INSERT INTO patrimony_assets
-             (numero_patrimonio, descricao, categoria, numero_serie, marca, modelo, data_aquisicao, valor_aquisicao, nota_fiscal, fornecedor_id, garantia_ate, vida_util_meses, location_id, responsavel_nome, origem, status, observacoes)
-             VALUES (:numero, :descricao, :categoria, :serie, :marca, :modelo, :data, :valor, :nf, :fornecedor_id, :garantia, :vida, :location_id, :responsavel, :origem, :status, :obs)
-             ON DUPLICATE KEY UPDATE descricao = VALUES(descricao), categoria = VALUES(categoria), numero_serie = VALUES(numero_serie), marca = VALUES(marca), modelo = VALUES(modelo),
-                data_aquisicao = VALUES(data_aquisicao), valor_aquisicao = VALUES(valor_aquisicao), nota_fiscal = VALUES(nota_fiscal), fornecedor_id = VALUES(fornecedor_id),
-                garantia_ate = VALUES(garantia_ate), vida_util_meses = VALUES(vida_util_meses), location_id = VALUES(location_id), responsavel_nome = VALUES(responsavel_nome),
-                origem = VALUES(origem), status = VALUES(status), observacoes = VALUES(observacoes), updated_at = NOW()",
-            $this->assetPayload()
-        );
-        $this->setFlashMessage('Bem patrimonial salvo.', 'success');
-        $this->redirect('/admin/patrimonio');
-    }
-
-    public function moveAsset(): void
-    {
-        if (!$this->canChange('alterar') || !$this->verifyPostCsrf()) {
-            return;
-        }
-        $assetId = (int) ($_POST['asset_id'] ?? 0);
-        $asset = $this->db->fetch("SELECT * FROM patrimony_assets WHERE id = :id", ['id' => $assetId]);
-        if (!$asset) {
-            $this->setFlashMessage('Bem não encontrado.', 'error');
-            $this->redirect('/admin/patrimonio');
-        }
-        $tipo = $_POST['tipo'] ?? 'transferencia';
-        $dest = ($_POST['location_destino_id'] ?? '') === '' ? null : (int) $_POST['location_destino_id'];
-        $status = $this->statusForMovement($tipo);
-        try {
-            $this->db->beginTransaction();
-            $this->db->insert(
-                "INSERT INTO patrimony_movements
-                 (asset_id, tipo, location_origem_id, location_destino_id, responsavel_origem, responsavel_destino, motivo, documento, realizado_por)
-                 VALUES (:asset_id, :tipo, :origem_id, :destino_id, :resp_origem, :resp_destino, :motivo, :documento, :user_id)",
-                [
-                    'asset_id' => $assetId,
-                    'tipo' => $tipo,
-                    'origem_id' => $asset['location_id'] ?? null,
-                    'destino_id' => $dest,
-                    'resp_origem' => $asset['responsavel_nome'] ?? '',
-                    'resp_destino' => trim($_POST['responsavel_destino'] ?? ''),
-                    'motivo' => trim($_POST['motivo'] ?? ''),
-                    'documento' => trim($_POST['documento'] ?? ''),
-                    'user_id' => $this->userId(),
-                ]
-            );
-            $this->db->update(
-                "UPDATE patrimony_assets SET location_id = COALESCE(:destino_id, location_id), responsavel_nome = COALESCE(NULLIF(:responsavel, ''), responsavel_nome), status = :status, updated_at = NOW() WHERE id = :id",
-                ['destino_id' => $dest, 'responsavel' => trim($_POST['responsavel_destino'] ?? ''), 'status' => $status, 'id' => $assetId]
-            );
-            $this->db->commit();
-            $this->setFlashMessage('Movimentação patrimonial registrada.', 'success');
-        } catch (Throwable $e) {
-            if ($this->db->inTransaction()) {
-                $this->db->rollback();
-            }
-            $this->setFlashMessage($e->getMessage(), 'error');
-        }
-        $this->redirect('/admin/patrimonio');
-    }
-
-    public function checkAsset(): void
-    {
-        if (!$this->canChange('alterar') || !$this->verifyPostCsrf()) {
-            return;
-        }
-        $assetId = (int) ($_POST['asset_id'] ?? 0);
-        $locationId = ($_POST['location_id'] ?? '') === '' ? null : (int) $_POST['location_id'];
-        $status = $_POST['status_conferencia'] ?? 'ok';
-        $this->db->insert(
-            "INSERT INTO patrimony_inventory_checks (asset_id, location_id, status_conferencia, observacoes, conferido_por)
-             VALUES (:asset_id, :location_id, :status, :obs, :user_id)",
-            ['asset_id' => $assetId, 'location_id' => $locationId, 'status' => $status, 'obs' => trim($_POST['observacoes'] ?? ''), 'user_id' => $this->userId()]
-        );
-        if ($status === 'nao_localizado') {
-            $this->db->update("UPDATE patrimony_assets SET status = 'nao_localizado' WHERE id = :id", ['id' => $assetId]);
-        } elseif ($locationId) {
-            $this->db->update("UPDATE patrimony_assets SET location_id = :location_id, status = 'ativo' WHERE id = :id", ['location_id' => $locationId, 'id' => $assetId]);
-        }
-        $this->setFlashMessage('Conferência registrada.', 'success');
-        $this->redirect('/admin/patrimonio');
-    }
-
-    private function assetPayload(): array
+    private function filtrosBens(): array
     {
         return [
-            'numero' => trim($_POST['numero_patrimonio'] ?? ''),
-            'descricao' => trim($_POST['descricao'] ?? ''),
-            'categoria' => $_POST['categoria'] ?? 'outro',
-            'serie' => trim($_POST['numero_serie'] ?? ''),
-            'marca' => trim($_POST['marca'] ?? ''),
-            'modelo' => trim($_POST['modelo'] ?? ''),
-            'data' => ($_POST['data_aquisicao'] ?? '') ?: null,
-            'valor' => (float) ($_POST['valor_aquisicao'] ?? 0),
-            'nf' => trim($_POST['nota_fiscal'] ?? ''),
-            'fornecedor_id' => ($_POST['fornecedor_id'] ?? '') === '' ? null : (int) $_POST['fornecedor_id'],
-            'garantia' => ($_POST['garantia_ate'] ?? '') ?: null,
-            'vida' => max(1, (int) ($_POST['vida_util_meses'] ?? 60)),
-            'location_id' => ($_POST['location_id'] ?? '') === '' ? null : (int) $_POST['location_id'],
-            'responsavel' => trim($_POST['responsavel_nome'] ?? ''),
-            'origem' => $_POST['origem'] ?? 'proprio',
-            'status' => $_POST['status'] ?? 'ativo',
-            'obs' => trim($_POST['observacoes'] ?? ''),
+            'q' => $this->termo('q'),
+            'categoria_id' => (int) ($_GET['categoria_id'] ?? 0),
+            'location_id' => (int) ($_GET['location_id'] ?? 0),
+            'status' => (string) ($_GET['status'] ?? ''),
+            'responsavel' => trim((string) ($_GET['responsavel'] ?? '')),
         ];
     }
 
-    private function statusForMovement(string $tipo): string
+    private function filtrosMovimento(): array
     {
-        if ($tipo === 'manutencao_envio') {
-            return 'manutencao';
-        }
-        if ($tipo === 'emprestimo') {
-            return 'emprestado';
-        }
-        if ($tipo === 'baixa') {
-            return 'baixado';
-        }
-        return 'ativo';
+        return [
+            'q' => $this->termo('q'),
+            'tipo' => (string) ($_GET['tipo'] ?? ''),
+            'location_id' => (int) ($_GET['location_id'] ?? 0),
+            'asset_id' => (int) ($_GET['asset_id'] ?? 0),
+            'de' => (string) ($_GET['de'] ?? ''),
+            'ate' => (string) ($_GET['ate'] ?? ''),
+        ];
     }
 
-    private function canChange(string $action): bool
+    /** Bens de um documento (etiqueta/termo): ?id= de um bem ou os filtros da lista. */
+    private function bensDoDocumento(): array
     {
-        return $this->enforceAdminPermissionKey('patrimonio', $action, false);
+        $m = $this->model();
+        $id = (int) ($_GET['id'] ?? 0);
+        $filtros = $id > 0 ? ['ids' => [$id], 'status' => 'todos'] : $this->filtrosBens() + ['ordem' => 'numero'];
+        $bens = $m->listarBens($filtros, self::LIMITE_PDF);
+        if (!$bens) {
+            $this->setFlashMessage('Nenhum bem encontrado com esses filtros.', 'error');
+            $this->redirect(self::BASE . '/bens');
+        }
+
+        return $bens;
     }
 
-    private function verifyPostCsrf(): bool
+    private function urlQr(string $numero): string
     {
-        if ($this->verifyCsrfToken($_POST['_token'] ?? '')) {
-            return true;
+        $base = defined('URL') ? rtrim((string) URL, '/') : '';
+
+        return $base . self::BASE . '/qr?n=' . rawurlencode($numero);
+    }
+
+    /** QR em data URI. PNG para o PDF (dompdf), SVG na tela. */
+    private function qrDataUri(string $conteudo, bool $png): string
+    {
+        try {
+            $opcoes = new \chillerlan\QRCode\QROptions([
+                'outputType' => $png ? \chillerlan\QRCode\QRCode::OUTPUT_IMAGE_PNG : \chillerlan\QRCode\QRCode::OUTPUT_MARKUP_SVG,
+                'eccLevel' => \chillerlan\QRCode\QRCode::ECC_M,
+                'scale' => $png ? 5 : 4,
+                'outputBase64' => true,
+                'addQuietzone' => true,
+            ]);
+            $saida = (new \chillerlan\QRCode\QRCode($opcoes))->render($conteudo);
+
+            return is_string($saida) && str_starts_with($saida, 'data:image/') ? $saida : '';
+        } catch (Throwable $e) {
+            if ($png) {
+                return $this->qrDataUri($conteudo, false);
+            }
+            error_log('[patrimonio] QR: ' . $e->getMessage());
+
+            return '';
         }
-        $this->setFlashMessage('Token inválido. Atualize a página e tente novamente.', 'error');
-        $this->redirect('/admin/patrimonio');
-        return false;
+    }
+
+    /** Renderiza uma view de documento (sem layout). */
+    private function renderizar(string $view, array $dados): string
+    {
+        extract($dados, EXTR_SKIP);
+        ob_start();
+        include dirname(__DIR__) . '/Views/admin/patrimonio/' . $view . '.php';
+
+        return (string) ob_get_clean();
+    }
+
+    /**
+     * Permissão + CSRF + execução + flash + redirect.
+     *
+     * @param callable():string $acao
+     */
+    private function gravar(string $permissao, string $destino, callable $acao): void
+    {
+        if (!$this->enforceAdminPermissionKey('patrimonio', $permissao, false)) {
+            return;
+        }
+        $voltar = $this->voltar($destino);
+        if (!$this->verifyCsrfToken($_POST['_token'] ?? '')) {
+            $this->setFlashMessage('Sessão expirada. Atualize a página e tente de novo.', 'error');
+            $this->redirect($voltar);
+        }
+        if ($this->model()->esquema() !== 'ok') {
+            $this->redirect(self::BASE);
+        }
+        try {
+            $this->setFlashMessage($acao(), 'success');
+        } catch (RuntimeException $e) {
+            $this->setFlashMessage($e->getMessage(), 'error');
+        } catch (Throwable $e) {
+            error_log('[patrimonio] ' . $e->getMessage());
+            $this->setFlashMessage('Não foi possível salvar. Tente de novo.', 'error');
+        }
+        $this->redirect($this->destinoForcado ?? $voltar);
+    }
+
+    /** Volta para a página de origem (com filtros) se for do patrimônio. */
+    private function voltar(string $padrao): string
+    {
+        $voltar = (string) ($_POST['_voltar'] ?? '');
+        if ($voltar !== '' && preg_match('#^/admin/patrimonio(/[a-z0-9\-/]*)?(\?[^\s<>"\']*)?$#', $voltar)) {
+            return $voltar;
+        }
+
+        return self::BASE . $padrao;
+    }
+
+    private function bemDaUnidade(int $id): array
+    {
+        $bem = $this->model()->bem($id);
+        if (!$bem || !RecursosUnidade::pode(isset($bem['unidade_id']) ? (int) $bem['unidade_id'] : null)) {
+            throw new RuntimeException('Bem não encontrado nesta unidade.');
+        }
+
+        return $bem;
+    }
+
+    private function ambienteDaUnidade(int $id): array
+    {
+        $amb = $this->model()->ambiente($id);
+        if (!$amb || !RecursosUnidade::pode(isset($amb['unidade_id']) ? (int) $amb['unidade_id'] : null)) {
+            throw new RuntimeException('Ambiente não encontrado nesta unidade.');
+        }
+
+        return $amb;
+    }
+
+    private function campanhaDaUnidade(int $id, bool $lancar): ?array
+    {
+        $c = $this->model()->campanha($id);
+        // Campanha sem unidade só existe em escola com uma unidade (ou nenhuma).
+        $ok = $c && (empty($c['unidade_id']) ? !RecursosUnidade::varias() || RecursosUnidade::acessa(null) : RecursosUnidade::acessa((int) $c['unidade_id']));
+        if (!$ok) {
+            if ($lancar) {
+                throw new RuntimeException('Inventário não encontrado nesta unidade.');
+            }
+
+            return null;
+        }
+
+        return $c;
     }
 }
 }

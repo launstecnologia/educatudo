@@ -2,378 +2,530 @@
 
 namespace App\Modulos\Patrimonio\Controllers;
 
+use App\Modulos\Patrimonio\Models\AlmoxarifadoModel;
+use App\Modulos\Patrimonio\Services\RecursosApoio;
+use App\Modulos\Patrimonio\Services\RecursosUnidade;
 use Throwable;
 
+require_once dirname(__DIR__) . '/Services/RecursosUnidade.php';
+require_once dirname(__DIR__) . '/Services/RecursosApoio.php';
+require_once dirname(__DIR__) . '/Models/AlmoxarifadoModel.php';
 
 if (!class_exists(__NAMESPACE__ . '\\InventoryAdminController', false)) {
+/**
+ * Almoxarifado: painel, itens, estoque, movimentações, requisições,
+ * depósitos, fornecedores e categorias. Tudo filtrado pela unidade
+ * escolar marcada no topo do admin.
+ */
 class InventoryAdminController extends \App\Controllers\Admin\AdminBaseController
 {
-    private function schemaReady(): bool
+    use RecursosApoio;
+
+    private const BASE = '/admin/almoxarifado';
+
+    private ?AlmoxarifadoModel $modelo = null;
+
+    private function model(): AlmoxarifadoModel
     {
-        return $this->db->tableExists('inventory_items') && $this->db->tableExists('inventory_movements');
+        return $this->modelo ??= new AlmoxarifadoModel($this->db);
     }
 
-    private function userId(): ?int
-    {
-        $user = $this->auth->getUser();
-        return isset($user['id']) ? (int) $user['id'] : null;
-    }
-
-    private function currentStockSql(): string
-    {
-        return "COALESCE((SELECT SUM(l.quantidade_atual) FROM inventory_lots l WHERE l.item_id = i.id), 0)";
-    }
+    // ------------------------------------------------------------------
+    // Páginas
+    // ------------------------------------------------------------------
 
     public function index(): void
     {
-        if (!$this->enforceAdminPermissionKey('almoxarifado', 'visualizar', false)) {
+        if (!$this->pronto('painel')) {
             return;
         }
+        $m = $this->model();
+        $this->pagina('painel', 'Almoxarifado', [
+            'indicadores' => $m->indicadores(),
+            'abaixo_minimo' => $m->listarItens(['situacao' => 'abaixo_minimo'], 8),
+            'vencendo' => $m->lotesVencendo(30, 8),
+            'requisicoes' => $m->listarRequisicoes(['status' => 'abertas'], 6),
+            'movimentos' => $m->listarMovimentos([], 8),
+        ] + $this->opcoesMovimento());
+    }
 
-        $data = [
-            'title' => 'Almoxarifado - EducaTudo',
-            'user' => $this->auth->getUser(),
-            'csrf_token' => $this->generateCsrfToken(),
-            'current_page' => 'almoxarifado',
-            'schema_ready' => $this->schemaReady(),
-            'flash' => $this->getFlashMessage(),
+    public function itens(): void
+    {
+        if (!$this->pronto('itens')) {
+            return;
+        }
+        $m = $this->model();
+        $filtros = [
+            'q' => $this->termo('q'),
+            'categoria_id' => (int) ($_GET['categoria_id'] ?? 0),
+            'situacao' => in_array($_GET['situacao'] ?? '', ['inativos', 'todos', 'abaixo_minimo'], true) ? $_GET['situacao'] : '',
         ];
-
-        if ($data['schema_ready']) {
-            $stockSql = $this->currentStockSql();
-            $data['items'] = $this->db->fetchAll(
-                "SELECT i.*, {$stockSql} AS estoque_atual
-                 FROM inventory_items i
-                 ORDER BY i.ativo DESC, i.descricao ASC"
-            );
-            $data['warehouses'] = $this->db->fetchAll("SELECT * FROM inventory_warehouses ORDER BY ativo DESC, nome ASC");
-            $data['suppliers'] = $this->db->fetchAll("SELECT * FROM inventory_suppliers ORDER BY ativo DESC, nome ASC");
-            $data['lots'] = $this->db->fetchAll(
-                "SELECT l.*, i.descricao AS item_descricao, i.unidade_medida, w.nome AS deposito_nome
-                 FROM inventory_lots l
-                 JOIN inventory_items i ON i.id = l.item_id
-                 JOIN inventory_warehouses w ON w.id = l.warehouse_id
-                 WHERE l.quantidade_atual > 0
-                 ORDER BY CASE WHEN l.validade IS NULL THEN 1 ELSE 0 END, l.validade ASC, l.entrada_em ASC
-                 LIMIT 80"
-            );
-            $data['movements'] = $this->db->fetchAll(
-                "SELECT m.*, i.descricao AS item_descricao, i.unidade_medida, w.nome AS deposito_nome, wd.nome AS deposito_destino_nome
-                 FROM inventory_movements m
-                 JOIN inventory_items i ON i.id = m.item_id
-                 JOIN inventory_warehouses w ON w.id = m.warehouse_id
-                 LEFT JOIN inventory_warehouses wd ON wd.id = m.warehouse_destino_id
-                 ORDER BY m.created_at DESC
-                 LIMIT 60"
-            );
-            $data['requisitions'] = $this->db->fetchAll(
-                "SELECT r.*, i.descricao AS item_descricao, i.unidade_medida, w.nome AS deposito_nome
-                 FROM inventory_requisitions r
-                 JOIN inventory_items i ON i.id = r.item_id
-                 JOIN inventory_warehouses w ON w.id = r.warehouse_id
-                 ORDER BY FIELD(r.status, 'pendente', 'aprovada', 'atendida', 'rejeitada', 'cancelada'), r.created_at DESC
-                 LIMIT 80"
-            );
-            $data['alerts'] = [
-                'low_stock' => $this->db->fetchAll(
-                    "SELECT i.*, {$stockSql} AS estoque_atual
-                     FROM inventory_items i
-                     WHERE i.ativo = 1 AND {$stockSql} <= GREATEST(i.estoque_minimo, i.ponto_reposicao)
-                     ORDER BY i.descricao ASC
-                     LIMIT 20"
-                ),
-                'expiring' => $this->db->fetchAll(
-                    "SELECT l.*, i.descricao AS item_descricao, w.nome AS deposito_nome
-                     FROM inventory_lots l
-                     JOIN inventory_items i ON i.id = l.item_id
-                     JOIN inventory_warehouses w ON w.id = l.warehouse_id
-                     WHERE l.quantidade_atual > 0 AND l.validade IS NOT NULL AND l.validade <= DATE_ADD(CURDATE(), INTERVAL 30 DAY)
-                     ORDER BY l.validade ASC
-                     LIMIT 20"
-                ),
-            ];
-        }
-
-        $this->viewWithLayout('admin', 'admin/almoxarifado/index', $data);
+        $pag = $this->paginacao($m->contarItens($filtros));
+        $this->pagina('itens', 'Itens', [
+            'itens' => $m->listarItens($filtros, $pag['por_pagina'], $pag['offset']),
+            'categorias' => $m->categorias('consumo'),
+            'filtros' => $filtros,
+            'paginacao' => $pag,
+        ] + $this->opcoesMovimento());
     }
 
-    public function storeItem(): void
+    public function estoque(): void
     {
-        if (!$this->enforceAdminPermissionKey('almoxarifado', 'cadastrar', false) || !$this->verifyPostCsrf()) {
+        if (!$this->pronto('estoque')) {
             return;
         }
-        $this->db->insert(
-            "INSERT INTO inventory_items (codigo, descricao, unidade_medida, categoria, estoque_minimo, estoque_maximo, ponto_reposicao, custo_medio, ativo)
-             VALUES (:codigo, :descricao, :unidade, :categoria, :minimo, :maximo, :reposicao, :custo, :ativo)
-             ON DUPLICATE KEY UPDATE descricao = VALUES(descricao), unidade_medida = VALUES(unidade_medida), categoria = VALUES(categoria),
-                estoque_minimo = VALUES(estoque_minimo), estoque_maximo = VALUES(estoque_maximo), ponto_reposicao = VALUES(ponto_reposicao),
-                custo_medio = VALUES(custo_medio), ativo = VALUES(ativo), updated_at = NOW()",
-            [
-                'codigo' => trim($_POST['codigo'] ?? ''),
-                'descricao' => trim($_POST['descricao'] ?? ''),
-                'unidade' => trim($_POST['unidade_medida'] ?? 'un'),
-                'categoria' => $_POST['categoria'] ?? 'outro',
-                'minimo' => (float) ($_POST['estoque_minimo'] ?? 0),
-                'maximo' => ($_POST['estoque_maximo'] ?? '') === '' ? null : (float) $_POST['estoque_maximo'],
-                'reposicao' => (float) ($_POST['ponto_reposicao'] ?? 0),
-                'custo' => (float) ($_POST['custo_medio'] ?? 0),
-                'ativo' => !empty($_POST['ativo']) ? 1 : 0,
-            ]
-        );
-        $this->setFlashMessage('Item salvo no catálogo.', 'success');
-        $this->redirect('/admin/almoxarifado');
+        $m = $this->model();
+        $filtros = [
+            'q' => $this->termo('q'),
+            'deposito_id' => (int) ($_GET['deposito_id'] ?? 0),
+            'categoria_id' => (int) ($_GET['categoria_id'] ?? 0),
+        ];
+        $this->pagina('estoque', 'Estoque', [
+            'posicao' => $m->posicao($filtros),
+            'depositos' => $m->depositosAtivos(),
+            'categorias' => $m->categorias('consumo', true),
+            'filtros' => $filtros,
+        ] + $this->opcoesMovimento());
     }
 
-    public function storeWarehouse(): void
+    public function movimentacoes(): void
     {
-        if (!$this->enforceAdminPermissionKey('almoxarifado', 'cadastrar', false) || !$this->verifyPostCsrf()) {
+        if (!$this->pronto('movimentacoes')) {
             return;
         }
-        $this->db->insert(
-            "INSERT INTO inventory_warehouses (nome, tipo, responsavel_nome, ativo) VALUES (:nome, :tipo, :responsavel, 1)",
-            ['nome' => trim($_POST['nome'] ?? ''), 'tipo' => $_POST['tipo'] ?? 'central', 'responsavel' => trim($_POST['responsavel_nome'] ?? '')]
-        );
-        $this->setFlashMessage('Depósito cadastrado.', 'success');
-        $this->redirect('/admin/almoxarifado');
+        $m = $this->model();
+        $filtros = $this->filtrosMovimento();
+        $pag = $this->paginacao($m->contarMovimentos($filtros), 30);
+        $this->pagina('movimentacoes', 'Movimentações', [
+            'movimentos' => $m->listarMovimentos($filtros, $pag['por_pagina'], $pag['offset']),
+            'filtros' => $filtros,
+            'paginacao' => $pag,
+        ] + $this->opcoesMovimento());
     }
 
-    public function storeSupplier(): void
+    public function requisicoes(): void
     {
-        if (!$this->enforceAdminPermissionKey('almoxarifado', 'cadastrar', false) || !$this->verifyPostCsrf()) {
+        if (!$this->pronto('requisicoes')) {
             return;
         }
-        $this->db->insert(
-            "INSERT INTO inventory_suppliers (nome, cnpj, contato, telefone, email, observacoes, ativo)
-             VALUES (:nome, :cnpj, :contato, :telefone, :email, :obs, 1)",
-            [
-                'nome' => trim($_POST['nome'] ?? ''),
-                'cnpj' => trim($_POST['cnpj'] ?? ''),
-                'contato' => trim($_POST['contato'] ?? ''),
-                'telefone' => trim($_POST['telefone'] ?? ''),
-                'email' => trim($_POST['email'] ?? ''),
-                'obs' => trim($_POST['observacoes'] ?? ''),
-            ]
-        );
-        $this->setFlashMessage('Fornecedor cadastrado.', 'success');
-        $this->redirect('/admin/almoxarifado');
+        $m = $this->model();
+        $status = (string) ($_GET['status'] ?? 'abertas');
+        $filtros = [
+            'q' => $this->termo('q'),
+            'status' => $status === 'todas' || $status === 'abertas' || isset(AlmoxarifadoModel::STATUS_REQUISICAO[$status]) ? $status : 'abertas',
+        ];
+        $pag = $this->paginacao($m->contarRequisicoes($filtros));
+        $user = $this->auth->getUser() ?: [];
+        $this->pagina('requisicoes', 'Requisições', [
+            'requisicoes' => $m->listarRequisicoes($filtros, $pag['por_pagina'], $pag['offset']),
+            'filtros' => $filtros,
+            'paginacao' => $pag,
+            'solicitante_padrao' => (string) ($user['nome'] ?? ''),
+        ] + $this->opcoesMovimento());
+    }
+
+    public function depositos(): void
+    {
+        if (!$this->pronto('depositos')) {
+            return;
+        }
+        $filtros = ['q' => $this->termo('q'), 'status' => in_array($_GET['status'] ?? '', ['ativos', 'inativos'], true) ? $_GET['status'] : ''];
+        $this->pagina('depositos', 'Depósitos', [
+            'depositos' => $this->model()->listarDepositos($filtros),
+            'filtros' => $filtros,
+        ]);
+    }
+
+    public function fornecedores(): void
+    {
+        if (!$this->pronto('fornecedores')) {
+            return;
+        }
+        $filtros = ['q' => $this->termo('q'), 'status' => in_array($_GET['status'] ?? '', ['ativos', 'inativos'], true) ? $_GET['status'] : ''];
+        $this->pagina('fornecedores', 'Fornecedores', [
+            'fornecedores' => $this->model()->listarFornecedores($filtros),
+            'filtros' => $filtros,
+        ]);
+    }
+
+    public function categorias(): void
+    {
+        if (!$this->pronto('categorias')) {
+            return;
+        }
+        $this->pagina('categorias', 'Categorias', [
+            'categorias' => $this->model()->categorias('consumo'),
+        ]);
+    }
+
+    // ------------------------------------------------------------------
+    // Gravações
+    // ------------------------------------------------------------------
+
+    public function salvarItem($id = null): void
+    {
+        $id = $id !== null ? (int) $id : null;
+        $this->gravar($id ? 'alterar' : 'cadastrar', '/itens', function () use ($id) {
+            if ($id && !$this->model()->item($id)) {
+                throw new \RuntimeException('Item não encontrado.');
+            }
+            $this->model()->salvarItem($_POST, $id);
+
+            return $id ? 'Item atualizado.' : 'Item cadastrado.';
+        });
+    }
+
+    public function alternarItem($id): void
+    {
+        $this->gravar('alterar', '/itens', function () use ($id) {
+            $item = $this->model()->item((int) $id);
+            if (!$item) {
+                throw new \RuntimeException('Item não encontrado.');
+            }
+            $this->model()->alternarItem((int) $id);
+
+            return (int) $item['ativo'] === 1 ? 'Item inativado. O histórico foi mantido.' : 'Item reativado.';
+        });
+    }
+
+    public function salvarCategoria($id = null): void
+    {
+        $id = $id !== null ? (int) $id : null;
+        $this->gravar($id ? 'alterar' : 'cadastrar', '/categorias', function () use ($id) {
+            if ($id) {
+                $cat = $this->model()->categoria($id);
+                if (!$cat || $cat['tipo'] !== 'consumo') {
+                    throw new \RuntimeException('Categoria não encontrada.');
+                }
+            }
+            $this->model()->salvarCategoria('consumo', (string) ($_POST['nome'] ?? ''), $id);
+
+            return 'Categoria salva.';
+        });
+    }
+
+    public function alternarCategoria($id): void
+    {
+        $this->gravar('alterar', '/categorias', function () use ($id) {
+            $cat = $this->model()->categoria((int) $id);
+            if (!$cat || $cat['tipo'] !== 'consumo') {
+                throw new \RuntimeException('Categoria não encontrada.');
+            }
+            $this->model()->alternarCategoria((int) $id);
+
+            return (int) $cat['ativo'] === 1 ? 'Categoria inativada.' : 'Categoria reativada.';
+        });
+    }
+
+    public function salvarDeposito($id = null): void
+    {
+        $id = $id !== null ? (int) $id : null;
+        $this->gravar($id ? 'alterar' : 'cadastrar', '/depositos', function () use ($id) {
+            $atual = 0;
+            if ($id) {
+                $dep = $this->model()->deposito($id);
+                if (!$dep || !RecursosUnidade::pode(isset($dep['unidade_id']) ? (int) $dep['unidade_id'] : null)) {
+                    throw new \RuntimeException('Depósito não encontrado nesta unidade.');
+                }
+                $atual = (int) ($dep['unidade_id'] ?? 0);
+            }
+            $dados = $_POST;
+            $dados['unidade_id'] = RecursosUnidade::paraGravar((int) ($_POST['unidade_id'] ?? 0), $atual);
+            if ($dados['unidade_id'] <= 0 && RecursosUnidade::varias()) {
+                throw new \RuntimeException('Escolha a unidade do depósito.');
+            }
+            if ($id && $atual > 0 && $dados['unidade_id'] !== $atual && $this->model()->saldoDeposito($id) > 0) {
+                throw new \RuntimeException('O depósito tem saldo. Transfira o estoque para um depósito da outra unidade antes de trocar a unidade.');
+            }
+            $this->model()->salvarDeposito($dados, $id);
+
+            return $id ? 'Depósito atualizado.' : 'Depósito cadastrado.';
+        });
+    }
+
+    public function alternarDeposito($id): void
+    {
+        $this->gravar('alterar', '/depositos', function () use ($id) {
+            $dep = $this->model()->deposito((int) $id);
+            if (!$dep || !RecursosUnidade::pode(isset($dep['unidade_id']) ? (int) $dep['unidade_id'] : null)) {
+                throw new \RuntimeException('Depósito não encontrado nesta unidade.');
+            }
+            if ((int) $dep['ativo'] === 1 && $this->model()->saldoDeposito((int) $id) > 0) {
+                throw new \RuntimeException('O depósito ainda tem saldo. Transfira ou dê baixa no estoque antes de inativar.');
+            }
+            $this->model()->alternarDeposito((int) $id);
+
+            return (int) $dep['ativo'] === 1 ? 'Depósito inativado.' : 'Depósito reativado.';
+        });
+    }
+
+    public function salvarFornecedor($id = null): void
+    {
+        $id = $id !== null ? (int) $id : null;
+        $this->gravar($id ? 'alterar' : 'cadastrar', '/fornecedores', function () use ($id) {
+            if ($id && !$this->model()->fornecedor($id)) {
+                throw new \RuntimeException('Fornecedor não encontrado.');
+            }
+            $this->model()->salvarFornecedor($_POST, $id);
+
+            return $id ? 'Fornecedor atualizado.' : 'Fornecedor cadastrado.';
+        });
+    }
+
+    public function alternarFornecedor($id): void
+    {
+        $this->gravar('alterar', '/fornecedores', function () use ($id) {
+            $f = $this->model()->fornecedor((int) $id);
+            if (!$f) {
+                throw new \RuntimeException('Fornecedor não encontrado.');
+            }
+            $this->model()->alternarFornecedor((int) $id);
+
+            return (int) $f['ativo'] === 1 ? 'Fornecedor inativado.' : 'Fornecedor reativado.';
+        });
     }
 
     public function storeMovement(): void
     {
-        if (!$this->enforceAdminPermissionKey('almoxarifado', 'alterar', false) || !$this->verifyPostCsrf()) {
-            return;
-        }
+        $this->gravar('alterar', '/movimentacoes', function () {
+            $this->model()->movimentar($_POST, $this->usuarioId());
 
-        try {
-            $tipo = $_POST['tipo'] ?? 'entrada';
-            $itemId = (int) ($_POST['item_id'] ?? 0);
-            $warehouseId = (int) ($_POST['warehouse_id'] ?? 0);
-            $qty = max(0, (float) ($_POST['quantidade'] ?? 0));
-            if ($itemId <= 0 || $warehouseId <= 0 || $qty <= 0) {
-                throw new \RuntimeException('Informe item, depósito e quantidade.');
-            }
-            $this->db->beginTransaction();
-            if ($tipo === 'entrada') {
-                $cost = (float) ($_POST['custo_unitario'] ?? 0);
-                $lotId = $this->db->insert(
-                    "INSERT INTO inventory_lots (item_id, warehouse_id, lote, validade, quantidade_atual, custo_unitario, entrada_em)
-                     VALUES (:item_id, :warehouse_id, :lote, :validade, :quantidade, :custo, NOW())",
-                    [
-                        'item_id' => $itemId,
-                        'warehouse_id' => $warehouseId,
-                        'lote' => trim($_POST['lote'] ?? ''),
-                        'validade' => ($_POST['validade'] ?? '') ?: null,
-                        'quantidade' => $qty,
-                        'custo' => $cost,
-                    ]
-                );
-                $this->recalculateAverageCost($itemId);
-                $this->insertMovement($itemId, $warehouseId, $tipo, $qty, $lotId, $cost);
-            } elseif ($tipo === 'transferencia') {
-                $dest = (int) ($_POST['warehouse_destino_id'] ?? 0);
-                if ($dest <= 0 || $dest === $warehouseId) {
-                    throw new \RuntimeException('Informe um depósito de destino diferente.');
-                }
-                $this->consumeLots($itemId, $warehouseId, $qty, 'transferencia');
-                $destLot = $this->db->insert(
-                    "INSERT INTO inventory_lots (item_id, warehouse_id, lote, validade, quantidade_atual, custo_unitario, entrada_em)
-                     VALUES (:item_id, :warehouse_id, :lote, :validade, :quantidade, :custo, NOW())",
-                    [
-                        'item_id' => $itemId,
-                        'warehouse_id' => $dest,
-                        'lote' => 'TRANSF-' . date('YmdHis'),
-                        'validade' => null,
-                        'quantidade' => $qty,
-                        'custo' => (float) ($_POST['custo_unitario'] ?? 0),
-                    ]
-                );
-                $this->insertMovement($itemId, $warehouseId, $tipo, $qty, $destLot, null, $dest);
-            } else {
-                $this->consumeLots($itemId, $warehouseId, $qty, $tipo);
-                $this->insertMovement($itemId, $warehouseId, $tipo, $qty);
-            }
-            $this->db->commit();
-            $this->setFlashMessage('Movimentação registrada.', 'success');
-        } catch (Throwable $e) {
-            if ($this->db->inTransaction()) {
-                $this->db->rollback();
-            }
-            $this->setFlashMessage($e->getMessage(), 'error');
-        }
-        $this->redirect('/admin/almoxarifado');
+            return 'Movimentação registrada.';
+        });
     }
 
     public function storeRequisition(): void
     {
-        if (!$this->enforceAdminPermissionKey('almoxarifado', 'cadastrar', false) || !$this->verifyPostCsrf()) {
-            return;
-        }
-        $this->db->insert(
-            "INSERT INTO inventory_requisitions (item_id, warehouse_id, quantidade, setor, turma_id, professor_id, solicitante_nome, justificativa, solicitado_por)
-             VALUES (:item_id, :warehouse_id, :quantidade, :setor, :turma_id, :professor_id, :solicitante, :justificativa, :user_id)",
-            [
-                'item_id' => (int) ($_POST['item_id'] ?? 0),
-                'warehouse_id' => (int) ($_POST['warehouse_id'] ?? 0),
-                'quantidade' => (float) ($_POST['quantidade'] ?? 0),
-                'setor' => trim($_POST['setor'] ?? ''),
-                'turma_id' => ($_POST['turma_id'] ?? '') === '' ? null : (int) $_POST['turma_id'],
-                'professor_id' => ($_POST['professor_id'] ?? '') === '' ? null : (int) $_POST['professor_id'],
-                'solicitante' => trim($_POST['solicitante_nome'] ?? ''),
-                'justificativa' => trim($_POST['justificativa'] ?? ''),
-                'user_id' => $this->userId(),
-            ]
-        );
-        $this->setFlashMessage('Requisição criada.', 'success');
-        $this->redirect('/admin/almoxarifado');
+        $this->gravar('cadastrar', '/requisicoes', function () {
+            $this->model()->criarRequisicao($_POST, $this->usuarioId());
+
+            return 'Requisição criada.';
+        });
     }
 
     public function approve($id): void
     {
-        $this->changeRequisitionStatus((int) $id, 'aprovada');
+        $this->statusRequisicao((int) $id, 'aprovada', 'Requisição aprovada.');
     }
 
     public function reject($id): void
     {
-        $this->changeRequisitionStatus((int) $id, 'rejeitada');
+        $this->statusRequisicao((int) $id, 'rejeitada', 'Requisição rejeitada.');
+    }
+
+    public function cancel($id): void
+    {
+        $this->statusRequisicao((int) $id, 'cancelada', 'Requisição cancelada.');
     }
 
     public function fulfill($id): void
     {
-        if (!$this->enforceAdminPermissionKey('almoxarifado', 'alterar', false) || !$this->verifyPostCsrf()) {
+        $this->gravar('alterar', '/requisicoes', function () use ($id) {
+            $this->requisicaoDaUnidade((int) $id);
+            $this->model()->atenderRequisicao((int) $id, $this->usuarioId());
+
+            return 'Requisição atendida. O estoque foi baixado pelos lotes que vencem primeiro.';
+        });
+    }
+
+    // ------------------------------------------------------------------
+    // Exportação CSV
+    // ------------------------------------------------------------------
+
+    public function exportar($tipo): void
+    {
+        if (!$this->enforceAdminPermissionKey('almoxarifado', 'visualizar', false)) {
             return;
+        }
+        if ($this->model()->esquema() !== 'ok') {
+            $this->redirect(self::BASE);
+        }
+        $m = $this->model();
+        $q = static fn ($v): string => rtrim(rtrim(number_format((float) $v, 3, ',', ''), '0'), ',');
+        $r = static fn ($v): string => number_format((float) $v, 2, ',', '');
+        $un = static fn ($id): string => RecursosUnidade::nome(isset($id) ? (int) $id : null) ?: 'Sem unidade';
+
+        switch ((string) $tipo) {
+            case 'estoque':
+                $filtros = ['q' => $this->termo('q'), 'deposito_id' => (int) ($_GET['deposito_id'] ?? 0), 'categoria_id' => (int) ($_GET['categoria_id'] ?? 0)];
+                $linhas = [['Unidade', 'Depósito', 'Código', 'Item', 'Categoria', 'Quantidade', 'Unidade de medida', 'Mínimo', 'Valor (R$)', 'Próxima validade']];
+                foreach ($m->posicao($filtros) as $p) {
+                    $linhas[] = [$un($p['unidade_id']), $p['deposito_nome'], $p['codigo'], $p['descricao'], $p['categoria_nome'] ?? '',
+                        $q($p['quantidade']), $p['unidade_medida'], $q($p['estoque_minimo']), $r($p['valor']),
+                        $p['proxima_validade'] ? date('d/m/Y', strtotime($p['proxima_validade'])) : ''];
+                }
+                $nome = 'posicao-estoque';
+                break;
+
+            case 'movimentacoes':
+                $filtros = $this->filtrosMovimento();
+                $linhas = [['Data', 'Tipo', 'Código', 'Item', 'Quantidade', 'Unidade de medida', 'Custo unit. (R$)', 'Lote', 'Unidade', 'Depósito', 'Destino', 'Setor', 'Documento', 'Fornecedor', 'Motivo', 'Responsável']];
+                foreach ($m->listarMovimentos($filtros, 50000) as $mv) {
+                    $linhas[] = [date('d/m/Y H:i', strtotime($mv['created_at'])), AlmoxarifadoModel::TIPOS_MOVIMENTO[$mv['tipo']] ?? $mv['tipo'],
+                        $mv['item_codigo'], $mv['item_descricao'], $q($mv['quantidade']), $mv['unidade_medida'],
+                        $mv['custo_unitario'] !== null ? $r($mv['custo_unitario']) : '', $mv['lote_codigo'] ?? '',
+                        $un($mv['deposito_unidade_id']), $mv['deposito_nome'], $mv['deposito_destino_nome'] ?? '',
+                        $mv['setor'] ?? '', $mv['documento'] ?? '', $mv['fornecedor_nome'] ?? '', $mv['motivo'], $mv['usuario_nome'] ?? ''];
+                }
+                $nome = 'movimentacoes';
+                break;
+
+            case 'consumo':
+                $filtros = $this->filtrosMovimento();
+                $linhas = [['Unidade', 'Setor', 'Tipo', 'Código', 'Item', 'Quantidade', 'Unidade de medida', 'Valor (R$)']];
+                foreach ($m->consumo($filtros) as $c) {
+                    $linhas[] = [$un($c['unidade_id']), $c['setor'], AlmoxarifadoModel::TIPOS_MOVIMENTO[$c['tipo']] ?? $c['tipo'],
+                        $c['item_codigo'], $c['item_descricao'], $q($c['quantidade']), $c['unidade_medida'], $r($c['valor'])];
+                }
+                $nome = 'consumo-por-setor';
+                break;
+
+            case 'itens':
+                $filtros = ['q' => $this->termo('q'), 'categoria_id' => (int) ($_GET['categoria_id'] ?? 0), 'situacao' => (string) ($_GET['situacao'] ?? '')];
+                $linhas = [['Código', 'Item', 'Categoria', 'Unidade de medida', 'Saldo', 'Mínimo', 'Ponto de reposição', 'Máximo', 'Custo médio (R$)', 'Situação']];
+                foreach ($m->listarItens($filtros, 50000) as $i) {
+                    $linhas[] = [$i['codigo'], $i['descricao'], $i['categoria_nome'] ?? '', $i['unidade_medida'], $q($i['estoque_atual']),
+                        $q($i['estoque_minimo']), $q($i['ponto_reposicao']), $i['estoque_maximo'] !== null ? $q($i['estoque_maximo']) : '',
+                        $r($i['custo_medio']), (int) $i['ativo'] === 1 ? 'Ativo' : 'Inativo'];
+                }
+                $nome = 'itens';
+                break;
+
+            default:
+                $this->redirect(self::BASE);
+                return;
+        }
+
+        $this->enviarCsv($nome, $linhas);
+    }
+
+    // ------------------------------------------------------------------
+    // Apoio
+    // ------------------------------------------------------------------
+
+    private function pronto(string $nav): bool
+    {
+        if (!$this->enforceAdminPermissionKey('almoxarifado', 'visualizar', false)) {
+            return false;
+        }
+        $esquema = $this->model()->esquema();
+        if ($esquema !== 'ok') {
+            $this->pagina($nav, 'Almoxarifado', ['esquema' => $esquema], 'pendente');
+
+            return false;
+        }
+
+        return true;
+    }
+
+    private function pagina(string $nav, string $titulo, array $dados, ?string $view = null): void
+    {
+        $flash = $this->getFlashMessage();
+        $this->viewWithLayout('admin', 'admin/almoxarifado/' . ($view ?? $nav), $dados + [
+            'title' => $titulo . ' - Almoxarifado - EducaTudo',
+            'user' => $this->auth->getUser(),
+            'csrf_token' => $this->generateCsrfToken(),
+            'current_page' => 'almoxarifado',
+            'almox_nav' => $nav,
+            'almox_titulo' => $titulo,
+            'flash_message' => $flash['message'] ?? '',
+            'flash_type' => $flash['type'] ?? 'info',
+            'unidade_varias' => RecursosUnidade::varias(),
+            'unidade_opcoes' => RecursosUnidade::opcoes(),
+            'unidade_rotulo' => RecursosUnidade::rotuloAtual(),
+            'pode_cadastrar' => $this->pode('cadastrar'),
+            'pode_alterar' => $this->pode('alterar'),
+        ]);
+    }
+
+    private function pode(string $acao): bool
+    {
+        return $this->podeChave('almoxarifado', $acao);
+    }
+
+    /** Opções dos formulários de movimentação e requisição. */
+    private function opcoesMovimento(): array
+    {
+        $m = $this->model();
+
+        return [
+            'itens_ativos' => $m->itensAtivos(),
+            'depositos_ativos' => $m->depositosAtivos(),
+            'depositos_destino' => $m->depositosDestino(),
+            'fornecedores_ativos' => $m->fornecedoresAtivos(),
+            'turmas' => $m->turmas(),
+        ];
+    }
+
+    private function filtrosMovimento(): array
+    {
+        return [
+            'tipo' => (string) ($_GET['tipo'] ?? ''),
+            'deposito_id' => (int) ($_GET['deposito_id'] ?? 0),
+            'item_id' => (int) ($_GET['item_id'] ?? 0),
+            'de' => (string) ($_GET['de'] ?? ''),
+            'ate' => (string) ($_GET['ate'] ?? ''),
+        ];
+    }
+
+    /**
+     * Permissão + CSRF + execução + flash + redirect.
+     *
+     * @param callable():string $acao
+     */
+    private function gravar(string $permissao, string $destino, callable $acao): void
+    {
+        if (!$this->enforceAdminPermissionKey('almoxarifado', $permissao, false)) {
+            return;
+        }
+        $voltar = $this->voltar($destino);
+        if (!$this->verifyCsrfToken($_POST['_token'] ?? '')) {
+            $this->setFlashMessage('Sessão expirada. Atualize a página e tente de novo.', 'error');
+            $this->redirect($voltar);
+        }
+        if ($this->model()->esquema() !== 'ok') {
+            $this->redirect(self::BASE);
         }
         try {
-            $req = $this->db->fetch("SELECT * FROM inventory_requisitions WHERE id = :id", ['id' => (int) $id]);
-            if (!$req || !in_array($req['status'], ['aprovada', 'pendente'], true)) {
-                throw new \RuntimeException('Requisição não pode ser atendida.');
-            }
-            $this->db->beginTransaction();
-            $this->consumeLots((int) $req['item_id'], (int) $req['warehouse_id'], (float) $req['quantidade'], 'saida');
-            $this->insertMovement((int) $req['item_id'], (int) $req['warehouse_id'], 'saida', (float) $req['quantidade'], null, null, null, (int) $id, $req['setor'] ?? null, $req['turma_id'] ?? null, $req['professor_id'] ?? null, 'Atendimento da requisição #' . (int) $id);
-            $this->db->update(
-                "UPDATE inventory_requisitions SET status = 'atendida', atendido_por = :user_id, atendido_em = NOW(), updated_at = NOW() WHERE id = :id",
-                ['user_id' => $this->userId(), 'id' => (int) $id]
-            );
-            $this->db->commit();
-            $this->setFlashMessage('Requisição atendida e estoque baixado por PEPS.', 'success');
-        } catch (Throwable $e) {
-            if ($this->db->inTransaction()) {
-                $this->db->rollback();
-            }
+            $this->setFlashMessage($acao(), 'success');
+        } catch (\RuntimeException $e) {
             $this->setFlashMessage($e->getMessage(), 'error');
+        } catch (Throwable $e) {
+            error_log('[almoxarifado] ' . $e->getMessage());
+            $this->setFlashMessage('Não foi possível salvar. Tente de novo.', 'error');
         }
-        $this->redirect('/admin/almoxarifado');
+        $this->redirect($voltar);
     }
 
-    private function verifyPostCsrf(): bool
+    /** Volta para a página de origem (com filtros) se for do almoxarifado. */
+    private function voltar(string $padrao): string
     {
-        if ($this->verifyCsrfToken($_POST['_token'] ?? '')) {
-            return true;
+        $voltar = (string) ($_POST['_voltar'] ?? '');
+        if ($voltar !== '' && preg_match('#^/admin/almoxarifado(/[a-z\-]*)?(\?[^\s<>"\']*)?$#', $voltar)) {
+            return $voltar;
         }
-        $this->setFlashMessage('Token inválido. Atualize a página e tente novamente.', 'error');
-        $this->redirect('/admin/almoxarifado');
-        return false;
+
+        return self::BASE . $padrao;
     }
 
-    private function changeRequisitionStatus(int $id, string $status): void
+    private function statusRequisicao(int $id, string $status, string $mensagem): void
     {
-        if (!$this->enforceAdminPermissionKey('almoxarifado', 'alterar', false) || !$this->verifyPostCsrf()) {
-            return;
-        }
-        $this->db->update(
-            "UPDATE inventory_requisitions
-             SET status = :status, aprovado_por = :user_id, aprovado_em = NOW(), updated_at = NOW()
-             WHERE id = :id AND status = 'pendente'",
-            ['status' => $status, 'user_id' => $this->userId(), 'id' => $id]
-        );
-        $this->setFlashMessage($status === 'aprovada' ? 'Requisição aprovada.' : 'Requisição rejeitada.', 'success');
-        $this->redirect('/admin/almoxarifado');
+        $this->gravar('alterar', '/requisicoes', function () use ($id, $status, $mensagem) {
+            $this->requisicaoDaUnidade($id);
+            $this->model()->mudarStatusRequisicao($id, $status, $this->usuarioId(), (string) ($_POST['observacoes'] ?? ''));
+
+            return $mensagem;
+        });
     }
 
-    private function consumeLots(int $itemId, int $warehouseId, float $qty, string $tipo): void
+    private function requisicaoDaUnidade(int $id): array
     {
-        $lots = $this->db->fetchAll(
-            "SELECT * FROM inventory_lots
-             WHERE item_id = :item_id AND warehouse_id = :warehouse_id AND quantidade_atual > 0
-             ORDER BY CASE WHEN validade IS NULL THEN 1 ELSE 0 END, validade ASC, entrada_em ASC, id ASC",
-            ['item_id' => $itemId, 'warehouse_id' => $warehouseId]
-        );
-        $remaining = $qty;
-        foreach ($lots as $lot) {
-            if ($remaining <= 0) {
-                break;
-            }
-            $take = min($remaining, (float) $lot['quantidade_atual']);
-            $this->db->update(
-                "UPDATE inventory_lots SET quantidade_atual = quantidade_atual - :take WHERE id = :id",
-                ['take' => $take, 'id' => (int) $lot['id']]
-            );
-            $remaining -= $take;
+        $req = $this->model()->requisicao($id);
+        if (!$req || !RecursosUnidade::pode(isset($req['unidade_id']) ? (int) $req['unidade_id'] : null)) {
+            throw new \RuntimeException('Requisição não encontrada nesta unidade.');
         }
-        if ($remaining > 0.0001) {
-            throw new \RuntimeException('Estoque insuficiente para concluir a ' . $tipo . '.');
-        }
-    }
 
-    private function insertMovement(int $itemId, int $warehouseId, string $tipo, float $qty, ?int $lotId = null, ?float $cost = null, ?int $dest = null, ?int $req = null, ?string $setor = null, $turmaId = null, $professorId = null, ?string $motivo = null): void
-    {
-        $this->db->insert(
-            "INSERT INTO inventory_movements
-             (item_id, warehouse_id, warehouse_destino_id, lot_id, tipo, quantidade, custo_unitario, documento, fornecedor_id, requisicao_id, setor, turma_id, professor_id, motivo, realizado_por)
-             VALUES (:item_id, :warehouse_id, :dest, :lot_id, :tipo, :quantidade, :custo, :documento, :fornecedor_id, :req, :setor, :turma_id, :professor_id, :motivo, :user_id)",
-            [
-                'item_id' => $itemId,
-                'warehouse_id' => $warehouseId,
-                'dest' => $dest,
-                'lot_id' => $lotId,
-                'tipo' => $tipo,
-                'quantidade' => $qty,
-                'custo' => $cost,
-                'documento' => trim($_POST['documento'] ?? ''),
-                'fornecedor_id' => ($_POST['fornecedor_id'] ?? '') === '' ? null : (int) $_POST['fornecedor_id'],
-                'req' => $req,
-                'setor' => $setor ?? trim($_POST['setor'] ?? ''),
-                'turma_id' => $turmaId === '' ? null : $turmaId,
-                'professor_id' => $professorId === '' ? null : $professorId,
-                'motivo' => $motivo ?? trim($_POST['motivo'] ?? ucfirst($tipo)),
-                'user_id' => $this->userId(),
-            ]
-        );
-    }
-
-    private function recalculateAverageCost(int $itemId): void
-    {
-        $row = $this->db->fetch(
-            "SELECT SUM(quantidade_atual * custo_unitario) AS total, SUM(quantidade_atual) AS qtd
-             FROM inventory_lots WHERE item_id = :item_id AND quantidade_atual > 0",
-            ['item_id' => $itemId]
-        );
-        $avg = ((float) ($row['qtd'] ?? 0)) > 0 ? (float) $row['total'] / (float) $row['qtd'] : 0;
-        $this->db->update("UPDATE inventory_items SET custo_medio = :avg WHERE id = :id", ['avg' => $avg, 'id' => $itemId]);
+        return $req;
     }
 }
-}
-
-if (!class_exists('InventoryAdminController', false) && class_exists(__NAMESPACE__ . '\\InventoryAdminController', false)) {
-    class_alias(__NAMESPACE__ . '\\InventoryAdminController', 'InventoryAdminController');
 }
