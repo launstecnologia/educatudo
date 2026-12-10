@@ -232,7 +232,7 @@ class BancarioAdminController extends \App\Controllers\Admin\AdminBaseController
                 default => 'O sandbox não registrou o boleto. Nenhuma mensalidade foi quitada.',
             };
             if (!empty($retorno['motivo'])) {
-                $mensagem .= ' Motivo do banco: ' . $retorno['motivo'];
+                $mensagem .= ' Motivo: ' . $retorno['motivo'];
             }
             $this->setFlashMessage($mensagem, in_array($retorno['situacao'], ['emitido', 'reutilizado'], true) ? 'success' : 'error');
             $this->redirect('/admin/finance/bancario/sandbox?titulo=' . (int) $retorno['titulo']['id']);
