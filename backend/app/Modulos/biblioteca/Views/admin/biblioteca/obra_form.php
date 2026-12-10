@@ -60,7 +60,7 @@ $action = $editando ? $base . '/admin/biblioteca/acervo/' . (int) $obra['id'] . 
                         <img hidden width="104" alt="Prévia da capa" class="rounded-lg">
                         <p role="status" class="text-sm"></p>
                     </section>
-                    <script defer src="<?= biblioteca_h($base) ?>/assets/biblioteca/cadastro.js?v=6"></script>
+                    <script defer src="<?= biblioteca_h($base) ?>/assets/biblioteca/cadastro.js?v=7"></script>
                     <?php endif; ?>
                 </div>
                 <footer class="border-t p-4 flex justify-end">
