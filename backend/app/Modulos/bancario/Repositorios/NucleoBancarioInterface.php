@@ -16,6 +16,12 @@ interface NucleoBancarioInterface
     /** @return array<string,mixed>|null */
     public function tituloAtivo(string $origemTipo, int $origemId, string $ambiente): ?array;
 
+    /**
+     * Boleto ativo da mesma parcela fora da API (hoje: CNAB). Só conta em produção.
+     * @return array{canal:string,id:int,nosso_numero:?string}|null
+     */
+    public function boletoAtivoForaDaApi(string $origemTipo, int $origemId): ?array;
+
     /** @param array<string,mixed> $dados */
     public function inserirTitulo(array $dados): int;
 

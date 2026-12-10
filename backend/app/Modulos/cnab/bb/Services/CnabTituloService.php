@@ -2,6 +2,7 @@
 
 namespace App\Modulos\Cnab\Bb\Services;
 
+use App\Modulos\Financeiro\Services\BoletoAtivoParcela;
 use App\Core\Database;
 use App\Modulos\Cnab\Bb\Layout\GeradorCnab240Bb;
 use App\Modulos\Cnab\Bb\Models\CnabCarteira;
@@ -162,14 +163,10 @@ class CnabTituloService
         if (!in_array($p['status'], ['pendente', 'vencido'], true)) {
             throw new \InvalidArgumentException('Parcela não está aberta.');
         }
-        $existente = $this->db->fetch(
-            "SELECT id FROM cnab_titulos
-             WHERE origem_tipo = 'parcela' AND origem_id = :oid
-               AND status_bancario NOT IN ('cancelado','rejeitado') LIMIT 1",
-            ['oid' => $parcelaId]
-        );
-        if ($existente) {
-            throw new \InvalidArgumentException('Já existe título ativo para esta parcela.');
+        // Um boleto ativo por parcela, somando CNAB e API do banco.
+        $existente = (new BoletoAtivoParcela($this->db->getPdo()))->existente($parcelaId);
+        if ($existente !== null) {
+            throw new \InvalidArgumentException(BoletoAtivoParcela::motivo($existente));
         }
 
         $doc = CnabDigito::normalizarDocumento((string) ($p['responsavel_cpf'] ?? ''));

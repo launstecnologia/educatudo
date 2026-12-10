@@ -2,6 +2,7 @@
 
 namespace App\Modulos\Bancario\Repositorios;
 
+use App\Modulos\Financeiro\Services\BoletoAtivoParcela;
 use App\Modulos\Bancario\Exceptions\BancarioException;
 use App\Modulos\Bancario\Servicos\TravaTitulo;
 
@@ -127,6 +128,14 @@ final class NucleoPdo implements NucleoBancarioInterface
         $st->execute($params);
         $row = $st->fetch(\PDO::FETCH_ASSOC);
         return is_array($row) ? $row : null;
+    }
+
+    public function boletoAtivoForaDaApi(string $origemTipo, int $origemId): ?array
+    {
+        if ($origemTipo !== 'parcela') {
+            return null;
+        }
+        return (new BoletoAtivoParcela($this->pdo))->existente($origemId, 'api');
     }
 
     public function inserirTitulo(array $dados): int

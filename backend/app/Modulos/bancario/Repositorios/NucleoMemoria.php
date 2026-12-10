@@ -68,6 +68,14 @@ final class NucleoMemoria implements NucleoBancarioInterface
         $this->operacoes[$id] = array_merge($this->operacoes[$id], $campos);
     }
 
+    /** @var array<string,array{canal:string,id:int,nosso_numero:?string}> Boletos de outro canal (teste). */
+    public array $boletosForaDaApi = [];
+
+    public function boletoAtivoForaDaApi(string $origemTipo, int $origemId): ?array
+    {
+        return $this->boletosForaDaApi[$origemTipo . '|' . $origemId] ?? null;
+    }
+
     public function tituloAtivo(string $origemTipo, int $origemId, string $ambiente): ?array
     {
         foreach ($this->titulos as $titulo) {

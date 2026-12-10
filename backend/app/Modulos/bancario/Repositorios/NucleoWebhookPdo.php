@@ -39,6 +39,11 @@ final class NucleoWebhookPdo implements NucleoBancarioInterface
         throw new BancarioException('operacao_nao_suportada', 'O webhook não reserva emissão.');
     }
 
+    public function boletoAtivoForaDaApi(string $origemTipo, int $origemId): ?array
+    {
+        throw new BancarioException('operacao_nao_suportada', 'O webhook não reserva emissão.');
+    }
+
     public function inserirTitulo(array $dados): int
     {
         throw new BancarioException('operacao_nao_suportada', 'O webhook não emite título.');

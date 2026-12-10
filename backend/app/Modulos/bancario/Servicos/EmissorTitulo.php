@@ -2,6 +2,7 @@
 
 namespace App\Modulos\Bancario\Servicos;
 
+use App\Modulos\Financeiro\Services\BoletoAtivoParcela;
 use App\Modulos\Bancario\Contracts\ProvedorBolePixInterface;
 use App\Modulos\Bancario\Contracts\ProvedorBoletoInterface;
 use App\Modulos\Bancario\Contracts\ProvedorPixInterface;
@@ -26,6 +27,14 @@ final class EmissorTitulo
 
     public function emitir(ContextoIntegracao $contexto, PedidoEmissao $pedido): ResultadoOperacao
     {
+        // Em produção a parcela não pode ter boleto ativo em outro canal (CNAB) ao mesmo tempo.
+        if ($contexto->ambiente->quitaRecebivelReal()) {
+            $outro = $this->nucleo->boletoAtivoForaDaApi($pedido->origemTipo, $pedido->origemId);
+            if ($outro !== null) {
+                throw new BancarioException('boleto_em_outro_canal', BoletoAtivoParcela::motivo($outro));
+            }
+        }
+
         DinheiroBancario::normalizar($pedido->valorOriginal);
         DinheiroBancario::normalizar($pedido->valorDesconto);
         $provedor = $this->registro->obter($contexto->provedorCodigo, $contexto->ambiente);
