@@ -80,7 +80,7 @@ $trilhaItens = \App\Helpers\TrilhaAdmin::montar('', '', $trilha);
         ];
         foreach ($atalhos as $atalho):
         ?>
-        <a href="<?= biblioteca_h($base . $atalho[3]) ?>" class="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-4 shadow-sm hover:border-slate-400 hover:shadow-md">
+        <a href="<?= biblioteca_h($base . $atalho[3]) ?>" class="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-4 shadow-sm hover:border-gray-400 hover:shadow-md">
             <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-800 text-white">
                 <i class="fa-solid <?= biblioteca_h($atalho[0]) ?>" aria-hidden="true"></i>
             </span>
@@ -104,7 +104,7 @@ $trilhaItens = \App\Helpers\TrilhaAdmin::montar('', '', $trilha);
                 };
             ?>
             <div class="flex flex-1 flex-col items-center gap-2">
-                <div class="flex h-36 w-full items-end justify-center gap-1">
+                <div class="flex w-full items-end justify-center gap-1" style="height:9rem">
                     <span class="inline-block w-3 rounded-t bg-slate-700" style="height: <?= $altura((int) $dia['emprestimos']) ?>px" title="<?= (int) $dia['emprestimos'] ?> empréstimos"></span>
                     <span class="inline-block w-3 rounded-t bg-slate-400" style="height: <?= $altura((int) $dia['devolucoes']) ?>px" title="<?= (int) $dia['devolucoes'] ?> devoluções"></span>
                 </div>
@@ -113,8 +113,8 @@ $trilhaItens = \App\Helpers\TrilhaAdmin::montar('', '', $trilha);
             <?php endforeach; ?>
         </div>
         <div class="mt-4 flex gap-4 text-xs text-gray-500">
-            <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-sm bg-slate-800"></span> Empréstimos</span>
-            <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-sm bg-slate-400"></span> Devoluções</span>
+            <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded bg-slate-800"></span> Empréstimos</span>
+            <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded bg-slate-400"></span> Devoluções</span>
         </div>
     </div>
     <div class="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
