@@ -65,14 +65,16 @@ final class EducaFiscalNotaTesteTest extends TestCase
         $this->assertArrayNotHasKey('cnpj_tomador', $corpo);
         $this->assertSame('1.00', $corpo['valor_servico']);
         $this->assertSame('Nota de teste em homologação.', $corpo['descricao_servico']);
-        $this->assertSame('0', $corpo['finalidade_emissao']);
-        $this->assertArrayNotHasKey('ibs_cbs_situacao_tributaria', $corpo, 'Opcional vazio não vai.');
+        // Sem os códigos de IBS/CBS, nenhum campo da reforma: um só já abre o grupo IBSCBS vazio (erro do schema).
+        foreach (['finalidade_emissao', 'consumidor_final', 'indicador_destinatario', 'codigo_indicador_operacao', 'ibs_cbs_situacao_tributaria', 'ibs_cbs_classificacao_tributaria'] as $campo) {
+            $this->assertArrayNotHasKey($campo, $corpo, $campo);
+        }
     }
 
     public function testCorpoRegimeNormalComCnpjEValorComMilhar(): void
     {
         $empresa = ['cnpj' => '12345678000199', 'crt' => '3', 'inscricao_municipal' => null];
-        $form = ['documento_tomador' => '11.222.333/0001-81', 'valor' => '1.000,00', 'ibs_cbs_situacao_tributaria' => '000', 'ibs_cbs_classificacao_tributaria' => '000001'] + self::FORM;
+        $form = ['documento_tomador' => '11.222.333/0001-81', 'valor' => '1.000,00', 'codigo_indicador_operacao' => '100301', 'ibs_cbs_situacao_tributaria' => '000', 'ibs_cbs_classificacao_tributaria' => '000001'] + self::FORM;
         $corpo = NotaTesteFiscal::corpo($empresa, $form, new \DateTimeImmutable('2027-03-01 08:00:00'));
 
         $this->assertSame('1', $corpo['codigo_opcao_simples_nacional'], 'Regime normal = não optante.');
@@ -83,6 +85,15 @@ final class EducaFiscalNotaTesteTest extends TestCase
         $this->assertSame('1000.00', $corpo['valor_servico']);
         $this->assertSame('000', $corpo['ibs_cbs_situacao_tributaria']);
         $this->assertSame('000001', $corpo['ibs_cbs_classificacao_tributaria']);
+        $this->assertSame('100301', $corpo['codigo_indicador_operacao']);
+        $this->assertSame('0', $corpo['finalidade_emissao'], 'Com os códigos, o grupo vai inteiro.');
+        $this->assertSame('1', $corpo['consumidor_final']);
+    }
+
+    public function testGrupoDaReformaPelaMetadeERecusado(): void
+    {
+        $this->expectException(FiscalException::class);
+        NotaTesteFiscal::reforma(['ibs_cbs_situacao_tributaria' => '000', 'ibs_cbs_classificacao_tributaria' => '000001']);
     }
 
     public function testCorpoRecusaDadosIncompletos(): void

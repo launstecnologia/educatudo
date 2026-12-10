@@ -28,7 +28,7 @@ final class NotaTesteFiscalAdminController extends \App\Painel\Admin\Controllers
     private const CAMPOS = [
         'empresa_id', 'codigo_municipio', 'codigo_tributacao_nacional_iss', 'codigo_tributacao_municipal_iss',
         'codigo_nbs', 'documento_tomador', 'nome_tomador', 'email_tomador', 'valor', 'descricao',
-        'ibs_cbs_situacao_tributaria', 'ibs_cbs_classificacao_tributaria',
+        'codigo_indicador_operacao', 'ibs_cbs_situacao_tributaria', 'ibs_cbs_classificacao_tributaria',
     ];
 
     public function form(): void

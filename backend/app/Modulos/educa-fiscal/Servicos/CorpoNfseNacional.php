@@ -39,6 +39,7 @@ final class CorpoNfseNacional
         'informacoes_complementares' => 'string',
         // Reforma tributária (layout 2026).
         'finalidade_emissao' => 'string',
+        'codigo_indicador_operacao' => 'string',
         'consumidor_final' => 'string',
         'indicador_destinatario' => 'string',
         'ibs_cbs_situacao_tributaria' => 'string',

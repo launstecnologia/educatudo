@@ -146,13 +146,37 @@ final class NotaTesteFiscal
             'valor_servico' => $valor,
             'tributacao_iss' => '1',
             'tipo_retencao_iss' => '1',
-            'finalidade_emissao' => '0',
-            'consumidor_final' => '1',
-            'indicador_destinatario' => '0',
+        ] + self::reforma($form);
+        return CorpoNfseNacional::montar($corpo);
+    }
+
+    /**
+     * Grupo IBS/CBS da reforma. Qualquer campo dele faz a Focus abrir o grupo no XML, e o grupo aberto
+     * exige indicador de operação, CST e classificação. Então vai inteiro ou não vai: sem os códigos,
+     * a nota sai sem o grupo (opcional em 2026); com parte deles, a tela recusa antes de enviar.
+     *
+     * @param array<string,mixed> $form
+     * @return array<string,string>
+     */
+    public static function reforma(array $form): array
+    {
+        $codigos = [
+            'codigo_indicador_operacao' => self::opcional($form['codigo_indicador_operacao'] ?? '', 6),
             'ibs_cbs_situacao_tributaria' => self::opcional($form['ibs_cbs_situacao_tributaria'] ?? '', 3),
             'ibs_cbs_classificacao_tributaria' => self::opcional($form['ibs_cbs_classificacao_tributaria'] ?? '', 6),
         ];
-        return CorpoNfseNacional::montar($corpo);
+        $preenchidos = array_filter($codigos, static fn (?string $c): bool => $c !== null);
+        if ($preenchidos === []) {
+            return [];
+        }
+        if (count($preenchidos) !== count($codigos)) {
+            throw new FiscalException('reforma_incompleta', 'Para informar IBS/CBS preencha os três: indicador de operação (6 dígitos), CST (3) e classificação tributária (6). Ou deixe os três em branco.');
+        }
+        return [
+            'finalidade_emissao' => '0',
+            'consumidor_final' => '1',
+            'indicador_destinatario' => '0',
+        ] + $preenchidos;
     }
 
     /**
