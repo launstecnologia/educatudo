@@ -204,6 +204,9 @@ class TransferenciaRecebidaFechamentoTest extends TestCase
         $this->assertSame([], ResultadoHomologacaoService::componentesSemNota($linha));
         $this->assertSame([], $linha['pendencias']);
         $this->assertSame('aprovado', $linha['situacao']);
+        $this->assertContains(ResultadoHomologacaoService::avisoDaMae(self::MAES[self::LP]), $linha['avisos']);
+        $this->assertStringContainsString('média das partes', ResultadoHomologacaoService::avisoDaMae(self::MAES[self::LP]));
+        $this->assertStringContainsString('SOMA', ResultadoHomologacaoService::avisoDaMae(['modo' => 'soma'] + self::MAES[self::LP]));
     }
 
     /**

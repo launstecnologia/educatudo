@@ -1025,6 +1025,7 @@ class ResultadoHomologacaoService
                     $temNota = true;
                     $medias[] = (float) $linhaMae['media'];
                 }
+                $avisosLinha[] = self::avisoDaMae($mae);
                 $pos = count($componentes);
                 foreach ($componentes as $i => $c) {
                     if (($c['coberta_pela_mae'] ?? null) === $mae['nome']) {
@@ -1973,6 +1974,22 @@ class ResultadoHomologacaoService
         }
 
         return $out;
+    }
+
+    /**
+     * Aviso da linha do aluno com nota de origem na matéria-mãe: diz a fórmula da linha de
+     * grupo que combina as partes (decisão 9) e pede conferência quando ela é soma.
+     *
+     * @param array{nome:string,modo:string} $mae
+     */
+    public static function avisoDaMae(array $mae): string
+    {
+        $base = $mae['nome'] . ': nota da escola de origem na matéria-mãe; nos períodos lançados aqui, a matéria-mãe ';
+        if (($mae['modo'] ?? 'media') === 'soma') {
+            return $base . 'é a SOMA das partes, pela linha de grupo do boletim. Confira se essa é a fórmula da escola antes de homologar.';
+        }
+
+        return $base . 'é a média das partes, pela linha de grupo do boletim.';
     }
 
     /**
