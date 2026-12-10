@@ -324,40 +324,6 @@ final class NotaFinalSaida
      */
     public static function colunasLegiveis(array $colunas): array
     {
-        foreach ($colunas as $i => $col) {
-            if (!is_array($col)) {
-                continue;
-            }
-            $cfg = is_array($col['config'] ?? null) ? $col['config'] : [];
-            if ($cfg === []) {
-                $bruto = $col['config_json'] ?? '';
-                if (is_string($bruto) && trim($bruto) !== '') {
-                    $decodificado = json_decode($bruto, true);
-                    if (is_array($decodificado)) {
-                        $cfg = $decodificado;
-                        $col['config'] = $decodificado;
-                    }
-                }
-            }
-            $layout = is_array($cfg['layout'] ?? null) ? $cfg['layout'] : [];
-            if (trim((string) ($col['layout_group'] ?? '')) === '') {
-                $grupo = trim((string) ($layout['group'] ?? $cfg['layout_group'] ?? ''));
-                if ($grupo !== '') {
-                    $col['layout_group'] = $grupo;
-                }
-            }
-            if (trim((string) ($col['layout_type'] ?? '')) === '') {
-                $tipo = trim((string) ($layout['type'] ?? $cfg['layout_type'] ?? ''));
-                if ($tipo !== '') {
-                    $col['layout_type'] = $tipo;
-                }
-            }
-            if (trim((string) ($col['expressao'] ?? '')) === '' && trim((string) ($cfg['expressao'] ?? '')) !== '') {
-                $col['expressao'] = $cfg['expressao'];
-            }
-            $colunas[$i] = $col;
-        }
-
         return LeituraCicloAnual::marcarPosRecuperacao($colunas);
     }
 

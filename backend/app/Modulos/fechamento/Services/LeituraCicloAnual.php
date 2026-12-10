@@ -56,6 +56,7 @@ final class LeituraCicloAnual
     public static function periodosParaCalculo(array $notas, array $colunas, array $externas = []): array
     {
         $out = [];
+        $colunas = self::marcarPosRecuperacao($colunas);
         foreach (self::gruposDePeriodo($colunas) as $periodo => $grupo) {
             $cols = $grupo['colunas'];
             $prefixo = (string) $grupo['prefixo'];
@@ -289,6 +290,7 @@ final class LeituraCicloAnual
      */
     public static function marcarPosRecuperacao(array $colunas): array
     {
+        $colunas = self::recNoPeriodoEmQueEsta(self::normalizarColunas($colunas));
         $viuRec = [];
         foreach ($colunas as $i => $col) {
             if (!is_array($col)) {
@@ -305,6 +307,94 @@ final class LeituraCicloAnual
             }
             if ($tipo === 'media' && !empty($viuRec[$grupo])) {
                 $colunas[$i]['_depois_da_rec'] = true;
+            }
+        }
+
+        return $colunas;
+    }
+
+    /**
+     * Tipo, grupo e fórmula da coluna podem estar só no config (ou config_json):
+     * leva para o topo, para toda leitura ver a mesma coluna.
+     *
+     * @param list<mixed> $colunas
+     * @return list<mixed>
+     */
+    public static function normalizarColunas(array $colunas): array
+    {
+        foreach ($colunas as $i => $col) {
+            if (!is_array($col)) {
+                continue;
+            }
+            $cfg = is_array($col['config'] ?? null) ? $col['config'] : [];
+            if ($cfg === []) {
+                $bruto = $col['config_json'] ?? '';
+                if (is_string($bruto) && trim($bruto) !== '') {
+                    $decodificado = json_decode($bruto, true);
+                    if (is_array($decodificado)) {
+                        $cfg = $decodificado;
+                        $col['config'] = $decodificado;
+                    }
+                }
+            }
+            $layout = is_array($cfg['layout'] ?? null) ? $cfg['layout'] : [];
+            if (trim((string) ($col['layout_group'] ?? '')) === '') {
+                $grupo = trim((string) ($layout['group'] ?? $cfg['layout_group'] ?? ''));
+                if ($grupo !== '') {
+                    $col['layout_group'] = $grupo;
+                }
+            }
+            if (trim((string) ($col['layout_type'] ?? '')) === '') {
+                $tipo = trim((string) ($layout['type'] ?? $cfg['layout_type'] ?? ''));
+                if ($tipo !== '') {
+                    $col['layout_type'] = $tipo;
+                }
+            }
+            if (trim((string) ($col['expressao'] ?? '')) === '' && trim((string) ($cfg['expressao'] ?? '')) !== '') {
+                $col['expressao'] = $cfg['expressao'];
+            }
+            $colunas[$i] = $col;
+        }
+
+
+        return $colunas;
+    }
+
+    /**
+     * REC sem grupo de período, entre duas médias do mesmo período, é a REC daquele
+     * período (layout MT · REC · MF). Fora disso (ex.: recuperação final no fim), fica como está.
+     *
+     * @param list<mixed> $colunas
+     * @return list<mixed>
+     */
+    private static function recNoPeriodoEmQueEsta(array $colunas): array
+    {
+        $grupoDe = static function ($col): string {
+            $g = is_array($col) ? strtolower(trim((string) ($col['layout_group'] ?? ''))) : '';
+
+            return preg_match('/^[bts]\d+$/', $g) === 1 ? $g : '';
+        };
+        $chaves = array_keys($colunas);
+        $total = count($chaves);
+        foreach ($chaves as $pos => $i) {
+            $col = $colunas[$i];
+            if (!is_array($col)) {
+                continue;
+            }
+            $tipo = strtolower(trim((string) ($col['layout_type'] ?? '')));
+            if (($tipo !== 'rec' && $tipo !== 'recuperacao') || trim((string) ($col['layout_group'] ?? '')) !== '') {
+                continue;
+            }
+            $antes = '';
+            for ($k = $pos - 1; $k >= 0 && $antes === ''; $k--) {
+                $antes = $grupoDe($colunas[$chaves[$k]]);
+            }
+            $depois = '';
+            for ($k = $pos + 1; $k < $total && $depois === ''; $k++) {
+                $depois = $grupoDe($colunas[$chaves[$k]]);
+            }
+            if ($antes !== '' && $antes === $depois) {
+                $colunas[$i]['layout_group'] = $antes;
             }
         }
 
