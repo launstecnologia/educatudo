@@ -12,6 +12,14 @@ final class MuralDashboardContagemConsolidacaoTest extends TestCase
 {
     private const HOJE = '2026-11-20';
 
+    protected function setUp(): void
+    {
+        // colunaExiste() guarda o resultado em cache estático por worker; sem limpar,
+        // o primeiro stub que responde null ao information_schema contamina os demais testes.
+        $cache = new ReflectionProperty(MuralRecadoService::class, 'colunaCache');
+        $cache->setValue(null, []);
+    }
+
     /**
      * @param array<string,mixed> $r
      * @param array<int,int> $turmasDoRecado
@@ -95,6 +103,9 @@ final class MuralDashboardContagemConsolidacaoTest extends TestCase
 
             public function fetch(string $sql = '', array $params = [])
             {
+                if (str_contains($sql, 'information_schema')) {
+                    return ['ok' => 1];
+                }
                 $this->sqls[] = $sql;
                 $apenasNaoVistos = str_contains($sql, 'mural_recados_vistos');
                 $n = 0;
@@ -257,9 +268,9 @@ final class MuralDashboardContagemConsolidacaoTest extends TestCase
         $method = $ref->getMethod('cacheKey');
         $k1 = $method->invoke($svc, 10, 24, false, false);
         $k2 = $method->invoke($svc, 11, 24, false, false);
-        $this->assertStringContainsString('dashboard:cards:v2:', $k1);
+        $this->assertStringContainsString('dashboard:cards:v3:', $k1);
         $this->assertNotSame($k1, $k2);
-        $this->assertMatchesRegularExpression('/dashboard:cards:v2:[^:]+:10:24:0:0/', $k1);
+        $this->assertMatchesRegularExpression('/dashboard:cards:v3:[^:]+:10:24:0:0/', $k1);
     }
 
     public function testHelpersSqlLegadosRemovidos(): void

@@ -14,6 +14,14 @@ final class MuralContagemDuplicadaCaracterizacaoTest extends TestCase
 {
     private const HOJE = '2026-11-20';
 
+    protected function setUp(): void
+    {
+        // colunaExiste() guarda o resultado em cache estático por worker; sem limpar,
+        // o primeiro stub que responde null ao information_schema contamina os demais testes.
+        $cache = new ReflectionProperty(MuralRecadoService::class, 'colunaCache');
+        $cache->setValue(null, []);
+    }
+
     /**
      * Semântica DashboardAlunoService::sqlMuralBase (cópia fiel para fixture).
      * Não filtra publico nem aluno_id individual.
@@ -289,7 +297,8 @@ final class MuralContagemDuplicadaCaracterizacaoTest extends TestCase
     public function testSqlMuralServiceTemPublicoEAlunoDestino(): void
     {
         $svc = new MuralRecadoService(new class {
-            public function fetch() { return null; }
+            // Tenant com as colunas publico/aluno_id (information_schema responde).
+            public function fetch() { return ['ok' => 1]; }
             public function fetchAll() { return []; }
         });
         $ref = new ReflectionClass($svc);
@@ -310,6 +319,9 @@ final class MuralContagemDuplicadaCaracterizacaoTest extends TestCase
             public array $sqls = [];
             public function fetch(string $sql = '', array $params = [])
             {
+                if (str_contains($sql, 'information_schema')) {
+                    return ['ok' => 1];
+                }
                 $this->sqls[] = $sql;
                 return ['total' => 0];
             }
