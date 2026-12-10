@@ -22,7 +22,14 @@
         painel.setAttribute('aria-busy', String(!!pendentes.size));
         aviso.textContent = pendentes.size
             ? 'Buscando informações… ' + [...pendentes].map(k => k === 'foto' ? 'Analisando a capa com IA' : k === 'ficha' ? 'Lendo a ficha catalográfica' : 'Consultando ISBN').join(' · ')
-            : Object.values(fontes).join(' ');
+            : mensagens();
+    }
+    // Junta o resultado do ISBN e o das fotos sem repetir a mesma frase.
+    function mensagens() {
+        const lista = Object.values(fontes);
+        const frases = [...new Set(lista.flatMap(f => f.textos.flatMap(t => t.split(/(?<=\.)\s+/))).filter(Boolean))];
+        if (lista.some(f => f.conferir)) frases.push('Confira os dados antes de salvar.');
+        return frases.join(' ');
     }
     form.addEventListener('submit', e => {
         if (!pendentes.size) return;
@@ -89,15 +96,15 @@
                 }
                 dados.set('foto', capa);
                 if (modo === 'ficha') dados.set('modo', 'ficha');
-            } else {
-                dados.set('isbn', campos.isbn.value);
             }
+            // O ISBN digitado vai junto com a foto e vale mais que o lido nela.
+            dados.set('isbn', campos.isbn.value);
             const resposta = await fetch(painel.dataset.url, {method:'POST', body:dados, headers:{Accept:'application/json'}});
             const json = await resposta.json();
             if (atual !== versoes[tipo]) return;
-            if (json.erro) { fontes[tipo] = json.erro; return; }
+            if (json.erro) { fontes[tipo] = {textos: [json.erro], conferir: false}; return; }
             aplicar(json.dados, tipo);
-            fontes[tipo] = [json.aviso, json.fonte + '. Confira os dados antes de salvar.'].filter(Boolean).join(' ');
+            fontes[tipo] = {textos: [json.aviso, json.fonte + '.'].filter(Boolean), conferir: true};
             if (json.sugestao && !campos.isbn.value) {
                 const ficha = json.sugestao;
                 const caixa = document.createElement('div');
@@ -124,7 +131,7 @@
                 painel.append(caixa);
             }
         } catch {
-            if (atual === versoes[tipo]) fontes[tipo] = 'Não foi possível analisar. Tente outra foto ou pesquise pelo ISBN.';
+            if (atual === versoes[tipo]) fontes[tipo] = {textos: ['Não foi possível analisar. Tente outra foto ou pesquise pelo ISBN.'], conferir: false};
         } finally {
             if (atual === versoes[tipo]) {
                 pendentes.delete(tipo);
