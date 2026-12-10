@@ -90,6 +90,7 @@
                     const lista = new DataTransfer();
                     lista.items.add(capa);
                     campos.capa.files = lista.files;
+                    campos.capa.dispatchEvent(new Event('change'));
                     if (previa.src) URL.revokeObjectURL(previa.src);
                     previa.src = URL.createObjectURL(capa);
                     previa.hidden = false;
@@ -104,6 +105,7 @@
             if (atual !== versoes[tipo]) return;
             if (json.erro) { fontes[tipo] = {textos: [json.erro], conferir: false}; return; }
             aplicar(json.dados, tipo);
+            if (campos.isbn.value.trim()) document.dispatchEvent(new CustomEvent('biblioteca:isbn-identificado'));
             fontes[tipo] = {textos: [json.aviso, json.fonte + '.'].filter(Boolean), conferir: true};
             if (json.sugestao && !campos.isbn.value) {
                 const ficha = json.sugestao;
