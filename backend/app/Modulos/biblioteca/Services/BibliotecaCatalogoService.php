@@ -7,10 +7,12 @@ use App\Modulos\Biblioteca\Models\BibliotecaModel;
 class BibliotecaCatalogoService
 {
     private BibliotecaModel $model;
+    private BibliotecaCapaOnline $capaOnline;
 
-    public function __construct(?BibliotecaModel $model = null)
+    public function __construct(?BibliotecaModel $model = null, ?BibliotecaCapaOnline $capaOnline = null)
     {
         $this->model = $model ?? new BibliotecaModel();
+        $this->capaOnline = $capaOnline ?? new BibliotecaCapaOnline();
     }
 
     public function model(): BibliotecaModel
@@ -76,12 +78,30 @@ class BibliotecaCatalogoService
             $categoriaId = is_array($antes) ? (int) ($antes['categoria_id'] ?? 0) : 0;
         }
         $capaPath = $antes['capa'] ?? null;
-        if ($capa !== null && (int) ($capa['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
-            $enviada = $this->guardarCapa($capa);
-            if (!$enviada['ok']) {
-                return $enviada;
-            }
-            $capaPath = $enviada['caminho'];
+        $fonteOnline = (string) ($post['capa_online'] ?? '');
+        switch (BibliotecaCapaOnline::decidir($capa, $fonteOnline, !empty($post['remover_capa']))) {
+            case 'upload':
+                $enviada = $this->guardarCapa($capa);
+                if (!$enviada['ok']) {
+                    return $enviada;
+                }
+                $capaPath = $enviada['caminho'];
+                break;
+            case 'online':
+                $baixada = $this->capaOnline->baixar($fonteOnline, $isbn['isbn']);
+                if (!$baixada['ok']) {
+                    return $baixada;
+                }
+                $enviada = $this->armazenarCapa($baixada['arquivo'], $baixada['mime']);
+                @unlink($baixada['arquivo']);
+                if (!$enviada['ok']) {
+                    return $enviada;
+                }
+                $capaPath = $enviada['caminho'];
+                break;
+            case 'remover':
+                $capaPath = null;
+                break;
         }
 
         $dados = [
@@ -352,6 +372,12 @@ class BibliotecaCatalogoService
         if ($finfo) {
             finfo_close($finfo);
         }
+        return $this->armazenarCapa($tmp, $mime);
+    }
+
+    /** Guarda a imagem da capa (enviada ou baixada da internet) no armazenamento da Biblioteca. */
+    private function armazenarCapa(string $tmp, string $mime): array
+    {
         $exts = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
         if (!isset($exts[$mime])) {
             return ['ok' => false, 'erro' => 'A capa deve ser JPG, PNG ou WebP.'];
