@@ -38,7 +38,10 @@ class MuralRecadoService
             );
             self::$colunaCache[$chave] = !empty($row);
         } catch (\Throwable $e) {
-            self::$colunaCache[$chave] = false;
+            // Falha ao consultar o schema não prova que a coluna falta. Assumir que existe
+            // mantém o filtro de visibilidade (publico/aluno_id) e não fica em cache,
+            // para a próxima requisição tentar de novo.
+            return true;
         }
         return self::$colunaCache[$chave];
     }

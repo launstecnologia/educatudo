@@ -9,6 +9,14 @@ use PHPUnit\Framework\TestCase;
  */
 final class MuralRecadoAlunoServiceTest extends TestCase
 {
+    protected function setUp(): void
+    {
+        // colunaExiste() guarda o resultado em cache estático por worker; sem limpar,
+        // o primeiro stub que responde null ao information_schema contamina os demais testes.
+        $cache = new ReflectionProperty(MuralRecadoService::class, 'colunaCache');
+        $cache->setValue(null, []);
+    }
+
     /** @return object{fetch:callable,fetchAll:callable,query:callable,insert:callable} */
     private function stubDb(callable $fetch, ?callable $fetchAll = null, ?callable $query = null): object
     {
@@ -56,7 +64,7 @@ final class MuralRecadoAlunoServiceTest extends TestCase
     {
         $capturado = null;
         $db = $this->stubDb(
-            static fn () => null,
+            static fn (string $sql) => str_contains($sql, 'information_schema') ? ['ok' => 1] : null,
             function (string $sql, array $params) use (&$capturado) {
                 $capturado = ['sql' => $sql, 'params' => $params];
                 return [
@@ -88,6 +96,9 @@ final class MuralRecadoAlunoServiceTest extends TestCase
     {
         $capturado = null;
         $db = $this->stubDb(function (string $sql, array $params) use (&$capturado) {
+            if (str_contains($sql, 'information_schema')) {
+                return ['ok' => 1];
+            }
             $capturado = ['sql' => $sql, 'params' => $params];
             return ['total' => 2];
         });
@@ -167,5 +178,42 @@ final class MuralRecadoAlunoServiceTest extends TestCase
         $db = $this->stubDb(static fn () => null);
         $svc = new MuralRecadoService($db);
         $this->assertFalse($svc->alunoPodeVerRecado(5, 1));
+    }
+
+    public function testTenantSemColunasPublicoEAlunoIdNaoUsaEssesFiltros(): void
+    {
+        // 8464de73: tenants antigos sem as colunas não podem quebrar o dashboard (500).
+        $capturado = null;
+        $db = $this->stubDb(function (string $sql, array $params) use (&$capturado) {
+            if (str_contains($sql, 'information_schema')) {
+                return null;
+            }
+            $capturado = ['sql' => $sql, 'params' => $params];
+            return ['total' => 1];
+        });
+
+        (new MuralRecadoService($db))->contarParaAluno(10, 24, true);
+
+        $this->assertStringNotContainsString('r.publico', $capturado['sql']);
+        $this->assertStringNotContainsString('aluno_destino', $capturado['sql']);
+        $this->assertArrayNotHasKey('aluno_destino', $capturado['params']);
+        $this->assertStringContainsString('r.enviar_para_todos = 1', $capturado['sql']);
+    }
+
+    public function testFalhaAoConsultarSchemaMantemFiltroDeVisibilidade(): void
+    {
+        $capturado = null;
+        $db = $this->stubDb(function (string $sql, array $params) use (&$capturado) {
+            if (str_contains($sql, 'information_schema')) {
+                throw new RuntimeException('schema indisponível');
+            }
+            $capturado = ['sql' => $sql, 'params' => $params];
+            return ['total' => 0];
+        });
+
+        (new MuralRecadoService($db))->contarParaAluno(10, 24, false);
+
+        $this->assertStringContainsString("COALESCE(r.publico, 'alunos') = 'alunos'", $capturado['sql']);
+        $this->assertSame(10, $capturado['params']['aluno_destino']);
     }
 }
