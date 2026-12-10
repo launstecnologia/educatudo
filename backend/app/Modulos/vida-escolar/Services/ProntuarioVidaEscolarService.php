@@ -2267,6 +2267,23 @@ class ProntuarioVidaEscolarService
      */
     private function linhasComNotaDoFechamento(int $alunoId, int $ano, int $turmaId, array $colunasRegra, array $linhas): array
     {
+        if (\App\Modulos\Boletim26Colag\Services\Boletim26ColagService::ativo()) {
+            return $linhas;
+        }
+
+        return \App\Modulos\Fechamento\Services\NotaFinalSaida::areaSoCabecalho(
+            $this->linhasComNotaFinalDoFechamento($alunoId, $ano, $turmaId, $colunasRegra, $linhas),
+            $colunasRegra
+        );
+    }
+
+    /**
+     * @param list<array<string,mixed>> $colunasRegra
+     * @param list<array<string,mixed>> $linhas
+     * @return list<array<string,mixed>>
+     */
+    private function linhasComNotaFinalDoFechamento(int $alunoId, int $ano, int $turmaId, array $colunasRegra, array $linhas): array
+    {
         if ($alunoId <= 0 || $ano <= 0 || $linhas === []
             || \App\Modulos\Boletim26Colag\Services\Boletim26ColagService::ativo()
         ) {

@@ -177,6 +177,48 @@ final class NotaFinalSaida
     }
 
     /**
+     * A área (mãe do grupo, ex.: Língua Portuguesa) é só cabeçalho até a regra da área (C3):
+     * nome, carga horária e faltas. Nenhuma nota (períodos, REC, MA, RF, NF), porque o
+     * fechamento aprova por parte e não calcula a área.
+     *
+     * @param list<array<string,mixed>> $linhas
+     * @param list<array<string,mixed>> $colunas
+     * @return list<array<string,mixed>>
+     */
+    public static function areaSoCabecalho(array $linhas, array $colunas): array
+    {
+        $faltas = [];
+        $codigos = [];
+        foreach (self::colunasLegiveis($colunas) as $col) {
+            $codigo = trim((string) ($col['codigo'] ?? ''));
+            if ($codigo === '') {
+                continue;
+            }
+            $tipo = strtolower(trim((string) ($col['layout_type'] ?? '')));
+            $fonte = strtolower(trim((string) ($col['source_type'] ?? '')));
+            if ($tipo === 'faltas' || str_starts_with($fonte, 'faltas')) {
+                $faltas[$codigo] = true;
+            } else {
+                $codigos[$codigo] = true;
+            }
+        }
+        foreach ($linhas as $i => $linha) {
+            if (!is_array($linha) || empty($linha['eh_grupo_pai'])) {
+                continue;
+            }
+            $notas = is_array($linha['notas'] ?? null) ? $linha['notas'] : [];
+            foreach (array_keys($notas + $codigos) as $codigo) {
+                if (!isset($faltas[$codigo])) {
+                    $notas[$codigo] = null;
+                }
+            }
+            $linhas[$i]['notas'] = $notas;
+        }
+
+        return $linhas;
+    }
+
+    /**
      * Ano aberto: a média anual e a nota final de cada linha do boletim saem da regra
      * (daGeracao), e não da fórmula gravada. A linha da área (mãe do grupo, ex.: Língua
      * Portuguesa) não tem conta própria até a regra da área existir (C3): fica sem
