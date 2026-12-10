@@ -225,12 +225,14 @@ final class ProvedorCobrancaBancoDoBrasil implements ProvedorBancarioInterface, 
         $status = (int) $resposta['status'];
         if ($status !== 201) {
             if (in_array($status, [200, 500, 503], true)) {
+                $this->ultimoErro = self::motivoDoBanco($status, (string) ($resposta['corpo'] ?? ''));
                 return new ResultadoProvedor(false, 'registro_incerto', false, null, $montado['corpo']['numeroTituloCliente']);
             }
             return $this->falhaHttp($status, (string) ($resposta['corpo'] ?? ''));
         }
         $corpo = json_decode($resposta['corpo'], true);
         if (!is_array($corpo)) {
+            $this->ultimoErro = 'HTTP 201 sem JSON legível.';
             return new ResultadoProvedor(false, 'registro_incerto', false, null, $montado['corpo']['numeroTituloCliente']);
         }
         $qr = is_array($corpo['qrCode'] ?? null) ? $corpo['qrCode'] : [];
