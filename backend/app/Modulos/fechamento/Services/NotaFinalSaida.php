@@ -305,7 +305,7 @@ final class NotaFinalSaida
             $colunas[$i] = $col;
         }
 
-        return $colunas;
+        return LeituraCicloAnual::marcarPosRecuperacao($colunas);
     }
 
     /**
