@@ -18,7 +18,7 @@ class BibliotecaEtiquetasAdminController extends \App\Painel\Admin\Controllers\A
             return;
         }
         $aba = (string) ($_GET['aba'] ?? 'fila');
-        if (!in_array($aba, ['fila', 'periodo', 'tombo', 'obra'], true)) {
+        if (!in_array($aba, ['fila', 'todos', 'periodo', 'tombo', 'obra'], true)) {
             $aba = 'fila';
         }
         $selecionados = $this->ids('exemplares');
@@ -167,10 +167,13 @@ class BibliotecaEtiquetasAdminController extends \App\Painel\Admin\Controllers\A
      */
     private function nomes(): array
     {
-        $escola = 'Escola';
+        // Nome da escola: o configurado para a escola ou, como nos outros módulos, o título do sistema.
+        $escola = '';
         if (class_exists(\App\Core\LayoutHelper::class)) {
-            $escola = trim((string) \App\Core\LayoutHelper::get('escola_nome', $escola)) ?: $escola;
+            $escola = trim((string) \App\Core\LayoutHelper::get('escola_nome', ''))
+                ?: trim((string) \App\Core\LayoutHelper::getSystemTitle());
         }
+        $escola = $escola !== '' ? $escola : 'Escola';
         $biblioteca = 'Biblioteca';
         $id = (int) (BibliotecaContexto::id() ?? 0);
         if ($id > 0) {

@@ -6,6 +6,9 @@ use App\Modulos\Biblioteca\Models\BibliotecaModel;
 
 class BibliotecaEtiquetaService
 {
+    /** Máximo de exemplares listados e impressos de uma vez. */
+    public const LIMITE = 200;
+
     private BibliotecaModel $model;
 
     public function __construct(?BibliotecaModel $model = null)
@@ -186,7 +189,7 @@ class BibliotecaEtiquetaService
             return ['ok' => true, 'binario' => $binario];
         }
         $ids = array_values(array_unique(array_filter(array_map('intval', $ids), static fn (int $id): bool => $id > 0)));
-        if ($ids === [] || count($ids) > 200) {
+        if ($ids === [] || count($ids) > self::LIMITE) {
             return ['ok' => false, 'erro' => 'Selecione de 1 a 200 exemplares.'];
         }
         $itens = [];
@@ -293,16 +296,17 @@ class BibliotecaEtiquetaService
                 ['biblioteca' => $bibliotecaId]
             );
         }
-        [$where, $params] = $this->filtro($aba, $filtros, $bibliotecaId);
+        [$where, $params] = self::criterio($aba, $filtros, $bibliotecaId, $this->model->temEscopo(), $this->model->temColuna('biblioteca_exemplares', 'biblioteca_id'));
 
         $numero = $this->model->temNumeroExemplar() ? 'ex.numero_exemplar' : 'NULL AS numero_exemplar';
+        $ordem = $this->model->temNumeroExemplar() ? 'o.titulo, ex.numero_exemplar, ex.tombo' : 'o.titulo, ex.tombo';
 
         return $this->model->db()->fetchAll(
             'SELECT ex.id, ex.tombo, ' . $numero . ', o.titulo
              FROM biblioteca_exemplares ex
              INNER JOIN biblioteca_obras o ON o.id = ex.obra_id
              WHERE ex.ativo = 1 AND ' . $where . '
-             ORDER BY ex.tombo LIMIT 200',
+             ORDER BY ' . $ordem . ' LIMIT ' . self::LIMITE,
             $params
         );
     }
@@ -336,51 +340,63 @@ class BibliotecaEtiquetaService
             $juncao = ' LEFT JOIN biblioteca_classificacoes c ON c.id = o.classificacao_id';
         }
         $numero = $this->model->temNumeroExemplar() ? 'ex.numero_exemplar' : '1 AS numero_exemplar';
-        if (!$this->model->temEscopo()) {
-            $escopo = '1 = 1';
-            unset($params['biblioteca']);
-        } elseif ($this->model->temColuna('biblioteca_exemplares', 'biblioteca_id')) {
-            $escopo = '(ex.biblioteca_id = :biblioteca_ex OR (ex.biblioteca_id IS NULL AND o.biblioteca_id = :biblioteca_obra))';
-            $params['biblioteca_ex'] = $bibliotecaId;
-            $params['biblioteca_obra'] = $bibliotecaId;
-            unset($params['biblioteca']);
-        } else {
-            $escopo = 'o.biblioteca_id = :biblioteca';
-        }
+        unset($params['biblioteca']);
+        [$escopo, $paramsEscopo] = self::escopo((int) $bibliotecaId, $this->model->temEscopo(), $this->model->temColuna('biblioteca_exemplares', 'biblioteca_id'));
 
-        return $this->model->db()->fetchAll(
+        $linhas = $this->model->db()->fetchAll(
             'SELECT ex.id, ex.tombo, ex.codigo_barras, ' . $numero . ', o.titulo, o.ano_publicacao' . $extras . '
              FROM biblioteca_exemplares ex
              INNER JOIN biblioteca_obras o ON o.id = ex.obra_id' . $juncao . '
              WHERE ex.id IN (' . implode(', ', $marcas) . ') AND ' . $escopo,
-            $params
+            $params + $paramsEscopo
         );
+        $classificacoes = $this->model->listarClassificacoes((int) $bibliotecaId, true);
+
+        return array_map(static fn (array $linha): array => BibliotecaEtiquetaFolha::completarCor($linha, $classificacoes), $linhas);
     }
 
     /**
+     * Escopo da biblioteca, igual para a lista e para o PDF: exemplar da biblioteca ou,
+     * quando o exemplar não tem biblioteca própria, obra da biblioteca. Assim toda cópia
+     * que imprime também aparece para marcar.
+     *
+     * @return array{0: string, 1: array<string, int>}
+     */
+    public static function escopo(int $bibliotecaId, bool $temEscopo, bool $exemplarTemBiblioteca): array
+    {
+        if (!$temEscopo) {
+            return ['1 = 1', []];
+        }
+        if ($exemplarTemBiblioteca) {
+            return [
+                '(ex.biblioteca_id = :biblioteca_ex OR (ex.biblioteca_id IS NULL AND o.biblioteca_id = :biblioteca_obra))',
+                ['biblioteca_ex' => $bibliotecaId, 'biblioteca_obra' => $bibliotecaId],
+            ];
+        }
+
+        return ['o.biblioteca_id = :biblioteca_obra', ['biblioteca_obra' => $bibliotecaId]];
+    }
+
+    /**
+     * Critério de cada aba da tela de etiquetas (todos, período, tombo, obra por título).
+     *
      * @param array<string, mixed> $filtros
      * @return array{0: string, 1: array<string, mixed>}
      */
-    private function filtro(string $aba, array $filtros, int $bibliotecaId): array
+    public static function criterio(string $aba, array $filtros, int $bibliotecaId, bool $temEscopo, bool $exemplarTemBiblioteca): array
     {
-        if (!$this->model->temEscopo()) {
-            $where = '1 = 1';
-            $params = [];
-        } else {
-            $where = 'o.biblioteca_id = :biblioteca';
-            $params = ['biblioteca' => $bibliotecaId];
-        }
+        [$where, $params] = self::escopo($bibliotecaId, $temEscopo, $exemplarTemBiblioteca);
         if ($aba === 'periodo') {
             $where .= ' AND ex.data_entrada BETWEEN :inicio AND :fim';
-            $params['inicio'] = (string) ($filtros['inicio'] ?? '1900-01-01');
-            $params['fim'] = (string) ($filtros['fim'] ?? '2100-01-01');
+            $params['inicio'] = (string) (($filtros['inicio'] ?? '') ?: '1900-01-01');
+            $params['fim'] = (string) (($filtros['fim'] ?? '') ?: '2100-01-01');
         } elseif ($aba === 'tombo') {
             $where .= ' AND ex.tombo >= :de AND ex.tombo <= :ate';
             $params['de'] = strtoupper(trim((string) ($filtros['de'] ?? '')));
             $params['ate'] = strtoupper(trim((string) ($filtros['ate'] ?? '')));
         } elseif ($aba === 'obra') {
-            $where .= ' AND ex.obra_id = :obra';
-            $params['obra'] = (int) ($filtros['obra_id'] ?? 0);
+            $where .= ' AND o.titulo LIKE :obra';
+            $params['obra'] = '%' . trim((string) ($filtros['obra'] ?? '')) . '%';
         }
 
         return [$where, $params];
