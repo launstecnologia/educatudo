@@ -188,6 +188,30 @@ class ConselhoNaoMudaNotaTest extends TestCase
         $this->assertSame('Aprovado', $m->invoke(null, 'Aprovado_Conselho'));
     }
 
+    /**
+     * Histórico emitido pela tela do aluno (EmissaoDocumentosAlunoService), que não
+     * passa resultado_labels: o resultado do ano sai com o nome oficial, nunca o código.
+     */
+    public function testHistoricoEmitidoPeloAlunoNaoImprimeOCodigoDoConselho(): void
+    {
+        $pdf = (new \ReflectionClass(\App\Modulos\VidaEscolar\Services\VidaEscolarPdfService::class))->newInstanceWithoutConstructor();
+        $m = new \ReflectionMethod($pdf, 'historicoOficialHtml');
+        $dados = [
+            'itens' => [
+                ['ano_letivo' => '2019', 'serie_ano' => '1ª Série', 'componente' => 'História', 'resultado_valor' => '5,5'],
+                ['ano_letivo' => '2020', 'serie_ano' => '2ª Série', 'componente' => 'História', 'resultado_valor' => '4,0'],
+            ],
+            'resultados' => [
+                ['ano_letivo' => '2019', 'serie_ano' => '1ª Série', 'resultado' => 'Aprovado_Conselho'],
+                ['ano_letivo' => '2020', 'serie_ano' => '2ª Série', 'resultado' => 'Retido'],
+            ],
+        ];
+        $html = $m->invoke($pdf, $dados);
+        $this->assertStringNotContainsStringIgnoringCase('conselho', $html);
+        $this->assertStringContainsString('<td class="num">Aprovado</td>', $html);
+        $this->assertStringContainsString('<td class="num">Retido</td>', $html);
+    }
+
     // ------------------------------------------------------------------
 
     /**
