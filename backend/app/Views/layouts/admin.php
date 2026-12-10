@@ -561,7 +561,8 @@
     <?php if (\App\Core\LayoutHelper::isModuleEnabled('educaconnect')): ?>
     <script <?= \App\Core\CspPolitica::attrNonce() ?>>
     window.EC_ALERTA = {
-        url: <?= json_encode((defined('URL') ? URL : '') . '/admin/educaconnect/sincronizar') ?>,
+        url: <?= json_encode((defined('URL') ? URL : '') . '/admin/educaconnect/avisos') ?>,
+        tempoReal: <?= json_encode((defined('URL') ? URL : '') . '/admin/educaconnect/tempo-real') ?>,
         inbox: <?= json_encode((defined('URL') ? URL : '') . '/admin/educaconnect') ?>
     };
     </script>

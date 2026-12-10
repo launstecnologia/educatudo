@@ -798,8 +798,9 @@
         }
     }
     conectar();
+    // Com o tempo real conectado, o ws-server avisa cada mensagem/status; fica só a consulta de reserva (20 s).
     const consulta = setInterval(() => {
-        if (document.hidden) return;
+        if (document.hidden || comWebsocket) return;
         atualizar();
     }, 2000);
     document.addEventListener('visibilitychange', () => {

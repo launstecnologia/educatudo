@@ -152,9 +152,18 @@
         if (ctx && ctx.state === 'suspended') ctx.resume();
     }, true);
 
+    // Na caixa de entrada (app.js) a própria tela já traz as entradas: o sino não consulta.
+    const naCaixa = !!(window.EC_CFG || document.getElementById('ec-shell'));
+    const GARANTIA_COM_TEMPO_REAL = 60000;
+    let ultimaConsulta = 0;
+    let comTempoReal = false;
+    let socket = null;
+    let religar = null;
+
     async function consultar() {
-        if (document.hidden || consultando) return;
+        if (naCaixa || document.hidden || consultando) return;
         consultando = true;
+        ultimaConsulta = Date.now();
         try {
             const params = new URLSearchParams();
             params.set('aba', 'todos');
@@ -173,11 +182,50 @@
         finally { consultando = false; }
     }
 
+    // Tempo real: o ws-server avisa quando chega mensagem; sem ele, segue a consulta a cada 4 s.
+    async function conectarTempoReal() {
+        if (naCaixa || !cfg.tempoReal || !window.WebSocket) return;
+        try {
+            const resposta = await fetch(cfg.tempoReal, { cache: 'no-store', credentials: 'same-origin', headers: { Accept: 'application/json' } });
+            if (!resposta.ok) return;
+            const acesso = await resposta.json();
+            if (!acesso || !acesso.ticket || !acesso.url) return; // tempo real não configurado
+            socket = new WebSocket(acesso.url);
+            socket.onopen = () => socket.send(acesso.ticket);
+            socket.onmessage = (evento) => {
+                if (evento.data === 'pronto') {
+                    comTempoReal = true;
+                    // Ao religar (bilhete novo a cada 90 s), cobre o que possa ter chegado no intervalo.
+                    if (Date.now() - ultimaConsulta > 5000) consultar();
+                    return;
+                }
+                if (evento.data === 'atualizar') consultar();
+            };
+            socket.onclose = () => {
+                // Caiu depois de aceito (o bilhete expira em 90 s): religa logo. Recusado ou sem conexão: espera 1 min.
+                const espera = comTempoReal ? 3000 : 60000;
+                comTempoReal = false;
+                socket = null;
+                clearTimeout(religar);
+                religar = setTimeout(conectarTempoReal, espera);
+            };
+        } catch {
+            clearTimeout(religar);
+            religar = setTimeout(conectarTempoReal, 30000);
+        }
+    }
+
     window.ecSilenciarConversa(window.EC_CFG?.conversaId || 0);
     pintar();
-    consultar();
-    setInterval(consultar, 4000);
-    document.addEventListener('visibilitychange', () => {
-        if (!document.hidden) consultar();
-    });
+    if (!naCaixa) {
+        consultar();
+        conectarTempoReal();
+        setInterval(() => {
+            if (comTempoReal && Date.now() - ultimaConsulta < GARANTIA_COM_TEMPO_REAL) return;
+            consultar();
+        }, 4000);
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden) consultar();
+        });
+    }
 })();

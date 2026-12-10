@@ -28,6 +28,7 @@ $router->get('/admin/educaconnect/anexo', 'Modulos/educaconnect/AnexoController@
 $router->get('/admin/educaconnect/anexo/{arquivo}', 'Modulos/educaconnect/AnexoController@baixar');
 $router->get('/admin/educaconnect/tempo-real', 'Modulos/educaconnect/AtendimentoController@tempoReal');
 $router->get('/admin/educaconnect/sincronizar', 'Modulos/educaconnect/AtendimentoController@sincronizar');
+$router->get('/admin/educaconnect/avisos', 'Modulos/educaconnect/AtendimentoController@avisos');
 $router->post('/admin/educaconnect/nota', 'Modulos/educaconnect/AtendimentoController@nota');
 $router->post('/admin/educaconnect/ler', 'Modulos/educaconnect/AtendimentoController@ler');
 $router->get('/admin/educaconnect/contatos', 'Modulos/educaconnect/GestaoController@contatos');

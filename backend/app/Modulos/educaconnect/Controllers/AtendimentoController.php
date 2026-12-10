@@ -244,6 +244,18 @@ final class AtendimentoController extends AdminBaseController
         $this->json($payload);
     }
 
+    /** Só as mensagens novas para o sino do admin (sem montar a lista de conversas). */
+    public function avisos(): void
+    {
+        if (!$this->autorizado('visualizar')) {
+            return;
+        }
+        header('Cache-Control: no-store');
+        $payload = [];
+        $this->anexarEntradas($payload, (int) $this->auth->getUser()['id'], max(0, (int) ($_GET['desde_entrada'] ?? 0)), ($_GET['iniciar_entrada'] ?? '') === '1');
+        $this->json($payload);
+    }
+
     /** @param array<string,mixed> $payload */
     private function anexarEntradas(array &$payload, int $usuarioId, int $desde, bool $iniciar): void
     {
