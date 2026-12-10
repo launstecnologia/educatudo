@@ -94,6 +94,9 @@ class BoletimTituloHerdadoDasFontesTest extends TestCase
         }
         $this->assertNotNull($pai);
         $this->assertSame(['História 1', 'História 2'], $filhos);
-        $this->assertSame(9.0, (float) ($pai['notas']['pp'] ?? 0), 'Soma das filhas na linha-mãe.');
+        // Decisão do reteste 2 (59b0c40d): linha de várias matérias consolida em média, mesmo com
+        // "soma" no cadastro; soma só no Colag (frentes da mesma matéria, fora deste projeto).
+        // Nos documentos oficiais a linha da área nem mostra nota (D3, NotaFinalSaida::areaSoCabecalho).
+        $this->assertSame(4.5, (float) ($pai['notas']['pp'] ?? 0), 'Média das filhas na linha-mãe (4,0 e 5,0).');
     }
 }
