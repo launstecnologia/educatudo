@@ -26,6 +26,7 @@ $page_header_subtitle = ($periodo['label'] ?? 'Ano letivo') . ' / ' . $anoLetivo
 ob_start();
 ?>
 <a href="<?= URL ?>/admin/fechamento?<?= htmlspecialchars($qs) ?>" class="text-gray-600 hover:text-gray-900 text-sm">← Voltar</a>
+<?php if (\App\Modulos\ModelosDocumentos\Services\AtaCompletaTurmaService::disponivel()): ?>
 <a href="<?= URL ?>/admin/resultados-finais/turma/<?= $turmaId ?>/ata-conselho/pdf?<?= htmlspecialchars($qs) ?>"
    target="_blank" rel="noopener"
    class="inline-flex items-center px-4 py-2.5 rounded-lg text-sm font-medium border border-gray-300 bg-white text-gray-700 hover:bg-gray-50">
@@ -35,7 +36,6 @@ ob_start();
    class="inline-flex items-center px-4 py-2.5 rounded-lg text-sm font-medium border border-gray-300 bg-white text-gray-700 hover:bg-gray-50">
     <i class="fa-solid fa-file-excel mr-2"></i> Excel
 </a>
-<?php if (\App\Modulos\Boletim26Colag\Services\Boletim26ColagService::ativo()): ?>
 <a href="<?= URL ?>/admin/resultados-finais/turma/<?= $turmaId ?>/ata-itinerario/pdf?<?= htmlspecialchars($qs) ?>"
    target="_blank" rel="noopener"
    class="inline-flex items-center px-4 py-2.5 rounded-lg text-sm font-medium border border-gray-300 bg-white text-gray-700 hover:bg-gray-50">

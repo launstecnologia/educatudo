@@ -31,7 +31,7 @@ $pacoteColagQs = http_build_query(array_filter([
     'serie' => $serieBruta !== '' ? $serieBruta : null,
 ], static fn ($v) => $v !== null && $v !== ''));
 $page_header_title = 'Impressão em lote';
-$page_header_subtitle = 'Escolha a série ou a etapa inteira, emita os quatro documentos e baixe cada um no menu da turma.';
+$page_header_subtitle = 'Escolha a série ou a etapa inteira, emita os documentos do pacote e baixe cada um no menu da turma.';
 ob_start();
 ?>
 <a href="<?= URL ?>/admin/fechamento?<?= htmlspecialchars($painelQs) ?>" class="text-gray-600 hover:text-gray-900 text-sm">← Fechamento</a>
@@ -114,8 +114,8 @@ include __DIR__ . '/../../../../Views/admin/_partials/flash_message.php';
     var ids = (caixa.getAttribute('data-jobs') || '').split(',').filter(Boolean);
     var baseStatus = caixa.getAttribute('data-status') || '';
     var basePdf = caixa.getAttribute('data-pdf') || '';
-    var nomes = <?= json_encode(\App\Modulos\Fechamento\Services\ImpressaoLoteFechamentoService::DOCUMENTOS, JSON_UNESCAPED_UNICODE) ?>;
-    var ordemDocs = <?= json_encode(\App\Modulos\Fechamento\Services\ImpressaoLoteFechamentoService::PACOTE, JSON_UNESCAPED_UNICODE) ?>;
+    var nomes = <?= json_encode(\App\Modulos\Fechamento\Services\ImpressaoLoteFechamentoService::documentosDaEscola(), JSON_UNESCAPED_UNICODE) ?>;
+    var ordemDocs = <?= json_encode(\App\Modulos\Fechamento\Services\ImpressaoLoteFechamentoService::pacoteDaEscola(), JSON_UNESCAPED_UNICODE) ?>;
     var estado = {};
     var recarregou = false;
     function escapar(texto) {
@@ -250,7 +250,7 @@ include __DIR__ . '/../../../../Views/admin/_partials/flash_message.php';
 
 <?php if (!$escopoOk): ?>
 <div class="mb-6 p-4 rounded-lg bg-sky-50 border border-sky-200 text-sky-900 text-sm">
-    Escolha a série. A lista mostra cada turma, e em Ações você baixa a ficha, o histórico, o consolidado final e a ata completa.
+    Escolha a série. A lista mostra cada turma, e em Ações você baixa os documentos do pacote: <?= htmlspecialchars(mb_strtolower(implode(', ', array_map(static fn ($d) => \App\Modulos\Fechamento\Services\ImpressaoLoteFechamentoService::DOCUMENTOS[$d], \App\Modulos\Fechamento\Services\ImpressaoLoteFechamentoService::pacoteDaEscola())), 'UTF-8')) ?>.
 </div>
 <?php elseif ($linhas === []): ?>
 <div class="mb-6 p-4 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-sm">

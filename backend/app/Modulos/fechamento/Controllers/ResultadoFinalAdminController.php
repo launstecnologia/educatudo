@@ -310,6 +310,7 @@ class ResultadoFinalAdminController extends AdminBaseController
         }
         try {
             $this->prepararSaidaPdf();
+            \App\Modulos\ModelosDocumentos\Services\AtaCompletaTurmaService::exigirDisponivel();
             $contextos = $this->contextosAtaItinerario((int) $turmaId);
             $html = (new \App\Modulos\ModelosDocumentos\Services\AtaCompletaTurmaService())->htmlLista($contextos);
             $html = str_replace('<!--LOGO-->', (string) ($contextos[0]['logo_html'] ?? ''), $html);
@@ -327,6 +328,7 @@ class ResultadoFinalAdminController extends AdminBaseController
             return;
         }
         try {
+            \App\Modulos\ModelosDocumentos\Services\AtaCompletaTurmaService::exigirDisponivel();
             $contextos = $this->contextosAtaItinerario((int) $turmaId);
             $bytes = (new \App\Modulos\ModelosDocumentos\Services\AtaCompletaTurmaService())->xlsxLista($contextos);
             $turma = (string) ($contextos[0]['turma_nome'] ?? 'turma');
@@ -531,7 +533,9 @@ class ResultadoFinalAdminController extends AdminBaseController
             'title' => 'Layouts dos documentos - EducaTudo',
             'user' => $this->auth->getUser(),
             'current_page' => 'layouts_documentos',
-            'tipos' => ResultadoAcademico::DOCUMENTO_TIPOS,
+            'tipos' => \App\Modulos\ModelosDocumentos\Services\AtaCompletaTurmaService::disponivel()
+                ? ResultadoAcademico::DOCUMENTO_TIPOS
+                : array_diff_key(ResultadoAcademico::DOCUMENTO_TIPOS, ['ata_completa' => true]),
             'escolhidos' => $model->listarLayoutsEscola(),
             'modelos' => $this->documentos()->modelosDisponiveis(),
             'config' => $model->getConfigFechamento(),

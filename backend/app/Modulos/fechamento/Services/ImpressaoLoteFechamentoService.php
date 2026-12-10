@@ -22,6 +22,22 @@ class ImpressaoLoteFechamentoService
     /** Os quatro documentos do pacote, na ordem de impressão. */
     public const PACOTE = ['ficha', 'historico', 'resultado', 'ata_completa'];
 
+    /** @return array<string,string> Documentos que esta escola imprime em lote. */
+    public static function documentosDaEscola(): array
+    {
+        if (\App\Modulos\ModelosDocumentos\Services\AtaCompletaTurmaService::disponivel()) {
+            return self::DOCUMENTOS;
+        }
+
+        return array_diff_key(self::DOCUMENTOS, ['ata_completa' => true]);
+    }
+
+    /** @return list<string> O pacote desta escola, na ordem de impressão. */
+    public static function pacoteDaEscola(): array
+    {
+        return array_values(array_filter(self::PACOTE, static fn (string $d): bool => isset(self::documentosDaEscola()[$d])));
+    }
+
     public const TIPO_JOB = 'fechamento_impressao_lote';
 
     public const TIPO_ARQUIVO = 'fechamento_impressao';
@@ -492,7 +508,7 @@ class ImpressaoLoteFechamentoService
         string $voltarUrl,
         int $jobId = 0
     ): string {
-        if (!isset(self::DOCUMENTOS[$documento])) {
+        if (!isset(self::documentosDaEscola()[$documento])) {
             throw new \InvalidArgumentException('Documento de impressão desconhecido.');
         }
         $resumo = $this->resumo($paineis);
