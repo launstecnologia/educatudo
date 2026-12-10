@@ -318,13 +318,24 @@ final class EducaFiscalNotaTesteTest extends TestCase
     public function testCorpoMunicipalComCamposDaReformaQuandoPedido(): void
     {
         $empresa = ['cnpj' => '48361685000128', 'crt' => '3', 'inscricao_municipal' => '74884697'];
-        $form = ['codigo_servico_municipal' => '02660', 'layout_reforma' => '1', 'ibs_cbs_situacao_tributaria' => '000', 'ibs_cbs_classificacao_tributaria' => '000001', 'codigo_nbs' => '1.1502.10.00'] + self::FORM;
+        $form = ['codigo_servico_municipal' => '02660', 'layout_reforma' => '1', 'ibs_cbs_situacao_tributaria' => '000', 'ibs_cbs_classificacao_tributaria' => '000001', 'codigo_nbs' => '1.1502.10.00', 'codigo_indicador_operacao' => '100301', 'valor' => '150,00'] + self::FORM;
         $corpo = NotaTesteFiscal::corpoMunicipal($empresa, $form, new \DateTimeImmutable('2026-12-10 12:00:00'));
         $this->assertSame('000', $corpo['servico']['ibs_cbs_situacao_tributaria']);
         $this->assertSame('000001', $corpo['servico']['ibs_cbs_classificacao_tributaria']);
         $this->assertSame('115021000', $corpo['servico']['codigo_nbs']);
-        $this->assertArrayNotHasKey('finalidade_emissao', $corpo, 'Campos da DPS nacional não entram no layout municipal.');
+        $this->assertSame('100301', $corpo['servico']['codigo_indicador_operacao']);
+        // Guia da Focus para São Paulo: sem valor final cobrado, o XML sai com cLocPrestacao fora de ordem (erro 422).
+        $this->assertSame('150.00', $corpo['servico']['valor_final_cobrado']);
+        $this->assertSame('0.00', $corpo['servico']['valor_ipi']);
+        $this->assertSame(['0', '1', '0', '0'], [$corpo['finalidade_emissao'], $corpo['consumidor_final'], $corpo['indicador_destinatario'], $corpo['exigibilidade_suspensa']], 'Indicadores da reforma vão na raiz.');
         $this->assertArrayNotHasKey('finalidade_emissao', $corpo['servico']);
+
+        try {
+            NotaTesteFiscal::corpoMunicipal($empresa, ['codigo_nbs' => ''] + $form, new \DateTimeImmutable('2026-12-10'));
+            $this->fail('Layout da reforma municipal sem NBS.');
+        } catch (FiscalException $e) {
+            $this->assertSame('reforma_incompleta', $e->codigo);
+        }
 
         // Outro município, Simples, sem a opção: nenhum campo da reforma, mesmo com CST preenchido no formulário.
         $sem = NotaTesteFiscal::corpoMunicipal(['cnpj' => '12345678000199', 'crt' => '1', 'inscricao_municipal' => '55'], ['codigo_municipio' => '4106902', 'codigo_servico_municipal' => '0801', 'ibs_cbs_situacao_tributaria' => '000', 'ibs_cbs_classificacao_tributaria' => '000001'] + self::FORM, new \DateTimeImmutable('2027-03-01'));

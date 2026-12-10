@@ -16,13 +16,23 @@ final class CorpoNfseMunicipal
         'ibs_cbs_classificacao_tributaria' => '/^\d{6}$/',
         'codigo_indicador_operacao' => '/^\d{6}$/',
         'codigo_nbs' => '/^[0-9.]{9,12}$/',
+        'valor_final_cobrado' => '/^\d{1,13}\.\d{2}$/',
+        'valor_ipi' => '/^\d{1,13}\.\d{2}$/',
+    ];
+
+    /** Indicadores da reforma na raiz do corpo municipal (guia da Focus para São Paulo). */
+    private const REFORMA_RAIZ = [
+        'finalidade_emissao' => '/^[01]$/',
+        'consumidor_final' => '/^[01]$/',
+        'indicador_destinatario' => '/^[01]$/',
+        'exigibilidade_suspensa' => '/^[01]$/',
     ];
 
     /** @param array<string,mixed> $entrada @return array<string,mixed> */
     public static function montar(array $entrada): array
     {
         foreach (array_keys($entrada) as $campo) {
-            if (!in_array($campo, ['data_emissao', 'natureza_operacao', 'regime_especial_tributacao', 'optante_simples_nacional', 'incentivador_cultural', 'prestador', 'tomador', 'servico'], true)) {
+            if (!in_array($campo, ['data_emissao', 'natureza_operacao', 'regime_especial_tributacao', 'optante_simples_nacional', 'incentivador_cultural', 'prestador', 'tomador', 'servico', ...array_keys(self::REFORMA_RAIZ)], true)) {
                 throw new FiscalException('campo_recusado', 'Campo fora do schema municipal da NFS-e.');
             }
         }
@@ -59,6 +69,16 @@ final class CorpoNfseMunicipal
                 throw new FiscalException('campo_invalido', 'regime_especial_tributacao aceita de 1 a 6.');
             }
             $corpo['regime_especial_tributacao'] = $entrada['regime_especial_tributacao'];
+        }
+        // Indicadores da reforma na raiz (ex.: Paulistana versão 2: finNFSe, indFinal, indDest, ExigibilidadeSuspensa).
+        foreach (self::REFORMA_RAIZ as $campo => $padrao) {
+            if (!isset($entrada[$campo]) || $entrada[$campo] === '') {
+                continue;
+            }
+            if (!is_string($entrada[$campo]) || !preg_match($padrao, $entrada[$campo])) {
+                throw new FiscalException('campo_invalido', 'O campo ' . $campo . ' da reforma está fora do padrão.');
+            }
+            $corpo[$campo] = $entrada[$campo];
         }
         return $corpo;
     }

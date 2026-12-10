@@ -94,7 +94,7 @@ include __DIR__ . '/../../../../../Views/admin/_partials/page_header_list.php';
         <label class="flex items-start gap-2 text-sm mb-3" data-formato="A">
             <input type="checkbox" name="layout_reforma" value="1" class="mt-1" <?= ($form['layout_reforma'] ?? '') === '1' ? 'checked' : '' ?>>
             <span><span class="font-medium text-gray-900">Enviar os campos da reforma</span>
-            <span class="block text-xs text-gray-500">Em São Paulo, a Focus escolhe o layout da Paulistana por eles: com os campos, versão 2 (IBS/CBS); sem eles, versão 1.</span></span>
+            <span class="block text-xs text-gray-500">Layout da reforma da prefeitura (em São Paulo, Paulistana versão 2). Exige também o indicador de operação (cIndOp) e o código NBS; o valor final cobrado e o IPI zero vão sozinhos.</span></span>
         </label>
         <p class="text-xs text-gray-500 mb-3">Obrigatórios no layout novo. Em homologação, 000 e 000001 (tributação integral) servem para o teste; para produção, confirme com o contador.</p>
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -102,7 +102,7 @@ include __DIR__ . '/../../../../../Views/admin/_partials/page_header_list.php';
                 <input name="ibs_cbs_situacao_tributaria" value="<?= $v('ibs_cbs_situacao_tributaria', '000') ?>" class="<?= $input ?> mt-1" maxlength="3"></label>
             <label class="block text-sm"><span class="text-gray-700 font-medium">Classificação tributária (cClassTrib, 6 dígitos)</span>
                 <input name="ibs_cbs_classificacao_tributaria" value="<?= $v('ibs_cbs_classificacao_tributaria', '000001') ?>" class="<?= $input ?> mt-1" maxlength="6"></label>
-            <label class="block text-sm"><span class="text-gray-700 font-medium">Indicador de operação (cIndOp, opcional)</span>
+            <label class="block text-sm"><span class="text-gray-700 font-medium">Indicador de operação (cIndOp, 6 dígitos)</span>
                 <input name="codigo_indicador_operacao" value="<?= $v('codigo_indicador_operacao') ?>" class="<?= $input ?> mt-1" maxlength="6"></label>
         </div>
     </fieldset>
@@ -112,7 +112,7 @@ include __DIR__ . '/../../../../../Views/admin/_partials/page_header_list.php';
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-3">
             <label class="block" data-formato="C"><span class="text-gray-700">Código de tributação municipal (3 dígitos)</span>
                 <input name="codigo_tributacao_municipal_iss" value="<?= $v('codigo_tributacao_municipal_iss') ?>" class="<?= $input ?> mt-1" maxlength="3"></label>
-            <label class="block"><span class="text-gray-700">Código NBS (9 dígitos)</span>
+            <label class="block"><span class="text-gray-700">Código NBS (9 dígitos; obrigatório no layout da reforma da prefeitura)</span>
                 <input name="codigo_nbs" value="<?= $v('codigo_nbs') ?>" class="<?= $input ?> mt-1" maxlength="9"></label>
         </div>
     </details>

@@ -192,14 +192,32 @@ final class NotaTesteFiscal
             $aliquota = number_format((float) $aliquota, 2, '.', '');
         }
         $regime = CenarioNfse::regime($empresa['crt'] === null ? null : (string) $empresa['crt']);
+        $valorServicos = self::valor((string) ($form['valor'] ?? '1,00'));
+        $raiz = [];
         $reforma = [];
         if ((string) ($form['layout_reforma'] ?? '') === '1') {
-            $reforma = self::reforma($form);
-            unset($reforma['finalidade_emissao'], $reforma['consumidor_final'], $reforma['indicador_destinatario']);
+            // Layout da reforma no sistema da prefeitura (guia da Focus para São Paulo): indicadores na raiz;
+            // no serviço, NBS, cIndOp, cClassTrib, valor final cobrado e IPI são obrigatórios.
+            $campos = self::reforma($form);
+            $raiz = [
+                'finalidade_emissao' => $campos['finalidade_emissao'],
+                'consumidor_final' => $campos['consumidor_final'],
+                'indicador_destinatario' => $campos['indicador_destinatario'],
+                'exigibilidade_suspensa' => '0',
+            ];
             $nbs = self::opcional($form['codigo_nbs'] ?? '', 9);
-            if ($nbs !== null) {
-                $reforma['codigo_nbs'] = $nbs;
+            $indicador = $campos['codigo_indicador_operacao'] ?? null;
+            if ($nbs === null || $indicador === null) {
+                throw new FiscalException('reforma_incompleta', 'No layout da reforma da prefeitura, o código NBS (9 dígitos) e o indicador de operação (cIndOp, 6 dígitos) são obrigatórios.');
             }
+            $reforma = [
+                'ibs_cbs_situacao_tributaria' => $campos['ibs_cbs_situacao_tributaria'],
+                'ibs_cbs_classificacao_tributaria' => $campos['ibs_cbs_classificacao_tributaria'],
+                'codigo_indicador_operacao' => $indicador,
+                'codigo_nbs' => $nbs,
+                'valor_final_cobrado' => $valorServicos,
+                'valor_ipi' => '0.00',
+            ];
         }
 
         return CorpoNfseMunicipal::montar([
@@ -213,14 +231,14 @@ final class NotaTesteFiscal
                 'email' => self::email($form['email_tomador'] ?? '') ?? '',
             ],
             'servico' => [
-                'valor_servicos' => self::valor((string) ($form['valor'] ?? '1,00')),
+                'valor_servicos' => $valorServicos,
                 'iss_retido' => false,
                 'item_lista_servico' => str_replace('.', '', $servico),
                 'discriminacao' => mb_substr($descricao !== '' ? $descricao : 'Nota de teste em homologação.', 0, 2000),
                 'codigo_municipio' => $municipio,
                 'aliquota' => $aliquota,
             ] + $reforma,
-        ]);
+        ] + $raiz);
     }
 
     /**
