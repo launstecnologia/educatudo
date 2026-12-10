@@ -13,6 +13,15 @@ $queryPdf = http_build_query([
     'posicao' => $posicaoAtual,
 ]);
 ?>
+<?php
+$semCor = [];
+foreach ($itens ?? [] as $item) {
+    $motivo = \App\Modulos\Biblioteca\Services\BibliotecaEtiquetaFolha::motivoSemCor($item);
+    if ($motivo !== '') {
+        $semCor[$motivo] = ($semCor[$motivo] ?? 0) + 1;
+    }
+}
+?>
 <?php if (empty($pronta)): ?>
     <div class="mb-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800">A fila de etiquetas ainda não está no banco. Rode as migrations da biblioteca no Master.</div>
 <?php endif; ?>
@@ -37,6 +46,21 @@ $queryPdf = http_build_query([
 </form>
 <?php endif; ?>
 <form method="get" action="<?= biblioteca_h($base . '/admin/biblioteca/etiquetas/pdf') ?>" target="_blank" class="bg-white rounded-xl shadow-lg p-6 w-full" id="etiquetas-selecao">
+    <?php if (!empty($itens) && empty($faixa_ligada)): ?>
+        <div class="mb-3 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800">
+            A faixa de cor está desligada em <a class="underline" href="<?= biblioteca_h($base . '/admin/biblioteca/configuracoes/etiqueta') ?>">Configurações → Etiqueta</a>. Nenhuma etiqueta sai com cor.
+        </div>
+    <?php elseif ($semCor !== []): ?>
+        <div class="mb-3 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800">
+            <p class="font-medium"><?= array_sum($semCor) ?> de <?= count($itens) ?> exemplar(es) desta lista vão sair sem faixa de cor:</p>
+            <ul class="mt-1 list-disc pl-5">
+                <?php foreach ($semCor as $motivo => $quantos): ?>
+                    <li><?= biblioteca_h($motivo) ?>: <?= (int) $quantos ?></li>
+                <?php endforeach; ?>
+            </ul>
+            <p class="mt-1">Escolha a Classificação ou preencha o CDD na obra. As cores e as faixas de CDD ficam na aba <a class="underline" href="<?= biblioteca_h($base . '/admin/biblioteca/classificacoes') ?>">Classificação</a>.</p>
+        </div>
+    <?php endif; ?>
     <?php if (!empty($itens)): ?>
     <div class="mb-3 flex flex-wrap items-center gap-3 text-sm">
         <button type="button" data-marcar="todos" class="rounded-lg border px-3 py-1.5">Selecionar todos (<?= count($itens) ?>)</button>
@@ -51,17 +75,25 @@ $queryPdf = http_build_query([
         <table class="min-w-full text-sm">
             <thead class="bg-gray-50 text-left text-gray-500"><tr>
                 <th class="px-4 py-3"><input type="checkbox" data-marcar-todos aria-label="Selecionar todos os exemplares"></th>
-                <th class="px-4 py-3">Tombo</th><th class="px-4 py-3">Exemplar</th><th class="px-4 py-3">Obra</th>
+                <th class="px-4 py-3">Tombo</th><th class="px-4 py-3">Exemplar</th><th class="px-4 py-3">Obra</th><th class="px-4 py-3">Cor</th>
             </tr></thead>
             <tbody>
             <?php if (empty($itens)): ?>
-                <tr><td colspan="4" class="px-4 py-8 text-center text-gray-500">Nenhum exemplar nesta lista.</td></tr>
+                <tr><td colspan="5" class="px-4 py-8 text-center text-gray-500">Nenhum exemplar nesta lista.</td></tr>
             <?php else: foreach ($itens as $item): ?>
                 <tr class="border-t border-gray-100">
                     <td class="px-4 py-3"><input data-ex type="checkbox" name="exemplares[]" value="<?= (int) $item['id'] ?>" <?= isset($marcados[(int) $item['id']]) ? 'checked' : '' ?>></td>
                     <td class="px-4 py-3"><?= biblioteca_h($item['tombo']) ?></td>
                     <td class="px-4 py-3"><?= !empty($item['numero_exemplar']) ? 'EX:' . (int) $item['numero_exemplar'] : '—' ?></td>
                     <td class="px-4 py-3"><?= biblioteca_h($item['titulo']) ?></td>
+                    <td class="px-4 py-3">
+                        <?php $corItem = \App\Modulos\Biblioteca\Services\BibliotecaEtiquetaFolha::cor($item); ?>
+                        <?php if ($corItem !== ''): ?>
+                            <span class="inline-flex items-center gap-2"><?= biblioteca_cor_bolinha($corItem, (string) ($item['classificacao_cor_nome'] ?? '')) ?><?= biblioteca_h((string) ($item['classificacao_cor_nome'] ?? $corItem)) ?></span>
+                        <?php else: ?>
+                            <span class="text-amber-700" title="<?= biblioteca_h(\App\Modulos\Biblioteca\Services\BibliotecaEtiquetaFolha::motivoSemCor($item)) ?>">Sem cor</span>
+                        <?php endif; ?>
+                    </td>
                 </tr>
             <?php endforeach; endif; ?>
             </tbody>

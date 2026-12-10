@@ -70,4 +70,19 @@ final class BibliotecaEtiquetaSelecaoTest extends TestCase
         $this->assertStringContainsString('ex.tombo >= :de', $tombo);
         $this->assertSame(['A1', 'A9'], [$p['de'], $p['ate']]);
     }
+
+    /** Motivo mostrado na tela quando o exemplar vai sair sem faixa de cor. */
+    public function testMotivoDeSairSemCor(): void
+    {
+        $comCor = BibliotecaEtiquetaFolha::completarCor(['cdd' => '869.93'], self::CLASSIFICACOES);
+        $this->assertSame('', BibliotecaEtiquetaFolha::motivoSemCor($comCor));
+        $this->assertSame('', BibliotecaEtiquetaFolha::motivoSemCor(['classificacao_cor_hex' => '#e53935']));
+        // Caso da tela: obra sem classificação e sem CDD (só ano e EX na lombada).
+        $this->assertSame('Obra sem classificação nem CDD', BibliotecaEtiquetaFolha::motivoSemCor(['cdd' => '', 'classificacao_cor_hex' => null]));
+        $this->assertSame('Nenhuma classificação com cor cobre o CDD 981',
+            BibliotecaEtiquetaFolha::motivoSemCor(BibliotecaEtiquetaFolha::completarCor(['cdd' => '981'], self::CLASSIFICACOES)));
+        $this->assertSame('Classificação da obra sem cor',
+            BibliotecaEtiquetaFolha::motivoSemCor(['classificacao_codigo' => 'REF', 'classificacao_cor_hex' => '', 'cdd' => '']));
+        $this->assertSame('Cor inválida na classificação', BibliotecaEtiquetaFolha::motivoSemCor(['classificacao_cor_hex' => 'azul']));
+    }
 }

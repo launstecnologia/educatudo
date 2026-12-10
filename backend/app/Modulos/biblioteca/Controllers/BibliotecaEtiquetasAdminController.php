@@ -22,8 +22,11 @@ class BibliotecaEtiquetasAdminController extends \App\Painel\Admin\Controllers\A
             $aba = 'fila';
         }
         $selecionados = $this->ids('exemplares');
+        $nomes = $this->nomes();
+        $config = $this->etiquetas()->config(BibliotecaContexto::id(), $nomes['escola'], $nomes['biblioteca']);
         $this->viewWithLayout('admin', 'admin/biblioteca/etiquetas', $this->dados('Etiquetas', 'biblioteca_etiquetas') + [
             'pronta' => $this->etiquetas()->pronta(),
+            'faixa_ligada' => (int) ($config['mostrar_faixa_cor'] ?? 1) === 1,
             'aba' => $aba,
             'itens' => $this->etiquetas()->listar($aba, $_GET, BibliotecaContexto::id()),
             'selecionados' => $selecionados,

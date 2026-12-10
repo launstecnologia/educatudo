@@ -110,6 +110,31 @@ class BibliotecaEtiquetaFolha
         return $exemplar;
     }
 
+    /** Cor da faixa (#RRGGBB) ou '' quando o exemplar não tem cor válida. */
+    public static function cor(array $exemplar): string
+    {
+        $hex = strtoupper(trim((string) ($exemplar['classificacao_cor_hex'] ?? '')));
+
+        return preg_match('/^#[0-9A-F]{6}$/', $hex) === 1 ? $hex : '';
+    }
+
+    /** Por que o exemplar vai sair sem faixa de cor ('' quando tem cor). Use depois de completarCor(). */
+    public static function motivoSemCor(array $exemplar): string
+    {
+        if (self::cor($exemplar) !== '') {
+            return '';
+        }
+        if (trim((string) ($exemplar['classificacao_cor_hex'] ?? '')) !== '') {
+            return 'Cor inválida na classificação';
+        }
+        if (trim((string) ($exemplar['classificacao_codigo'] ?? '')) !== '') {
+            return 'Classificação da obra sem cor';
+        }
+        $cdd = trim((string) ($exemplar['cdd'] ?? ''));
+
+        return $cdd === '' ? 'Obra sem classificação nem CDD' : 'Nenhuma classificação com cor cobre o CDD ' . $cdd;
+    }
+
     public static function conteudo(array $exemplar, array $config): array
     {
         $codigo = trim((string) ($exemplar['classificacao_codigo'] ?? ''));
@@ -148,10 +173,7 @@ class BibliotecaEtiquetaFolha
                 $cabeca[] = $nome;
             }
         }
-        $faixa = '';
-        if ((int) ($config['mostrar_faixa_cor'] ?? 1) === 1 && preg_match('/^#[0-9A-F]{6}$/', strtoupper((string) ($exemplar['classificacao_cor_hex'] ?? '')))) {
-            $faixa = strtoupper((string) $exemplar['classificacao_cor_hex']);
-        }
+        $faixa = (int) ($config['mostrar_faixa_cor'] ?? 1) === 1 ? self::cor($exemplar) : '';
         $barras = trim((string) ($exemplar['codigo_barras'] ?? ''));
         if ($barras === '') {
             $barras = trim((string) ($exemplar['tombo'] ?? ''));

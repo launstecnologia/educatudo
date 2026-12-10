@@ -285,30 +285,33 @@ class BibliotecaEtiquetaService
             }
 
             $numero = $this->model->temNumeroExemplar() ? 'ex.numero_exemplar' : 'NULL AS numero_exemplar';
+            [$extras, $juncao] = $this->colunasCor();
 
-            return $this->model->db()->fetchAll(
-                'SELECT f.id AS fila_id, ex.id, ex.tombo, ' . $numero . ', o.titulo
+            return $this->comCor($this->model->db()->fetchAll(
+                'SELECT f.id AS fila_id, ex.id, ex.tombo, ' . $numero . ', o.titulo' . $extras . '
                  FROM biblioteca_fila_impressao f
                  INNER JOIN biblioteca_exemplares ex ON ex.id = f.exemplar_id
-                 INNER JOIN biblioteca_obras o ON o.id = ex.obra_id
+                 INNER JOIN biblioteca_obras o ON o.id = ex.obra_id' . $juncao . '
                  WHERE f.biblioteca_id = :biblioteca AND f.impresso_em IS NULL
                  ORDER BY f.id',
                 ['biblioteca' => $bibliotecaId]
-            );
+            ), $bibliotecaId);
         }
         [$where, $params] = self::criterio($aba, $filtros, $bibliotecaId, $this->model->temEscopo(), $this->model->temColuna('biblioteca_exemplares', 'biblioteca_id'));
 
         $numero = $this->model->temNumeroExemplar() ? 'ex.numero_exemplar' : 'NULL AS numero_exemplar';
         $ordem = $this->model->temNumeroExemplar() ? 'o.titulo, ex.numero_exemplar, ex.tombo' : 'o.titulo, ex.tombo';
 
-        return $this->model->db()->fetchAll(
-            'SELECT ex.id, ex.tombo, ' . $numero . ', o.titulo
+        [$extras, $juncao] = $this->colunasCor();
+
+        return $this->comCor($this->model->db()->fetchAll(
+            'SELECT ex.id, ex.tombo, ' . $numero . ', o.titulo' . $extras . '
              FROM biblioteca_exemplares ex
-             INNER JOIN biblioteca_obras o ON o.id = ex.obra_id
+             INNER JOIN biblioteca_obras o ON o.id = ex.obra_id' . $juncao . '
              WHERE ex.ativo = 1 AND ' . $where . '
              ORDER BY ' . $ordem . ' LIMIT ' . self::LIMITE,
             $params
-        );
+        ), $bibliotecaId);
     }
 
     /**
@@ -330,15 +333,7 @@ class BibliotecaEtiquetaService
             $marcas[] = ':id' . $indice;
             $params['id' . $indice] = $id;
         }
-        $extras = '';
-        if ($this->model->temFicha()) {
-            $extras .= ', o.autor_entrada, o.cdd, o.cutter';
-        }
-        $juncao = '';
-        if ($this->model->temClassificacao()) {
-            $extras .= ', c.codigo AS classificacao_codigo, c.cor_nome AS classificacao_cor_nome, c.cor_hex AS classificacao_cor_hex';
-            $juncao = ' LEFT JOIN biblioteca_classificacoes c ON c.id = o.classificacao_id';
-        }
+        [$extras, $juncao] = $this->colunasCor(', o.autor_entrada, o.cutter');
         $numero = $this->model->temNumeroExemplar() ? 'ex.numero_exemplar' : '1 AS numero_exemplar';
         unset($params['biblioteca']);
         [$escopo, $paramsEscopo] = self::escopo((int) $bibliotecaId, $this->model->temEscopo(), $this->model->temColuna('biblioteca_exemplares', 'biblioteca_id'));
@@ -350,9 +345,7 @@ class BibliotecaEtiquetaService
              WHERE ex.id IN (' . implode(', ', $marcas) . ') AND ' . $escopo,
             $params + $paramsEscopo
         );
-        $classificacoes = $this->model->listarClassificacoes((int) $bibliotecaId, true);
-
-        return array_map(static fn (array $linha): array => BibliotecaEtiquetaFolha::completarCor($linha, $classificacoes), $linhas);
+        return $this->comCor($linhas, (int) $bibliotecaId);
     }
 
     /**
@@ -400,6 +393,39 @@ class BibliotecaEtiquetaService
         }
 
         return [$where, $params];
+    }
+
+    /**
+     * Colunas da cor (CDD e classificação escolhida), iguais na lista e no PDF.
+     *
+     * @return array{0: string, 1: string} [colunas extras, junção]
+     */
+    private function colunasCor(string $maisFicha = ''): array
+    {
+        $extras = '';
+        if ($this->model->temFicha()) {
+            $extras .= ', o.cdd' . $maisFicha;
+        }
+        $juncao = '';
+        if ($this->model->temClassificacao()) {
+            $extras .= ', c.codigo AS classificacao_codigo, c.cor_nome AS classificacao_cor_nome, c.cor_hex AS classificacao_cor_hex';
+            $juncao = ' LEFT JOIN biblioteca_classificacoes c ON c.id = o.classificacao_id';
+        }
+
+        return [$extras, $juncao];
+    }
+
+    /**
+     * Completa a cor pelo CDD (fonte única da cor da etiqueta: lista e PDF).
+     *
+     * @param list<array<string, mixed>> $linhas
+     * @return list<array<string, mixed>>
+     */
+    private function comCor(array $linhas, int $bibliotecaId): array
+    {
+        $classificacoes = $this->model->listarClassificacoes($bibliotecaId, true);
+
+        return array_map(static fn (array $linha): array => BibliotecaEtiquetaFolha::completarCor($linha, $classificacoes), $linhas);
     }
 
     private function logoData(string $caminho): string
