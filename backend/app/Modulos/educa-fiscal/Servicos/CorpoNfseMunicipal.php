@@ -10,6 +10,14 @@ use App\Modulos\EducaFiscal\Exceptions\FiscalException;
  */
 final class CorpoNfseMunicipal
 {
+    /** Campos da reforma tributária no serviço (schema Servico, marcados RT). */
+    private const REFORMA = [
+        'ibs_cbs_situacao_tributaria' => '/^\d{3}$/',
+        'ibs_cbs_classificacao_tributaria' => '/^\d{6}$/',
+        'codigo_indicador_operacao' => '/^\d{6}$/',
+        'codigo_nbs' => '/^[0-9.]{9,12}$/',
+    ];
+
     /** @param array<string,mixed> $entrada @return array<string,mixed> */
     public static function montar(array $entrada): array
     {
@@ -150,6 +158,16 @@ final class CorpoNfseMunicipal
                 throw new FiscalException('campo_invalido', 'A alíquota do ISS usa duas casas, ex.: 2.00.');
             }
             $saida['aliquota'] = $servico['aliquota'];
+        }
+        // Campos da reforma (RT). Em São Paulo, mandá-los escolhe o layout versão 2 da Paulistana; sem eles, a versão 1.
+        foreach (self::REFORMA as $campo => $padrao) {
+            if (!isset($servico[$campo]) || $servico[$campo] === '') {
+                continue;
+            }
+            if (!is_string($servico[$campo]) || !preg_match($padrao, $servico[$campo])) {
+                throw new FiscalException('campo_invalido', 'O campo ' . $campo . ' da reforma está fora do padrão.');
+            }
+            $saida[$campo] = $servico[$campo];
         }
         return $saida;
     }

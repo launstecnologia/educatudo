@@ -192,6 +192,15 @@ final class NotaTesteFiscal
             $aliquota = number_format((float) $aliquota, 2, '.', '');
         }
         $regime = CenarioNfse::regime($empresa['crt'] === null ? null : (string) $empresa['crt']);
+        $reforma = [];
+        if ((string) ($form['layout_reforma'] ?? '') === '1') {
+            $reforma = self::reforma($form);
+            unset($reforma['finalidade_emissao'], $reforma['consumidor_final'], $reforma['indicador_destinatario']);
+            $nbs = self::opcional($form['codigo_nbs'] ?? '', 9);
+            if ($nbs !== null) {
+                $reforma['codigo_nbs'] = $nbs;
+            }
+        }
 
         return CorpoNfseMunicipal::montar([
             'data_emissao' => $agora->format('Y-m-d\TH:i:sP'),
@@ -210,7 +219,7 @@ final class NotaTesteFiscal
                 'discriminacao' => mb_substr($descricao !== '' ? $descricao : 'Nota de teste em homologação.', 0, 2000),
                 'codigo_municipio' => $municipio,
                 'aliquota' => $aliquota,
-            ],
+            ] + $reforma,
         ]);
     }
 

@@ -173,7 +173,7 @@ final class LeituraFiscalPdo implements LeituraFiscal
     public function notasTeste(int $limite = 10): array
     {
         $st = $this->pdo->prepare(
-            "SELECT d.id, d.empresa_id, d.referencia, d.situacao, d.status_provedor, d.total, d.created_at
+            "SELECT d.id, d.empresa_id, d.tipo, d.referencia, d.situacao, d.status_provedor, d.total, d.snapshot_json AS snapshot, d.created_at
              FROM fiscal_documentos d
              WHERE d.ambiente = 'homologacao' AND d.chave_negocio LIKE 'teste:%'
              ORDER BY d.id DESC
@@ -189,8 +189,29 @@ final class LeituraFiscalPdo implements LeituraFiscal
             $ultimo->execute(['documento' => (int) $linha['id']]);
             $payload = json_decode((string) ($ultimo->fetchColumn() ?: '{}'), true);
             $linha['retorno'] = is_array($payload) ? $payload : [];
+            $linha['enviado'] = self::corpoEnviado((string) $linha['tipo'], (string) ($linha['snapshot'] ?? ''));
+            unset($linha['snapshot']);
             $saida[] = $linha;
         }
         return $saida;
+    }
+
+    /**
+     * Corpo JSON que o emissor manda à Focus, montado do snapshot pelo mesmo caminho da emissão.
+     * A Focus não devolve o XML de nota recusada; este é o registro do que saiu daqui.
+     *
+     * @return array<string,mixed>|null
+     */
+    public static function corpoEnviado(string $tipo, string $snapshot): ?array
+    {
+        $dados = json_decode($snapshot, true);
+        if (!is_array($dados)) {
+            return null;
+        }
+        try {
+            return \App\Modulos\EducaFiscal\Servicos\EmissorServicoFiscal::corpoDe($tipo, $dados);
+        } catch (\Throwable) {
+            return $dados;
+        }
     }
 }

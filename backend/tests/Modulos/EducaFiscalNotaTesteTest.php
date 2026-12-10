@@ -308,6 +308,35 @@ final class EducaFiscalNotaTesteTest extends TestCase
         $this->assertSame('02692', $envio['corpo']['servico']['item_lista_servico']);
         $this->assertArrayNotHasKey('cnpj_prestador', $envio['corpo'], 'Nada do layout nacional.');
         $this->assertSame('nfse', $pdo->query('SELECT tipo FROM fiscal_documentos')->fetchColumn());
+        $this->assertArrayNotHasKey('ibs_cbs_situacao_tributaria', $envio['corpo']['servico'], 'Sem a opção, layout sem reforma (Paulistana versão 1).');
+
+        $notas = (new LeituraFiscalPdo($pdo))->notasTeste();
+        $this->assertSame($envio['corpo'], $notas[0]['enviado'], 'A tela mostra exatamente o JSON que saiu para a Focus.');
+        $this->assertArrayNotHasKey('snapshot', $notas[0]);
+    }
+
+    public function testCorpoMunicipalComCamposDaReformaQuandoPedido(): void
+    {
+        $empresa = ['cnpj' => '48361685000128', 'crt' => '3', 'inscricao_municipal' => '74884697'];
+        $form = ['codigo_servico_municipal' => '02660', 'layout_reforma' => '1', 'ibs_cbs_situacao_tributaria' => '000', 'ibs_cbs_classificacao_tributaria' => '000001', 'codigo_nbs' => '1.1502.10.00'] + self::FORM;
+        $corpo = NotaTesteFiscal::corpoMunicipal($empresa, $form, new \DateTimeImmutable('2026-12-10 12:00:00'));
+        $this->assertSame('000', $corpo['servico']['ibs_cbs_situacao_tributaria']);
+        $this->assertSame('000001', $corpo['servico']['ibs_cbs_classificacao_tributaria']);
+        $this->assertSame('115021000', $corpo['servico']['codigo_nbs']);
+        $this->assertArrayNotHasKey('finalidade_emissao', $corpo, 'Campos da DPS nacional não entram no layout municipal.');
+        $this->assertArrayNotHasKey('finalidade_emissao', $corpo['servico']);
+
+        // Outro município, Simples, sem a opção: nenhum campo da reforma, mesmo com CST preenchido no formulário.
+        $sem = NotaTesteFiscal::corpoMunicipal(['cnpj' => '12345678000199', 'crt' => '1', 'inscricao_municipal' => '55'], ['codigo_municipio' => '4106902', 'codigo_servico_municipal' => '0801', 'ibs_cbs_situacao_tributaria' => '000', 'ibs_cbs_classificacao_tributaria' => '000001'] + self::FORM, new \DateTimeImmutable('2027-03-01'));
+        $this->assertArrayNotHasKey('ibs_cbs_situacao_tributaria', $sem['servico']);
+        $this->assertSame('4106902', $sem['prestador']['codigo_municipio']);
+
+        try {
+            NotaTesteFiscal::corpoMunicipal($empresa, ['layout_reforma' => '1', 'ibs_cbs_situacao_tributaria' => '', 'codigo_servico_municipal' => '02660'] + self::FORM, new \DateTimeImmutable('2026-12-10'));
+            $this->fail('Pediu a reforma sem CST.');
+        } catch (FiscalException $e) {
+            $this->assertSame('reforma_incompleta', $e->codigo);
+        }
     }
 
     private function bancoDescartavel(): \PDO

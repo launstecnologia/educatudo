@@ -89,8 +89,13 @@ include __DIR__ . '/../../../../../Views/admin/_partials/page_header_list.php';
 
     <p id="nota-teste-formato" class="text-sm text-gray-700"></p>
 
-    <fieldset class="rounded-lg border border-gray-200 p-4" data-formato="C">
+    <fieldset class="rounded-lg border border-gray-200 p-4" data-formato="A C">
         <legend class="text-sm font-semibold text-gray-900 px-1">Reforma tributária (IBS/CBS)</legend>
+        <label class="flex items-start gap-2 text-sm mb-3" data-formato="A">
+            <input type="checkbox" name="layout_reforma" value="1" class="mt-1" <?= ($form['layout_reforma'] ?? '') === '1' ? 'checked' : '' ?>>
+            <span><span class="font-medium text-gray-900">Enviar os campos da reforma</span>
+            <span class="block text-xs text-gray-500">Em São Paulo, a Focus escolhe o layout da Paulistana por eles: com os campos, versão 2 (IBS/CBS); sem eles, versão 1.</span></span>
+        </label>
         <p class="text-xs text-gray-500 mb-3">Obrigatórios no layout novo. Em homologação, 000 e 000001 (tributação integral) servem para o teste; para produção, confirme com o contador.</p>
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
             <label class="block text-sm"><span class="text-gray-700 font-medium">CST do IBS/CBS (3 dígitos)</span>
@@ -102,10 +107,10 @@ include __DIR__ . '/../../../../../Views/admin/_partials/page_header_list.php';
         </div>
     </fieldset>
 
-    <details class="text-sm" data-formato="C">
+    <details class="text-sm" data-formato="A C">
         <summary class="cursor-pointer font-semibold text-gray-900">Códigos opcionais (só se a Focus pedir)</summary>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-3">
-            <label class="block"><span class="text-gray-700">Código de tributação municipal (3 dígitos)</span>
+            <label class="block" data-formato="C"><span class="text-gray-700">Código de tributação municipal (3 dígitos)</span>
                 <input name="codigo_tributacao_municipal_iss" value="<?= $v('codigo_tributacao_municipal_iss') ?>" class="<?= $input ?> mt-1" maxlength="3"></label>
             <label class="block"><span class="text-gray-700">Código NBS (9 dígitos)</span>
                 <input name="codigo_nbs" value="<?= $v('codigo_nbs') ?>" class="<?= $input ?> mt-1" maxlength="9"></label>
@@ -128,7 +133,7 @@ include __DIR__ . '/../../../../../Views/admin/_partials/page_header_list.php';
     function aplicar() {
         var cenario = select.options[select.selectedIndex].getAttribute('data-cenario') || '';
         document.querySelectorAll('[data-formato]').forEach(function (el) {
-            el.style.display = el.getAttribute('data-formato') === cenario ? '' : 'none';
+            el.style.display = cenario !== '' && el.getAttribute('data-formato').split(' ').indexOf(cenario) !== -1 ? '' : 'none';
         });
         aviso.textContent = textos[cenario] || '';
     }
@@ -160,6 +165,13 @@ include __DIR__ . '/../../../../../Views/admin/_partials/page_header_list.php';
                 <?php foreach (($r['erros'] ?? []) as $erro): ?>
                 <p class="text-red-700"><?= $esc(trim(($erro['codigo'] ?? '') . ' ' . ($erro['mensagem'] ?? ''))) ?><?php if (!empty($erro['correcao'])): ?> <span class="text-gray-600">— <?= $esc($erro['correcao']) ?></span><?php endif; ?></p>
                 <?php endforeach; ?>
+                <?php if (is_array($n['enviado'] ?? null)): ?>
+                <details class="mt-1">
+                    <summary class="cursor-pointer text-gray-600">O que o Educa enviou à Focus (JSON)</summary>
+                    <pre class="mt-2 max-w-3xl overflow-x-auto rounded bg-gray-50 p-3 text-xs text-gray-800"><?= $esc(json_encode($n['enviado'], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?></pre>
+                    <p class="text-xs text-gray-500 mt-1">A Focus não devolve o XML de nota recusada; ela monta o XML a partir deste JSON.</p>
+                </details>
+                <?php endif; ?>
             </div>
             <form method="post" action="<?= URL ?>/admin/educa-fiscal/nota-teste/<?= (int) $n['id'] ?>/consultar">
                 <input type="hidden" name="_token" value="<?= $esc($csrf_token) ?>">

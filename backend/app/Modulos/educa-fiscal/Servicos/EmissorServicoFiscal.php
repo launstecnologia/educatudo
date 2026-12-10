@@ -70,9 +70,7 @@ final class EmissorServicoFiscal
                 throw new FiscalException('cenario_incoerente', 'O tipo do documento não é o endpoint desse cenário.');
             }
             $snapshot = is_array($documento['snapshot'] ?? null) ? $documento['snapshot'] : [];
-            $corpo = $tipo === TipoDocumentoFiscal::Nfse
-                ? CorpoNfseMunicipal::montar($snapshot)
-                : CorpoNfseNacional::montar($snapshot);
+            $corpo = self::corpoDe($tipo->value, $snapshot);
         } catch (FiscalException $e) {
             $this->encerrarSemEnvio((int) $documento['id'], $e);
             $this->outbox->concluir((int) $job['id'], $texto);
@@ -223,5 +221,18 @@ final class EmissorServicoFiscal
             throw new FiscalException('justificativa_invalida', 'A justificativa do cancelamento tem de 15 a 255 caracteres.');
         }
         return $texto;
+    }
+
+    /**
+     * Corpo JSON enviado à Focus para um snapshot. Fonte única: a emissão e a tela de nota de teste usam esta função.
+     *
+     * @param array<string,mixed> $snapshot
+     * @return array<string,mixed>
+     */
+    public static function corpoDe(string $tipo, array $snapshot): array
+    {
+        return $tipo === TipoDocumentoFiscal::Nfse->value
+            ? CorpoNfseMunicipal::montar($snapshot)
+            : CorpoNfseNacional::montar($snapshot);
     }
 }
