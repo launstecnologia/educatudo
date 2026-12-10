@@ -77,6 +77,19 @@ include __DIR__ . '/../../../../../Views/admin/_partials/page_header_list.php';
         </label>
     </div>
 
+    <fieldset class="rounded-lg border border-gray-200 p-4">
+        <legend class="text-sm font-semibold text-gray-900 px-1">Reforma tributária (IBS/CBS)</legend>
+        <p class="text-xs text-gray-500 mb-3">Obrigatórios no layout novo. Em homologação, 000 e 000001 (tributação integral) servem para o teste; para produção, confirme com o contador.</p>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <label class="block text-sm"><span class="text-gray-700 font-medium">CST do IBS/CBS (3 dígitos)</span>
+                <input name="ibs_cbs_situacao_tributaria" value="<?= $v('ibs_cbs_situacao_tributaria', '000') ?>" class="<?= $input ?> mt-1" maxlength="3" required></label>
+            <label class="block text-sm"><span class="text-gray-700 font-medium">Classificação tributária (cClassTrib, 6 dígitos)</span>
+                <input name="ibs_cbs_classificacao_tributaria" value="<?= $v('ibs_cbs_classificacao_tributaria', '000001') ?>" class="<?= $input ?> mt-1" maxlength="6" required></label>
+            <label class="block text-sm"><span class="text-gray-700 font-medium">Indicador de operação (cIndOp, opcional)</span>
+                <input name="codigo_indicador_operacao" value="<?= $v('codigo_indicador_operacao') ?>" class="<?= $input ?> mt-1" maxlength="6"></label>
+        </div>
+    </fieldset>
+
     <details class="text-sm">
         <summary class="cursor-pointer font-semibold text-gray-900">Códigos opcionais (só se a Focus pedir)</summary>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-3">
@@ -84,13 +97,6 @@ include __DIR__ . '/../../../../../Views/admin/_partials/page_header_list.php';
                 <input name="codigo_tributacao_municipal_iss" value="<?= $v('codigo_tributacao_municipal_iss') ?>" class="<?= $input ?> mt-1" maxlength="3"></label>
             <label class="block"><span class="text-gray-700">Código NBS (9 dígitos)</span>
                 <input name="codigo_nbs" value="<?= $v('codigo_nbs') ?>" class="<?= $input ?> mt-1" maxlength="9"></label>
-            <p class="md:col-span-2 text-xs text-gray-500">IBS/CBS (reforma): preencha os três ou nenhum. Em branco, a nota sai sem o grupo da reforma.</p>
-            <label class="block"><span class="text-gray-700">IBS/CBS — indicador de operação (cIndOp, 6 dígitos)</span>
-                <input name="codigo_indicador_operacao" value="<?= $v('codigo_indicador_operacao') ?>" class="<?= $input ?> mt-1" maxlength="6"></label>
-            <label class="block"><span class="text-gray-700">IBS/CBS — situação tributária (CST, 3 dígitos)</span>
-                <input name="ibs_cbs_situacao_tributaria" value="<?= $v('ibs_cbs_situacao_tributaria') ?>" class="<?= $input ?> mt-1" maxlength="3"></label>
-            <label class="block"><span class="text-gray-700">IBS/CBS — classificação tributária (cClassTrib, 6 dígitos)</span>
-                <input name="ibs_cbs_classificacao_tributaria" value="<?= $v('ibs_cbs_classificacao_tributaria') ?>" class="<?= $input ?> mt-1" maxlength="6"></label>
         </div>
     </details>
 

@@ -45,6 +45,8 @@ final class EducaFiscalNotaTesteTest extends TestCase
         'nome_tomador' => 'Responsável Teste',
         'valor' => '1,00',
         'descricao' => '',
+        'ibs_cbs_situacao_tributaria' => '000',
+        'ibs_cbs_classificacao_tributaria' => '000001',
     ];
 
     public function testCorpoNacionalSimplesComCpf(): void
@@ -65,10 +67,13 @@ final class EducaFiscalNotaTesteTest extends TestCase
         $this->assertArrayNotHasKey('cnpj_tomador', $corpo);
         $this->assertSame('1.00', $corpo['valor_servico']);
         $this->assertSame('Nota de teste em homologação.', $corpo['descricao_servico']);
-        // Sem os códigos de IBS/CBS, nenhum campo da reforma: um só já abre o grupo IBSCBS vazio (erro do schema).
-        foreach (['finalidade_emissao', 'consumidor_final', 'indicador_destinatario', 'codigo_indicador_operacao', 'ibs_cbs_situacao_tributaria', 'ibs_cbs_classificacao_tributaria'] as $campo) {
-            $this->assertArrayNotHasKey($campo, $corpo, $campo);
-        }
+        // Layout da reforma (NT-009): obrigatórios sempre; indDest vai em infDPS, antes de serv.
+        $this->assertSame('0', $corpo['finalidade_emissao']);
+        $this->assertSame('1', $corpo['consumidor_final']);
+        $this->assertSame('0', $corpo['indicador_destinatario']);
+        $this->assertSame('000', $corpo['ibs_cbs_situacao_tributaria']);
+        $this->assertSame('000001', $corpo['ibs_cbs_classificacao_tributaria']);
+        $this->assertArrayNotHasKey('codigo_indicador_operacao', $corpo, 'cIndOp é opcional: vazio não vai.');
     }
 
     public function testCorpoRegimeNormalComCnpjEValorComMilhar(): void
@@ -86,14 +91,18 @@ final class EducaFiscalNotaTesteTest extends TestCase
         $this->assertSame('000', $corpo['ibs_cbs_situacao_tributaria']);
         $this->assertSame('000001', $corpo['ibs_cbs_classificacao_tributaria']);
         $this->assertSame('100301', $corpo['codigo_indicador_operacao']);
-        $this->assertSame('0', $corpo['finalidade_emissao'], 'Com os códigos, o grupo vai inteiro.');
-        $this->assertSame('1', $corpo['consumidor_final']);
     }
 
-    public function testGrupoDaReformaPelaMetadeERecusado(): void
+    public function testReformaSemCstOuClassificacaoERecusadaAntesDeEnviar(): void
     {
-        $this->expectException(FiscalException::class);
-        NotaTesteFiscal::reforma(['ibs_cbs_situacao_tributaria' => '000', 'ibs_cbs_classificacao_tributaria' => '000001']);
+        foreach ([[], ['ibs_cbs_situacao_tributaria' => '000'], ['ibs_cbs_classificacao_tributaria' => '000001', 'codigo_indicador_operacao' => '100301']] as $form) {
+            try {
+                NotaTesteFiscal::reforma($form);
+                $this->fail('Aceitou reforma incompleta: ' . json_encode($form));
+            } catch (FiscalException $e) {
+                $this->assertSame('reforma_incompleta', $e->codigo);
+            }
+        }
     }
 
     public function testCorpoRecusaDadosIncompletos(): void

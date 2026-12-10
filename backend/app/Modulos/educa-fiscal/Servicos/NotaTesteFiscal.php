@@ -151,32 +151,33 @@ final class NotaTesteFiscal
     }
 
     /**
-     * Grupo IBS/CBS da reforma. Qualquer campo dele faz a Focus abrir o grupo no XML, e o grupo aberto
-     * exige indicador de operação, CST e classificação. Então vai inteiro ou não vai: sem os códigos,
-     * a nota sai sem o grupo (opcional em 2026); com parte deles, a tela recusa antes de enviar.
+     * Campos da reforma (layout NT-009). Em homologação são obrigatórios: finalidade, consumidor final,
+     * indicador de destinatário (filho de infDPS, antes de serv), CST e classificação do IBS/CBS.
+     * O indicador de operação (cIndOp) é opcional.
+     * Fonte: campos.focusnfe.com.br/nfse_nacional_homologacao/EmissaoDPSXml.html (10/12/2026).
      *
      * @param array<string,mixed> $form
      * @return array<string,string>
      */
     public static function reforma(array $form): array
     {
-        $codigos = [
-            'codigo_indicador_operacao' => self::opcional($form['codigo_indicador_operacao'] ?? '', 6),
-            'ibs_cbs_situacao_tributaria' => self::opcional($form['ibs_cbs_situacao_tributaria'] ?? '', 3),
-            'ibs_cbs_classificacao_tributaria' => self::opcional($form['ibs_cbs_classificacao_tributaria'] ?? '', 6),
-        ];
-        $preenchidos = array_filter($codigos, static fn (?string $c): bool => $c !== null);
-        if ($preenchidos === []) {
-            return [];
+        $cst = self::opcional($form['ibs_cbs_situacao_tributaria'] ?? '', 3);
+        $classificacao = self::opcional($form['ibs_cbs_classificacao_tributaria'] ?? '', 6);
+        if ($cst === null || $classificacao === null) {
+            throw new FiscalException('reforma_incompleta', 'Informe o CST do IBS/CBS (3 dígitos) e a classificação tributária (6 dígitos). São obrigatórios no layout da reforma.');
         }
-        if (count($preenchidos) !== count($codigos)) {
-            throw new FiscalException('reforma_incompleta', 'Para informar IBS/CBS preencha os três: indicador de operação (6 dígitos), CST (3) e classificação tributária (6). Ou deixe os três em branco.');
-        }
-        return [
+        $saida = [
             'finalidade_emissao' => '0',
             'consumidor_final' => '1',
             'indicador_destinatario' => '0',
-        ] + $preenchidos;
+            'ibs_cbs_situacao_tributaria' => $cst,
+            'ibs_cbs_classificacao_tributaria' => $classificacao,
+        ];
+        $indicador = self::opcional($form['codigo_indicador_operacao'] ?? '', 6);
+        if ($indicador !== null) {
+            $saida['codigo_indicador_operacao'] = $indicador;
+        }
+        return $saida;
     }
 
     /**
