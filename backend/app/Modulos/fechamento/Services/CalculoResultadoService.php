@@ -36,7 +36,7 @@ class CalculoResultadoService
 
         $rot = self::rotulos($regra);
         $especiais = is_array($contexto['especiais'] ?? null) ? $contexto['especiais'] : [];
-        if (isset($especiais['*']) && in_array($especiais['*'], ['transferido', 'nao_compareceu', 'deixou_de_frequentar'], true)) {
+        if (isset($especiais['*']) && self::situacaoSemCalculo((string) $especiais['*'])) {
             $resultado = $rot[$especiais['*']];
 
             return [
@@ -231,6 +231,14 @@ class CalculoResultadoService
             'rotulo' => (string) ($linha['situacao'] ?? 'Não avaliado'),
             'avisos' => is_array($linha['avisos'] ?? null) ? $linha['avisos'] : [],
         ];
+    }
+
+    /** Situações do ano sem cálculo de nota: o aluno não cursou aqui (ou saiu). */
+    public const SITUACOES_SEM_CALCULO = ['transferido', 'transferencia', 'nao_compareceu', 'deixou_de_frequentar'];
+
+    public static function situacaoSemCalculo(?string $codigo): bool
+    {
+        return in_array(strtolower(trim((string) $codigo)), self::SITUACOES_SEM_CALCULO, true);
     }
 
     /**

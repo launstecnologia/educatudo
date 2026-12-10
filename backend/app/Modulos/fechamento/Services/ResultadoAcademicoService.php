@@ -30,6 +30,8 @@ class ResultadoAcademicoService
         'dispensado' => 'Dispensado',
         'aproveitamento' => 'Aproveitamento de estudos',
         'transferido' => 'Transferido',
+        'nao_compareceu' => 'Não compareceu',
+        'deixou_de_frequentar' => 'Deixou de frequentar',
         'desistente' => 'Desistente/Cancelado',
         'nao_avaliado' => 'Não avaliado',
         'resultado_pendente' => 'Resultado pendente',
@@ -281,7 +283,13 @@ class ResultadoAcademicoService
         if ($especial === 'dispensado') {
             return $this->montarRetorno('dispensado', $entrada, $regra, null, null);
         }
-        if ($especial === 'aproveitamento') {
+        if ($especial === 'nao_compareceu' || $especial === 'deixou_de_frequentar') {
+            return $this->montarRetorno($especial, $entrada, $regra, null, null);
+        }
+        $mediaInformada = isset($entrada['media']) && is_numeric($entrada['media']);
+        $temNotaInformada = array_key_exists('tem_nota', $entrada) ? (bool) $entrada['tem_nota'] : $mediaInformada;
+        if ($especial === 'aproveitamento' && !$temNotaInformada) {
+            // Aproveitamento sem nota não é resultado: com as notas de origem, o ano é calculado.
             return $this->montarRetorno('aproveitamento', $entrada, $regra, null, null);
         }
         $mediaEsp = isset($entrada['media']) && is_numeric($entrada['media']) ? (float) $entrada['media'] : null;

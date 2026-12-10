@@ -22,6 +22,9 @@ use App\Models\Education\ResultadoAcademico;
  */
 class ResultadoHomologacaoService
 {
+    /** Pendência de quem não tem nota no ano, com o caminho da transferência recebida. */
+    public const PENDENCIA_NOTAS = 'Notas incompletas. Se o aluno chegou transferido, lance as notas da escola de origem no perfil do aluno (Vida escolar › Trajetória).';
+
     private ResultadoAcademico $model;
     private ResultadoAcademicoService $motor;
     private FrequencyService $frequencia;
@@ -151,16 +154,7 @@ class ResultadoHomologacaoService
                 && FechamentoGates::situacaoPermiteHomologar((string) ($linha['situacao'] ?? ''))) {
                 $resumo['elegiveis']++;
             }
-            $sit = (string) ($linha['situacao'] ?? '');
-            if (in_array($sit, ['aprovado', 'aprovado_recuperacao', 'aprovado_conselho', 'aproveitamento'], true)) {
-                $resumo['aprovados']++;
-            } elseif (in_array($sit, ['reprovado_rendimento', 'reprovado_frequencia'], true)) {
-                $resumo['reprovados']++;
-            } elseif (in_array($sit, ['recuperacao', 'exame_final'], true)) {
-                $resumo['recuperacao']++;
-            } else {
-                $resumo['outros']++;
-            }
+            $resumo[self::grupoDoResumo((string) ($linha['situacao'] ?? ''))]++;
         }
 
 
@@ -566,6 +560,9 @@ class ResultadoHomologacaoService
             return ['success' => false, 'error' => 'O aluno não pertence a esta turma.'];
         }
         $materiaId = (int) ($input['materia_id'] ?? 0);
+        if (in_array($tipo, ['nao_compareceu', 'deixou_de_frequentar'], true) && !$this->model->tipoEspecialDisponivel($tipo)) {
+            return ['success' => false, 'error' => 'Esta situação ainda não está disponível nesta escola. Aplique a migração 2026_12_12_situacoes_sem_calculo.sql.'];
+        }
         $id = $this->model->criarEspecial([
             'aluno_id' => $alunoId,
             'turma_id' => (int) ($input['turma_id'] ?? 0) ?: null,
@@ -798,6 +795,7 @@ class ResultadoHomologacaoService
     ): array {
         $alunoId = (int) $aluno['id'];
         $transferido = !empty($aluno['transferido']);
+        $semCalculo = $transferido || CalculoResultadoService::situacaoSemCalculo($this->especialGeral($especiais));
         $homolog = $homologados[$alunoId] ?? null;
         $usarSnapshot = $this->periodoUsaSnapshot($turma, $anoLetivo, $periodo);
         if ($usarSnapshot && is_array($homolog) && (string) ($homolog['status'] ?? '') === 'homologado' && !empty($homolog['snapshot_json'])) {
@@ -889,7 +887,9 @@ class ResultadoHomologacaoService
                 continue;
             }
             $esp = $especialPorMateria[$mid] ?? $especialGeral;
-            $media = is_array($cel) && is_numeric($cel['media'] ?? null) ? (float) $cel['media'] : null;
+            // Componente dispensado (ou aluno sem cálculo no ano) não tem média, mesmo com nota lançada.
+            $semMedia = $esp === 'dispensado' || CalculoResultadoService::situacaoSemCalculo($esp);
+            $media = !$semMedia && is_array($cel) && is_numeric($cel['media'] ?? null) ? (float) $cel['media'] : null;
             if ($media !== null) {
                 $temNota = true;
                 $medias[] = $media;
@@ -920,7 +920,7 @@ class ResultadoHomologacaoService
             $mediasPeriodo = [];
             $mtsPeriodo = [];
             $rfConvocado = null;
-            $periodosCel = is_array($cel['periodos'] ?? null) ? $cel['periodos'] : [];
+            $periodosCel = !$semMedia && is_array($cel['periodos'] ?? null) ? $cel['periodos'] : [];
             if ($periodosCel !== [] && is_array($regra) && !Boletim26ColagService::ativo()) {
                 $regraCalc = CalculoResultadoService::regraDoCadastro(
                     $regra,
@@ -1033,7 +1033,7 @@ class ResultadoHomologacaoService
         if ($conselhoResultado === 'aprovado_conselho' && !Boletim26ColagService::ativo()) {
             $conselhoDefinitivo = false;
         }
-        if (!$transferido && $especialGeral !== 'dispensado' && !$conselhoDefinitivo) {
+        if (!$semCalculo && $especialGeral !== 'dispensado' && !$conselhoDefinitivo) {
             $sitReprovado = null;
             $sitProcessual = null;
             $temRecPass = false;
@@ -1116,22 +1116,22 @@ class ResultadoHomologacaoService
             $pendencias[] = 'Ano Letivo sem datas';
             $pendenciasCriticas[] = 'ano_letivo';
         }
-        if ($config['exigir_notas'] && !$temNota && !$transferido && $especialGeral !== 'dispensado') {
-            $pendencias[] = 'Notas incompletas';
+        if ($config['exigir_notas'] && !$temNota && !$semCalculo && $especialGeral !== 'dispensado') {
+            $pendencias[] = self::PENDENCIA_NOTAS;
             $pendenciasCriticas[] = 'notas';
         }
-        if (!$transferido && !$persistidoHomologado) {
+        if (!$semCalculo && !$persistidoHomologado) {
             $motivoFrequencia = FechamentoGates::pendenciaFrequencia($config, $freq['percentual'] ?? null);
             if ($motivoFrequencia !== null) {
                 $pendencias[] = $motivoFrequencia;
                 $pendenciasCriticas[] = 'frequencia';
             }
         }
-        if ($config['exigir_conselho'] && empty($conselho['sessao_finalizada']) && !$transferido && !$usouSituacaoGravada) {
+        if ($config['exigir_conselho'] && empty($conselho['sessao_finalizada']) && !$semCalculo && !$usouSituacaoGravada) {
             $pendencias[] = 'Conselho pendente';
             $pendenciasCriticas[] = 'conselho';
         }
-        if (!$transferido && !FechamentoGates::situacaoPermiteHomologar((string) ($avaliado['situacao'] ?? ''))) {
+        if (!$semCalculo && !FechamentoGates::situacaoPermiteHomologar((string) ($avaliado['situacao'] ?? ''))) {
             $pendencias[] = FechamentoGates::rotuloPendenciaProcessual((string) ($avaliado['situacao'] ?? ''));
             $pendenciasCriticas[] = 'recuperacao';
         }
@@ -1620,7 +1620,7 @@ class ResultadoHomologacaoService
         $notaMinima = $minimaDoPeriodo ?? $minimaAnual ?? $notaMinima;
 
         if ($periodoNumerado) {
-            $porAluno = $this->aplicarPeriodoDoSnapshot($porAluno, $snapshots, $anoLetivo, $periodoNumero);
+            $porAluno = $this->aplicarPeriodoDoSnapshot($porAluno, $snapshots, $anoLetivo, $periodoNumero, $alunoIds);
         } elseif ($agregarAno) {
             $porAluno = $this->agregarNotasAnuais($accAno, $notaMinima);
             // O painel pede só o resumo de todas as turmas. O demonstrativo Colag
@@ -1630,7 +1630,7 @@ class ResultadoHomologacaoService
                 $porAluno = $this->aplicarMediasDoBoletimColag($porAluno, $turmaId, $anoLetivo);
             } elseif (!Boletim26ColagService::ativo()) {
                 // Fora do Colag, o boletim anual vigente prevalece sobre a média bruta da ficha.
-                $porAluno = $this->aplicarSnapshotAnual($porAluno, $snapshots, $anoLetivo);
+                $porAluno = $this->aplicarSnapshotAnual($porAluno, $snapshots, $anoLetivo, $alunoIds);
             }
         }
 
@@ -1785,13 +1785,56 @@ class ResultadoHomologacaoService
      * @param array<string, array<string,mixed>> $snapshots
      * @return array<int, array<string, array<string,mixed>>>
      */
-    private function aplicarSnapshotAnual(array $porAluno, array $snapshots, int $anoLetivo): array
+    private function aplicarSnapshotAnual(array $porAluno, array $snapshots, int $anoLetivo, array $alunoIds = []): array
     {
         if ($snapshots === []) {
             return $porAluno;
         }
+        $comLinha = [];
+        foreach ($snapshots as $item) {
+            $comLinha[(int) ($item['cel']['aluno_id'] ?? 0)] = true;
+        }
         $vida = new VidaEscolarService();
-        $cache = [];
+        $externas = [];
+        foreach (array_unique(array_merge(array_keys($comLinha), array_map('intval', $alunoIds))) as $alunoId) {
+            if ($alunoId > 0) {
+                $externas[$alunoId] = $vida->notasExternasPorMateria($alunoId, $anoLetivo);
+            }
+        }
+
+        return self::notasDoAnoComOrigem($porAluno, $snapshots, $alunoIds, $externas);
+    }
+
+    /**
+     * Células do ano de cada aluno, pela mesma leitura do boletim (LeituraCicloAnual), com as
+     * notas da escola de origem no lugar das internas dos períodos em que o aluno não estava aqui.
+     * Quem chegou transferido e ainda não tem linha no boletim desta escola usa o layout do
+     * componente da turma e só as notas de origem: a nota é calculada e a pendência sai.
+     *
+     * @param array<int, array<string, array<string,mixed>>> $porAluno
+     * @param array<string, array<string,mixed>> $snapshots
+     * @param list<int> $alunoIds alunos da turma
+     * @param array<int, array<int, array<int, float>>> $externas aluno → matéria → período → nota
+     * @return array<int, array<string, array<string,mixed>>>
+     */
+    /**
+     * Em que card do fechamento a situação do aluno entra. Só conta como aprovado quem tem
+     * resultado calculado; aproveitamento sem nota, transferido, "Não compareceu" e
+     * "Deixou de frequentar" ficam em "outros".
+     */
+    public static function grupoDoResumo(string $situacao): string
+    {
+        return match ($situacao) {
+            'aprovado', 'aprovado_recuperacao', 'aprovado_conselho' => 'aprovados',
+            'reprovado_rendimento', 'reprovado_frequencia' => 'reprovados',
+            'recuperacao', 'exame_final' => 'recuperacao',
+            default => 'outros',
+        };
+    }
+
+    public static function notasDoAnoComOrigem(array $porAluno, array $snapshots, array $alunoIds, array $externas): array
+    {
+        $layouts = [];
         foreach ($snapshots as $item) {
             $cel = is_array($item['cel'] ?? null) ? $item['cel'] : [];
             $alunoId = (int) ($cel['aluno_id'] ?? 0);
@@ -1800,17 +1843,11 @@ class ResultadoHomologacaoService
             if ($alunoId <= 0 || $chave === '') {
                 continue;
             }
-            if (!isset($cache[$alunoId])) {
-                $cache[$alunoId] = $vida->notasExternasPorMateria($alunoId, $anoLetivo);
-            }
-            $externas = $materiaId > 0 && isset($cache[$alunoId][$materiaId]) && is_array($cache[$alunoId][$materiaId])
-                ? $cache[$alunoId][$materiaId]
-                : [];
-            $lido = LeituraCicloAnual::resumir(
-                is_array($item['notas'] ?? null) ? $item['notas'] : [],
-                is_array($item['colunas'] ?? null) ? $item['colunas'] : [],
-                $externas
-            );
+            $colunas = is_array($item['colunas'] ?? null) ? $item['colunas'] : [];
+            $layouts[$chave] ??= ['cel' => $cel, 'colunas' => $colunas];
+            $ext = $materiaId > 0 && is_array($externas[$alunoId][$materiaId] ?? null) ? $externas[$alunoId][$materiaId] : [];
+            $notasItem = is_array($item['notas'] ?? null) ? $item['notas'] : [];
+            $lido = LeituraCicloAnual::resumir($notasItem, $colunas, $ext);
             if ($lido['media'] === null && isset($porAluno[$alunoId][$chave]['media']) && is_numeric($porAluno[$alunoId][$chave]['media'])) {
                 continue;
             }
@@ -1821,12 +1858,37 @@ class ResultadoHomologacaoService
                 'recuperacao' => $lido['recuperacao'],
                 'media_antes_rec' => $lido['recuperacao'] !== null ? $lido['media'] : null,
                 'memoria' => $lido['memoria'],
-                'periodos' => LeituraCicloAnual::periodosParaCalculo(
-                    is_array($item['notas'] ?? null) ? $item['notas'] : [],
-                    is_array($item['colunas'] ?? null) ? $item['colunas'] : [],
-                    $externas
-                ),
+                'periodos' => LeituraCicloAnual::periodosParaCalculo($notasItem, $colunas, $ext),
             ];
+        }
+
+        foreach ($alunoIds as $alunoId) {
+            $alunoId = (int) $alunoId;
+            foreach ($layouts as $chave => $layout) {
+                $atual = $porAluno[$alunoId][$chave] ?? null;
+                if (is_array($atual) && (is_numeric($atual['media'] ?? null) || !empty($atual['periodos']))) {
+                    continue;
+                }
+                $materiaId = (int) ($layout['cel']['materia_id'] ?? 0);
+                $ext = $materiaId > 0 && is_array($externas[$alunoId][$materiaId] ?? null) ? $externas[$alunoId][$materiaId] : [];
+                if ($ext === []) {
+                    continue;
+                }
+                $periodos = LeituraCicloAnual::periodosParaCalculo([], $layout['colunas'], $ext);
+                if ($periodos === []) {
+                    continue;
+                }
+                $lido = LeituraCicloAnual::resumir([], $layout['colunas'], $ext);
+                $porAluno[$alunoId][$chave] = [
+                    'nome' => (string) ($layout['cel']['nome'] ?? 'Componente'),
+                    'materia_id' => $materiaId,
+                    'media' => $lido['media'],
+                    'recuperacao' => null,
+                    'media_antes_rec' => null,
+                    'memoria' => $lido['memoria'],
+                    'periodos' => $periodos,
+                ];
+            }
         }
 
         return $porAluno;
@@ -1839,7 +1901,7 @@ class ResultadoHomologacaoService
      * @param array<string, array<string,mixed>> $snapshots
      * @return array<int, array<string, array<string,mixed>>>
      */
-    private function aplicarPeriodoDoSnapshot(array $porAluno, array $snapshots, int $anoLetivo, int $periodoNumero): array
+    private function aplicarPeriodoDoSnapshot(array $porAluno, array $snapshots, int $anoLetivo, int $periodoNumero, array $alunoIds = []): array
     {
         if ($snapshots === []) {
             return $porAluno;
@@ -1880,6 +1942,46 @@ class ResultadoHomologacaoService
                 'media_antes_rec' => $lido['recuperacao'] !== null ? $lido['media'] : null,
                 'memoria' => $lido['memoria'],
             ];
+        }
+
+        // Quem chegou transferido e não tem linha no boletim: a nota de origem do período.
+        $layouts = [];
+        foreach ($snapshots as $item) {
+            $chave = (string) ($item['cel']['chave'] ?? '');
+            if ($chave !== '') {
+                $layouts[$chave] ??= $item;
+            }
+        }
+        foreach ($alunoIds as $alunoId) {
+            $alunoId = (int) $alunoId;
+            foreach ($layouts as $chave => $item) {
+                if ($alunoId <= 0 || isset($porAluno[$alunoId][$chave]['media']) && is_numeric($porAluno[$alunoId][$chave]['media'])) {
+                    continue;
+                }
+                $materiaId = (int) ($item['cel']['materia_id'] ?? 0);
+                if ($materiaId <= 0) {
+                    continue;
+                }
+                if (!isset($cache[$alunoId])) {
+                    $cache[$alunoId] = $vida->notasExternasPorMateria($alunoId, $anoLetivo);
+                }
+                $ext = is_array($cache[$alunoId][$materiaId] ?? null) ? $cache[$alunoId][$materiaId] : [];
+                if (!isset($ext[$periodoNumero])) {
+                    continue;
+                }
+                $lido = LeituraCicloAnual::doPeriodo([], is_array($item['colunas'] ?? null) ? $item['colunas'] : [], $periodoNumero, $ext);
+                if ($lido['media'] === null) {
+                    continue;
+                }
+                $porAluno[$alunoId][$chave] = [
+                    'nome' => (string) ($item['cel']['nome'] ?? 'Componente'),
+                    'materia_id' => $materiaId,
+                    'media' => $lido['media'],
+                    'recuperacao' => null,
+                    'media_antes_rec' => null,
+                    'memoria' => $lido['memoria'],
+                ];
+            }
         }
 
         return $porAluno;

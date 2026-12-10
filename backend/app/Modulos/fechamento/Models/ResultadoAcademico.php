@@ -31,6 +31,8 @@ class ResultadoAcademico
         'dependencia' => 'Dependência',
         'transferencia' => 'Transferência',
         'classificacao' => 'Classificação/reclassificação',
+        'nao_compareceu' => 'Não compareceu',
+        'deixou_de_frequentar' => 'Deixou de frequentar',
     ];
 
     public const DOCUMENTO_TIPOS = [
@@ -160,7 +162,7 @@ class ResultadoAcademico
                 turma_id INT NULL,
                 ano_letivo SMALLINT UNSIGNED NOT NULL,
                 materia_id INT NULL,
-                tipo ENUM('dispensado','aproveitamento','progressao_parcial','dependencia','transferencia','classificacao') NOT NULL,
+                tipo ENUM('dispensado','aproveitamento','progressao_parcial','dependencia','transferencia','classificacao','nao_compareceu','deixou_de_frequentar') NOT NULL,
                 observacao TEXT NULL,
                 criado_por INT NULL,
                 created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -565,6 +567,18 @@ class ResultadoAcademico
                 'criado_por' => $data['criado_por'] ?? null,
             ]
         );
+    }
+
+    /** O tipo existe na coluna `tipo` (ENUM) deste banco? Tipos novos dependem da migração. */
+    public function tipoEspecialDisponivel(string $tipo): bool
+    {
+        try {
+            $col = $this->db->fetch("SHOW COLUMNS FROM resultado_situacoes_especiais LIKE 'tipo'");
+        } catch (\Throwable $e) {
+            return false;
+        }
+
+        return is_array($col) && str_contains((string) ($col['Type'] ?? $col['type'] ?? ''), "'" . $tipo . "'");
     }
 
     public function excluirEspecial(int $id, ?int $turmaId = null): void
