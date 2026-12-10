@@ -304,6 +304,7 @@ class ConselhoService
             'resultado_anterior' => $anterior,
             'resultado_decisao' => $decisao,
             'justificativa' => $justificativa,
+            'texto_documento' => trim((string) ($input['texto_documento'] ?? '')),
             'registrado_por' => $usuarioId,
         ]);
 

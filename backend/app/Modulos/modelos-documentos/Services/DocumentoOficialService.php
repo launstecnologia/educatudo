@@ -1749,6 +1749,19 @@ class DocumentoOficialService
     }
 
     /**
+     * A justificativa da deliberação é registro interno do conselho. No documento oficial
+     * sai só o texto que a escola escreveu para o documento, quando escreveu.
+     *
+     * @param array<string,mixed>|null $deliberacao
+     */
+    public static function textoDoConselhoParaDocumento(?array $deliberacao): ?string
+    {
+        $texto = trim((string) ($deliberacao['texto_documento'] ?? ''));
+
+        return $texto === '' ? null : 'Conselho de Classe: ' . $texto;
+    }
+
+    /**
      * @param array<string,mixed> $payload
      */
     private function observacoesFicha(int $alunoId, int $turmaId, int $anoLetivo, array $payload): string
@@ -1759,16 +1772,18 @@ class DocumentoOficialService
             $partes[] = $obs;
         }
         try {
+            $temTexto = (bool) $this->db->fetch("SHOW COLUMNS FROM conselho_deliberacoes LIKE 'texto_documento'");
             $del = $this->db->fetch(
-                "SELECT d.resultado_decisao, d.justificativa
+                "SELECT d.resultado_decisao, " . ($temTexto ? 'd.texto_documento' : 'NULL AS texto_documento') . "
                  FROM conselho_deliberacoes d
                  INNER JOIN conselho_sessoes s ON s.id = d.sessao_id
                  WHERE s.turma_id = :turma AND s.ano_letivo = :ano AND d.aluno_id = :aluno
                  ORDER BY s.id DESC, d.id DESC LIMIT 1",
                 ['turma' => $turmaId, 'ano' => $anoLetivo, 'aluno' => $alunoId]
             );
-            if ($del && trim((string) ($del['justificativa'] ?? '')) !== '') {
-                $partes[] = 'Conselho de Classe: ' . trim((string) $del['justificativa']);
+            $texto = self::textoDoConselhoParaDocumento(is_array($del) ? $del : null);
+            if ($texto !== null) {
+                $partes[] = $texto;
             }
         } catch (\Throwable $e) {
             // módulo de conselho pode não estar migrado
