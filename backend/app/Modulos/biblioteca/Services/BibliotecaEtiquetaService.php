@@ -178,7 +178,7 @@ class BibliotecaEtiquetaService
      * @param list<int> $ids
      * @return array{ok: bool, erro?: string, binario?: string}
      */
-    public function pdf(array $ids, int $posicao, ?int $bibliotecaId, array $config, bool $teste): array
+    public function pdf(array $ids, int $posicao, ?int $bibliotecaId, array $config, bool $teste, array $quantidades = []): array
     {
         $modelo = $config['modelo'] ?? BibliotecaEtiquetaFolha::cc182();
         $porFolha = BibliotecaEtiquetaFolha::porFolha($modelo);
@@ -205,7 +205,7 @@ class BibliotecaEtiquetaService
                 $ordenados[] = $id;
             }
         }
-        $paginas = BibliotecaEtiquetaFolha::paginas($ordenados, $posicao, $porFolha);
+        $paginas = BibliotecaEtiquetaFolha::paginas(BibliotecaEtiquetaFolha::repetir($ordenados, $quantidades), $posicao, $porFolha);
 
         return [
             'ok' => true,

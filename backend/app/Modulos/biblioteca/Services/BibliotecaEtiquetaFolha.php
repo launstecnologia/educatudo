@@ -49,6 +49,29 @@ class BibliotecaEtiquetaFolha
      * @param list<int> $ids
      * @return list<list<int|null>>
      */
+    /** Máximo de cópias da etiqueta de um mesmo exemplar numa impressão. */
+    public const MAX_COPIAS = 10;
+
+    /**
+     * Repete cada exemplar marcado pela quantidade pedida (1 a MAX_COPIAS), mantendo a ordem.
+     *
+     * @param list<int> $ids
+     * @param array<int|string, mixed> $quantidades id do exemplar => cópias
+     * @return list<int>
+     */
+    public static function repetir(array $ids, array $quantidades): array
+    {
+        $saida = [];
+        foreach ($ids as $id) {
+            $copias = max(1, min(self::MAX_COPIAS, (int) ($quantidades[$id] ?? 1)));
+            for ($i = 0; $i < $copias; $i++) {
+                $saida[] = (int) $id;
+            }
+        }
+
+        return $saida;
+    }
+
     public static function paginas(array $ids, int $inicio, int $porFolha): array
     {
         $porFolha = max(1, $porFolha);

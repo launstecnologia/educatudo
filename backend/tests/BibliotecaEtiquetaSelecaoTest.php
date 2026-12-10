@@ -85,4 +85,20 @@ final class BibliotecaEtiquetaSelecaoTest extends TestCase
             BibliotecaEtiquetaFolha::motivoSemCor(['classificacao_codigo' => 'REF', 'classificacao_cor_hex' => '', 'cdd' => '']));
         $this->assertSame('Cor inválida na classificação', BibliotecaEtiquetaFolha::motivoSemCor(['classificacao_cor_hex' => 'azul']));
     }
+
+    /** (a) Caso da tela: tombo 1 com Qtd 2 sai duas vezes, em sequência, na ordem da seleção. */
+    public function testQuantidadeRepeteAEtiquetaDoExemplar(): void
+    {
+        $this->assertSame([5, 5, 9], BibliotecaEtiquetaFolha::repetir([5, 9], [5 => '2']));
+        // (b) sem quantidade vale 1; valores fora da faixa ficam entre 1 e o máximo por exemplar.
+        $this->assertSame([3, 4], BibliotecaEtiquetaFolha::repetir([3, 4], []));
+        $this->assertSame([3], BibliotecaEtiquetaFolha::repetir([3], [3 => '0']));
+        $this->assertCount(BibliotecaEtiquetaFolha::MAX_COPIAS, BibliotecaEtiquetaFolha::repetir([3], [3 => '999']));
+        // Quantidade de exemplar não marcado não imprime nada.
+        $this->assertSame([3], BibliotecaEtiquetaFolha::repetir([3], [3 => 1, 8 => 4]));
+        // Cópias seguidas ocupam posições seguidas da folha, a partir da posição inicial.
+        $paginas = BibliotecaEtiquetaFolha::paginas(BibliotecaEtiquetaFolha::repetir([5, 9], [5 => 2]), 13, 14);
+        $this->assertSame([5, 5], array_slice($paginas[0], 12));
+        $this->assertSame(9, $paginas[1][0]);
+    }
 }

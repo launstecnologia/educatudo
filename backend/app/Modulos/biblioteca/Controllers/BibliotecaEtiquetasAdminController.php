@@ -123,7 +123,8 @@ class BibliotecaEtiquetasAdminController extends \App\Painel\Admin\Controllers\A
     {
         $nomes = $this->nomes();
         $config = $this->etiquetas()->config(BibliotecaContexto::id(), $nomes['escola'], $nomes['biblioteca']);
-        $resultado = $this->etiquetas()->pdf($this->ids('exemplares'), max(1, min(14, (int) ($_GET['posicao'] ?? 1))), BibliotecaContexto::id(), $config, $teste);
+        $quantidades = is_array($_GET['qtd'] ?? null) ? $_GET['qtd'] : [];
+        $resultado = $this->etiquetas()->pdf($this->ids('exemplares'), max(1, min(14, (int) ($_GET['posicao'] ?? 1))), BibliotecaContexto::id(), $config, $teste, $quantidades);
         if (empty($resultado['ok'])) {
             $this->setFlashMessage((string) ($resultado['erro'] ?? 'Não foi possível gerar o PDF.'), 'error');
             $this->redirect('/admin/biblioteca/etiquetas');
