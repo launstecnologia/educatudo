@@ -973,7 +973,7 @@ class HistoricoEscolarService
     {
         $rotulo = match ($sit) {
             'aprovado', 'aprovado_recuperacao', 'aproveitamento', 'dispensado', 'progressao_parcial' => 'Aprovado',
-            'aprovado_conselho' => 'Aprovado_Conselho',
+            'aprovado_conselho' => 'Aprovado',
             'reprovado_rendimento', 'reprovado_frequencia',
             'recuperacao', 'exame_final', 'resultado_pendente', 'dependencia' => 'Retido',
             'transferido' => 'Transferido',

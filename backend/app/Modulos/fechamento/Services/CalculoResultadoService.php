@@ -157,12 +157,17 @@ class CalculoResultadoService
         $decisao = trim((string) ($contexto['decisao'] ?? ''));
         $resultado = $preliminar;
         if ($decisao === 'aprovado_conselho') {
-            $resultado = $rot['aprovado_conselho'];
-            foreach ($reprov as $nome) {
-                if (isset($linhas[$nome]) && empty($linhas[$nome]['dispensado'])) {
-                    $linhas[$nome]['situacao'] = $rot['aprovado_conselho'];
-                    $linhas[$nome]['codigo'] = 'aprovado_conselho';
+            $mudou = false;
+            foreach ($linhas as $nome => $linha) {
+                if (!empty($linha['dispensado']) || (string) ($linha['codigo'] ?? '') !== 'reprovado_rendimento') {
+                    continue;
                 }
+                $linhas[$nome]['situacao'] = $rot['aprovado_conselho'];
+                $linhas[$nome]['codigo'] = 'aprovado_conselho';
+                $mudou = true;
+            }
+            if ($mudou && $freqOk && !self::aindaReprovaDepoisDoConselho($linhas)) {
+                $resultado = $rot['aprovado_conselho'];
             }
         } elseif ($decisao === 'retido') {
             $resultado = $rot['retido'];
@@ -743,8 +748,34 @@ class CalculoResultadoService
     }
 
     /**
-     * @param array<string,mixed> $regra
+     * Documento oficial e família leem "Aprovado".
+     * Fechamento, conselho, ata e log continuam com o texto interno.
      */
+    public static function textoOficial(string $texto): string
+    {
+        $texto = trim($texto);
+        if ($texto === 'aprovado_conselho' || mb_strtolower($texto, 'UTF-8') === 'aprovado pelo conselho') {
+            return 'Aprovado';
+        }
+
+        return $texto;
+    }
+
+    /**
+     * @param array<string,array<string,mixed>> $linhas
+     */
+    private static function aindaReprovaDepoisDoConselho(array $linhas): bool
+    {
+        foreach ($linhas as $linha) {
+            $codigo = (string) ($linha['codigo'] ?? '');
+            if ($codigo === 'reprovado_rendimento' || $codigo === 'reprovado_frequencia') {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public static function rotuloOficial(array $regra, string $interno): string
     {
         $rot = self::rotulos(self::completarRegra($regra));

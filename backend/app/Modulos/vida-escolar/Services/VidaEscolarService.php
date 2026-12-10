@@ -2538,7 +2538,7 @@ class VidaEscolarService
         $map = [
             'aprovado' => 'Aprovado',
             'aprovado_recuperacao' => 'Aprovado',
-            'aprovado_conselho' => 'Aprovado pelo Conselho',
+            'aprovado_conselho' => 'Aprovado',
             'aproveitamento' => 'Aprovado',
             'reprovado_rendimento' => 'Retido',
             'reprovado_frequencia' => 'Retido',

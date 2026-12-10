@@ -168,6 +168,81 @@ class CalculoResultadoServiceTest extends TestCase
         $this->assertStringContainsString('já aprovasse', $avisos[0]['motivo']);
     }
 
+    public function testConselhoMantemANotaFinalESoMudaQuemReprovouPorRendimento(): void
+    {
+        $regra = [
+            'periodos' => 3,
+            'media_minima' => 6,
+            'casas' => 1,
+            'arredondamento' => 'half_up',
+            'arredondamento_escopo' => 'cada_media',
+            'frequencia_minima' => 75,
+            'frequencia_modo' => 'total',
+            'rec_periodo' => ['efeito' => 'maior', 'abaixo_de' => 6],
+            'rec_final' => ['efeito' => 'media', 'abaixo_de' => 6],
+        ];
+        $calc = CalculoResultadoService::calcular($regra, [
+            'Arte' => [
+                'periodos' => [1 => ['mt' => 7], 2 => ['mt' => 7], 3 => ['mt' => 7]],
+                'rf' => null,
+                'aulas' => 10,
+                'faltas' => 0,
+            ],
+            'História' => [
+                'periodos' => [1 => ['mt' => 5.8], 2 => ['mt' => 5.8], 3 => ['mt' => 5.8]],
+                'rf' => 5.5,
+                'aulas' => 10,
+                'faltas' => 0,
+            ],
+        ], ['decisao' => 'aprovado_conselho']);
+
+        $this->assertSame('Aprovado', $calc['componentes']['Arte']['situacao']);
+        $this->assertEqualsWithDelta(7.0, (float) $calc['componentes']['Arte']['nf'], 0.001);
+        $this->assertEqualsWithDelta(5.7, (float) $calc['componentes']['História']['nf'], 0.001);
+        $this->assertLessThan((float) $calc['componentes']['História']['ma'], (float) $calc['componentes']['História']['nf']);
+        $this->assertSame('Aprovado pelo Conselho', $calc['componentes']['História']['situacao']);
+        $this->assertSame('aprovado_conselho', $calc['componentes']['História']['codigo']);
+        $this->assertSame('Aprovado pelo Conselho', $calc['resultado']);
+        $this->assertSame('Aprovado', $calc['resultado_oficial']);
+    }
+
+    public function testConselhoNoSemestreNaoMarcaQuemJaPassouNemQuemReprovouPorFrequencia(): void
+    {
+        $regra = [
+            'periodos' => 2,
+            'media_minima' => 6,
+            'casas' => 1,
+            'arredondamento' => 'half_up',
+            'arredondamento_escopo' => 'cada_media',
+            'frequencia_minima' => 75,
+            'frequencia_modo' => 'componente',
+            'rec_periodo' => ['efeito' => 'maior', 'abaixo_de' => 6],
+            'rec_final' => ['efeito' => 'maior', 'abaixo_de' => 6],
+        ];
+        $calc = CalculoResultadoService::calcular($regra, [
+            'Gramática' => [
+                'periodos' => [1 => ['mt' => 4, 'rec' => 7], 2 => ['mt' => 4]],
+                'rf' => 8,
+                'aulas' => 10,
+                'faltas' => 0,
+            ],
+            'Educação Física' => [
+                'periodos' => [1 => ['mt' => 8], 2 => ['mt' => 8]],
+                'rf' => null,
+                'aulas' => 10,
+                'faltas' => 10,
+            ],
+        ], ['decisao' => 'aprovado_conselho']);
+
+        $this->assertSame('Aprovado após recuperação', $calc['componentes']['Gramática']['situacao']);
+        $this->assertEqualsWithDelta(8.0, (float) $calc['componentes']['Gramática']['nf'], 0.001);
+        $this->assertSame('Reprovado por frequência', $calc['componentes']['Educação Física']['situacao']);
+        $this->assertEqualsWithDelta(8.0, (float) $calc['componentes']['Educação Física']['nf'], 0.001);
+        $this->assertNotSame('Aprovado pelo Conselho', $calc['resultado']);
+        $this->assertSame('Aprovado', CalculoResultadoService::textoOficial('Aprovado pelo Conselho'));
+        $this->assertSame('Aprovado', CalculoResultadoService::textoOficial('aprovado_conselho'));
+    }
+
     public function testHomologadoNaoRecalcula(): void
     {
         $calc = CalculoResultadoService::calcular(

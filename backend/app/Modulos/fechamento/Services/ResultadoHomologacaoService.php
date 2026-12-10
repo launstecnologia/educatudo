@@ -909,7 +909,7 @@ class ResultadoHomologacaoService
                 'frequencia_percentual' => $freq['percentual'],
                 'situacao_matricula' => $transferido ? 'transferido' : null,
                 'situacao_especial' => $esp,
-                'conselho' => $conselhoResultado === 'aprovado_conselho',
+                'conselho' => $conselhoResultado === 'aprovado_conselho' && Boletim26ColagService::ativo(),
                 'aluno_id' => $alunoId,
                 'turma_id' => (int) $turma['id'],
                 'materia_id' => $mid > 0 ? $mid : null,
@@ -967,6 +967,16 @@ class ResultadoHomologacaoService
             ];
         }
 
+        if ($conselhoResultado === 'aprovado_conselho' && !Boletim26ColagService::ativo()) {
+            foreach ($componentes as $i => $comp) {
+                if ((string) ($comp['situacao'] ?? '') !== 'reprovado_rendimento') {
+                    continue;
+                }
+                $componentes[$i]['situacao'] = 'aprovado_conselho';
+                $componentes[$i]['rotulo'] = $this->motor->rotuloSituacao('aprovado_conselho', is_array($regra) ? $regra : null);
+            }
+        }
+
         $mediaGeral = $medias !== [] ? round(array_sum($medias) / count($medias), 2) : null;
         $avaliado = $this->motor->avaliar([
             'media' => $mediaGeral,
@@ -975,7 +985,7 @@ class ResultadoHomologacaoService
             'frequencia_percentual' => $freq['percentual'],
             'situacao_matricula' => $transferido ? 'transferido' : null,
             'situacao_especial' => $especialGeral,
-            'conselho' => $conselhoResultado === 'aprovado_conselho',
+            'conselho' => $conselhoResultado === 'aprovado_conselho' && Boletim26ColagService::ativo(),
             'aluno_id' => $alunoId,
             'turma_id' => (int) $turma['id'],
             'data_inicio' => $periodo['inicio'],
@@ -996,6 +1006,9 @@ class ResultadoHomologacaoService
         }
 
         $conselhoDefinitivo = in_array((string) $conselhoResultado, ['aprovado', 'aprovado_conselho', 'retido', 'transferido'], true);
+        if ($conselhoResultado === 'aprovado_conselho' && !Boletim26ColagService::ativo()) {
+            $conselhoDefinitivo = false;
+        }
         if (!$transferido && $especialGeral !== 'dispensado' && !$conselhoDefinitivo) {
             $sitReprovado = null;
             $sitProcessual = null;
@@ -1029,6 +1042,30 @@ class ResultadoHomologacaoService
             } elseif ($temRecPass && in_array((string) ($avaliado['situacao'] ?? ''), ['aprovado', 'recuperacao', 'exame_final', 'em_andamento', 'segue_periodo'], true)) {
                 $avaliado['situacao'] = 'aprovado_recuperacao';
                 $avaliado['rotulo'] = $this->motor->rotuloSituacao('aprovado_recuperacao', $regra);
+            }
+        }
+
+        if ($conselhoResultado === 'aprovado_conselho' && !Boletim26ColagService::ativo()) {
+            $aindaReprova = false;
+            $teveConselho = false;
+            foreach ($componentes as $comp) {
+                $cs = (string) ($comp['situacao'] ?? '');
+                if ($cs === 'reprovado_rendimento' || $cs === 'reprovado_frequencia') {
+                    $aindaReprova = true;
+                }
+                if ($cs === 'aprovado_conselho') {
+                    $teveConselho = true;
+                }
+            }
+            $freqMinAno = isset($regra['frequencia_minima']) && is_numeric($regra['frequencia_minima'])
+                ? (float) $regra['frequencia_minima']
+                : 75.0;
+            $freqAno = isset($freq['percentual']) && is_numeric($freq['percentual']) ? (float) $freq['percentual'] : null;
+            $exigeFreq = !empty($regra['usar_frequencia']);
+            $freqAnoOk = !$exigeFreq || $freqAno === null || $freqAno >= $freqMinAno;
+            if ($teveConselho && !$aindaReprova && $freqAnoOk && (string) ($avaliado['situacao'] ?? '') !== 'reprovado_frequencia') {
+                $avaliado['situacao'] = 'aprovado_conselho';
+                $avaliado['rotulo'] = $this->motor->rotuloSituacao('aprovado_conselho', is_array($regra) ? $regra : null);
             }
         }
 

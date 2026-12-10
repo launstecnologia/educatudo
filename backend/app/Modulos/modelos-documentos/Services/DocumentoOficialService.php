@@ -690,7 +690,9 @@ class DocumentoOficialService
             'situacao_matricula' => $esc($payload['situacao_matricula_label'] ?? '—'),
             'ano_letivo' => (string) $anoLetivo,
             'periodo_label' => $esc($periodo['label'] ?? 'Ano letivo'),
-            'situacao_final' => $esc($this->rotuloDocumento($avaliado, $payload)),
+            'situacao_final' => $esc(str_starts_with($tipo, 'ata')
+                ? $this->rotuloDocumento($avaliado, $payload)
+                : \App\Modulos\Fechamento\Services\CalculoResultadoService::textoOficial($this->rotuloDocumento($avaliado, $payload))),
             'frequencia_percentual' => $esc($freqTxt),
             'quadro_notas_html' => is_string($quadro) ? $quadro : '',
             'tabela_html' => is_string($tabela) ? $tabela : '',
@@ -1799,7 +1801,7 @@ class DocumentoOficialService
                 . '<td>' . $esc($c['carga_horaria'] ?? '—') . '</td>'
                 . '<td>' . $esc($media) . '</td>'
                 . '<td>' . $esc($c['faltas'] ?? '—') . '</td>'
-                . '<td>' . $esc($c['rotulo'] ?? '—') . '</td></tr>';
+                . '<td>' . $esc(\App\Modulos\Fechamento\Services\CalculoResultadoService::textoOficial((string) ($c['rotulo'] ?? '—'))) . '</td></tr>';
         }
         return $html . '</table>';
     }
@@ -1831,14 +1833,11 @@ class DocumentoOficialService
                 . '<td>' . $esc($fmt($c['b4'] ?? null)) . '</td>'
                 . '<td>' . $esc($fmt($c['media_final'] ?? $c['media'] ?? null)) . '</td>'
                 . '<td>' . $esc($c['faltas'] ?? '—') . '</td>'
-                . '<td>' . $esc($c['rotulo'] ?? '—') . '</td></tr>';
+                . '<td>' . $esc(\App\Modulos\Fechamento\Services\CalculoResultadoService::textoOficial((string) ($c['rotulo'] ?? '—'))) . '</td></tr>';
         }
         return $html . '</table>';
     }
 
-    /**
-     * @param list<array<string,mixed>> $linhas
-     */
     /**
      * Capa da turma e, em seguida, uma página por aluno no quadro da ficha individual.
      *
@@ -2231,6 +2230,7 @@ class DocumentoOficialService
         $map = [
             'aprovado' => 'Aprovado',
             'reprovado' => 'Reprovado',
+            'aprovado_conselho' => 'Aprovado',
             'reprovado_rendimento' => 'Reprovado',
             'reprovado_frequencia' => 'Reprovado por frequência',
             'transferido' => 'Transferido',
