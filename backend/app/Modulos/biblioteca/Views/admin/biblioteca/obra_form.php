@@ -11,7 +11,31 @@ $action = $editando ? $base . '/admin/biblioteca/acervo/' . (int) $obra['id'] . 
 <div class="mb-4"><a class="text-sm text-gray-600" href="<?= biblioteca_h($base . '/admin/biblioteca/acervo') ?>">← Voltar ao acervo</a></div>
 <form method="post" action="<?= biblioteca_h($action) ?>" enctype="multipart/form-data" class="bg-white rounded-xl shadow-lg p-6 w-full space-y-6">
     <input type="hidden" name="_token" value="<?= biblioteca_h($csrf_token) ?>">
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+    <?php $capaUrl = biblioteca_capa_url($obra ?? []); ?>
+    <div class="flex flex-col md:flex-row gap-6 items-start">
+        <div class="w-full md:w-52 shrink-0 space-y-3" id="capa-obra" data-url="<?= biblioteca_h($base . '/admin/biblioteca/capa-online') ?>">
+            <span class="block text-sm font-medium">Capa</span>
+            <div class="flex justify-center md:block">
+                <img data-capa-previa src="<?= biblioteca_h($capaUrl) ?>" <?= $capaUrl === '' ? 'hidden' : '' ?> alt="Capa da obra" width="208" height="312" class="rounded-lg border object-cover shadow-sm" style="width:208px;height:312px">
+                <div data-capa-vazia <?= $capaUrl !== '' ? 'hidden' : '' ?>>
+                    <span aria-hidden="true" class="flex items-center justify-center rounded-lg border border-dashed bg-blue-50 text-5xl" style="width:208px;height:312px">📘</span>
+                </div>
+            </div>
+            <div class="grid gap-2">
+                <button type="button" data-capa-buscar class="btn-primary-custom rounded-lg px-3 py-2 text-sm">Buscar capa na internet</button>
+                <div class="grid grid-cols-2 gap-2">
+                    <button type="button" data-capa-foto class="bg-white border rounded-lg px-3 py-2 text-sm">Tirar foto</button>
+                    <button type="button" data-capa-arquivo class="bg-white border rounded-lg px-3 py-2 text-sm">Escolher foto</button>
+                </div>
+                <button type="button" data-capa-remover <?= $capaUrl === '' ? 'hidden' : '' ?> class="bg-white border rounded-lg px-3 py-2 text-sm text-red-700">Remover capa</button>
+            </div>
+            <input type="file" name="capa" accept="image/jpeg,image/png,image/webp" hidden>
+            <input type="hidden" name="capa_online" value="">
+            <input type="hidden" name="remover_capa" value="">
+            <p role="status" data-capa-aviso class="text-xs text-gray-600"><?= $capaUrl !== '' ? 'Capa salva.' : 'A busca usa o ISBN na Open Library e no Google Livros. Se não encontrar, tire uma foto da capa.' ?></p>
+            <script defer src="<?= biblioteca_h($base) ?>/assets/biblioteca/capa.js?v=1"></script>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 flex-1 min-w-0 w-full">
         <div class="md:col-span-2">
             <label class="block text-sm font-medium mb-1">Título</label>
             <input name="titulo" required value="<?= biblioteca_h($obra['titulo'] ?? '') ?>" class="w-full px-4 py-2 border border-gray-300 rounded-lg">
@@ -90,6 +114,13 @@ $action = $editando ? $base . '/admin/biblioteca/acervo/' . (int) $obra['id'] . 
             <label class="block text-sm font-medium mb-1">Ano</label>
             <input name="ano_publicacao" value="<?= biblioteca_h($obra['ano_publicacao'] ?? '') ?>" class="w-full px-4 py-2 border border-gray-300 rounded-lg">
         </div>
+        <div class="md:col-span-2">
+            <label class="block text-sm font-medium mb-1">Autores</label>
+            <textarea name="autores" rows="3" class="w-full px-4 py-2 border border-gray-300 rounded-lg" placeholder="Um autor por linha"><?= biblioteca_h(str_replace(', ', "\n", (string) ($obra['autores'] ?? ''))) ?></textarea>
+        </div>
+        </div>
+    </div>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
         <div>
             <label class="block text-sm font-medium mb-1">Idioma</label>
             <input name="idioma" value="<?= biblioteca_h($obra['idioma'] ?? 'pt-BR') ?>" class="w-full px-4 py-2 border border-gray-300 rounded-lg">
@@ -140,10 +171,6 @@ $action = $editando ? $base . '/admin/biblioteca/acervo/' . (int) $obra['id'] . 
             <label class="block text-sm font-medium mb-1">Volume</label>
             <input name="volume" value="<?= biblioteca_h($obra['volume'] ?? '') ?>" class="w-full px-4 py-2 border border-gray-300 rounded-lg">
         </div>
-        <div class="md:col-span-2">
-            <label class="block text-sm font-medium mb-1">Autores</label>
-            <textarea name="autores" rows="3" class="w-full px-4 py-2 border border-gray-300 rounded-lg" placeholder="Um autor por linha"><?= biblioteca_h(str_replace(', ', "\n", (string) ($obra['autores'] ?? ''))) ?></textarea>
-        </div>
         <?php if (!empty($usa_ficha)):
             $origemFicha = (string) ($obra['origem_classificacao'] ?? '');
             $rotuloOrigem = \App\Modulos\Biblioteca\Services\BibliotecaFichaCampos::rotulo($origemFicha); ?>
@@ -179,27 +206,6 @@ $action = $editando ? $base . '/admin/biblioteca/acervo/' . (int) $obra['id'] . 
         <div>
             <label class="block text-sm font-medium mb-1">Localização padrão</label>
             <input name="localizacao_padrao" value="<?= biblioteca_h($obra['localizacao_padrao'] ?? '') ?>" class="w-full px-4 py-2 border border-gray-300 rounded-lg">
-        </div>
-        <?php $capaUrl = biblioteca_capa_url($obra ?? []); ?>
-        <div class="md:col-span-2" id="capa-obra" data-url="<?= biblioteca_h($base . '/admin/biblioteca/capa-online') ?>">
-            <span class="block text-sm font-medium mb-1">Capa</span>
-            <div class="flex flex-wrap items-start gap-4">
-                <img data-capa-previa src="<?= biblioteca_h($capaUrl) ?>" <?= $capaUrl === '' ? 'hidden' : '' ?> alt="Capa da obra" width="120" height="180" class="rounded-lg border object-cover" style="width:120px;height:180px">
-                <span data-capa-vazia <?= $capaUrl !== '' ? 'hidden' : '' ?> aria-hidden="true" class="inline-flex items-center justify-center rounded-lg border bg-blue-50 text-4xl" style="width:120px;height:180px">📘</span>
-                <div class="space-y-2 min-w-0 flex-1">
-                    <div class="flex flex-wrap gap-2">
-                        <button type="button" data-capa-buscar class="btn-primary-custom rounded-lg px-4 py-2 text-sm">Buscar capa na internet</button>
-                        <button type="button" data-capa-foto class="bg-white border rounded-lg px-4 py-2 text-sm">Tirar foto</button>
-                        <button type="button" data-capa-arquivo class="bg-white border rounded-lg px-4 py-2 text-sm">Escolher foto</button>
-                        <button type="button" data-capa-remover <?= $capaUrl === '' ? 'hidden' : '' ?> class="bg-white border rounded-lg px-4 py-2 text-sm text-red-700">Remover capa</button>
-                    </div>
-                    <input type="file" name="capa" accept="image/jpeg,image/png,image/webp" hidden>
-                    <input type="hidden" name="capa_online" value="">
-                    <input type="hidden" name="remover_capa" value="">
-                    <p role="status" data-capa-aviso class="text-sm text-gray-600"><?= $capaUrl !== '' ? 'Capa salva.' : 'A busca usa o ISBN na Open Library e no Google Livros. Se não encontrar, tire uma foto da capa.' ?></p>
-                </div>
-            </div>
-            <script defer src="<?= biblioteca_h($base) ?>/assets/biblioteca/capa.js?v=1"></script>
         </div>
         <div class="md:col-span-2">
             <label class="block text-sm font-medium mb-1">Observações</label>
