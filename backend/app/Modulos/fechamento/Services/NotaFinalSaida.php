@@ -150,6 +150,16 @@ final class NotaFinalSaida
             $nome = mb_strtolower(trim((string) ($linha['materia_nome'] ?? $linha['nome'] ?? '')));
             $comp = ($id > 0 && isset($porId[$id])) ? $porId[$id] : ($porNome[$nome] ?? null);
             if (!is_array($comp)) {
+                if (!empty($linha['eh_grupo_pai'])) {
+                    // Área sem número no fechamento: sem a conta gravada no boletim (até a C3).
+                    $notas = is_array($linha['notas'] ?? null) ? $linha['notas'] : [];
+                    foreach ([$ma, $nf] as $codigo) {
+                        if ($codigo !== '') {
+                            $notas[$codigo] = null;
+                        }
+                    }
+                    $linhas[$i]['notas'] = $notas;
+                }
                 continue;
             }
             $notas = is_array($linha['notas'] ?? null) ? $linha['notas'] : [];
