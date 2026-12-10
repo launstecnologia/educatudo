@@ -19,6 +19,12 @@ final class BibliotecaSugestaoTest extends TestCase
         ['id' => 11, 'codigo' => '869.93', 'descricao' => 'Romance', 'faixas_cdd' => null, 'ativo' => 1],
     ];
 
+    /** Outras edições e busca na internet desligadas (sem rede no teste). */
+    private static function semRede(): array
+    {
+        return [static fn (): string => '', static fn (): array => []];
+    }
+
     private function modelo(array $cutter = []): BibliotecaModel
     {
         return new class ($cutter, self::CLASSIFICACOES) extends BibliotecaModel {
@@ -38,7 +44,7 @@ final class BibliotecaSugestaoTest extends TestCase
             function (array $obra, array $classificacoes) use (&$pedidos): string {
                 $pedidos[] = [$obra, $classificacoes];
                 return '{"cdd": "332.024"}';
-            });
+            }, ...self::semRede());
         $resposta = $servico->montar(['titulo' => 'Do Mil Ao Milhão', 'autores' => 'Thiago Nigro', 'isbn' => '9788595083271', 'autor_entrada' => 'Nigro, Thiago']);
 
         $this->assertSame('332.024', $resposta['cdd']);
@@ -54,33 +60,60 @@ final class BibliotecaSugestaoTest extends TestCase
     {
         $chamou = false;
         $ia = function () use (&$chamou): string { $chamou = true; return '{"cdd":"100"}'; };
-        $r = (new BibliotecaSugestaoService($this->modelo(), static fn (): ?string => '869.93', $ia))->montar(['titulo' => 'Dom Casmurro', 'isbn' => '9788535910663']);
+        $r = (new BibliotecaSugestaoService($this->modelo(), static fn (): ?string => '869.93', $ia, ...self::semRede()))->montar(['titulo' => 'Dom Casmurro', 'isbn' => '9788535910663']);
         $this->assertSame(['869.93', 'catalogo', 11], [$r['cdd'], $r['origem_classificacao'], $r['classificacao_id']]);
         $this->assertFalse($chamou);
 
-        $r = (new BibliotecaSugestaoService($this->modelo(), static fn (): ?string => null, $ia))->montar(['titulo' => 'X', 'cdd' => '869.93']);
+        $r = (new BibliotecaSugestaoService($this->modelo(), static fn (): ?string => null, $ia, ...self::semRede()))->montar(['titulo' => 'X', 'cdd' => '869.93']);
         $this->assertArrayNotHasKey('cdd', $r);
         $this->assertFalse($chamou);
         $this->assertSame(11, $r['classificacao_id']);
 
         foreach (['não sei', '{"cdd":"abc"}', '{"cdd":"33"}', ''] as $ruim) {
-            $r = (new BibliotecaSugestaoService($this->modelo(), static fn (): ?string => null, static fn (): string => $ruim))->montar(['titulo' => 'Livro']);
+            $r = (new BibliotecaSugestaoService($this->modelo(), static fn (): ?string => null, static fn (): string => $ruim, ...self::semRede()))->montar(['titulo' => 'Livro']);
             $this->assertArrayNotHasKey('cdd', $r, $ruim);
         }
         // A IA fora do ar não derruba a sugestão.
-        $r = (new BibliotecaSugestaoService($this->modelo(), static fn (): ?string => null, static function (): string { throw new \RuntimeException('fora'); }))->montar(['titulo' => 'Livro']);
+        $r = (new BibliotecaSugestaoService($this->modelo(), static fn (): ?string => null, static function (): string { throw new \RuntimeException('fora'); }, ...self::semRede()))->montar(['titulo' => 'Livro']);
         $this->assertArrayNotHasKey('cdd', $r);
     }
 
     /** Sem a tabela Cutter-Sanborn, o aviso diz o motivo em vez de "nada novo". */
     public function testCutterSemTabelaAvisaOMotivo(): void
     {
-        $servico = new BibliotecaSugestaoService($this->modelo(['onei' => '58']), static fn (): ?string => null, static fn (): string => '{"cdd":"332.024"}');
+        $servico = new BibliotecaSugestaoService($this->modelo(['onei' => '58']), static fn (): ?string => null, static fn (): string => '{"cdd":"332.024"}', ...self::semRede());
         $r = $servico->montar(['titulo' => 'Do Mil Ao Milhão', 'autor_entrada' => 'Nigro, Thiago']);
         $this->assertArrayNotHasKey('cutter', $r);
         $this->assertStringContainsString('Cutter', $r['aviso']);
 
-        $r = (new BibliotecaSugestaoService($this->modelo(['nig' => '685', 'n' => '1']), static fn (): ?string => null, static fn (): string => ''))->montar(['titulo' => 'Do Mil Ao Milhão', 'autor_entrada' => 'Nigro, Thiago']);
+        $r = (new BibliotecaSugestaoService($this->modelo(['nig' => '685', 'n' => '1']), static fn (): ?string => null, static fn (): string => '', ...self::semRede()))->montar(['titulo' => 'Do Mil Ao Milhão', 'autor_entrada' => 'Nigro, Thiago']);
         $this->assertSame('N685d', $r['cutter']);
+    }
+
+    /** Ordem das fontes: catálogo pelo ISBN, outras edições, ficha na internet (traz o Cutter), IA por último. */
+    public function testFichaNaInternetTrazCddECutterAntesDaIa(): void
+    {
+        $iaChamada = false;
+        $servico = new BibliotecaSugestaoService(
+            $this->modelo(),
+            static fn (): ?string => null,
+            function () use (&$iaChamada): string { $iaChamada = true; return '{"cdd":"100"}'; },
+            static fn (string $titulo, string $autor): string => '',
+            static fn (string $consulta): array => [['link' => 'https://editora.exemplo/x', 'snippet' => 'N691d Nigro, Thiago. Do mil ao milhão. CDD-332.024']]
+        );
+        $r = $servico->montar(['titulo' => 'Do Mil Ao Milhão', 'autor_entrada' => 'Nigro, Thiago', 'isbn' => '9788595083271']);
+        $this->assertSame(['332.024', 'N691d', 'ficha', 10], [$r['cdd'], $r['cutter'], $r['origem_classificacao'], $r['classificacao_id']]);
+        $this->assertStringContainsString('editora.exemplo', $r['aviso']);
+        $this->assertFalse($iaChamada);
+
+        // (b) Clássico: outras edições do Open Library dão o CDD; a internet só é consultada para o Cutter.
+        $consultas = 0;
+        $r = (new BibliotecaSugestaoService(
+            $this->modelo(), static fn (): ?string => null, static fn (): string => '',
+            static fn (): string => '869.3',
+            function () use (&$consultas): array { $consultas++; return []; }
+        ))->montar(['titulo' => 'Dom Casmurro', 'autor_entrada' => 'Assis, Machado de']);
+        $this->assertSame(['869.3', 'catalogo'], [$r['cdd'], $r['origem_classificacao']]);
+        $this->assertSame(1, $consultas);
     }
 }

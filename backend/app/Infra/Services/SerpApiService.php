@@ -81,6 +81,43 @@ class SerpApiService
     }
 
     /**
+     * Busca comum do Google (pt-BR). Mesmo contrato best-effort: falha vira lista vazia.
+     *
+     * @return array<int, array{titulo: string, link: string, snippet: string}>
+     */
+    public function buscarWeb(string $query, int $limite = 8): array
+    {
+        if (!$this->isConfigured() || trim($query) === '') {
+            return [];
+        }
+        try {
+            $ch = curl_init('https://serpapi.com/search.json?' . http_build_query([
+                'engine' => 'google', 'q' => $query, 'hl' => 'pt-br', 'gl' => 'br',
+                'num' => max(1, min(10, $limite)), 'api_key' => $this->apiKey,
+            ]));
+            curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 10, CURLOPT_CONNECTTIMEOUT => 5]);
+            $body = curl_exec($ch);
+            $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            curl_close($ch);
+            $dados = $body !== false && $httpCode === 200 ? json_decode((string) $body, true) : null;
+            $saida = [];
+            foreach (array_slice(is_array($dados['organic_results'] ?? null) ? $dados['organic_results'] : [], 0, $limite) as $r) {
+                $saida[] = [
+                    'titulo' => trim((string) ($r['title'] ?? '')),
+                    'link' => (string) ($r['link'] ?? ''),
+                    'snippet' => trim((string) ($r['snippet'] ?? '')),
+                ];
+            }
+
+            return $saida;
+        } catch (\Throwable $e) {
+            error_log('SerpApiService: falha na busca web: ' . $e->getMessage());
+
+            return [];
+        }
+    }
+
+    /**
      * Mesmo padrão de 5 prioridades já usado em OpenAIService pra
      * OPENAI_API_KEY/ELEVENLABS_API_KEY.
      */

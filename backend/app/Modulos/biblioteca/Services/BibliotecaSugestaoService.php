@@ -9,13 +9,22 @@ class BibliotecaSugestaoService
     private BibliotecaModel $model;
     private \Closure $deweyCatalogo;
     private \Closure $cddIa;
+    private \Closure $edicoes;
+    private \Closure $buscarWeb;
 
     /**
      * @param ?\Closure(string): ?string $deweyCatalogo CDD do catálogo pelo ISBN
      * @param ?\Closure(array<string, string>, list<string>): string $cddIa resposta JSON da IA
      */
-    public function __construct(BibliotecaModel $model, ?\Closure $deweyCatalogo = null, ?\Closure $cddIa = null)
-    {
+    public function __construct(
+        BibliotecaModel $model,
+        ?\Closure $deweyCatalogo = null,
+        ?\Closure $cddIa = null,
+        ?\Closure $edicoes = null,
+        ?\Closure $buscarWeb = null
+    ) {
+        $this->edicoes = $edicoes ?? static fn (string $titulo, string $autor): string => BibliotecaFichaWeb::buscarEdicoes($titulo, $autor);
+        $this->buscarWeb = $buscarWeb ?? static fn (string $consulta): array => BibliotecaFichaWeb::buscarNaWeb($consulta);
         $this->model = $model;
         $this->deweyCatalogo = $deweyCatalogo ?? static fn (string $isbn): ?string => (new IdentificacaoLivro())->deweyPorIsbn($isbn);
         $this->cddIa = $cddIa ?? static fn (array $obra, array $classificacoes): string => self::perguntarIa($obra, $classificacoes);
@@ -40,25 +49,57 @@ class BibliotecaSugestaoService
         $bibliotecaId = (int) (BibliotecaContexto::id() ?? 0);
         $classificacoes = $this->model->temClassificacao() ? $this->model->listarClassificacoes($bibliotecaId, false) : [];
 
+        $isbn = trim((string) ($post['isbn'] ?? ''));
+        $autorBusca = trim(explode("\n", (string) ($post['autores'] ?? ''))[0]) ?: $autorCalculo;
         $cddAtual = trim((string) ($post['cdd'] ?? ''));
         $cddNovo = '';
         $origem = null;
+        // 1) catálogo pelo ISBN; 2) outras edições da obra no Open Library.
         if ($cddAtual === '') {
-            $cddNovo = (string) (($this->deweyCatalogo)((string) ($post['isbn'] ?? '')) ?? '');
-            if ($cddNovo !== '') {
-                $origem = 'catalogo';
-            } else {
-                $cddNovo = $this->cddPelaIa($post, $classificacoes);
-                $origem = $cddNovo !== '' ? 'ia' : null;
+            $cddNovo = (string) (($this->deweyCatalogo)($isbn) ?? '');
+            if ($cddNovo === '' && $titulo !== '') {
+                $cddNovo = (string) ($this->edicoes)($titulo, $autorBusca);
             }
+            $origem = $cddNovo !== '' ? 'catalogo' : null;
         }
-        $cdd = $cddAtual !== '' ? $cddAtual : $cddNovo;
 
         $cutterAtual = trim((string) ($post['cutter'] ?? ''));
         $tabelaCutter = $cutterAtual === '' ? $this->model->tabelaCutter() : [];
         $cutterNovo = $cutterAtual === ''
             ? (string) (BibliotecaCutter::calcular($autorCalculo, $titulo, $tabelaCutter) ?? '')
             : '';
+
+        // 3) ficha catalográfica publicada na internet: traz CDD e o Cutter certo.
+        $fonteWeb = '';
+        $faltaCdd = $cddAtual === '' && $cddNovo === '';
+        $faltaCutter = $cutterAtual === '' && $cutterNovo === '';
+        if (($faltaCdd || $faltaCutter) && ($isbn !== '' || $titulo !== '')) {
+            $consulta = $isbn !== ''
+                ? '"' . $isbn . '" CDD'
+                : '"' . $titulo . '" ' . $autorBusca . ' CDD ficha catalográfica';
+            try {
+                $ficha = BibliotecaFichaWeb::extrair(($this->buscarWeb)($consulta), $autorCalculo);
+            } catch (\Throwable $e) {
+                $ficha = ['cdd' => '', 'cutter' => '', 'fonte' => ''];
+            }
+            if ($ficha['cdd'] !== '') {
+                $fonteWeb = $ficha['fonte'];
+                if ($faltaCdd) {
+                    $cddNovo = $ficha['cdd'];
+                    $origem = 'ficha';
+                }
+                if ($faltaCutter && $ficha['cutter'] !== '') {
+                    $cutterNovo = $ficha['cutter'];
+                }
+            }
+        }
+
+        // 4) IA, só quando nenhuma fonte trouxe o CDD.
+        if ($cddAtual === '' && $cddNovo === '') {
+            $cddNovo = $this->cddPelaIa($post, $classificacoes);
+            $origem = $cddNovo !== '' ? 'ia' : null;
+        }
+        $cdd = $cddAtual !== '' ? $cddAtual : $cddNovo;
 
         $classificacaoAtual = (int) ($post['classificacao_id'] ?? 0);
         $classificacaoNova = null;
@@ -87,6 +128,9 @@ class BibliotecaSugestaoService
         }
         $sugeriu = isset($resposta['autor_entrada']) || isset($resposta['cdd']) || isset($resposta['cutter']) || isset($resposta['classificacao_id']);
         $avisos = [];
+        if ($fonteWeb !== '') {
+            $avisos[] = 'Achei a ficha catalográfica na internet (' . $fonteWeb . '). Confira antes de salvar.';
+        }
         if ($origem === 'ia') {
             $avisos[] = 'CDD sugerido pela IA (o catálogo não tinha). Confira antes de salvar.';
         }
