@@ -201,6 +201,22 @@ final class NotaFinalSaida
     }
 
     /**
+     * Componentes do ano homologado: os do snapshot_json (os mesmos que a ficha lê, com a MT
+     * e a MF de cada período e a convocação para a RF). Snapshot antigo, sem componentes,
+     * continua nos itens da tabela.
+     *
+     * @param list<array<string,mixed>> $itens
+     * @return list<array<string,mixed>>
+     */
+    public static function componentesDoSnapshot(?string $snapshotJson, array $itens): array
+    {
+        $snap = is_string($snapshotJson) && trim($snapshotJson) !== '' ? json_decode($snapshotJson, true) : null;
+        $componentes = is_array($snap) && is_array($snap['componentes'] ?? null) ? array_values(array_filter($snap['componentes'], 'is_array')) : [];
+
+        return $componentes !== [] ? $componentes : $itens;
+    }
+
+    /**
      * Códigos da MT e da MF de cada período, pela ordem das colunas: a média antes da
      * coluna de REC do período é a MT, a média depois dela é a MF.
      *
