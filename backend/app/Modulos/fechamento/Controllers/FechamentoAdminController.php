@@ -59,6 +59,29 @@ class FechamentoAdminController extends \App\Controllers\Admin\AdminBaseControll
         ]);
     }
 
+    /**
+     * Só leitura: quem passa a ter "Notas incompletas" com a regra do componente sem nota
+     * (Item 0-C). Contagem pedida antes do deploy da regra; não grava nada.
+     */
+    public function notasIncompletas(): void
+    {
+        if (!$this->enforceAdminPermissionKey('resultados_finais', 'visualizar', false)) {
+            return;
+        }
+        $svc = $this->service();
+        $anos = $svc->homologacao()->model()->anosLetivosTurmas();
+        $anoLetivo = $this->anoDaRequest($anos);
+
+        $this->viewWithLayout('admin', 'admin/fechamento/notas-incompletas', [
+            'title' => 'Componente sem nota - EducaTudo',
+            'user' => $this->auth->getUser(),
+            'current_page' => 'fechamento',
+            'anos' => $anos,
+            'ano_letivo' => $anoLetivo,
+            'contagem' => $svc->homologacao()->contagemComponenteSemNota($anoLetivo),
+        ]);
+    }
+
     public function painelLista(): void
     {
         if (!$this->enforceAdminPermissionKey('resultados_finais', 'visualizar', true)) {

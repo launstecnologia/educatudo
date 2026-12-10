@@ -1806,18 +1806,6 @@ class ResultadoHomologacaoService
     }
 
     /**
-     * Células do ano de cada aluno, pela mesma leitura do boletim (LeituraCicloAnual), com as
-     * notas da escola de origem no lugar das internas dos períodos em que o aluno não estava aqui.
-     * Quem chegou transferido e ainda não tem linha no boletim desta escola usa o layout do
-     * componente da turma e só as notas de origem: a nota é calculada e a pendência sai.
-     *
-     * @param array<int, array<string, array<string,mixed>>> $porAluno
-     * @param array<string, array<string,mixed>> $snapshots
-     * @param list<int> $alunoIds alunos da turma
-     * @param array<int, array<int, array<int, float>>> $externas aluno → matéria → período → nota
-     * @return array<int, array<string, array<string,mixed>>>
-     */
-    /**
      * Em que card do fechamento a situação do aluno entra. Só conta como aprovado quem tem
      * resultado calculado; aproveitamento sem nota, transferido, "Não compareceu" e
      * "Deixou de frequentar" ficam em "outros".
@@ -1832,6 +1820,105 @@ class ResultadoHomologacaoService
         };
     }
 
+    /**
+     * Só leitura. Quem, nas turmas ativas do ano, ainda não homologado e sem a pendência de
+     * notas de hoje, passa a ter "Notas incompletas" pela regra do componente sem nota
+     * (Item 0-C, 10/12/2026). Usa a mesma prévia do fechamento; não grava nada.
+     *
+     * @return array{ano_letivo:int,turmas_abertas:int,alunos_abertos:int,novos:list<array<string,mixed>>,erros:list<array{turma:string,erro:string}>}
+     */
+    public function contagemComponenteSemNota(int $anoLetivo): array
+    {
+        $out = ['ano_letivo' => $anoLetivo, 'turmas_abertas' => 0, 'alunos_abertos' => 0, 'novos' => [], 'erros' => []];
+        foreach ($this->model->turmasAtivas($anoLetivo) as $turma) {
+            $turmaId = (int) ($turma['id'] ?? 0);
+            if ($turmaId <= 0) {
+                continue;
+            }
+            try {
+                $preview = $this->previewTurma($turmaId, $anoLetivo, 'ano', 0, false);
+            } catch (\Throwable $e) {
+                $out['erros'][] = ['turma' => (string) ($turma['nome'] ?? ('#' . $turmaId)), 'erro' => $e->getMessage()];
+                continue;
+            }
+            $abertos = 0;
+            foreach ((array) ($preview['linhas'] ?? []) as $linha) {
+                if (($linha['status'] ?? '') === 'homologado' || !empty($linha['_persistido_homologado'])) {
+                    continue;
+                }
+                $abertos++;
+                if (in_array('notas', (array) ($linha['pendencias_criticas'] ?? []), true)) {
+                    continue;
+                }
+                $faltam = self::componentesSemNota($linha);
+                if ($faltam === []) {
+                    continue;
+                }
+                $aluno = (array) ($linha['aluno'] ?? []);
+                $out['novos'][] = [
+                    'turma_id' => $turmaId,
+                    'turma' => (string) ($turma['nome'] ?? ''),
+                    'aluno_id' => (int) ($aluno['id'] ?? 0),
+                    'aluno' => (string) ($aluno['nome'] ?? ''),
+                    'rotulo_hoje' => (string) ($linha['rotulo'] ?? ''),
+                    'componentes' => $faltam,
+                ];
+            }
+            if ($abertos > 0) {
+                $out['turmas_abertas']++;
+                $out['alunos_abertos'] += $abertos;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Componentes ativos da linha da prévia sem nota no ano. Fonte única da pendência
+     * "Notas incompletas" e da contagem do painel (Item 0-C, 10/12/2026).
+     *
+     * Fica fora: o componente dispensado; o aluno transferido; e a situação que não tem
+     * cálculo (transferência, "Não compareceu", "Deixou de frequentar"), no aluno ou no componente.
+     *
+     * @param array<string,mixed> $linha linha de montarLinhaPreview
+     * @return list<string> nomes, na ordem da linha
+     */
+    public static function componentesSemNota(array $linha): array
+    {
+        if (!empty(($linha['aluno'] ?? [])['transferido'])) {
+            return [];
+        }
+        $faltam = [];
+        foreach ((array) ($linha['componentes'] ?? []) as $comp) {
+            if (!is_array($comp)) {
+                continue;
+            }
+            $esp = $comp['situacao_especial'] ?? null;
+            $esp = is_string($esp) ? $esp : null;
+            if ($esp === 'dispensado' || CalculoResultadoService::situacaoSemCalculo($esp)) {
+                continue;
+            }
+            if (is_numeric($comp['media'] ?? null) || is_numeric($comp['media_final'] ?? null)) {
+                continue;
+            }
+            $faltam[] = (string) ($comp['materia_nome'] ?? 'Componente');
+        }
+
+        return $faltam;
+    }
+
+    /**
+     * Células do ano de cada aluno, pela mesma leitura do boletim (LeituraCicloAnual), com as
+     * notas da escola de origem no lugar das internas dos períodos em que o aluno não estava aqui.
+     * Quem chegou transferido e ainda não tem linha no boletim desta escola usa o layout do
+     * componente da turma e só as notas de origem: a nota é calculada e a pendência sai.
+     *
+     * @param array<int, array<string, array<string,mixed>>> $porAluno
+     * @param array<string, array<string,mixed>> $snapshots
+     * @param list<int> $alunoIds alunos da turma
+     * @param array<int, array<int, array<int, float>>> $externas aluno → matéria → período → nota
+     * @return array<int, array<string, array<string,mixed>>>
+     */
     public static function notasDoAnoComOrigem(array $porAluno, array $snapshots, array $alunoIds, array $externas): array
     {
         $layouts = [];
