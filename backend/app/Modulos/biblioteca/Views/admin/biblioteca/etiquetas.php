@@ -17,10 +17,11 @@ $queryPdf = http_build_query([
     <div class="mb-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800">A fila de etiquetas ainda não está no banco. Rode as migrations da biblioteca no Master.</div>
 <?php endif; ?>
 <div class="mb-4 flex flex-wrap gap-2 text-sm">
-    <?php foreach (['fila' => 'Fila de impressão', 'periodo' => 'Por período', 'tombo' => 'Por tombo', 'obra' => 'Por obra'] as $chave => $rotulo): ?>
+    <?php foreach (['fila' => 'Fila de impressão', 'todos' => 'Todos os exemplares', 'periodo' => 'Por período', 'tombo' => 'Por tombo', 'obra' => 'Por obra'] as $chave => $rotulo): ?>
         <a class="rounded-full px-3 py-1 <?= $abaAtual === $chave ? 'bg-primary text-white' : 'bg-white border' ?>" href="<?= biblioteca_h($base . '/admin/biblioteca/etiquetas?aba=' . $chave) ?>"><?= biblioteca_h($rotulo) ?></a>
     <?php endforeach; ?>
 </div>
+<?php if (!in_array($abaAtual, ['fila', 'todos'], true)): ?>
 <form method="get" class="bg-white rounded-xl shadow-sm p-4 mb-4 grid grid-cols-1 md:grid-cols-4 gap-3">
     <input type="hidden" name="aba" value="<?= biblioteca_h($abaAtual) ?>">
     <?php if ($abaAtual === 'periodo'): ?>
@@ -30,17 +31,26 @@ $queryPdf = http_build_query([
         <input name="de" value="<?= biblioteca_h($filtros['de'] ?? '') ?>" placeholder="Tombo inicial" class="px-3 py-2 border border-gray-300 rounded-lg">
         <input name="ate" value="<?= biblioteca_h($filtros['ate'] ?? '') ?>" placeholder="Tombo final" class="px-3 py-2 border border-gray-300 rounded-lg">
     <?php elseif ($abaAtual === 'obra'): ?>
-        <input type="number" name="obra_id" value="<?= (int) ($filtros['obra_id'] ?? 0) ?>" placeholder="ID da obra" class="px-3 py-2 border border-gray-300 rounded-lg">
+        <input name="obra" value="<?= biblioteca_h($filtros['obra'] ?? '') ?>" placeholder="Título da obra" class="md:col-span-2 px-3 py-2 border border-gray-300 rounded-lg">
     <?php endif; ?>
-    <?php if ($abaAtual !== 'fila'): ?>
         <button class="btn-primary-custom rounded-lg px-4 py-2" type="submit">Buscar</button>
-    <?php endif; ?>
 </form>
-<form method="get" action="<?= biblioteca_h($base . '/admin/biblioteca/etiquetas/pdf') ?>" target="_blank" class="bg-white rounded-xl shadow-lg p-6 w-full">
+<?php endif; ?>
+<form method="get" action="<?= biblioteca_h($base . '/admin/biblioteca/etiquetas/pdf') ?>" target="_blank" class="bg-white rounded-xl shadow-lg p-6 w-full" id="etiquetas-selecao">
+    <?php if (!empty($itens)): ?>
+    <div class="mb-3 flex flex-wrap items-center gap-3 text-sm">
+        <button type="button" data-marcar="todos" class="rounded-lg border px-3 py-1.5">Selecionar todos (<?= count($itens) ?>)</button>
+        <button type="button" data-marcar="nenhum" class="rounded-lg border px-3 py-1.5">Limpar seleção</button>
+        <span data-contagem class="text-gray-600"></span>
+        <?php if (count($itens) >= \App\Modulos\Biblioteca\Services\BibliotecaEtiquetaService::LIMITE): ?>
+            <span class="text-amber-700">Mostrando os primeiros <?= \App\Modulos\Biblioteca\Services\BibliotecaEtiquetaService::LIMITE ?>. Use as abas para filtrar o resto.</span>
+        <?php endif; ?>
+    </div>
+    <?php endif; ?>
     <div class="overflow-x-auto mb-4">
         <table class="min-w-full text-sm">
             <thead class="bg-gray-50 text-left text-gray-500"><tr>
-                <th class="px-4 py-3"><input type="checkbox" onclick="document.querySelectorAll('[data-ex]').forEach(el => el.checked = this.checked)"></th>
+                <th class="px-4 py-3"><input type="checkbox" data-marcar-todos aria-label="Selecionar todos os exemplares"></th>
                 <th class="px-4 py-3">Tombo</th><th class="px-4 py-3">Exemplar</th><th class="px-4 py-3">Obra</th>
             </tr></thead>
             <tbody>
@@ -70,6 +80,7 @@ $queryPdf = http_build_query([
         <button class="btn-primary-custom rounded-lg px-4 py-2 text-sm" type="submit">Gerar PDF</button>
     </div>
 </form>
+<script defer src="<?= biblioteca_h($base) ?>/assets/biblioteca/etiquetas.js?v=1"></script>
 <?php if (!empty($selecionados)): ?>
     <div class="bg-white rounded-xl shadow-lg p-4 mt-4">
         <p class="text-sm text-gray-600 mb-2">Prévia igual ao PDF. Imprima em 100%.</p>

@@ -85,6 +85,31 @@ class BibliotecaEtiquetaFolha
      * @param array<string, mixed> $config
      * @return array<string, mixed>
      */
+    /**
+     * Obra sem classificação escolhida recebe a cor da classificação da biblioteca que cobre o
+     * seu CDD (mesma regra da sugestão no formulário). A classificação escolhida sempre vale mais.
+     *
+     * @param array<string, mixed> $exemplar
+     * @param list<array<string, mixed>> $classificacoes
+     * @return array<string, mixed>
+     */
+    public static function completarCor(array $exemplar, array $classificacoes): array
+    {
+        if (trim((string) ($exemplar['classificacao_cor_hex'] ?? '')) !== '' || $classificacoes === []) {
+            return $exemplar;
+        }
+        $id = BibliotecaCddLocal::sugerirId((string) ($exemplar['cdd'] ?? ''), $classificacoes);
+        foreach ($classificacoes as $classificacao) {
+            if ($id !== null && (int) $classificacao['id'] === $id) {
+                $exemplar['classificacao_cor_hex'] = $classificacao['cor_hex'] ?? null;
+                $exemplar['classificacao_cor_nome'] = $classificacao['cor_nome'] ?? null;
+                break;
+            }
+        }
+
+        return $exemplar;
+    }
+
     public static function conteudo(array $exemplar, array $config): array
     {
         $codigo = trim((string) ($exemplar['classificacao_codigo'] ?? ''));
