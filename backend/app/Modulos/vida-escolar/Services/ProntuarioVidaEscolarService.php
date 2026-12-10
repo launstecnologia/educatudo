@@ -2314,7 +2314,7 @@ class ProntuarioVidaEscolarService
      */
     private function componentesHomologadosDoAno(int $alunoId, int $ano, int $turmaId): ?array
     {
-        $sql = "SELECT id FROM resultado_academico
+        $sql = "SELECT id, snapshot_json FROM resultado_academico
                  WHERE aluno_id = :aluno AND ano_letivo = :ano
                    AND periodo_tipo = 'ano' AND status = 'homologado'";
         $params = ['aluno' => $alunoId, 'ano' => $ano];
@@ -2337,7 +2337,10 @@ class ProntuarioVidaEscolarService
             return [];
         }
 
-        return is_array($itens) ? $itens : [];
+        return \App\Modulos\Fechamento\Services\NotaFinalSaida::componentesDoSnapshot(
+            isset($row['snapshot_json']) ? (string) $row['snapshot_json'] : null,
+            is_array($itens) ? $itens : []
+        );
     }
 
     /**
