@@ -34,6 +34,7 @@ class ResultadoAcademicoService
         'deixou_de_frequentar' => 'Deixou de frequentar',
         'desistente' => 'Desistente/Cancelado',
         'nao_avaliado' => 'Não avaliado',
+        'notas_incompletas' => 'Notas incompletas',
         'resultado_pendente' => 'Resultado pendente',
     ];
 

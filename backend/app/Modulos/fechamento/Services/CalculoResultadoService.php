@@ -139,8 +139,12 @@ class CalculoResultadoService
             }
         }
         $freqOk = $freq['decisao'] === null || $freq['decisao'] >= (float) $regra['frequencia_minima'];
+        $semNota = self::componentesNaoAvaliados($linhas, $rot);
         if ($linhas !== [] && self::todosNaoAvaliados($linhas, $rot)) {
             $preliminar = $rot['nao_avaliado'];
+        } elseif ($semNota !== []) {
+            // Componente ativo sem nota: o ano não fecha (Item 0-C, 10/12/2026), como no oráculo.
+            $preliminar = $rot['notas_incompletas'];
         } elseif (!$freqOk) {
             $preliminar = $rot['retido_freq'];
         } elseif (!$podeRf && $reprov !== []) {
@@ -744,6 +748,7 @@ class CalculoResultadoService
             'nao_compareceu' => 'Não compareceu',
             'deixou_de_frequentar' => 'Deixou de frequentar',
             'nao_avaliado' => 'Não avaliado',
+            'notas_incompletas' => 'Notas incompletas',
             'dispensado' => 'Dispensado',
             'aguardando_rf' => 'Aguardando RF',
         ];
@@ -882,6 +887,7 @@ class CalculoResultadoService
             $rot['retido'] => 'reprovado_rendimento',
             $rot['aguardando_rf'] => 'exame_final',
             $rot['nao_avaliado'] => 'nao_avaliado',
+            $rot['notas_incompletas'] => 'notas_incompletas',
             $rot['dispensado'] => 'dispensado',
             $rot['transferido'] => 'transferido',
         ];
@@ -912,6 +918,25 @@ class CalculoResultadoService
         }
 
         return $lista;
+    }
+
+    /**
+     * @param array<string,array<string,mixed>> $linhas
+     * @param array<string,string> $rot
+     */
+    private static function componentesNaoAvaliados(array $linhas, array $rot): array
+    {
+        $out = [];
+        foreach ($linhas as $nome => $linha) {
+            if (!empty($linha['dispensado'])) {
+                continue;
+            }
+            if (($linha['situacao'] ?? '') === $rot['nao_avaliado']) {
+                $out[] = (string) $nome;
+            }
+        }
+
+        return $out;
     }
 
     /**

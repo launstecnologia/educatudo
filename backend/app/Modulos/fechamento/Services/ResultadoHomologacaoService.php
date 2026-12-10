@@ -98,6 +98,7 @@ class ResultadoHomologacaoService
         );
         $idsPermitidosMatriz = $this->idsPermitidosDaMatriz((int) ($turma['matriz_curricular_id'] ?? 0));
         $notas = $this->filtrarNotasPorMatriz($notas, $idsPermitidosMatriz);
+        $notas = $this->incluirMateriasMae($notas, array_values($alunoIds), $anoLetivo);
         $freqs = $this->frequenciasPorAluno($turmaId, $periodo['inicio'], $periodo['fim']);
         $freqsPorComponente = $this->frequencia->contagemPorAlunoEComponente($turmaId, $periodo['inicio'], $periodo['fim']);
         $conselho = $this->conselhoDaTurma($turmaId, $anoLetivo, $periodoTipo, $periodoNumero);
@@ -879,6 +880,18 @@ class ResultadoHomologacaoService
         $temNota = false;
         $ordem = 0;
         $avisosLinha = [];
+        // Decisões 8 e 9 (Item 0-C): nota de origem só na matéria-mãe. A mãe decide o ano e as
+        // partes ficam "—"; nos períodos daqui, a mãe é a combinação das partes.
+        $maesAluno = $semCalculo || $especialGeral === 'dispensado'
+            ? []
+            : self::maesComOrigem((array) ($notas['maes'] ?? []), (array) ($notas['externas'][$alunoId] ?? []));
+        $parteDaMae = [];
+        foreach ($maesAluno as $paiId => $mae) {
+            foreach ($mae['partes'] as $parteId) {
+                $parteDaMae[(int) $parteId] = (int) $paiId;
+            }
+        }
+        $periodosDasPartes = [];
         foreach ($notas['componentes'] as $comp) {
             $chave = mb_strtolower((string) ($comp['nome'] ?? ''));
             $cel = $compsAluno[$chave] ?? null;
@@ -889,6 +902,13 @@ class ResultadoHomologacaoService
             $esp = $especialPorMateria[$mid] ?? $especialGeral;
             // Componente dispensado (ou aluno sem cálculo no ano) não tem média, mesmo com nota lançada.
             $semMedia = $esp === 'dispensado' || CalculoResultadoService::situacaoSemCalculo($esp);
+            $paiCobre = $parteDaMae[$mid] ?? null;
+            if ($paiCobre !== null) {
+                if (!$semMedia) {
+                    $periodosDasPartes[$paiCobre][] = is_array($cel) && is_array($cel['periodos'] ?? null) ? $cel['periodos'] : [];
+                }
+                $semMedia = true;
+            }
             $media = !$semMedia && is_array($cel) && is_numeric($cel['media'] ?? null) ? (float) $cel['media'] : null;
             if ($media !== null) {
                 $temNota = true;
@@ -974,6 +994,49 @@ class ResultadoHomologacaoService
                 'observacao' => null,
                 'ordem' => $ordem,
             ];
+            if ($paiCobre !== null) {
+                $ultimo = array_key_last($componentes);
+                $componentes[$ultimo]['media'] = null;
+                $componentes[$ultimo]['media_final'] = null;
+                $componentes[$ultimo]['situacao'] = 'coberta_mae';
+                $componentes[$ultimo]['rotulo'] = '—';
+                $componentes[$ultimo]['coberta_pela_mae'] = (string) $maesAluno[$paiCobre]['nome'];
+            }
+        }
+
+        if ($maesAluno !== []) {
+            $regraMae = CalculoResultadoService::regraDoCadastro(
+                is_array($regra) ? $regra : [],
+                $this->recuperacoesDa((int) ($regra['id'] ?? 0))
+            );
+            $numeroPeriodo = $this->periodoNumerado((string) ($periodo['tipo'] ?? ''), (int) ($periodo['numero'] ?? 0))
+                ? (int) ($periodo['numero'] ?? 0)
+                : 0;
+            foreach ($maesAluno as $paiId => $mae) {
+                $linhaMae = self::componenteDaMae(
+                    (int) $paiId,
+                    $mae,
+                    $periodosDasPartes[$paiId] ?? [],
+                    $regraMae,
+                    $numeroPeriodo,
+                    $freq['percentual']
+                );
+                if (is_numeric($linhaMae['media'])) {
+                    $temNota = true;
+                    $medias[] = (float) $linhaMae['media'];
+                }
+                $pos = count($componentes);
+                foreach ($componentes as $i => $c) {
+                    if (($c['coberta_pela_mae'] ?? null) === $mae['nome']) {
+                        $pos = $i;
+                        break;
+                    }
+                }
+                array_splice($componentes, $pos, 0, [$linhaMae]);
+            }
+            foreach (array_keys($componentes) as $i) {
+                $componentes[$i]['ordem'] = $i + 1;
+            }
         }
 
         // A decisão do conselho muda só a situação, pela fonte única (D6). A nota final já está acima.
@@ -1110,6 +1173,15 @@ class ResultadoHomologacaoService
             }
         }
 
+        // Item 0-C: componente ativo sem nota não fecha o ano. A lista vem da fonte única.
+        $faltamNotas = $temNota && !$semCalculo && $especialGeral !== 'dispensado' && !$usouSituacaoGravada
+            ? self::componentesSemNota(['aluno' => $aluno, 'componentes' => $componentes, 'situacao' => (string) ($avaliado['situacao'] ?? '')])
+            : [];
+        if ($faltamNotas !== []) {
+            $avaliado['situacao'] = 'notas_incompletas';
+            $avaliado['rotulo'] = $this->motor->rotuloSituacao('notas_incompletas', is_array($regra) ? $regra : null);
+        }
+
         $pendencias = [];
         $pendenciasCriticas = [];
         if (!empty($periodo['sem_datas']) && ($periodo['tipo'] ?? '') === 'ano') {
@@ -1118,6 +1190,9 @@ class ResultadoHomologacaoService
         }
         if ($config['exigir_notas'] && !$temNota && !$semCalculo && $especialGeral !== 'dispensado') {
             $pendencias[] = self::PENDENCIA_NOTAS;
+            $pendenciasCriticas[] = 'notas';
+        } elseif ($config['exigir_notas'] && $faltamNotas !== []) {
+            $pendencias[] = 'Notas incompletas: ' . implode(', ', $faltamNotas);
             $pendenciasCriticas[] = 'notas';
         }
         if (!$semCalculo && !$persistidoHomologado) {
@@ -1131,7 +1206,7 @@ class ResultadoHomologacaoService
             $pendencias[] = 'Conselho pendente';
             $pendenciasCriticas[] = 'conselho';
         }
-        if (!$semCalculo && !FechamentoGates::situacaoPermiteHomologar((string) ($avaliado['situacao'] ?? ''))) {
+        if (!$semCalculo && $faltamNotas === [] && !FechamentoGates::situacaoPermiteHomologar((string) ($avaliado['situacao'] ?? ''))) {
             $pendencias[] = FechamentoGates::rotuloPendenciaProcessual((string) ($avaliado['situacao'] ?? ''));
             $pendenciasCriticas[] = 'recuperacao';
         }
@@ -1874,6 +1949,206 @@ class ResultadoHomologacaoService
     }
 
     /**
+     * Mães que têm nota de origem para este aluno.
+     *
+     * @param array<int,array{nome:string,modo:string,partes:list<int>}> $maes
+     * @param array<int,array<int,float>> $externasAluno matéria → período → nota
+     * @return array<int,array{nome:string,modo:string,partes:list<int>,origem:array<int,float>}>
+     */
+    public static function maesComOrigem(array $maes, array $externasAluno): array
+    {
+        $out = [];
+        foreach ($maes as $paiId => $mae) {
+            $origem = is_array($externasAluno[(int) $paiId] ?? null) ? $externasAluno[(int) $paiId] : [];
+            if ($origem === [] || !is_array($mae) || empty($mae['partes'])) {
+                continue;
+            }
+            ksort($origem);
+            $out[(int) $paiId] = [
+                'nome' => (string) ($mae['nome'] ?? 'Componente'),
+                'modo' => (string) ($mae['modo'] ?? 'media') === 'soma' ? 'soma' : 'media',
+                'partes' => array_values(array_map('intval', (array) $mae['partes'])),
+                'origem' => array_map('floatval', $origem),
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Períodos da matéria-mãe: a nota de origem onde a escola de origem informou (decisão 8);
+     * nos outros, a combinação das partes lançadas aqui, pela fórmula da linha de grupo
+     * (média ou soma, decisão 9). Período sem origem e sem todas as partes fica de fora.
+     *
+     * @param array<int,float> $origem
+     * @param list<array<int,array<string,mixed>>> $periodosPartes
+     * @param array<string,mixed> $regraCalc
+     * @return array<int,array{mt:float,rec:null}>
+     */
+    public static function periodosDaMae(array $origem, array $periodosPartes, string $modo, array $regraCalc): array
+    {
+        $numeros = array_keys($origem);
+        foreach ($periodosPartes as $per) {
+            $numeros = array_merge($numeros, array_keys($per));
+        }
+        $total = max((int) ($regraCalc['periodos'] ?? 0), $numeros !== [] ? max($numeros) : 0);
+        $out = [];
+        for ($p = 1; $p <= $total; $p++) {
+            if (isset($origem[$p]) && is_numeric($origem[$p])) {
+                $out[$p] = ['mt' => (float) $origem[$p], 'rec' => null];
+                continue;
+            }
+            if ($periodosPartes === []) {
+                continue;
+            }
+            $valores = [];
+            foreach ($periodosPartes as $per) {
+                $cel = $per[$p] ?? null;
+                if (!is_array($cel) || !is_numeric($cel['mt'] ?? null)) {
+                    $valores = null;
+                    break;
+                }
+                $mf = CalculoResultadoService::fecharMedias($regraCalc, [$p => $cel], null)['mf'][$p] ?? null;
+                $valores[] = is_numeric($mf) ? (float) $mf : (float) $cel['mt'];
+            }
+            if ($valores === null || $valores === []) {
+                continue;
+            }
+            $soma = array_sum($valores);
+            $out[$p] = ['mt' => $modo === 'soma' ? $soma : $soma / count($valores), 'rec' => null];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Linha da matéria-mãe na prévia (decisões 8 e 9): a mãe decide o componente no ano, pela
+     * mesma conta das outras matérias (CalculoResultadoService). Ano sem todos os períodos da
+     * mãe fica sem nota ("Não avaliado") e cai na pendência.
+     *
+     * @param array{nome:string,modo:string,partes:list<int>,origem:array<int,float>} $mae
+     * @param list<array<int,array<string,mixed>>> $periodosPartes
+     * @param array<string,mixed> $regraCalc
+     * @return array<string,mixed>
+     */
+    public static function componenteDaMae(int $paiId, array $mae, array $periodosPartes, array $regraCalc, int $numeroPeriodo, mixed $frequencia): array
+    {
+        $periodos = self::periodosDaMae($mae['origem'], $periodosPartes, $mae['modo'], $regraCalc);
+        $total = (int) ($regraCalc['periodos'] ?? 0);
+        $fechado = ['ma' => null, 'nf' => null, 'mf' => [], 'mt' => [], 'convocado' => false, 'codigo' => 'nao_avaliado', 'rotulo' => 'Não avaliado'];
+        if ($numeroPeriodo > 0) {
+            if (isset($periodos[$numeroPeriodo])) {
+                $fechado = NotaFinalSaida::doFechamento($regraCalc, [$numeroPeriodo => $periodos[$numeroPeriodo]], null) + $fechado;
+            }
+        } elseif ($periodos !== [] && ($total <= 0 || count($periodos) >= $total)) {
+            $fechado = CalculoResultadoService::fecharMedias($regraCalc, $periodos, null);
+        }
+
+        return [
+            'materia_id' => $paiId,
+            'materia_nome' => $mae['nome'],
+            'carga_horaria' => null,
+            'media' => $fechado['ma'],
+            'recuperacao' => null,
+            'memoria' => '',
+            'media_final' => $fechado['nf'],
+            'faltas' => null,
+            'frequencia_percentual' => null,
+            'frequencia_decisao' => $frequencia,
+            'situacao' => $fechado['nf'] !== null ? (string) $fechado['codigo'] : 'nao_avaliado',
+            'rotulo' => $fechado['nf'] !== null ? (string) $fechado['rotulo'] : 'Não avaliado',
+            'periodos' => $periodos,
+            'medias_periodo' => is_array($fechado['mf'] ?? null) ? $fechado['mf'] : [],
+            'mts_periodo' => is_array($fechado['mt'] ?? null) ? $fechado['mt'] : [],
+            'rf_convocado' => !empty($fechado['convocado']),
+            'situacao_especial' => null,
+            'observacao' => null,
+            'ordem' => 0,
+            'materia_mae' => true,
+            'origem_mae' => array_keys($mae['origem']),
+        ];
+    }
+
+    /**
+     * Junta às notas da turma as matérias-mãe das partes da matriz (pai_id do cadastro), com a
+     * fórmula da linha de grupo do boletim, e as notas de origem dos alunos com nota numa mãe.
+     *
+     * @param array<string,mixed> $notas
+     * @param list<int> $alunoIds
+     * @return array<string,mixed>
+     */
+    private function incluirMateriasMae(array $notas, array $alunoIds, int $anoLetivo): array
+    {
+        $notas['maes'] = [];
+        $notas['externas'] = [];
+        if (Boletim26ColagService::ativo()) {
+            return $notas;
+        }
+        $idsTurma = [];
+        foreach ((array) ($notas['componentes'] ?? []) as $comp) {
+            $mid = (int) ($comp['id'] ?? $comp['materia_id'] ?? 0);
+            if ($mid > 0) {
+                $idsTurma[$mid] = true;
+            }
+        }
+        if ($idsTurma === []) {
+            return $notas;
+        }
+        try {
+            $paiPorFilho = (new \App\Dominio\Escola\Models\ComponenteCurricular())->mapaPaiPorFilho();
+        } catch (\Throwable $e) {
+            return $notas;
+        }
+        $partesPorPai = [];
+        foreach ($paiPorFilho as $filho => $pai) {
+            if (isset($idsTurma[(int) $filho]) && (int) $pai > 0 && !isset($idsTurma[(int) $pai])) {
+                $partesPorPai[(int) $pai][] = (int) $filho;
+            }
+        }
+        if ($partesPorPai === []) {
+            return $notas;
+        }
+        $vida = new VidaEscolarService();
+        $externas = [];
+        $comMae = [];
+        foreach ($alunoIds as $alunoId) {
+            $alunoId = (int) $alunoId;
+            if ($alunoId <= 0) {
+                continue;
+            }
+            $ext = $vida->notasExternasPorMateria($alunoId, $anoLetivo);
+            foreach (array_keys($partesPorPai) as $pai) {
+                if (!empty($ext[$pai])) {
+                    $externas[$alunoId] = $ext;
+                    $comMae[$pai] ??= $alunoId;
+                }
+            }
+        }
+        if ($comMae === []) {
+            return $notas;
+        }
+        $nomes = [];
+        try {
+            $ids = array_keys($comMae);
+            $marcas = implode(',', array_fill(0, count($ids), '?'));
+            foreach ($this->db->fetchAll("SELECT id, nome FROM materias WHERE id IN ($marcas)", $ids) ?: [] as $row) {
+                $nomes[(int) $row['id']] = (string) $row['nome'];
+            }
+        } catch (\Throwable $e) {
+        }
+        foreach ($comMae as $pai => $alunoRef) {
+            $notas['maes'][$pai] = [
+                'nome' => $nomes[$pai] ?? ('Matéria #' . $pai),
+                'modo' => $vida->modoDaLinhaDeGrupo($alunoRef, $anoLetivo, $partesPorPai[$pai]),
+                'partes' => $partesPorPai[$pai],
+            ];
+        }
+        $notas['externas'] = $externas;
+
+        return $notas;
+    }
+
+    /**
      * Componentes ativos da linha da prévia sem nota no ano. Fonte única da pendência
      * "Notas incompletas" e da contagem do painel (Item 0-C, 10/12/2026).
      *
@@ -1888,6 +2163,11 @@ class ResultadoHomologacaoService
         if (!empty(($linha['aluno'] ?? [])['transferido'])) {
             return [];
         }
+        // Matrícula desistente/cancelada/evadida é o mesmo caso de "Deixou de frequentar".
+        $situacaoAluno = strtolower(trim((string) ($linha['situacao'] ?? '')));
+        if ($situacaoAluno === 'desistente' || CalculoResultadoService::situacaoSemCalculo($situacaoAluno)) {
+            return [];
+        }
         $faltam = [];
         foreach ((array) ($linha['componentes'] ?? []) as $comp) {
             if (!is_array($comp)) {
@@ -1896,6 +2176,10 @@ class ResultadoHomologacaoService
             $esp = $comp['situacao_especial'] ?? null;
             $esp = is_string($esp) ? $esp : null;
             if ($esp === 'dispensado' || CalculoResultadoService::situacaoSemCalculo($esp)) {
+                continue;
+            }
+            // Parte coberta pela nota de origem da matéria-mãe (decisões 8 e 9).
+            if (!empty($comp['coberta_pela_mae'])) {
                 continue;
             }
             if (is_numeric($comp['media'] ?? null) || is_numeric($comp['media_final'] ?? null)) {

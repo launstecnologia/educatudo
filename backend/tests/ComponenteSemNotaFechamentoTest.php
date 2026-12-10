@@ -127,6 +127,22 @@ class ComponenteSemNotaFechamentoTest extends TestCase
     }
 
     /**
+     * Matrícula desistente/cancelada/evadida: o mesmo caso de "Deixou de frequentar" (proposta
+     * do Lucas na contagem de 10/12, à espera da confirmação do Matheus). Parte coberta pela
+     * nota de origem da matéria-mãe também não falta (decisão 9).
+     */
+    public function testDesistenteEParteCobertaPelaMaeNaoFaltam(): void
+    {
+        $linha = $this->linha(['História' => null, 'Arte' => null]);
+        $linha['situacao'] = 'desistente';
+        self::assertSame([], ResultadoHomologacaoService::componentesSemNota($linha));
+
+        $linha = $this->linha(['Língua Portuguesa' => 7.0, 'Gramática' => null, 'Arte' => null]);
+        $linha['componentes'][1]['coberta_pela_mae'] = 'Língua Portuguesa';
+        self::assertSame(['Arte'], ResultadoHomologacaoService::componentesSemNota($linha));
+    }
+
+    /**
      * (b) Escola Modelo (outra escola, outra regra): a Ana Beatriz com todas as notas e depois
      * sem as notas de um componente. O oráculo diz qual falta; a função tem que dizer o mesmo.
      */

@@ -449,8 +449,9 @@ $vePodeVerLog = is_array($user ?? null) && (string) ($user['perfil_admin'] ?? ''
             </div>
         </div>
         <?php
-        $componentesBim = [];
-        foreach (is_array(($quadro ?? [])['grid'] ?? null) ? $quadro['grid'] : [] as $rowG) {
+        // Item 0-C: as linhas seguem a matriz da turma, com a matéria-mãe antes das partes.
+        $componentesBim = is_array($componentes_origem ?? null) ? array_values($componentes_origem) : [];
+        foreach ($componentesBim !== [] ? [] : (is_array(($quadro ?? [])['grid'] ?? null) ? $quadro['grid'] : []) as $rowG) {
             $linha = is_array($rowG['linha'] ?? null) ? $rowG['linha'] : [];
             $nomeLinha = trim((string) ($linha['componente_nome'] ?? ''));
             $mid = (int) ($linha['materia_id'] ?? 0);
@@ -541,6 +542,24 @@ $vePodeVerLog = is_array($user ?? null) && (string) ($user['perfil_admin'] ?? ''
                 }
             }
         }
+        // Nenhuma nota digitada some: nota salva numa matéria fora da lista ganha a linha dela.
+        $idsNaLista = [];
+        foreach ($componentesBim as $cB) {
+            $idsNaLista[(int) ($cB['id'] ?? 0)] = true;
+        }
+        $nomesMaterias = [];
+        foreach (is_array($materias ?? null) ? $materias : [] as $mt) {
+            if (is_array($mt)) {
+                $nomesMaterias[(int) ($mt['id'] ?? 0)] = (string) ($mt['nome'] ?? '');
+            }
+        }
+        foreach (array_keys($meioPorId) as $midSalvo) {
+            if ((int) $midSalvo > 0 && !isset($idsNaLista[(int) $midSalvo])) {
+                $componentesBim[] = ['id' => (int) $midSalvo, 'nome' => $nomesMaterias[(int) $midSalvo] ?? ('Matéria #' . (int) $midSalvo), 'pai' => 0, 'mae' => false];
+                $idsNaLista[(int) $midSalvo] = true;
+            }
+        }
+        $nBlocos = count($componentesBim);
         ?>
         <div class="flex items-center justify-between gap-3 mb-3">
             <p class="text-sm text-gray-600"><?= $nBlocos > 0 ? 'Componentes da turma. Preencha só os ' . $esc($nomePeriodos) . ' que constam no documento.' : 'A turma ainda não tem componentes. Adicione os que constam no documento.' ?></p>
@@ -572,7 +591,7 @@ $vePodeVerLog = is_array($user ?? null) && (string) ($user['perfil_admin'] ?? ''
                 <tbody id="ve-blocos-bim" class="divide-y divide-gray-100">
                     <?php foreach ($componentesBim as $i => $compB): ?>
                     <tr class="ve-bloco-bim">
-                        <td class="px-3 py-2 font-medium text-gray-900 whitespace-nowrap"><?= $esc($compB['nome'] ?? '') ?></td>
+                        <td class="px-3 py-2 font-medium text-gray-900 whitespace-nowrap"><?php if (!empty($compB['pai'])): ?><span class="text-gray-400 mr-1">↳</span><?php endif; ?><?= $esc($compB['nome'] ?? '') ?><?php if (!empty($compB['mae'])): ?> <span class="text-[11px] font-normal text-gray-500">(matéria-mãe: use se o documento traz só a nota dela)</span><?php endif; ?></td>
                         <td class="px-3 py-2">
                             <input type="hidden" name="bim_materia_id[<?= $i ?>]" value="<?= (int) ($compB['id'] ?? 0) ?>">
                             <input name="bim_comp[<?= $i ?>]" value="<?= $esc($compB['nome'] ?? '') ?>" class="w-44 border border-gray-300 rounded-lg px-2 py-1.5 text-sm bg-white">

@@ -4844,6 +4844,90 @@ class VidaEscolarService
     /**
      * @return array{label:string,materias_ids:list<int>}|null
      */
+    /**
+     * Linhas do formulário "Chegou no meio do ano": os componentes da matriz da turma, com a
+     * matéria-mãe logo antes das partes dela (Item 0-C, 10/12/2026). A escola lança onde o
+     * documento de origem tem nota: na mãe, nas partes ou nas duas.
+     *
+     * @param list<array<string,mixed>> $componentesTurma componentesDaTurma (matriz)
+     * @return list<array{id:int,nome:string,pai:int,mae:bool}>
+     */
+    public function componentesDoFormularioDeOrigem(array $componentesTurma): array
+    {
+        $nomes = [];
+        $pais = [];
+        foreach ($componentesTurma as $c) {
+            $mid = (int) ($c['materia_id'] ?? 0);
+            if ($mid <= 0) {
+                continue;
+            }
+            $nomes[$mid] = (string) ($c['componente_nome'] ?? '');
+            $pai = $this->paiIdDaMateria($mid);
+            if ($pai > 0) {
+                $pais[$mid] = $pai;
+                $nomes[$pai] ??= $this->nomeDaMateria($pai);
+            }
+        }
+
+        return self::linhasComMaes($componentesTurma, $pais, $nomes);
+    }
+
+    /**
+     * @param list<array<string,mixed>> $componentesTurma
+     * @param array<int,int> $paiPorFilho
+     * @param array<int,string> $nomes
+     * @return list<array{id:int,nome:string,pai:int,mae:bool}>
+     */
+    public static function linhasComMaes(array $componentesTurma, array $paiPorFilho, array $nomes): array
+    {
+        $naTurma = [];
+        foreach ($componentesTurma as $c) {
+            $naTurma[(int) ($c['materia_id'] ?? 0)] = true;
+        }
+        $out = [];
+        $maesPostas = [];
+        foreach ($componentesTurma as $c) {
+            $mid = (int) ($c['materia_id'] ?? 0);
+            $nome = trim((string) ($c['componente_nome'] ?? ''));
+            if ($mid <= 0 && $nome === '') {
+                continue;
+            }
+            $pai = (int) ($paiPorFilho[$mid] ?? 0);
+            if ($pai > 0 && !isset($naTurma[$pai]) && !isset($maesPostas[$pai])) {
+                $maesPostas[$pai] = true;
+                $out[] = ['id' => $pai, 'nome' => (string) ($nomes[$pai] ?? ('Matéria #' . $pai)), 'pai' => 0, 'mae' => true];
+            }
+            $out[] = ['id' => $mid, 'nome' => $nome !== '' ? $nome : ('Matéria #' . $mid), 'pai' => isset($naTurma[$pai]) ? 0 : $pai, 'mae' => false];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Fórmula da linha de grupo (matéria-mãe) no boletim do aluno: "media" ou "soma".
+     * Sem linha de grupo cadastrada para essas partes, vale "media" (decisão do reteste 2).
+     *
+     * @param list<int> $partesIds
+     */
+    public function modoDaLinhaDeGrupo(int $alunoId, int $anoLetivo, array $partesIds): string
+    {
+        $partes = array_flip(array_map('intval', $partesIds));
+        foreach ($this->model->listarConfigJsonGruposLinhaDoAluno($alunoId, $anoLetivo) as $raw) {
+            $cfg = json_decode((string) $raw, true);
+            $grp = is_array($cfg) && is_array($cfg['group_line'] ?? null) ? $cfg['group_line'] : null;
+            if ($grp === null || empty($grp['enabled'])) {
+                continue;
+            }
+            foreach ((array) ($grp['materias_ids'] ?? []) as $mid) {
+                if (isset($partes[(int) $mid])) {
+                    return strtolower(trim((string) ($grp['mode'] ?? $grp['modo_padrao'] ?? 'media'))) === 'soma' ? 'soma' : 'media';
+                }
+            }
+        }
+
+        return 'media';
+    }
+
     private function parseGroupLineConfigJson(string $raw): ?array
     {
         $decoded = json_decode($raw, true);

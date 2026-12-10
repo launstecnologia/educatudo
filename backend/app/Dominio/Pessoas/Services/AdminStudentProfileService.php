@@ -991,6 +991,7 @@ class AdminStudentProfileService
             if ($turmaComponentes > 0) {
                 try {
                     $prontuario['componentes_turma'] = $svc->model()->componentesDaTurma($turmaComponentes);
+                    $prontuario['componentes_origem'] = $svc->componentesDoFormularioDeOrigem($prontuario['componentes_turma']);
                 } catch (\Throwable $e) {
                     $prontuario['componentes_turma'] = [];
                 }

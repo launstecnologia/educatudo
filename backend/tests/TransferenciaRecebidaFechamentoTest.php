@@ -25,6 +25,9 @@ class TransferenciaRecebidaFechamentoTest extends TestCase
     private const GABRIEL = 6738;
     private const COLEGA = 1;
     private const MATERIAS = ['História' => 11, 'Matemática' => 12, 'Biologia' => 13];
+    private const LP = 20;
+    private const IDS_LP = ['História' => 11, 'Gramática' => 21, 'Leitura e Literatura' => 22, 'Produção de Texto' => 23];
+    private const MAES = [20 => ['nome' => 'Língua Portuguesa', 'modo' => 'media', 'partes' => [21, 22, 23]]];
 
     private string $oraculo;
     private string $fixtures;
@@ -175,6 +178,98 @@ class TransferenciaRecebidaFechamentoTest extends TestCase
         $this->assertSame([], $karina['pendencias']);
     }
 
+    /**
+     * (a) Decisão 8, o caso da 145: o 6781 só com notas de origem, e a de Língua Portuguesa só na
+     * matéria-mãe. A mãe decide o ano (7,0, oráculo com a mãe como componente); as partes
+     * ficam "—" e não geram pendência. Antes: a nota da mãe sumia e o aluno saía "Aprovado" com
+     * três partes "Não avaliado".
+     */
+    public function testDecisao8NotaDeOrigemSoNaMateriaMae(): void
+    {
+        $csv = $this->fixtures . '/mae-6781-2019.csv';
+        $esperado = $this->tabela($this->rodarOraculo($this->oraculo . '/regra-2019.json', $csv), 'Teste 0-C (6781)');
+        $ids = self::IDS_LP;
+        $externas = [self::GABRIEL => [
+            $ids['História'] => [1 => 6.0, 2 => 7.0, 3 => 8.0],
+            self::LP => [1 => 7.0, 2 => 7.0, 3 => 7.0],
+        ]];
+
+        $linha = $this->linha($this->colegaComLayout($ids), $externas, $this->regra2019(), [], $ids, self::MAES);
+        $this->conferirComponentes($esperado, $linha, '6781');
+        $porNome = array_column($linha['componentes'], null, 'materia_nome');
+        foreach (['Gramática', 'Leitura e Literatura', 'Produção de Texto'] as $parte) {
+            $this->assertNull($porNome[$parte]['media_final'], "$parte: \"—\" (a nota está na mãe)");
+            $this->assertSame('Língua Portuguesa', $porNome[$parte]['coberta_pela_mae'] ?? null, $parte);
+        }
+        $this->assertSame([], ResultadoHomologacaoService::componentesSemNota($linha));
+        $this->assertSame([], $linha['pendencias']);
+        $this->assertSame('aprovado', $linha['situacao']);
+    }
+
+    /**
+     * (b) Decisão 9, caso misto (2020): T1 e T2 da origem só na mãe; T3 lançado aqui por parte
+     * (8,0 · 6,0 · 7,0). A mãe no T3 é a média das partes (modo "media" da linha de grupo) e a
+     * média do ano é a da mãe: 6,0 · 7,0 · 7,0 → 6,7 (oráculo).
+     */
+    public function testDecisao9CasoMistoMaeDecideOAno(): void
+    {
+        $csv = $this->fixtures . '/mae-misto-2020.csv';
+        $esperado = $this->tabela($this->rodarOraculo($this->oraculo . '/regra-2020.json', $csv), 'Misto (6738)');
+        $ids = self::IDS_LP;
+        $snapshots = $this->colegaComLayout($ids);
+        foreach (['Gramática' => 8.0, 'Leitura e Literatura' => 6.0, 'Produção de Texto' => 7.0] as $parte => $mt3) {
+            $snapshots[self::GABRIEL . '|' . mb_strtolower($parte)] = $this->snapshot(self::GABRIEL, $parte, ['mt3' => $mt3], $ids);
+        }
+        $snapshots[self::GABRIEL . '|história'] = $this->snapshot(self::GABRIEL, 'História', ['mt1' => 7.0, 'mt2' => 7.0, 'mt3' => 7.0], $ids);
+        $externas = [self::GABRIEL => [self::LP => [1 => 6.0, 2 => 7.0]]];
+
+        $linha = $this->linha($snapshots, $externas, $this->regra2020(), [], $ids, self::MAES);
+        $this->conferirComponentes($esperado, $linha, 'misto');
+        $porNome = array_column($linha['componentes'], null, 'materia_nome');
+        $this->assertEqualsWithDelta(7.0, (float) ($porNome['Língua Portuguesa']['medias_periodo'][3] ?? 0), 0.001, 'T3 da mãe = média das partes');
+        $this->assertNull($porNome['Gramática']['media_final'], 'parte sem T1 e T2: sem média anual própria');
+        $this->assertSame([], $linha['pendencias']);
+        $this->assertSame('aprovado', $linha['situacao']);
+    }
+
+    /**
+     * (b) Escola Modelo (pesos 3/3/4): T1 da origem só na mãe (8,0); T2 e T3 daqui por parte.
+     * Mãe: 8,0 · 7,0 · 6,0 → 6,9 (oráculo).
+     */
+    public function testDecisao9EscolaModeloComPesos(): void
+    {
+        $dir = $this->oraculo . '/escola-modelo';
+        $esperado = $this->tabela($this->rodarOraculo($dir . '/regra-escola-modelo.json', $this->fixtures . '/mae-escola-modelo.csv'), 'Misto EM');
+        $ids = self::IDS_LP;
+        $snapshots = $this->colegaComLayout($ids);
+        foreach (['Gramática' => [6.5, 6.0], 'Leitura e Literatura' => [7.5, 6.0], 'Produção de Texto' => [7.0, 6.0]] as $parte => [$t2, $t3]) {
+            $snapshots[self::GABRIEL . '|' . mb_strtolower($parte)] = $this->snapshot(self::GABRIEL, $parte, ['mt2' => $t2, 'mt3' => $t3], $ids);
+        }
+        $snapshots[self::GABRIEL . '|história'] = $this->snapshot(self::GABRIEL, 'História', ['mt1' => 7.0, 'mt2' => 7.0, 'mt3' => 7.0], $ids);
+        $externas = [self::GABRIEL => [self::LP => [1 => 8.0]]];
+
+        $linha = $this->linha($snapshots, $externas, $this->regraEscolaModelo(), [], $ids, self::MAES);
+        $this->conferirComponentes($esperado, $linha, 'Escola Modelo misto');
+        $this->assertSame([], $linha['pendencias']);
+    }
+
+    /**
+     * (c) Componente sem nota nenhuma: o 6781 sem a nota da mãe. As três partes entram em
+     * "Notas incompletas", o aluno não conta como aprovado (oráculo: teste-0c-2019.csv).
+     */
+    public function testComponenteSemNotaGeraPendenciaENaoAprova(): void
+    {
+        $ids = self::IDS_LP;
+        $externas = [self::GABRIEL => [$ids['História'] => [1 => 6.0, 2 => 7.0, 3 => 8.0]]];
+        $linha = $this->linha($this->colegaComLayout($ids), $externas, $this->regra2019(), [], $ids, self::MAES);
+
+        $this->assertSame('notas_incompletas', $linha['situacao']);
+        $this->assertSame('Notas incompletas', $linha['rotulo']);
+        $this->assertContains('Notas incompletas: Gramática, Leitura e Literatura, Produção de Texto', $linha['pendencias']);
+        $this->assertContains('notas', $linha['pendencias_criticas']);
+        $this->assertSame('outros', ResultadoHomologacaoService::grupoDoResumo($linha['situacao']));
+    }
+
     // ------------------------------------------------------------------
 
     /**
@@ -185,7 +280,7 @@ class TransferenciaRecebidaFechamentoTest extends TestCase
      * @param array<string,int>|null $ids
      * @return array<string,mixed>
      */
-    private function linha(array $snapshots, array $externas, array $regraERecs, array $especiais = [], ?array $ids = null): array
+    private function linha(array $snapshots, array $externas, array $regraERecs, array $especiais = [], ?array $ids = null, array $maes = []): array
     {
         $ids ??= self::MATERIAS;
         [$regra, $recs] = $regraERecs;
@@ -220,7 +315,7 @@ class TransferenciaRecebidaFechamentoTest extends TestCase
             ['id' => 77, 'nome' => 'Turma de teste', 'matriz_curricular_id' => 0],
             2020,
             ['tipo' => 'ano', 'numero' => 0, 'label' => 'Ano letivo', 'inicio' => '2020-02-03', 'fim' => '2020-12-11'],
-            ['componentes' => $componentes, 'por_aluno' => $porAluno, 'nota_minima' => 6],
+            ['componentes' => $componentes, 'por_aluno' => $porAluno, 'nota_minima' => 6, 'maes' => $maes, 'externas' => $externas],
             [],
             ['sessao' => null, 'sessao_finalizada' => false, 'por_aluno' => []],
             [],
@@ -297,6 +392,26 @@ class TransferenciaRecebidaFechamentoTest extends TestCase
         ], [
             ['quando' => 'periodo', 'efeito' => 'maior_nota', 'nota_minima' => 6],
             ['quando' => 'final', 'efeito' => 'media', 'nota_minima' => 6],
+        ]];
+    }
+
+    /** @return array{0:array<string,mixed>,1:list<array<string,mixed>>} */
+    private function regra2019(): array
+    {
+        return [[
+            'id' => 18,
+            'nome' => 'Regra 18',
+            'media_minima' => 6,
+            'frequencia_minima' => 75,
+            'usar_frequencia' => 0,
+            'decimal_places' => 1,
+            'round_mode' => 'none',
+            'recuperacao_composicao' => 'maior_nota',
+            'recuperacao_tipo' => 'final',
+            'periodos' => 3,
+        ], [
+            ['quando' => 'periodo', 'efeito' => 'maior_nota', 'nota_minima' => 6],
+            ['quando' => 'final', 'efeito' => 'maior_nota', 'nota_minima' => 6],
         ]];
     }
 
