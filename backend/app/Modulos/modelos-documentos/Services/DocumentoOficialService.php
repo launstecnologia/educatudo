@@ -132,6 +132,7 @@ class DocumentoOficialService
      */
     public function emitirAtaCompleta(int $turmaId, int $anoLetivo, string $periodoTipo, int $periodoNumero, ?int $usuarioId, ?array $configApp = null, bool $registrarEmissao = true): array
     {
+        AtaCompletaTurmaService::exigirDisponivel();
         $montado = $this->montarAtaCompleta($turmaId, $anoLetivo, $periodoTipo, $periodoNumero);
         $payload = [
             'turma' => $montado['turma'],
@@ -151,6 +152,7 @@ class DocumentoOficialService
      */
     public function planilhaAtaCompleta(int $turmaId, int $anoLetivo, string $periodoTipo, int $periodoNumero, ?array $configApp = null): array
     {
+        AtaCompletaTurmaService::exigirDisponivel();
         $montado = $this->montarAtaCompleta($turmaId, $anoLetivo, $periodoTipo, $periodoNumero);
         $contexto = $montado['contexto'];
         $unidade = is_array($montado['unidade'] ?? null) ? $montado['unidade'] : null;

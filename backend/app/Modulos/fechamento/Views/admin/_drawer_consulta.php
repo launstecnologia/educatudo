@@ -30,7 +30,7 @@ $fechConsultaPeriodoNumero = (int) ($periodo_numero ?? 0);
 <script>
 (function () {
     const URL_BASE = <?= json_encode(defined('URL') ? URL : '') ?>;
-    const COLAG_ATIVO = <?= \App\Modulos\Boletim26Colag\Services\Boletim26ColagService::ativo() ? 'true' : 'false' ?>;
+    const COLAG_ATIVO = <?= \App\Modulos\ModelosDocumentos\Services\AtaCompletaTurmaService::disponivel() ? 'true' : 'false' ?>;
     const drawer = document.getElementById('fechamentoConsultaDrawer');
     const backdrop = document.getElementById('fechamentoConsultaBackdrop');
     const tituloEl = document.getElementById('fechamentoConsultaTitulo');
@@ -132,8 +132,8 @@ $fechConsultaPeriodoNumero = (int) ($periodo_numero ?? 0);
             html += '<section><h3 class="text-lg font-semibold text-gray-900 border-b border-gray-200 pb-2 mb-4">Emissão</h3>'
                 + '<p class="text-sm text-gray-500 mb-4">' + esc(aviso) + '</p>'
                 + '<div class="flex flex-wrap gap-2 mb-4">'
-                + '<a href="' + URL_BASE + '/admin/resultados-finais/turma/' + turmaId + '/ata-conselho/pdf?' + esc(qs) + '" target="_blank" rel="noopener" class="inline-flex items-center px-4 py-2.5 rounded-lg text-sm font-medium border border-gray-300 bg-white text-gray-700 hover:bg-gray-50">Ata do conselho</a>'
-                + '<a href="' + URL_BASE + '/admin/resultados-finais/turma/' + turmaId + '/ata-conselho/excel?' + esc(qs) + '" class="inline-flex items-center px-4 py-2.5 rounded-lg text-sm font-medium border border-gray-300 bg-white text-gray-700 hover:bg-gray-50">Excel</a>'
+                + (COLAG_ATIVO ? '<a href="' + URL_BASE + '/admin/resultados-finais/turma/' + turmaId + '/ata-conselho/pdf?' + esc(qs) + '" target="_blank" rel="noopener" class="inline-flex items-center px-4 py-2.5 rounded-lg text-sm font-medium border border-gray-300 bg-white text-gray-700 hover:bg-gray-50">Ata do conselho</a>'
+                + '<a href="' + URL_BASE + '/admin/resultados-finais/turma/' + turmaId + '/ata-conselho/excel?' + esc(qs) + '" class="inline-flex items-center px-4 py-2.5 rounded-lg text-sm font-medium border border-gray-300 bg-white text-gray-700 hover:bg-gray-50">Excel</a>' : '')
                 + (COLAG_ATIVO
                     ? '<a href="' + URL_BASE + '/admin/resultados-finais/turma/' + turmaId + '/ata-itinerario/pdf?' + esc(qs) + '" target="_blank" rel="noopener" class="inline-flex items-center px-4 py-2.5 rounded-lg text-sm font-medium border border-gray-300 bg-white text-gray-700 hover:bg-gray-50">Ata do itinerário</a>'
                         + '<a href="' + URL_BASE + '/admin/resultados-finais/turma/' + turmaId + '/ata-itinerario/excel?' + esc(qs) + '" class="inline-flex items-center px-4 py-2.5 rounded-lg text-sm font-medium border border-gray-300 bg-white text-gray-700 hover:bg-gray-50">Ata do itinerário em Excel</a>'

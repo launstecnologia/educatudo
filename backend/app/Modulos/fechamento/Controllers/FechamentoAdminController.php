@@ -483,8 +483,8 @@ class FechamentoAdminController extends \App\Controllers\Admin\AdminBaseControll
             'linhas' => $this->linhasImpressao($paineis, $lote, $anoLetivo, $periodoTipo, $periodoNumero),
             'jobs' => $jobs,
             'impressao_lote' => $resumo,
-            'documentos' => ImpressaoLoteFechamentoService::DOCUMENTOS,
-            'pacote' => ImpressaoLoteFechamentoService::PACOTE,
+            'documentos' => ImpressaoLoteFechamentoService::documentosDaEscola(),
+            'pacote' => ImpressaoLoteFechamentoService::pacoteDaEscola(),
             'pacote_colag_ativo' => Boletim26ColagService::ativo(),
             'pode_preparar_historico' => $this->podeAlterarResultados(),
             'csrf_token' => $this->generateCsrfToken(),
@@ -634,9 +634,9 @@ class FechamentoAdminController extends \App\Controllers\Admin\AdminBaseControll
             return;
         }
         $pedido = (string) ($_POST['documento'] ?? '');
-        $documentos = $pedido === 'pacote' ? ImpressaoLoteFechamentoService::PACOTE : [$pedido];
+        $documentos = $pedido === 'pacote' ? ImpressaoLoteFechamentoService::pacoteDaEscola() : [$pedido];
         foreach ($documentos as $documento) {
-            if (!isset(ImpressaoLoteFechamentoService::DOCUMENTOS[$documento])) {
+            if (!isset(ImpressaoLoteFechamentoService::documentosDaEscola()[$documento])) {
                 $this->setFlashMessage('Documento de impressão desconhecido.', 'error');
                 $this->redirect($voltar);
                 return;
@@ -1292,7 +1292,7 @@ class FechamentoAdminController extends \App\Controllers\Admin\AdminBaseControll
             $homologada = ($painel['status'] ?? '') === FechamentoMaquinaEstados::HOMOLOGADO;
             $pdfs = [];
             if ($homologada && $slug !== '') {
-                foreach (array_keys(ImpressaoLoteFechamentoService::DOCUMENTOS) as $documento) {
+                foreach (array_keys(ImpressaoLoteFechamentoService::documentosDaEscola()) as $documento) {
                     $chave = $this->chavePdfSalva($lote, $mapa, $ano, $periodoTipo, $periodoNumero, $tid, $documento, $slug);
                     if ($chave !== '') {
                         $pdfs[$documento] = $chave;

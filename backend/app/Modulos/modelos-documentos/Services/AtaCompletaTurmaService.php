@@ -696,6 +696,22 @@ class AtaCompletaTurmaService
     /**
      * @param array<string,mixed> $linha
      */
+    /**
+     * A ata completa (e a do itinerário) é o modelo de ata do Colag. Nas outras escolas ela
+     * não aparece nem é emitida: o documento oficial da turma é a Ata de Resultados Finais.
+     */
+    public static function disponivel(): bool
+    {
+        return \App\Modulos\Boletim26Colag\Services\Boletim26ColagService::ativo();
+    }
+
+    public static function exigirDisponivel(): void
+    {
+        if (!self::disponivel()) {
+            throw new \RuntimeException('A ata completa da turma não está disponível nesta escola. Use a Ata de Resultados Finais.');
+        }
+    }
+
     public static function linhaHomologada(array $linha): bool
     {
         return ($linha['status'] ?? '') === 'homologado' || !empty($linha['_persistido_homologado']);
