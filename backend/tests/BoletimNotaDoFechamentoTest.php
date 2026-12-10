@@ -1,0 +1,186 @@
+<?php
+
+namespace Tests;
+
+use App\Modulos\Fechamento\Services\NotaFinalSaida;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * O boletim e o portal mostram a mesma média anual e a mesma nota final do fechamento.
+ * A fórmula gravada no documento não substitui a regra de aprovação.
+ */
+class BoletimNotaDoFechamentoTest extends TestCase
+{
+    private string $oraculo;
+
+    protected function setUp(): void
+    {
+        $this->oraculo = dirname(__DIR__, 2) . '/especificacoes/oraculo';
+    }
+
+    public function testGeografia2020UsaANotaDoFechamentoENaoAFormulaGravada(): void
+    {
+        $colunas = $this->colunasTrimestrais();
+        $codigos = NotaFinalSaida::codigosAnuais($this->comoVeioDoBanco($colunas));
+        $this->assertSame('media_4', $codigos['ma']);
+        $this->assertSame('pf', $codigos['rf']);
+        $this->assertSame('media_5', $codigos['nf']);
+
+        $regra = $this->regra();
+        $notas = [
+            'media_bim' => 4.0,
+            'rec1' => 5.0,
+            'media_final' => 4.0,
+            'rec2' => 5.5,
+            'media_3' => 6.0,
+            'media_4' => 4.67,
+            'pf' => 8.0,
+            'media_5' => 6.34,
+        ];
+        $calculado = NotaFinalSaida::daGeracao($regra, $notas, $colunas);
+        $this->assertEqualsWithDelta(5.5, (float) $calculado['ma'], 0.001);
+        $this->assertEqualsWithDelta(6.8, (float) $calculado['nf'], 0.001);
+
+        $linhas = NotaFinalSaida::aplicarAnuais([[
+            'materia_id' => 5,
+            'materia_nome' => 'Geografia',
+            'notas' => $notas,
+        ], [
+            'materia_id' => 11,
+            'materia_nome' => 'Física',
+            'notas' => ['media_4' => 6.2, 'media_5' => 6.4, 'media_bim' => 6.0],
+        ]], $codigos, [[
+            'materia_id' => 5,
+            'materia_nome' => 'Geografia',
+            'media' => 5.5,
+            'media_final' => 6.8,
+        ], [
+            'materia_id' => 11,
+            'materia_nome' => 'Física',
+            'media' => 5.5,
+            'media_final' => 5.5,
+        ]]);
+
+        $this->assertEqualsWithDelta(5.5, (float) $linhas[0]['notas']['media_4'], 0.001);
+        $this->assertEqualsWithDelta(6.8, (float) $linhas[0]['notas']['media_5'], 0.001);
+        $this->assertEqualsWithDelta(4.0, (float) $linhas[0]['notas']['media_bim'], 0.001);
+        $this->assertEqualsWithDelta(8.0, (float) $linhas[0]['notas']['pf'], 0.001);
+        $this->assertEqualsWithDelta(5.5, (float) $linhas[1]['notas']['media_4'], 0.001);
+        $this->assertEqualsWithDelta(5.5, (float) $linhas[1]['notas']['media_5'], 0.001);
+        $this->assertEqualsWithDelta(6.0, (float) $linhas[1]['notas']['media_bim'], 0.001);
+    }
+
+    public function testSemestreComOutrosCodigosTambemRecebeANotaHomologada(): void
+    {
+        $colunas = [
+            ['codigo' => 'media_s1', 'nome' => 'Média', 'source_type' => 'calculado', 'config' => [
+                'expressao' => 's1_ap',
+                'layout' => ['group' => 's1', 'type' => 'media'],
+            ]],
+            ['codigo' => 'media_s2', 'nome' => 'Média', 'source_type' => 'calculado', 'config' => [
+                'expressao' => 's2_ap',
+                'layout' => ['group' => 's2', 'type' => 'media'],
+            ]],
+            ['codigo' => 'media_ano', 'nome' => 'Média anual', 'source_type' => 'calculado', 'config' => [
+                'expressao' => 'media_lancado(media_s1, media_s2)',
+                'layout' => ['group' => 'quadro_comum', 'type' => 'media'],
+            ]],
+            ['codigo' => 'exame', 'nome' => 'Exame', 'source_type' => 'provas_sistema', 'config' => [
+                'layout' => ['group' => 'final', 'type' => 'rec'],
+            ]],
+            ['codigo' => 'nota_final', 'nome' => 'Nota final', 'source_type' => 'calculado', 'config' => [
+                'expressao' => 'media_lancado(media_ano, exame)',
+                'layout' => ['group' => 'quadro_comum', 'type' => 'media'],
+            ]],
+        ];
+        $codigos = NotaFinalSaida::codigosAnuais($colunas);
+        $this->assertSame('media_ano', $codigos['ma']);
+        $this->assertSame('exame', $codigos['rf']);
+        $this->assertSame('nota_final', $codigos['nf']);
+
+        $linhas = NotaFinalSaida::aplicarAnuais([[
+            'materia_nome' => 'História',
+            'notas' => ['media_ano' => 5.0, 'nota_final' => 5.0, 'exame' => 9.0, 'media_s1' => 5.0],
+        ]], $codigos, [[
+            'materia_nome' => 'História',
+            'media' => 7.25,
+            'media_final' => 8.0,
+        ]]);
+
+        $this->assertEqualsWithDelta(7.25, (float) $linhas[0]['notas']['media_ano'], 0.001);
+        $this->assertEqualsWithDelta(8.0, (float) $linhas[0]['notas']['nota_final'], 0.001);
+        $this->assertEqualsWithDelta(9.0, (float) $linhas[0]['notas']['exame'], 0.001);
+        $this->assertEqualsWithDelta(5.0, (float) $linhas[0]['notas']['media_s1'], 0.001);
+    }
+
+    /**
+     * @return list<array<string,mixed>>
+     */
+    private function colunasTrimestrais(): array
+    {
+        return [
+            ['codigo' => 'media_bim', 'nome' => 'MT', 'source_type' => 'calculado', 'config' => [
+                'expressao' => 'media_ponderada(b1_ap, 3, b1_ta, 2, b1_pt, 5)',
+                'layout' => ['group' => 'b1', 'type' => 'media'],
+            ]],
+            ['codigo' => 'rec1', 'nome' => 'REC1', 'source_type' => 'provas_sistema', 'config' => [
+                'layout' => ['group' => '', 'type' => 'rec'],
+            ]],
+            ['codigo' => 'media_final', 'nome' => 'MT', 'source_type' => 'calculado', 'config' => [
+                'expressao' => 'media_ponderada(b2_ap, 3, b2_ta, 2, b2_pt, 5)',
+                'layout' => ['group' => 'b2', 'type' => 'media'],
+            ]],
+            ['codigo' => 'rec2', 'nome' => 'REC2', 'source_type' => 'provas_sistema', 'config' => [
+                'layout' => ['group' => '', 'type' => 'rec'],
+            ]],
+            ['codigo' => 'media_3', 'nome' => 'MT', 'source_type' => 'calculado', 'config' => [
+                'expressao' => 'media_ponderada(b3_ap, 3, b3_ta, 2, b3_pt, 5)',
+                'layout' => ['group' => 'b3', 'type' => 'media'],
+            ]],
+            ['codigo' => 'rec3', 'nome' => 'REC3', 'source_type' => 'provas_sistema', 'config' => [
+                'layout' => ['group' => '', 'type' => 'rec'],
+            ]],
+            ['codigo' => 'media_4', 'nome' => 'MA', 'source_type' => 'calculado', 'config' => [
+                'expressao' => 'media_lancado(media_bim, media_final, media_3)',
+                'layout' => ['group' => 'quadro_comum', 'type' => 'media'],
+            ]],
+            ['codigo' => 'pf', 'nome' => 'PF', 'source_type' => 'provas_sistema', 'config' => [
+                'layout' => ['group' => 'final', 'type' => 'rec'],
+            ]],
+            ['codigo' => 'media_5', 'nome' => 'NF', 'source_type' => 'calculado', 'config' => [
+                'expressao' => 'media_lancado(media_4, pf)',
+                'layout' => ['group' => 'quadro_comum', 'type' => 'media'],
+            ]],
+        ];
+    }
+
+    /**
+     * A regra gravada traz config_json em texto, sem o array config.
+     *
+     * @param list<array<string,mixed>> $colunas
+     * @return list<array<string,mixed>>
+     */
+    private function comoVeioDoBanco(array $colunas): array
+    {
+        $saida = [];
+        foreach ($colunas as $coluna) {
+            $config = $coluna['config'] ?? [];
+            unset($coluna['config']);
+            $coluna['config_json'] = json_encode($config, JSON_UNESCAPED_UNICODE);
+            $saida[] = $coluna;
+        }
+
+        return $saida;
+    }
+
+    /**
+     * @return array<string,mixed>
+     */
+    private function regra(): array
+    {
+        $dados = json_decode((string) file_get_contents($this->oraculo . '/regra-2020.json'), true);
+        $this->assertIsArray($dados);
+
+        return $dados;
+    }
+}

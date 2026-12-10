@@ -18,7 +18,176 @@ final class NotaFinalSaida
      */
     public static function daGeracao(array $regra, array $notas, array $colunas, mixed $rf = null): array
     {
+        $colunas = self::colunasLegiveis($colunas);
+
         return self::fechar($regra, LeituraCicloAnual::periodosParaCalculo($notas, $colunas), $rf ?? self::rfFinal($notas, $colunas));
+    }
+
+    /**
+     * A média anual é a coluna calculada com as médias dos períodos.
+     * A recuperação final é a coluna do grupo final. A nota final cita as duas.
+     * O nome que a escola deu à coluna não entra nessa escolha.
+     *
+     * @param list<array<string,mixed>> $colunas
+     * @return array{ma:string,rf:string,nf:string}
+     */
+    public static function codigosAnuais(array $colunas): array
+    {
+        $colunas = self::colunasLegiveis($colunas);
+        $rf = '';
+        $mediasPeriodo = [];
+        foreach ($colunas as $col) {
+            $codigo = trim((string) ($col['codigo'] ?? ''));
+            if ($codigo === '') {
+                continue;
+            }
+            $grupo = strtolower(trim((string) ($col['layout_group'] ?? '')));
+            $tipo = strtolower(trim((string) ($col['layout_type'] ?? '')));
+            if ($rf === '' && $grupo === 'final' && ($tipo === 'rec' || $tipo === 'recuperacao')) {
+                $rf = $codigo;
+            }
+            if (preg_match('/^[bts]\d+$/', $grupo) === 1 && $tipo === 'media' && !LeituraCicloAnual::mediaPosRecuperacao($col)) {
+                $mediasPeriodo[] = $codigo;
+            }
+        }
+        $ma = '';
+        foreach ($colunas as $col) {
+            $codigo = trim((string) ($col['codigo'] ?? ''));
+            $expr = strtolower(trim((string) ($col['expressao'] ?? '')));
+            if ($codigo === '' || $expr === '' || strtolower(trim((string) ($col['source_type'] ?? ''))) !== 'calculado') {
+                continue;
+            }
+            if (self::expressaoCita($expr, $rf) || !self::expressaoCitaAlgum($expr, $mediasPeriodo)) {
+                continue;
+            }
+            $ma = $codigo;
+            break;
+        }
+        $nf = '';
+        foreach ($colunas as $col) {
+            $codigo = trim((string) ($col['codigo'] ?? ''));
+            $expr = strtolower(trim((string) ($col['expressao'] ?? '')));
+            if ($codigo === '' || $expr === '' || $codigo === $ma) {
+                continue;
+            }
+            if ($ma !== '' && $rf !== '' && self::expressaoCita($expr, $ma) && self::expressaoCita($expr, $rf)) {
+                $nf = $codigo;
+                break;
+            }
+        }
+        if ($nf === '') {
+            foreach ($colunas as $col) {
+                $codigo = trim((string) ($col['codigo'] ?? ''));
+                $grupo = strtolower(trim((string) ($col['layout_group'] ?? '')));
+                $tipo = strtolower(trim((string) ($col['layout_type'] ?? '')));
+                if ($codigo !== '' && $grupo === 'final' && $tipo === 'media') {
+                    $nf = $codigo;
+                    break;
+                }
+            }
+        }
+
+        return ['ma' => $ma, 'rf' => $rf, 'nf' => $nf];
+    }
+
+    /**
+     * Troca a média anual e a nota final gravadas pela fórmula pelos números do fechamento.
+     * A recuperação lançada e as médias de cada período ficam como estão.
+     *
+     * @param list<array<string,mixed>> $linhas
+     * @param array{ma:string,rf:string,nf:string} $codigos
+     * @param list<array<string,mixed>> $componentes
+     * @return list<array<string,mixed>>
+     */
+    public static function aplicarAnuais(array $linhas, array $codigos, array $componentes): array
+    {
+        $ma = trim((string) ($codigos['ma'] ?? ''));
+        $nf = trim((string) ($codigos['nf'] ?? ''));
+        if ($ma === '' && $nf === '') {
+            return $linhas;
+        }
+        $porId = [];
+        $porNome = [];
+        foreach ($componentes as $comp) {
+            if (!is_array($comp)) {
+                continue;
+            }
+            $id = (int) ($comp['materia_id'] ?? 0);
+            $nome = mb_strtolower(trim((string) ($comp['materia_nome'] ?? $comp['nome'] ?? '')));
+            if ($id > 0) {
+                $porId[$id] = $comp;
+            }
+            if ($nome !== '') {
+                $porNome[$nome] = $comp;
+            }
+        }
+        foreach ($linhas as $i => $linha) {
+            if (!is_array($linha)) {
+                continue;
+            }
+            $id = (int) ($linha['materia_id'] ?? 0);
+            $nome = mb_strtolower(trim((string) ($linha['materia_nome'] ?? $linha['nome'] ?? '')));
+            $comp = ($id > 0 && isset($porId[$id])) ? $porId[$id] : ($porNome[$nome] ?? null);
+            if (!is_array($comp)) {
+                continue;
+            }
+            $notas = is_array($linha['notas'] ?? null) ? $linha['notas'] : [];
+            if ($ma !== '' && is_numeric($comp['media'] ?? null)) {
+                $notas[$ma] = (float) $comp['media'];
+            }
+            if ($nf !== '' && is_numeric($comp['media_final'] ?? null)) {
+                $notas[$nf] = (float) $comp['media_final'];
+            }
+            $linha['notas'] = $notas;
+            $linhas[$i] = $linha;
+        }
+
+        return $linhas;
+    }
+
+    /**
+     * O assistente guarda o grupo dentro de config.layout. A leitura do ciclo usa o campo direto.
+     *
+     * @param list<array<string,mixed>> $colunas
+     * @return list<array<string,mixed>>
+     */
+    public static function colunasLegiveis(array $colunas): array
+    {
+        foreach ($colunas as $i => $col) {
+            if (!is_array($col)) {
+                continue;
+            }
+            $cfg = is_array($col['config'] ?? null) ? $col['config'] : [];
+            if ($cfg === []) {
+                $bruto = $col['config_json'] ?? '';
+                if (is_string($bruto) && trim($bruto) !== '') {
+                    $decodificado = json_decode($bruto, true);
+                    if (is_array($decodificado)) {
+                        $cfg = $decodificado;
+                        $col['config'] = $decodificado;
+                    }
+                }
+            }
+            $layout = is_array($cfg['layout'] ?? null) ? $cfg['layout'] : [];
+            if (trim((string) ($col['layout_group'] ?? '')) === '') {
+                $grupo = trim((string) ($layout['group'] ?? $cfg['layout_group'] ?? ''));
+                if ($grupo !== '') {
+                    $col['layout_group'] = $grupo;
+                }
+            }
+            if (trim((string) ($col['layout_type'] ?? '')) === '') {
+                $tipo = trim((string) ($layout['type'] ?? $cfg['layout_type'] ?? ''));
+                if ($tipo !== '') {
+                    $col['layout_type'] = $tipo;
+                }
+            }
+            if (trim((string) ($col['expressao'] ?? '')) === '' && trim((string) ($cfg['expressao'] ?? '')) !== '') {
+                $col['expressao'] = $cfg['expressao'];
+            }
+            $colunas[$i] = $col;
+        }
+
+        return $colunas;
     }
 
     /**
@@ -184,5 +353,29 @@ final class NotaFinalSaida
         }
 
         return null;
+    }
+
+    private static function expressaoCita(string $expr, string $codigo): bool
+    {
+        $codigo = strtolower(trim($codigo));
+        if ($codigo === '' || $expr === '') {
+            return false;
+        }
+
+        return preg_match('/(?<![a-z0-9_])' . preg_quote($codigo, '/') . '(?![a-z0-9_])/', $expr) === 1;
+    }
+
+    /**
+     * @param list<string> $codigos
+     */
+    private static function expressaoCitaAlgum(string $expr, array $codigos): bool
+    {
+        foreach ($codigos as $codigo) {
+            if (self::expressaoCita($expr, $codigo)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }
