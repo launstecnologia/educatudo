@@ -917,6 +917,8 @@ class ResultadoHomologacaoService
                 'data_fim' => $periodo['fim'],
             ];
             $avaliadoItem = $this->motor->avaliar($entradaItem, $regra);
+            $mediasPeriodo = [];
+            $rfConvocado = null;
             $periodosCel = is_array($cel['periodos'] ?? null) ? $cel['periodos'] : [];
             if ($periodosCel !== [] && is_array($regra) && !Boletim26ColagService::ativo()) {
                 $regraCalc = CalculoResultadoService::regraDoCadastro(
@@ -927,6 +929,8 @@ class ResultadoHomologacaoService
                 $regraCalc['periodos'] = $numeros !== [] ? max($numeros) : $regraCalc['periodos'];
                 $fechado = NotaFinalSaida::doFechamento($regraCalc, $periodosCel, $recItem);
                 if ($fechado['nf'] !== null) {
+                    $mediasPeriodo = is_array($fechado['mf'] ?? null) ? $fechado['mf'] : [];
+                    $rfConvocado = (bool) ($fechado['convocado'] ?? false);
                     $avaliadoItem['media_final'] = $fechado['nf'];
                     $maNova = $fechado['ma'];
                     if ($medias !== []) {
@@ -961,6 +965,8 @@ class ResultadoHomologacaoService
                 'situacao' => $avaliadoItem['situacao'],
                 'rotulo' => $avaliadoItem['rotulo'],
                 'periodos' => $periodosCel,
+                'medias_periodo' => $mediasPeriodo,
+                'rf_convocado' => $rfConvocado,
                 'situacao_especial' => $esp,
                 'observacao' => null,
                 'ordem' => $ordem,

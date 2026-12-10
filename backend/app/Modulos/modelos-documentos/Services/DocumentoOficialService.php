@@ -843,12 +843,20 @@ class DocumentoOficialService
             $nf = is_numeric($comp['media_final'] ?? null) ? (float) $comp['media_final'] : null;
             $media = is_numeric($comp['media'] ?? null) ? (float) $comp['media'] : null;
             $nota = $nf ?? $media;
+            // Saída oficial mostra só a nota que entrou na conta: RF de quem não foi convocado fica fora.
+            $rf = is_numeric($comp['recuperacao'] ?? null) ? (float) $comp['recuperacao'] : null;
+            if (array_key_exists('rf_convocado', $comp) && $comp['rf_convocado'] === false) {
+                $rf = null;
+            }
+            $temPeriodos = is_array($comp['medias_periodo'] ?? null) && $comp['medias_periodo'] !== [];
             $linhas[] = [
                 'materia_id' => (int) ($comp['materia_id'] ?? 0),
                 'materia_nome' => $nome,
-                'media' => $nota,
+                // Com as médias dos períodos do fechamento, "Média" é a MA e "Final" a NF.
+                'media' => $temPeriodos ? ($media ?? $nota) : $nota,
                 'media_final' => $nota,
-                'recuperacao' => is_numeric($comp['recuperacao'] ?? null) ? (float) $comp['recuperacao'] : null,
+                'medias_periodo' => $temPeriodos ? $comp['medias_periodo'] : [],
+                'recuperacao' => $rf,
                 'situacao' => $homologado ? (string) ($comp['situacao'] ?? '') : 'cursando',
                 'rotulo' => $homologado ? (string) (($comp['rotulo'] ?? '') !== '' ? $comp['rotulo'] : '—') : 'Cursando',
             ];
@@ -943,6 +951,11 @@ class DocumentoOficialService
             $base['media'] = $oficial['media'];
             $base['media_final'] = $oficial['media_final'];
             $base['recuperacao'] = $oficial['recuperacao'];
+            foreach ($oficial['medias_periodo'] as $numero => $mf) {
+                foreach (['b', 't', 's'] as $prefixo) {
+                    $base[$prefixo . (int) $numero] = is_numeric($mf) ? (float) $mf : null;
+                }
+            }
             $base['situacao'] = $oficial['situacao'];
             $base['rotulo'] = $oficial['rotulo'];
             $saida[] = $base;
@@ -1786,12 +1799,16 @@ class DocumentoOficialService
         $html = '<table class="dados"><tr>'
             . '<td class="label">Componente Curricular</td>'
             . '<td class="label">CH</td>'
-            . '<td class="label">Nota Final</td>'
+            . '<td class="label">Média</td>'
+            . '<td class="label">Rec. final</td>'
+            . '<td class="label">Final</td>'
             . '<td class="label">Faltas</td>'
             . '<td class="label">Situação</td></tr>';
         foreach ($linhas as $c) {
             $html .= '<tr><td>' . $esc($c['materia_nome'] ?? '') . '</td>'
                 . '<td>' . $esc(($c['carga_prevista'] ?? $c['carga_horaria'] ?? '—')) . '</td>'
+                . '<td>' . $esc($fmt($c['media'] ?? null)) . '</td>'
+                . '<td>' . $esc($fmt($c['recuperacao'] ?? null)) . '</td>'
                 . '<td>' . $esc($fmt($c['media_final'] ?? $c['media'] ?? null)) . '</td>'
                 . '<td>' . $esc($c['faltas'] ?? '—') . '</td>'
                 . '<td>' . $esc($this->rotuloDocumento($c, $contexto, true)) . '</td></tr>';

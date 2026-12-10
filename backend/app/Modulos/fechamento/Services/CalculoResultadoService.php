@@ -198,7 +198,7 @@ class CalculoResultadoService
      *
      * @param array<string,mixed> $regra
      * @param array<int,array{mt:?float,rec:?float}> $periodos
-     * @return array{ma:?float,nf:?float,convocado:bool,codigo:string,rotulo:string,avisos:list<string>}
+     * @return array{ma:?float,nf:?float,convocado:bool,mf:array<int,float>,codigo:string,rotulo:string,avisos:list<string>}
      */
     public static function fecharMedias(array $regra, array $periodos, mixed $rf): array
     {
@@ -222,6 +222,8 @@ class CalculoResultadoService
             'ma' => $linha['ma'] ?? null,
             'nf' => $linha['nf'] ?? null,
             'convocado' => !empty($linha['convocado']),
+            // Média de cada período depois da recuperação do período (a que entra na MA).
+            'mf' => array_filter(is_array($linha['mf'] ?? null) ? $linha['mf'] : [], static fn ($v) => $v !== null),
             'codigo' => (string) ($linha['codigo'] ?? 'nao_avaliado'),
             'rotulo' => (string) ($linha['situacao'] ?? 'Não avaliado'),
             'avisos' => is_array($linha['avisos'] ?? null) ? $linha['avisos'] : [],

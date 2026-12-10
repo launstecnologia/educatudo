@@ -140,8 +140,9 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                     <?php for ($np = 1; $np <= $qtdPeriodos; $np++): ?>
                     <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase"><?= $np ?>º</th>
                     <?php endfor; ?>
-                    <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Rec.</th>
                     <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Média</th>
+                    <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Rec. final</th>
+                    <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Final</th>
                     <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Faltas</th>
                     <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Freq.</th>
                     <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Resultado</th>
@@ -149,7 +150,7 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
             </thead>
             <tbody class="divide-y divide-gray-100">
                 <?php if ($componentes === []): ?>
-                <tr><td colspan="<?= 8 + $qtdPeriodos ?>" class="px-4 py-8 text-center text-gray-500">Nenhum componente neste período.</td></tr>
+                <tr><td colspan="<?= 9 + $qtdPeriodos ?>" class="px-4 py-8 text-center text-gray-500">Nenhum componente neste período.</td></tr>
                 <?php else: foreach ($componentes as $c):
                     $freqComp = isset($c['frequencia_percentual']) && is_numeric($c['frequencia_percentual'])
                         ? number_format((float) $c['frequencia_percentual'], 1, ',', '.') . '%'
@@ -164,8 +165,9 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                     ?>
                     <td class="px-3 py-2"><?= $fmtNota($notaPeriodo) ?></td>
                     <?php endfor; ?>
+                    <td class="px-3 py-2"><?= $fmtNota($c['media'] ?? null) ?></td>
                     <td class="px-3 py-2"><?= $fmtNota($c['recuperacao'] ?? null) ?></td>
-                    <td class="px-3 py-2 font-medium"><?= $fmtNota($c['media'] ?? $c['media_final'] ?? null) ?></td>
+                    <td class="px-3 py-2 font-medium"><?= $fmtNota($c['media_final'] ?? $c['media'] ?? null) ?></td>
                     <td class="px-3 py-2"><?= $esc($c['faltas'] ?? '—') ?></td>
                     <td class="px-3 py-2"><?= $esc($freqComp) ?></td>
                     <td class="px-3 py-2"><?= $esc((!$homologado && preg_match('/reprov/i', (string) ($c['rotulo'] ?? ''))) ? 'Cursando' : \App\Modulos\Fechamento\Services\CalculoResultadoService::rotuloOficialDoCodigo((string) ($c['situacao'] ?? ''), (string) ($c['rotulo'] ?? '—'))) ?></td>
