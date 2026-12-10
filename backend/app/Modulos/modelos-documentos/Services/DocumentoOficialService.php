@@ -863,13 +863,33 @@ class DocumentoOficialService
      *
      * @param list<array<string,mixed>> $linhas
      * @param array<string,mixed> $payload
+     * @param array<int,int> $mapaPai filha => mãe
+     * @param array<int,array<string,mixed>> $notasPorComponente notas por período antes de juntar na mãe
      * @return list<array<string,mixed>>
      */
-    private function publicarNotaDoFechamento(array $linhas, array $payload): array
+    private function publicarNotaDoFechamento(array $linhas, array $payload, array $mapaPai = [], array $notasPorComponente = []): array
     {
         if (\App\Modulos\Boletim26Colag\Services\Boletim26ColagService::ativo()) {
             return $linhas;
         }
+
+        return self::linhasDaFicha($linhas, $payload, $mapaPai, $notasPorComponente);
+    }
+
+    /**
+     * Linhas da ficha individual: as da matriz (nome oficial, CH, faltas) com a nota e a
+     * situação do fechamento. Quando a matriz tem a área (ex.: Língua Portuguesa) e o
+     * fechamento tem as partes, a área fica com o nome e a CH, sem nota própria até a regra
+     * da área (C3), e cada parte vem logo abaixo com as notas dos períodos dela.
+     *
+     * @param list<array<string,mixed>> $linhas
+     * @param array<string,mixed> $payload
+     * @param array<int,int> $mapaPai filha => mãe
+     * @param array<int,array<string,mixed>> $notasPorComponente id => ['bimestres' => [n => ['media' => x]]]
+     * @return list<array<string,mixed>>
+     */
+    public static function linhasDaFicha(array $linhas, array $payload, array $mapaPai = [], array $notasPorComponente = []): array
+    {
         $componentes = is_array($payload['componentes'] ?? null) ? $payload['componentes'] : [];
         $homologado = ($payload['status'] ?? '') === 'homologado' || !empty($payload['_homologado']);
         $oficiais = self::linhasDaFichaPeloFechamento($componentes, $homologado);
@@ -891,29 +911,33 @@ class DocumentoOficialService
                 $porNome[$nome] = $linha;
             }
         }
+        $vazia = [
+            'aulas_semana' => null, 'carga_prevista' => null, 'carga_cumprida' => null, 'carga_horaria' => null,
+            'b1' => null, 'b2' => null, 'b3' => null, 'b4' => null, 't1' => null, 't2' => null, 't3' => null,
+            's1' => null, 's2' => null, 'faltas' => null, 'frequencia_percentual' => null, 'frequencia_decisao' => null,
+        ];
         $saida = [];
+        $areas = [];
         foreach ($oficiais as $oficial) {
             $id = (int) ($oficial['materia_id'] ?? 0);
             $nome = mb_strtolower(trim((string) ($oficial['materia_nome'] ?? '')));
-            $base = $porId[$id] ?? $porNome[$nome] ?? [
-                'materia_id' => $id,
-                'aulas_semana' => null,
-                'carga_prevista' => null,
-                'carga_cumprida' => null,
-                'carga_horaria' => null,
-                'b1' => null,
-                'b2' => null,
-                'b3' => null,
-                'b4' => null,
-                't1' => null,
-                't2' => null,
-                't3' => null,
-                's1' => null,
-                's2' => null,
-                'faltas' => null,
-                'frequencia_percentual' => null,
-                'frequencia_decisao' => null,
-            ];
+            $base = $porId[$id] ?? $porNome[$nome] ?? null;
+            $mae = (int) ($mapaPai[$id] ?? 0);
+            if ($base === null && $mae > 0 && isset($porId[$mae])) {
+                // Parte de uma área da matriz: notas dos períodos da própria parte.
+                $base = $vazia;
+                $bims = is_array($notasPorComponente[$id]['bimestres'] ?? null) ? $notasPorComponente[$id]['bimestres'] : [];
+                foreach (['b' => [1, 2, 3, 4], 't' => [1, 2, 3], 's' => [1, 2]] as $prefixo => $numeros) {
+                    foreach ($numeros as $n) {
+                        $v = $bims[$n]['media'] ?? null;
+                        $base[$prefixo . $n] = is_numeric($v) ? (float) $v : null;
+                    }
+                }
+                $base['eh_grupo_filho'] = true;
+                $base['grupo_pai_id'] = $mae;
+                $areas[$mae] = true;
+            }
+            $base = $base ?? $vazia;
             $base['materia_id'] = $id > 0 ? $id : (int) ($base['materia_id'] ?? 0);
             $base['materia_nome'] = $oficial['materia_nome'];
             $base['media'] = $oficial['media'];
@@ -923,7 +947,37 @@ class DocumentoOficialService
             $base['rotulo'] = $oficial['rotulo'];
             $saida[] = $base;
         }
-        usort($saida, static fn ($a, $b) => strcasecmp((string) ($a['materia_nome'] ?? ''), (string) ($b['materia_nome'] ?? '')));
+        $jaNaSaida = array_flip(array_map(static fn ($l) => (int) ($l['materia_id'] ?? 0), $saida));
+        foreach (array_keys($areas) as $mae) {
+            if (isset($jaNaSaida[$mae])) {
+                continue;
+            }
+            $area = $porId[$mae];
+            foreach (['b1', 'b2', 'b3', 'b4', 't1', 't2', 't3', 's1', 's2', 'media', 'media_final', 'recuperacao'] as $campo) {
+                $area[$campo] = null;
+            }
+            $area['situacao'] = '';
+            $area['rotulo'] = '—';
+            $area['eh_grupo_pai'] = true;
+            $saida[] = $area;
+        }
+        // Ordem por nome; as partes ficam logo depois da área.
+        $nomePorId = [];
+        foreach ($saida as $l) {
+            $nomePorId[(int) ($l['materia_id'] ?? 0)] = (string) ($l['materia_nome'] ?? '');
+        }
+        $chave = static function (array $l) use ($nomePorId): array {
+            $mae = (int) ($l['grupo_pai_id'] ?? 0);
+            $grupo = $mae > 0 ? ($nomePorId[$mae] ?? '') : (string) ($l['materia_nome'] ?? '');
+
+            return [mb_strtolower($grupo), $mae > 0 ? 1 : 0, mb_strtolower((string) ($l['materia_nome'] ?? ''))];
+        };
+        usort($saida, static function ($a, $b) use ($chave): int {
+            [$ga, $pa, $na] = $chave($a);
+            [$gb, $pb, $nb] = $chave($b);
+
+            return strcmp($ga, $gb) ?: ($pa <=> $pb) ?: strcmp($na, $nb);
+        });
 
         return $saida;
     }
@@ -950,6 +1004,7 @@ class DocumentoOficialService
         $diasLetivos = (int) ($cargas['_dias'] ?? 200);
         unset($cargas['_duracao'], $cargas['_dias']);
         $mapaPai = $this->mapaPaiPorFilho();
+        $notasPorComponente = $notas;
         $notas = $this->agruparNotasNoOficial($notas, $cargas, $mapaPai);
         $freqs = $this->agruparFrequenciaNoOficial($freqs, $cargas, $mapaPai);
         $listaFreq = [];
@@ -1128,7 +1183,7 @@ class DocumentoOficialService
         }
         usort($linhas, static fn ($a, $b) => strcasecmp((string) $a['materia_nome'], (string) $b['materia_nome']));
 
-        return $this->publicarNotaDoFechamento($linhas, $payload);
+        return $this->publicarNotaDoFechamento($linhas, $payload, $mapaPai, $notasPorComponente);
     }
 
     /**
