@@ -270,6 +270,34 @@ class Boletim26ColagAdminController extends BaseController
         $this->responderJson($resultado, !empty($resultado['ok']) ? 200 : 422);
     }
 
+    public function salvarResultadoComponente(): void
+    {
+        $corpo = json_decode((string) file_get_contents('php://input'), true);
+        if (!is_array($corpo)) {
+            $corpo = $_POST;
+        }
+        if (!$this->validateCsrf((string) ($corpo['_token'] ?? ''))) {
+            $this->responderJson([
+                'ok' => false,
+                'resultado' => '',
+                'situacao_calculada' => '',
+                'mensagem' => 'Sessão expirada. Atualize a página.',
+            ], 403);
+            return;
+        }
+        $usuario = $this->auth->getUser();
+        $resultado = $this->servico->salvarResultadoComponente(
+            (int) ($corpo['aluno_id'] ?? 0),
+            (int) ($corpo['ano'] ?? 0),
+            (int) ($corpo['materia_id'] ?? 0),
+            (string) ($corpo['componente'] ?? ''),
+            (string) ($corpo['resultado'] ?? ''),
+            (string) ($corpo['calculado'] ?? ''),
+            (int) ($usuario['id'] ?? 0)
+        );
+        $this->responderJson($resultado, !empty($resultado['ok']) ? 200 : 422);
+    }
+
     /**
      * @param array<string,mixed> $painel
      * @param list<array<string,mixed>> $relatorios

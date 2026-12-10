@@ -271,17 +271,21 @@ usort($ordemBoletim, static function (string $a, string $b) use ($chaveOrdemAlfa
     </h3>
     <?php
     $cabecaBoletim = 'px-2 py-2 uppercase font-semibold whitespace-nowrap';
-    // Pai e aluno ficam só com a Média. Rec e Resultado final aparecem no boletim da escola.
+    // A Rec fica só na escola. O resultado final vai para o aluno e para os pais.
     $exibirRecFinal = ($somentePortal ?? '') === '';
     ?>
     <?php
     $anoSituacao = (int) ($painel['ano'] ?? 0);
     $mapaSituacao = [];
+    $mapaResultado = [];
     if ($alunoPainelId > 0 && $anoSituacao >= 2000 && $anoSituacao <= 2100) {
         try {
-            $mapaSituacao = (new \App\Modulos\Boletim26Colag\Services\Boletim26ColagService())->situacoesDoAluno($alunoPainelId, $anoSituacao);
+            $ajustesBoletim = (new \App\Modulos\Boletim26Colag\Services\Boletim26ColagService())->ajustesDoAluno($alunoPainelId, $anoSituacao);
+            $mapaSituacao = is_array($ajustesBoletim['situacoes'] ?? null) ? $ajustesBoletim['situacoes'] : [];
+            $mapaResultado = is_array($ajustesBoletim['resultados'] ?? null) ? $ajustesBoletim['resultados'] : [];
         } catch (\Throwable $e) {
             $mapaSituacao = [];
+            $mapaResultado = [];
         }
     }
     $podeEditarSituacao = ($somentePortal ?? '') === '';
@@ -298,8 +302,8 @@ usort($ordemBoletim, static function (string $a, string $b) use ($chaveOrdemAlfa
                     <th class="<?= $cabecaBoletim ?>" rowspan="2" title="Média dos bimestres. O 4º já inclui o ponto extra.">Média</th>
                     <?php if ($exibirRecFinal): ?>
                     <th class="<?= $cabecaBoletim ?>" rowspan="2" title="Recuperação final. Não entra na recuperação do 4º bimestre.">Rec</th>
-                    <th class="<?= $cabecaBoletim ?>" rowspan="2" title="Se a soma da média com a rec chega em 10, o resultado vira 7.">Resultado final</th>
                     <?php endif; ?>
+                    <th class="<?= $cabecaBoletim ?>" rowspan="2" title="Número do resultado final. O valor salvo aparece no detalhe do aluno e no boletim do aluno e dos pais, quando estiver liberado.">Resultado final</th>
                     <th class="<?= $cabecaBoletim ?>" rowspan="2" title="Situação do componente. O texto salvo aparece no detalhe do aluno e no boletim do aluno e dos pais, quando estiver liberado.">Aprovado</th>
                     <?php endif; ?>
                 </tr>
@@ -355,18 +359,9 @@ usort($ordemBoletim, static function (string $a, string $b) use ($chaveOrdemAlfa
                     $mediaAnual = $qtdMedia > 0
                         ? (round(($somaMedia / $qtdMedia) * 2, 0, PHP_ROUND_HALF_UP) / 2)
                         : null;
-                    $resultadoFinal = (!$ocultarMediaFinal && $mediaAnual !== null)
+                    $resultadoCalculado = (!$ocultarMediaFinal && $mediaAnual !== null)
                         ? \App\Modulos\Boletim26Colag\Services\Boletim26ColagService::mediaComRecuperacaoFinal($mediaAnual, $recFinalBoletim)
                         : null;
-                    $resultadoBaixo = $notaCampo === 'media_anual' && $notaMinima !== null && $resultadoFinal !== null && $resultadoFinal < $notaMinima;
-                    ?>
-                    <?php if (!$ocultarMediaFinal): ?>
-                    <td class="px-2 py-2 font-semibold <?= $mediaAnual !== null ? 'nota' : '' ?>"><?= $fmt($mediaAnual) ?></td>
-                    <?php if ($exibirRecFinal): ?>
-                    <td class="px-2 py-2 <?= is_numeric($recFinalBoletim) ? 'nota' : '' ?>"><?= $fmt($recFinalBoletim) ?></td>
-                    <td class="px-2 py-2 font-semibold <?= $resultadoBaixo ? 'vermelho' : ($resultadoFinal !== null ? 'nota' : '') ?>"><?= $fmt($resultadoFinal) ?></td>
-                    <?php endif; ?>
-                    <?php
                     $materiaIdSituacao = 0;
                     foreach ($gradeBoletim[$nomeGrade] as $celulaSituacao) {
                         $idSituacao = (int) ($celulaSituacao['materia_id'] ?? 0);
@@ -375,6 +370,42 @@ usort($ordemBoletim, static function (string $a, string $b) use ($chaveOrdemAlfa
                             break;
                         }
                     }
+                    $resultadoSalvo = \App\Modulos\Boletim26Colag\Services\Boletim26ColagService::buscarResultadoNoMapa(
+                        $mapaResultado,
+                        $materiaIdSituacao,
+                        $nomeGrade
+                    );
+                    $resultadoFinal = \App\Modulos\Boletim26Colag\Services\Boletim26ColagService::resultadoExibido($resultadoCalculado, $resultadoSalvo);
+                    $resultadoBaixo = $notaCampo === 'media_anual' && $notaMinima !== null && $resultadoFinal !== null && $resultadoFinal < $notaMinima;
+                    $textoResultado = $resultadoFinal === null ? '' : number_format((float) $resultadoFinal, 1, ',', '');
+                    $textoResultadoCalculado = $resultadoCalculado === null ? '' : number_format((float) $resultadoCalculado, 1, ',', '');
+                    ?>
+                    <?php if (!$ocultarMediaFinal): ?>
+                    <td class="px-2 py-2 font-semibold <?= $mediaAnual !== null ? 'nota' : '' ?>"><?= $fmt($mediaAnual) ?></td>
+                    <?php if ($exibirRecFinal): ?>
+                    <td class="px-2 py-2 <?= is_numeric($recFinalBoletim) ? 'nota' : '' ?>"><?= $fmt($recFinalBoletim) ?></td>
+                    <?php endif; ?>
+                    <td class="px-2 py-2 font-semibold <?= $resultadoBaixo ? 'vermelho' : ($resultadoFinal !== null ? 'nota' : '') ?>">
+                        <?php if ($podeEditarSituacao && $alunoPainelId > 0 && $anoSituacao >= 2000): ?>
+                        <input type="text"
+                               inputmode="decimal"
+                               maxlength="5"
+                               value="<?= htmlspecialchars($textoResultado, ENT_QUOTES, 'UTF-8') ?>"
+                               placeholder="—"
+                               data-resultado-componente
+                               data-aluno="<?= $alunoPainelId ?>"
+                               data-ano="<?= $anoSituacao ?>"
+                               data-materia="<?= $materiaIdSituacao ?>"
+                               data-componente="<?= htmlspecialchars($nomeGrade, ENT_QUOTES, 'UTF-8') ?>"
+                               data-calculada="<?= htmlspecialchars($textoResultadoCalculado, ENT_QUOTES, 'UTF-8') ?>"
+                               data-resultado-salvo="<?= htmlspecialchars($textoResultado, ENT_QUOTES, 'UTF-8') ?>"
+                               aria-label="Resultado final de <?= htmlspecialchars($nomeGrade, ENT_QUOTES, 'UTF-8') ?>"
+                               class="w-16 bg-transparent text-center font-semibold border border-transparent rounded px-1 py-0.5 hover:border-gray-300 focus:border-blue-500 focus:bg-white focus:outline-none">
+                        <?php else: ?>
+                        <?= $resultadoFinal === null ? '—' : htmlspecialchars($textoResultado, ENT_QUOTES, 'UTF-8') ?>
+                        <?php endif; ?>
+                    </td>
+                    <?php
                     $salvaSituacao = \App\Modulos\Boletim26Colag\Services\Boletim26ColagService::buscarSituacaoNoMapa(
                         $mapaSituacao,
                         $materiaIdSituacao,
@@ -396,6 +427,7 @@ usort($ordemBoletim, static function (string $a, string $b) use ($chaveOrdemAlfa
                                data-componente="<?= htmlspecialchars($nomeGrade, ENT_QUOTES, 'UTF-8') ?>"
                                data-calculada="<?= htmlspecialchars($calculadaSituacao, ENT_QUOTES, 'UTF-8') ?>"
                                data-situacao-salva="<?= htmlspecialchars($textoSituacao, ENT_QUOTES, 'UTF-8') ?>"
+                               data-personalizada="<?= $salvaSituacao !== null && trim($salvaSituacao) !== '' ? '1' : '0' ?>"
                                aria-label="Situação de <?= htmlspecialchars($nomeGrade, ENT_QUOTES, 'UTF-8') ?>"
                                class="w-full min-w-[7.5rem] bg-transparent text-center font-semibold border border-transparent rounded px-1 py-0.5 hover:border-gray-300 focus:border-blue-500 focus:bg-white focus:outline-none">
                         <?php else: ?>

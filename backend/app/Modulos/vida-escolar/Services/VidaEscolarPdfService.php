@@ -30,6 +30,9 @@ class VidaEscolarPdfService
     /** @var array<string, string> */
     private array $situacoesColagQuadro = [];
 
+    /** @var array<string, float> */
+    private array $resultadosFinaisColagQuadro = [];
+
     private ?\App\Modulos\Boletim26Colag\Services\Boletim26ColagService $servicoColagQuadro = null;
 
     public function __construct(?Database $db = null)
@@ -975,6 +978,7 @@ class VidaEscolarPdfService
         $this->servicoColagQuadro = null;
         $this->recuperacoesColagQuadro = [];
         $this->situacoesColagQuadro = [];
+        $this->resultadosFinaisColagQuadro = [];
         if (!class_exists($classe) || !$classe::ativo()) {
             return [];
         }
@@ -988,7 +992,9 @@ class VidaEscolarPdfService
         $this->servicoColagQuadro = $servico;
         $turmaId = (int) ($ficha['turma_id'] ?? 0);
         $this->recuperacoesColagQuadro = $servico->recuperacoesFinaisDoAluno($alunoId, $turmaId, $ano, true);
-        $this->situacoesColagQuadro = $servico->situacoesDoAluno($alunoId, $ano);
+        $ajustesColag = $servico->ajustesDoAluno($alunoId, $ano);
+        $this->situacoesColagQuadro = is_array($ajustesColag['situacoes'] ?? null) ? $ajustesColag['situacoes'] : [];
+        $this->resultadosFinaisColagQuadro = is_array($ajustesColag['resultados'] ?? null) ? $ajustesColag['resultados'] : [];
 
         return $servico->resultadosPorBimestre($alunoId, $turmaId, $ano, true);
     }
@@ -1430,7 +1436,13 @@ class VidaEscolarPdfService
             $media = round((array_sum($notas) / count($notas)) * 2, 0, PHP_ROUND_HALF_UP) / 2;
         }
         $rec = $servico->buscarRecuperacaoFinal($this->recuperacoesColagQuadro, $materiaId, $nome);
-        $resultado = \App\Modulos\Boletim26Colag\Services\Boletim26ColagService::mediaComRecuperacaoFinal($media, $rec);
+        $calculado = \App\Modulos\Boletim26Colag\Services\Boletim26ColagService::mediaComRecuperacaoFinal($media, $rec);
+        $resultadoSalvo = \App\Modulos\Boletim26Colag\Services\Boletim26ColagService::buscarResultadoNoMapa(
+            $this->resultadosFinaisColagQuadro,
+            $materiaId,
+            $nome
+        );
+        $resultado = \App\Modulos\Boletim26Colag\Services\Boletim26ColagService::resultadoExibido($calculado, $resultadoSalvo);
         $fmt = static function (?float $valor): string {
             return $valor === null ? '—' : number_format($valor, 1, ',', '');
         };

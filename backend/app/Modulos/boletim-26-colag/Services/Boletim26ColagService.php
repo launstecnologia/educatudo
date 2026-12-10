@@ -1248,7 +1248,7 @@ class Boletim26ColagService
             return [];
         }
 
-        return (new Boletim26ColagSituacao())->doAluno($alunoId, $ano);
+        return $this->ajustesDoAluno($alunoId, $ano)['situacoes'];
     }
 
     /**
@@ -1322,6 +1322,124 @@ class Boletim26ColagService
         }
 
         return $refs;
+    }
+
+    /**
+     * Número do resultado final.
+     * O que a escola gravou vale para qualquer ano e componente.
+     * Sem número gravado, volta o cálculo da média com a recuperação.
+     */
+    public static function resultadoExibido(?float $calculado, ?float $salvo): ?float
+    {
+        return $salvo !== null ? $salvo : $calculado;
+    }
+
+    /**
+     * @param array<string, float|int|string> $mapa chaves id:N e nome:chave
+     */
+    public static function buscarResultadoNoMapa(array $mapa, int $materiaId, string $nome): ?float
+    {
+        if ($materiaId > 0 && array_key_exists('id:' . $materiaId, $mapa) && is_numeric($mapa['id:' . $materiaId])) {
+            return (float) $mapa['id:' . $materiaId];
+        }
+        $chave = self::chaveNome($nome);
+        if ($chave !== '' && array_key_exists('nome:' . $chave, $mapa) && is_numeric($mapa['nome:' . $chave])) {
+            return (float) $mapa['nome:' . $chave];
+        }
+
+        return null;
+    }
+
+    /**
+     * @return array{ok:bool,valor:?float,mensagem:string}
+     */
+    public static function normalizarResultado(string $texto): array
+    {
+        $texto = trim(str_replace(',', '.', $texto));
+        if ($texto === '' || in_array($texto, ['—', '-', '–', '−'], true)) {
+            return ['ok' => true, 'valor' => null, 'mensagem' => ''];
+        }
+        if (!is_numeric($texto)) {
+            return ['ok' => false, 'valor' => null, 'mensagem' => 'Informe a nota com vírgula, de 0 a 10.'];
+        }
+        $valor = round((float) $texto, 1);
+        if ($valor < 0 || $valor > 10) {
+            return ['ok' => false, 'valor' => null, 'mensagem' => 'A nota fica entre 0 e 10.'];
+        }
+
+        return ['ok' => true, 'valor' => $valor, 'mensagem' => ''];
+    }
+
+    /**
+     * @return array{situacoes:array<string,string>,resultados:array<string,float>}
+     */
+    public function ajustesDoAluno(int $alunoId, int $ano): array
+    {
+        $vazio = ['situacoes' => [], 'resultados' => []];
+        if ($alunoId <= 0 || $ano < 2000 || $ano > 2100) {
+            return $vazio;
+        }
+
+        return (new Boletim26ColagSituacao())->ajustes($alunoId, $ano);
+    }
+
+    /**
+     * @return array{ok:bool,resultado:string,situacao_calculada:string,mensagem:string}
+     */
+    public function salvarResultadoComponente(
+        int $alunoId,
+        int $ano,
+        int $materiaId,
+        string $componente,
+        string $resultado,
+        string $calculado,
+        int $usuarioId
+    ): array {
+        $falha = ['ok' => false, 'resultado' => '', 'situacao_calculada' => '', 'mensagem' => ''];
+        if ($alunoId <= 0 || $ano < 2000 || $ano > 2100) {
+            $falha['mensagem'] = 'Aluno ou ano inválido.';
+
+            return $falha;
+        }
+        $componente = trim($componente);
+        if (mb_strlen($componente) > 160) {
+            $componente = mb_substr($componente, 0, 160);
+        }
+        $refs = self::referenciasDaSituacao($materiaId, $componente);
+        if ($refs === []) {
+            $falha['mensagem'] = 'Componente não identificado.';
+
+            return $falha;
+        }
+        $nota = self::normalizarResultado($resultado);
+        if (!$nota['ok']) {
+            $falha['mensagem'] = $nota['mensagem'];
+
+            return $falha;
+        }
+        $model = new Boletim26ColagSituacao();
+        if (!$model->tabelaPronta() || !$model->colunaResultadoPronta()) {
+            $falha['mensagem'] = 'O resultado final ainda não pode ser salvo. Rode a migration do boletim Colag no Master.';
+
+            return $falha;
+        }
+        if ($nota['valor'] === null) {
+            $model->apagarResultado($alunoId, $ano, $refs);
+        } else {
+            $model->gravarResultado($alunoId, $ano, $refs, $nota['valor'], $usuarioId);
+        }
+        $efetivo = $nota['valor'];
+        if ($efetivo === null) {
+            $base = self::normalizarResultado($calculado);
+            $efetivo = $base['ok'] ? $base['valor'] : null;
+        }
+
+        return [
+            'ok' => true,
+            'resultado' => $nota['valor'] === null ? '' : number_format($nota['valor'], 1, ',', ''),
+            'situacao_calculada' => self::textoAprovado($efetivo),
+            'mensagem' => $nota['valor'] === null ? 'Resultado final voltou ao cálculo.' : 'Resultado final salvo.',
+        ];
     }
 
     /**

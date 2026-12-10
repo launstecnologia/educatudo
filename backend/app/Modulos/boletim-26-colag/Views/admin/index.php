@@ -525,6 +525,7 @@ function salvarSituacaoColag(campo) {
         var efetiva = resultado.corpo.situacao ? resultado.corpo.situacao : (campo.getAttribute('data-calculada') || '-');
         campo.value = efetiva;
         campo.setAttribute('data-situacao-salva', efetiva);
+        campo.setAttribute('data-personalizada', resultado.corpo.situacao ? '1' : '0');
         campo.title = resultado.corpo.mensagem || '';
         campo.classList.remove('border-red-400');
         var celula = campo.closest('td');
@@ -536,15 +537,74 @@ function salvarSituacaoColag(campo) {
         campo.removeAttribute('data-salvando');
     });
 }
+function aplicarSituacaoCalculada(campoResultado, texto) {
+    var linha = campoResultado.closest('tr');
+    var situacao = linha ? linha.querySelector('[data-situacao-componente]') : null;
+    if (!situacao || !texto) return;
+    situacao.setAttribute('data-calculada', texto);
+    if (situacao.getAttribute('data-personalizada') === '1') return;
+    situacao.value = texto;
+    situacao.setAttribute('data-situacao-salva', texto);
+    var celula = situacao.closest('td');
+    if (celula) celula.classList.toggle('nota', texto.toLocaleLowerCase() === 'aprovado');
+}
+function salvarResultadoColag(campo) {
+    if (!campo || campo.getAttribute('data-salvando') === '1') return;
+    var atual = campo.value.replace(/\s+/g, ' ').trim();
+    if (atual === (campo.getAttribute('data-resultado-salvo') || '')) return;
+    var token = document.querySelector('#boletim-filtros [name="_token"]');
+    campo.setAttribute('data-salvando', '1');
+    fetch(<?= json_encode(URL . '/admin/boletim-26-colag/resultado-componente') ?>, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+            _token: token ? token.value : '',
+            aluno_id: campo.getAttribute('data-aluno') || '',
+            ano: campo.getAttribute('data-ano') || '',
+            materia_id: campo.getAttribute('data-materia') || '',
+            componente: campo.getAttribute('data-componente') || '',
+            resultado: atual,
+            calculado: campo.getAttribute('data-calculada') || ''
+        })
+    }).then(function (resposta) {
+        return resposta.json().then(function (corpo) {
+            return {ok: resposta.ok, corpo: corpo || {}};
+        });
+    }).then(function (resultado) {
+        if (!resultado.ok || !resultado.corpo.ok) {
+            campo.title = (resultado.corpo && resultado.corpo.mensagem) ? resultado.corpo.mensagem : 'Não foi possível salvar.';
+            campo.classList.add('border-red-400');
+            return;
+        }
+        var efetiva = resultado.corpo.resultado ? resultado.corpo.resultado : (campo.getAttribute('data-calculada') || '');
+        campo.value = efetiva;
+        campo.setAttribute('data-resultado-salvo', efetiva);
+        campo.title = resultado.corpo.mensagem || '';
+        campo.classList.remove('border-red-400');
+        aplicarSituacaoCalculada(campo, resultado.corpo.situacao_calculada || '');
+    }).catch(function () {
+        campo.title = 'Não foi possível salvar.';
+        campo.classList.add('border-red-400');
+    }).then(function () {
+        campo.removeAttribute('data-salvando');
+    });
+}
 document.addEventListener('focusout', function (evento) {
     var campo = evento.target;
-    if (!campo || !campo.hasAttribute || !campo.hasAttribute('data-situacao-componente')) return;
-    salvarSituacaoColag(campo);
+    if (!campo || !campo.hasAttribute) return;
+    if (campo.hasAttribute('data-resultado-componente')) {
+        salvarResultadoColag(campo);
+        return;
+    }
+    if (campo.hasAttribute('data-situacao-componente')) {
+        salvarSituacaoColag(campo);
+    }
 });
 document.addEventListener('keydown', function (evento) {
     if (evento.key !== 'Enter') return;
     var campo = evento.target;
-    if (!campo || !campo.hasAttribute || !campo.hasAttribute('data-situacao-componente')) return;
+    if (!campo || !campo.hasAttribute) return;
+    if (!campo.hasAttribute('data-situacao-componente') && !campo.hasAttribute('data-resultado-componente')) return;
     evento.preventDefault();
     campo.blur();
 });

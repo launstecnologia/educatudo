@@ -85,4 +85,52 @@ class Boletim26ColagRecuperacaoFinalTest extends TestCase
         $this->assertSame('-', Boletim26ColagService::textoSituacao(5.0, '   '));
         $this->assertSame('Aprovado', Boletim26ColagService::textoSituacao(7.0, null));
     }
+
+    public function testResultadoSalvoSubstituiOCalculoEAtualizaASituacao(): void
+    {
+        $mapa = [
+            'id:12' => 7.0,
+            'nome:matematica' => 7.0,
+        ];
+        $salvo = Boletim26ColagService::buscarResultadoNoMapa($mapa, 12, 'Matemática');
+        $exibido = Boletim26ColagService::resultadoExibido(4.0, $salvo);
+
+        $this->assertSame(7.0, $exibido);
+        $this->assertSame('Aprovado', Boletim26ColagService::textoSituacao($exibido, null));
+    }
+
+    public function testResultadoVazioVoltaAoCalculoENaoMudaOutroComponente(): void
+    {
+        $mapa = [
+            'id:9' => 6.0,
+            'nome:arte' => 6.0,
+            'nome:fisica' => 0.0,
+        ];
+
+        $this->assertSame(
+            8.0,
+            Boletim26ColagService::resultadoExibido(8.0, Boletim26ColagService::buscarResultadoNoMapa($mapa, 3, 'Biologia'))
+        );
+        $arte = Boletim26ColagService::resultadoExibido(9.0, Boletim26ColagService::buscarResultadoNoMapa($mapa, 9, 'Arte'));
+        $this->assertSame(6.0, $arte);
+        $this->assertSame('-', Boletim26ColagService::textoSituacao($arte, null));
+        $this->assertSame(
+            'Aprovada pelo Conselho',
+            Boletim26ColagService::textoSituacao(5.0, 'Aprovada pelo Conselho')
+        );
+        $this->assertSame(4.5, Boletim26ColagService::resultadoExibido(4.5, null));
+        $this->assertSame(
+            0.0,
+            Boletim26ColagService::resultadoExibido(7.0, Boletim26ColagService::buscarResultadoNoMapa($mapa, 0, 'Física'))
+        );
+    }
+
+    public function testNotaDoResultadoAceitaVirgulaEntreZeroEDez(): void
+    {
+        $this->assertSame(7.5, Boletim26ColagService::normalizarResultado('7,5')['valor']);
+        $this->assertTrue(Boletim26ColagService::normalizarResultado('  ')['ok']);
+        $this->assertNull(Boletim26ColagService::normalizarResultado('  ')['valor']);
+        $this->assertFalse(Boletim26ColagService::normalizarResultado('11')['ok']);
+        $this->assertFalse(Boletim26ColagService::normalizarResultado('conselho')['ok']);
+    }
 }

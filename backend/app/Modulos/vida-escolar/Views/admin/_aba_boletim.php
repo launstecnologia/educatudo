@@ -26,9 +26,11 @@ $alunoIdBoletim = (int) ($aluno_id ?? ($aluno['id'] ?? 0));
 $recuperacoesColag = $servicoColag instanceof \App\Modulos\Boletim26Colag\Services\Boletim26ColagService
     ? $servicoColag->recuperacoesFinaisDoAluno($alunoIdBoletim, (int) ($ficha['turma_id'] ?? 0), $anoFicha, true)
     : [];
-$situacoesColag = $servicoColag instanceof \App\Modulos\Boletim26Colag\Services\Boletim26ColagService
-    ? $servicoColag->situacoesDoAluno($alunoIdBoletim, $anoFicha)
-    : [];
+$ajustesColag = $servicoColag instanceof \App\Modulos\Boletim26Colag\Services\Boletim26ColagService
+    ? $servicoColag->ajustesDoAluno($alunoIdBoletim, $anoFicha)
+    : ['situacoes' => [], 'resultados' => []];
+$situacoesColag = is_array($ajustesColag['situacoes'] ?? null) ? $ajustesColag['situacoes'] : [];
+$resultadosFinaisColag = is_array($ajustesColag['resultados'] ?? null) ? $ajustesColag['resultados'] : [];
 $indiceItinerarioColag = null;
 $faltasItinerarioColag = [];
 if ($servicoColag instanceof \App\Modulos\Boletim26Colag\Services\Boletim26ColagService) {
@@ -73,14 +75,16 @@ $notaFaltaItinerario = static function (int $periodo, int $materiaId, string $no
 $fmtMeioColag = static function (?float $valor): string {
     return $valor === null ? '—' : number_format($valor, 1, ',', '');
 };
-$fechoColagLinha = static function (array $notas, int $materiaId, string $nome) use ($servicoColag, $recuperacoesColag, $situacoesColag): array {
+$fechoColagLinha = static function (array $notas, int $materiaId, string $nome) use ($servicoColag, $recuperacoesColag, $situacoesColag, $resultadosFinaisColag): array {
     $media = $notas === []
         ? null
         : (round((array_sum($notas) / count($notas)) * 2, 0, PHP_ROUND_HALF_UP) / 2);
     $rec = $servicoColag instanceof \App\Modulos\Boletim26Colag\Services\Boletim26ColagService
         ? $servicoColag->buscarRecuperacaoFinal($recuperacoesColag, $materiaId, $nome)
         : null;
-    $resultado = \App\Modulos\Boletim26Colag\Services\Boletim26ColagService::mediaComRecuperacaoFinal($media, $rec);
+    $calculado = \App\Modulos\Boletim26Colag\Services\Boletim26ColagService::mediaComRecuperacaoFinal($media, $rec);
+    $resultadoSalvo = \App\Modulos\Boletim26Colag\Services\Boletim26ColagService::buscarResultadoNoMapa($resultadosFinaisColag, $materiaId, $nome);
+    $resultado = \App\Modulos\Boletim26Colag\Services\Boletim26ColagService::resultadoExibido($calculado, $resultadoSalvo);
     $salva = \App\Modulos\Boletim26Colag\Services\Boletim26ColagService::buscarSituacaoNoMapa($situacoesColag, $materiaId, $nome);
 
     return [
