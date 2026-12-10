@@ -155,6 +155,25 @@ class BoletimNotaDoFechamentoTest extends TestCase
         $this->assertEqualsWithDelta(6.4, (float) $linhas[0]['notas'][$codigos['nf']], 0.001);
     }
 
+    /**
+     * Ano homologado em que o snapshot tem só as partes (caso visto na tela, 2ª Série A 2020):
+     * a área não fica com a média e a nota final gravadas pela conta antiga.
+     */
+    public function testLinhaDaAreaHomologadaSemSnapshotFicaSemNota(): void
+    {
+        $codigos = NotaFinalSaida::codigosAnuais($this->colunasTrimestrais());
+        $linhas = NotaFinalSaida::aplicarAnuais([
+            ['materia_id' => 0, 'materia_nome' => 'Língua Portuguesa', 'eh_grupo_pai' => true,
+                'notas' => ['media_3' => 6.25, 'media_4' => 5.14, 'media_5' => 5.82]],
+            ['materia_id' => 149, 'materia_nome' => 'Gramática', 'eh_grupo_filho' => true,
+                'notas' => ['media_4' => 6.3, 'media_5' => 6.3]],
+        ], $codigos, [['materia_id' => 149, 'materia_nome' => 'Gramática', 'media' => 6.8, 'media_final' => 6.8]]);
+        $this->assertNull($linhas[0]['notas'][$codigos['ma']]);
+        $this->assertNull($linhas[0]['notas'][$codigos['nf']]);
+        $this->assertEqualsWithDelta(6.25, (float) $linhas[0]['notas']['media_3'], 0.001);
+        $this->assertEqualsWithDelta(6.8, (float) $linhas[1]['notas'][$codigos['nf']], 0.001);
+    }
+
     private function colunasTrimestrais(): array
     {
         return [
