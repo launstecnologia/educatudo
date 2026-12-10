@@ -17,12 +17,13 @@ final class ContratosBancoDoBrasil
 
     public static function caminho(string $produto): string
     {
-        $raiz = dirname(__DIR__, 5);
+        // Fica dentro de backend/: em produção o container PHP só monta essa pasta.
+        $raiz = __DIR__ . '/contratos';
         if ($produto === 'cobrancas') {
-            return $raiz . '/docs/banking/banco-do-brasil/cobrancas/v2/OpenAPI_BB_Cobrancas_v2.json';
+            return $raiz . '/cobrancas/v2/OpenAPI_BB_Cobrancas_v2.json';
         }
         if ($produto === 'pix') {
-            return $raiz . '/docs/banking/banco-do-brasil/pix/v2/OpenAPI_BB_Pix_v2.json';
+            return $raiz . '/pix/v2/OpenAPI_BB_Pix_v2.json';
         }
         throw new BancarioException('contrato_desconhecido', 'Produto BB desconhecido.');
     }

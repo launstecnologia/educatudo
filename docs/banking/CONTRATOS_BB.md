@@ -2,7 +2,7 @@
 Arquivos originais fornecidos pelo usuário, preservados byte a byte. Não representam homologação.
 
 ## cobrancas — 3.2.2 (OpenAPI 3.1.1)
-Arquivo: `docs/banking/banco-do-brasil/cobrancas/v2/OpenAPI_BB_Cobrancas_v2.json`
+Arquivo: `backend/app/Modulos/bancario/Catalogo/contratos/cobrancas/v2/OpenAPI_BB_Cobrancas_v2.json`
 SHA-256: `68b5f03853ab28c876ef2053c829620f6052666f883f86c34956dfe923b1522d`
 Origem: https://apoio.developers.bb.com.br/apis/5?versaoApi=2&topico=18894719
 Data de exportação original não confirmada.
@@ -88,7 +88,7 @@ Data de exportação original não confirmada.
 Webhooks declarados: baixa-operacional
 
 ## pix — 2.10.7 (OpenAPI 3.1.0)
-Arquivo: `docs/banking/banco-do-brasil/pix/v2/OpenAPI_BB_Pix_v2.json`
+Arquivo: `backend/app/Modulos/bancario/Catalogo/contratos/pix/v2/OpenAPI_BB_Pix_v2.json`
 SHA-256: `9a9eb678cffb604ff4de7e8c0512fe32dd36e955d2ee00afadab8846f285cfe1`
 Origem: https://apoio.developers.bb.com.br/apis/28?versaoApi=2&topico=19605699
 Data de exportação original não confirmada.

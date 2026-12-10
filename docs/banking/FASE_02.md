@@ -9,7 +9,7 @@ Entrega do núcleo, sem tela, sem HTTP ao Banco do Brasil e sem migration no ban
 | Cobranças | 3.2.2 | `68b5f03853ab28c876ef2053c829620f6052666f883f86c34956dfe923b1522d` |
 | Pix | 2.10.7 | `9a9eb678cffb604ff4de7e8c0512fe32dd36e955d2ee00afadab8846f285cfe1` |
 
-Arquivos em `docs/banking/banco-do-brasil/`. O descritor só lista operação, host, token e escopo que existem nesses JSON. Pix Automático (`/cobr`, `/rec`, `/solicrec`) fica fora do MVP. O guia de webhook do portal continua pendente.
+Arquivos em `backend/app/Modulos/bancario/Catalogo/contratos/`. O descritor só lista operação, host, token e escopo que existem nesses JSON. Pix Automático (`/cobr`, `/rec`, `/solicrec`) fica fora do MVP. O guia de webhook do portal continua pendente.
 
 ## Onde o código ficou
 
