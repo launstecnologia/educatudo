@@ -20,7 +20,7 @@
         if (aviso) aviso.textContent = 'Buscando sugestão…';
         const dados = new FormData();
         dados.set('_token', campos._token.value);
-        ['titulo', 'isbn', 'autores', 'autor_entrada', 'cdd', 'cutter', 'classificacao_id'].forEach((nome) => {
+        ['titulo', 'subtitulo', 'isbn', 'autores', 'editora_nome', 'categoria_nome', 'descricao', 'autor_entrada', 'cdd', 'cutter', 'classificacao_id'].forEach((nome) => {
             const campo = campos.namedItem(nome);
             if (campo) dados.set(nome, campo.value);
         });

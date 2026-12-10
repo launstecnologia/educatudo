@@ -215,7 +215,7 @@ $action = $editando ? $base . '/admin/biblioteca/acervo/' . (int) $obra['id'] . 
                 <p id="origem-classificacao" class="text-sm text-gray-500"><?= $rotuloOrigem !== '' ? biblioteca_h($rotuloOrigem) : 'Campo preenchido à mão não é substituído.' ?></p>
             </div>
         </div>
-        <script defer src="<?= biblioteca_h($base) ?>/assets/biblioteca/sugestao.js?v=1"></script>
+        <script defer src="<?= biblioteca_h($base) ?>/assets/biblioteca/sugestao.js?v=2"></script>
         <?php endif; ?>
         <div class="md:col-span-2">
             <label class="block text-sm font-medium mb-1">Sinopse</label>
