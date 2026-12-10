@@ -3,6 +3,7 @@
 namespace App\Modulos\Boletim26Colag\Services;
 
 require_once __DIR__ . '/../Models/Boletim26ColagHomologacao.php';
+require_once __DIR__ . '/../Models/Boletim26ColagSituacao.php';
 
 use App\Core\Database;
 use App\Core\PeriodoLetivo;
@@ -11,6 +12,7 @@ use App\Dominio\Escola\Models\ComponenteCurricular;
 use App\Dominio\Pessoas\Services\AlunoTurmaResolver;
 use App\Modulos\Boletim26Colag\Models\Boletim26ColagHomologacao;
 use App\Modulos\Boletim26Colag\Models\Boletim26ColagLeitura;
+use App\Modulos\Boletim26Colag\Models\Boletim26ColagSituacao;
 use App\Modulos\Boletins\Models\JourneyBoletimLancamento;
 use App\Modulos\GruposRegrasNotas\Services\GrupoRegrasNotasService;
 use App\Modulos\Presenca\Services\FrequencyService;
@@ -121,6 +123,7 @@ class Boletim26ColagService
         }
 
         return [
+            'ano' => $ano,
             'notas' => $notas,
             'boletim' => $boletim,
             'boletim_ate_bimestre' => $boletimAteBimestre,
@@ -1197,6 +1200,128 @@ class Boletim26ColagService
         }
 
         return 'Aprovado';
+    }
+
+    /**
+     * Texto da situação do componente.
+     * O que a escola gravou vale para qualquer ano e componente.
+     * Sem texto gravado, volta o cálculo de 6,5.
+     */
+    public static function textoSituacao(?float $resultado, ?string $salva): string
+    {
+        $texto = trim((string) $salva);
+        if ($texto !== '') {
+            return $texto;
+        }
+
+        return self::textoAprovado($resultado);
+    }
+
+    /**
+     * @param array<string, string> $mapa chaves id:N e nome:chave
+     */
+    public static function buscarSituacaoNoMapa(array $mapa, int $materiaId, string $nome): ?string
+    {
+        if ($materiaId > 0 && isset($mapa['id:' . $materiaId])) {
+            $porId = trim((string) $mapa['id:' . $materiaId]);
+            if ($porId !== '') {
+                return $porId;
+            }
+        }
+        $chave = self::chaveNome($nome);
+        if ($chave !== '' && isset($mapa['nome:' . $chave])) {
+            $porNome = trim((string) $mapa['nome:' . $chave]);
+            if ($porNome !== '') {
+                return $porNome;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function situacoesDoAluno(int $alunoId, int $ano): array
+    {
+        if ($alunoId <= 0 || $ano < 2000 || $ano > 2100) {
+            return [];
+        }
+
+        return (new Boletim26ColagSituacao())->doAluno($alunoId, $ano);
+    }
+
+    /**
+     * @return array{ok:bool,situacao:string,mensagem:string}
+     */
+    public function salvarSituacaoComponente(
+        int $alunoId,
+        int $ano,
+        int $materiaId,
+        string $componente,
+        string $situacao,
+        int $usuarioId
+    ): array {
+        if ($alunoId <= 0 || $ano < 2000 || $ano > 2100) {
+            return ['ok' => false, 'situacao' => '', 'mensagem' => 'Aluno ou ano inválido.'];
+        }
+        $componente = trim($componente);
+        if (mb_strlen($componente) > 160) {
+            $componente = mb_substr($componente, 0, 160);
+        }
+        $refs = self::referenciasDaSituacao($materiaId, $componente);
+        if ($refs === []) {
+            return ['ok' => false, 'situacao' => '', 'mensagem' => 'Componente não identificado.'];
+        }
+        $model = new Boletim26ColagSituacao();
+        if (!$model->tabelaPronta()) {
+            return [
+                'ok' => false,
+                'situacao' => '',
+                'mensagem' => 'A situação ainda não pode ser salva. Rode a migration do boletim Colag no Master.',
+            ];
+        }
+        $texto = self::normalizarSituacao($situacao);
+        if ($texto === '') {
+            $model->apagar($alunoId, $ano, $refs);
+        } else {
+            $model->gravar($alunoId, $ano, $refs, $texto, $usuarioId);
+        }
+
+        return [
+            'ok' => true,
+            'situacao' => $texto,
+            'mensagem' => $texto === '' ? 'Situação voltou ao cálculo.' : 'Situação salva.',
+        ];
+    }
+
+    public static function normalizarSituacao(string $texto): string
+    {
+        $texto = trim(strip_tags($texto));
+        $texto = preg_replace('/\s+/u', ' ', $texto) ?? $texto;
+        $texto = trim($texto);
+        if (mb_strlen($texto) > 80) {
+            $texto = mb_substr($texto, 0, 80);
+        }
+
+        return $texto;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function referenciasDaSituacao(int $materiaId, string $nome): array
+    {
+        $refs = [];
+        if ($materiaId > 0) {
+            $refs[] = 'id:' . $materiaId;
+        }
+        $chave = self::chaveNome($nome);
+        if ($chave !== '') {
+            $refs[] = 'nome:' . mb_substr($chave, 0, 160);
+        }
+
+        return $refs;
     }
 
     /**
@@ -4891,6 +5016,11 @@ class Boletim26ColagService
     }
 
     private function chave(string $nome): string
+    {
+        return self::chaveNome($nome);
+    }
+
+    private static function chaveNome(string $nome): string
     {
         $nome = mb_strtolower(trim($nome));
         $nome = strtr($nome, [

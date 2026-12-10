@@ -207,6 +207,7 @@ foreach ($demonstrativos as $demoBoletim) {
                 'faltas' => $linhaBoletim['faltas'] ?? null,
                 'externa' => !empty($linhaBoletim['chegada_meio_ano']),
                 'rec_final' => is_numeric($linhaBoletim['rec_final'] ?? null) ? (float) $linhaBoletim['rec_final'] : null,
+                'materia_id' => (int) ($linhaBoletim['materia_id'] ?? 0),
             ];
             $temLinha = true;
         }
@@ -273,6 +274,18 @@ usort($ordemBoletim, static function (string $a, string $b) use ($chaveOrdemAlfa
     // Pai e aluno ficam só com a Média. Rec e Resultado final aparecem no boletim da escola.
     $exibirRecFinal = ($somentePortal ?? '') === '';
     ?>
+    <?php
+    $anoSituacao = (int) ($painel['ano'] ?? 0);
+    $mapaSituacao = [];
+    if ($alunoPainelId > 0 && $anoSituacao >= 2000 && $anoSituacao <= 2100) {
+        try {
+            $mapaSituacao = (new \App\Modulos\Boletim26Colag\Services\Boletim26ColagService())->situacoesDoAluno($alunoPainelId, $anoSituacao);
+        } catch (\Throwable $e) {
+            $mapaSituacao = [];
+        }
+    }
+    $podeEditarSituacao = ($somentePortal ?? '') === '';
+    ?>
     <div class="overflow-x-auto border border-gray-300 rounded-lg bg-white">
         <table class="boletim-colag min-w-full text-sm text-center">
             <thead>
@@ -287,7 +300,7 @@ usort($ordemBoletim, static function (string $a, string $b) use ($chaveOrdemAlfa
                     <th class="<?= $cabecaBoletim ?>" rowspan="2" title="Recuperação final. Não entra na recuperação do 4º bimestre.">Rec</th>
                     <th class="<?= $cabecaBoletim ?>" rowspan="2" title="Se a soma da média com a rec chega em 10, o resultado vira 7.">Resultado final</th>
                     <?php endif; ?>
-                    <th class="<?= $cabecaBoletim ?>" rowspan="2" title="6,5 ou mais no resultado final.">Aprovado</th>
+                    <th class="<?= $cabecaBoletim ?>" rowspan="2" title="Situação do componente. O texto salvo aparece no detalhe do aluno e no boletim do aluno e dos pais, quando estiver liberado.">Aprovado</th>
                     <?php endif; ?>
                 </tr>
                 <tr>
@@ -353,7 +366,42 @@ usort($ordemBoletim, static function (string $a, string $b) use ($chaveOrdemAlfa
                     <td class="px-2 py-2 <?= is_numeric($recFinalBoletim) ? 'nota' : '' ?>"><?= $fmt($recFinalBoletim) ?></td>
                     <td class="px-2 py-2 font-semibold <?= $resultadoBaixo ? 'vermelho' : ($resultadoFinal !== null ? 'nota' : '') ?>"><?= $fmt($resultadoFinal) ?></td>
                     <?php endif; ?>
-                    <td class="px-2 py-2 font-semibold <?= $resultadoFinal !== null && $resultadoFinal >= 6.5 ? 'nota' : '' ?>"><?= htmlspecialchars(\App\Modulos\Boletim26Colag\Services\Boletim26ColagService::textoAprovado($resultadoFinal), ENT_QUOTES, 'UTF-8') ?></td>
+                    <?php
+                    $materiaIdSituacao = 0;
+                    foreach ($gradeBoletim[$nomeGrade] as $celulaSituacao) {
+                        $idSituacao = (int) ($celulaSituacao['materia_id'] ?? 0);
+                        if ($idSituacao > 0) {
+                            $materiaIdSituacao = $idSituacao;
+                            break;
+                        }
+                    }
+                    $salvaSituacao = \App\Modulos\Boletim26Colag\Services\Boletim26ColagService::buscarSituacaoNoMapa(
+                        $mapaSituacao,
+                        $materiaIdSituacao,
+                        $nomeGrade
+                    );
+                    $textoSituacao = \App\Modulos\Boletim26Colag\Services\Boletim26ColagService::textoSituacao($resultadoFinal, $salvaSituacao);
+                    $calculadaSituacao = \App\Modulos\Boletim26Colag\Services\Boletim26ColagService::textoAprovado($resultadoFinal);
+                    $situacaoAprovada = mb_strtolower($textoSituacao, 'UTF-8') === 'aprovado';
+                    ?>
+                    <td class="px-2 py-2 font-semibold <?= $situacaoAprovada ? 'nota' : '' ?>">
+                        <?php if ($podeEditarSituacao && $alunoPainelId > 0 && $anoSituacao >= 2000): ?>
+                        <input type="text"
+                               maxlength="80"
+                               value="<?= htmlspecialchars($textoSituacao, ENT_QUOTES, 'UTF-8') ?>"
+                               data-situacao-componente
+                               data-aluno="<?= $alunoPainelId ?>"
+                               data-ano="<?= $anoSituacao ?>"
+                               data-materia="<?= $materiaIdSituacao ?>"
+                               data-componente="<?= htmlspecialchars($nomeGrade, ENT_QUOTES, 'UTF-8') ?>"
+                               data-calculada="<?= htmlspecialchars($calculadaSituacao, ENT_QUOTES, 'UTF-8') ?>"
+                               data-situacao-salva="<?= htmlspecialchars($textoSituacao, ENT_QUOTES, 'UTF-8') ?>"
+                               aria-label="Situação de <?= htmlspecialchars($nomeGrade, ENT_QUOTES, 'UTF-8') ?>"
+                               class="w-full min-w-[7.5rem] bg-transparent text-center font-semibold border border-transparent rounded px-1 py-0.5 hover:border-gray-300 focus:border-blue-500 focus:bg-white focus:outline-none">
+                        <?php else: ?>
+                        <?= htmlspecialchars($textoSituacao, ENT_QUOTES, 'UTF-8') ?>
+                        <?php endif; ?>
+                    </td>
                     <?php endif; ?>
                 </tr>
                 <?php endforeach; ?>

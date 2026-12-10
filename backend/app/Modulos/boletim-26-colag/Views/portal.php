@@ -16,7 +16,10 @@ if (!$relatorioPortal['demonstrativos'] || ($exibir === 'boletim' && !$portalCol
     echo '<p class="text-gray-600">Nenhuma publicação disponível nesta seção.</p>';
     return;
 }
-$painel = ['bimestres' => $exibir === 'notas' ? $portalColag['notas'] : []];
+$painel = [
+    'bimestres' => $exibir === 'notas' ? $portalColag['notas'] : [],
+    'ano' => (int) ($portalColag['ano'] ?? 0),
+];
 if ($exibir === 'notas' && count($portalColag['notas']) > 1): ?>
 <div class="mb-6 bg-white rounded-2xl shadow-md border border-gray-200 overflow-hidden">
     <div class="px-5 py-4" style="background:#1e3a8a">

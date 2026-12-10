@@ -495,6 +495,59 @@ if (campoExibir) {
         if (varios) varios.classList.toggle('hidden', !boletim);
     });
 }
+function salvarSituacaoColag(campo) {
+    if (!campo || campo.getAttribute('data-salvando') === '1') return;
+    var atual = campo.value.replace(/\s+/g, ' ').trim();
+    if (atual === (campo.getAttribute('data-situacao-salva') || '')) return;
+    var token = document.querySelector('#boletim-filtros [name="_token"]');
+    campo.setAttribute('data-salvando', '1');
+    fetch(<?= json_encode(URL . '/admin/boletim-26-colag/situacao-componente') ?>, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+            _token: token ? token.value : '',
+            aluno_id: campo.getAttribute('data-aluno') || '',
+            ano: campo.getAttribute('data-ano') || '',
+            materia_id: campo.getAttribute('data-materia') || '',
+            componente: campo.getAttribute('data-componente') || '',
+            situacao: atual
+        })
+    }).then(function (resposta) {
+        return resposta.json().then(function (corpo) {
+            return {ok: resposta.ok, corpo: corpo || {}};
+        });
+    }).then(function (resultado) {
+        if (!resultado.ok || !resultado.corpo.ok) {
+            campo.title = (resultado.corpo && resultado.corpo.mensagem) ? resultado.corpo.mensagem : 'Não foi possível salvar.';
+            campo.classList.add('border-red-400');
+            return;
+        }
+        var efetiva = resultado.corpo.situacao ? resultado.corpo.situacao : (campo.getAttribute('data-calculada') || '-');
+        campo.value = efetiva;
+        campo.setAttribute('data-situacao-salva', efetiva);
+        campo.title = resultado.corpo.mensagem || '';
+        campo.classList.remove('border-red-400');
+        var celula = campo.closest('td');
+        if (celula) celula.classList.toggle('nota', efetiva.toLocaleLowerCase() === 'aprovado');
+    }).catch(function () {
+        campo.title = 'Não foi possível salvar.';
+        campo.classList.add('border-red-400');
+    }).then(function () {
+        campo.removeAttribute('data-salvando');
+    });
+}
+document.addEventListener('focusout', function (evento) {
+    var campo = evento.target;
+    if (!campo || !campo.hasAttribute || !campo.hasAttribute('data-situacao-componente')) return;
+    salvarSituacaoColag(campo);
+});
+document.addEventListener('keydown', function (evento) {
+    if (evento.key !== 'Enter') return;
+    var campo = evento.target;
+    if (!campo || !campo.hasAttribute || !campo.hasAttribute('data-situacao-componente')) return;
+    evento.preventDefault();
+    campo.blur();
+});
 document.addEventListener('click', function (evento) {
     var botao = evento.target.closest('[data-salvar-obs]');
     if (!botao) return;

@@ -27,6 +27,9 @@ class VidaEscolarPdfService
     /** @var array<string, float> */
     private array $recuperacoesColagQuadro = [];
 
+    /** @var array<string, string> */
+    private array $situacoesColagQuadro = [];
+
     private ?\App\Modulos\Boletim26Colag\Services\Boletim26ColagService $servicoColagQuadro = null;
 
     public function __construct(?Database $db = null)
@@ -971,6 +974,7 @@ class VidaEscolarPdfService
         $classe = \App\Modulos\Boletim26Colag\Services\Boletim26ColagService::class;
         $this->servicoColagQuadro = null;
         $this->recuperacoesColagQuadro = [];
+        $this->situacoesColagQuadro = [];
         if (!class_exists($classe) || !$classe::ativo()) {
             return [];
         }
@@ -984,6 +988,7 @@ class VidaEscolarPdfService
         $this->servicoColagQuadro = $servico;
         $turmaId = (int) ($ficha['turma_id'] ?? 0);
         $this->recuperacoesColagQuadro = $servico->recuperacoesFinaisDoAluno($alunoId, $turmaId, $ano, true);
+        $this->situacoesColagQuadro = $servico->situacoesDoAluno($alunoId, $ano);
 
         return $servico->resultadosPorBimestre($alunoId, $turmaId, $ano, true);
     }
@@ -1429,11 +1434,16 @@ class VidaEscolarPdfService
         $fmt = static function (?float $valor): string {
             return $valor === null ? '—' : number_format($valor, 1, ',', '');
         };
+        $salva = \App\Modulos\Boletim26Colag\Services\Boletim26ColagService::buscarSituacaoNoMapa(
+            $this->situacoesColagQuadro,
+            $materiaId,
+            $nome
+        );
 
         return [
             'rec' => $fmt($rec),
             'resultado' => $fmt($resultado),
-            'situacao' => $servico::textoAprovado($resultado),
+            'situacao' => $servico::textoSituacao($resultado, $salva),
         ];
     }
 

@@ -26,6 +26,9 @@ $alunoIdBoletim = (int) ($aluno_id ?? ($aluno['id'] ?? 0));
 $recuperacoesColag = $servicoColag instanceof \App\Modulos\Boletim26Colag\Services\Boletim26ColagService
     ? $servicoColag->recuperacoesFinaisDoAluno($alunoIdBoletim, (int) ($ficha['turma_id'] ?? 0), $anoFicha, true)
     : [];
+$situacoesColag = $servicoColag instanceof \App\Modulos\Boletim26Colag\Services\Boletim26ColagService
+    ? $servicoColag->situacoesDoAluno($alunoIdBoletim, $anoFicha)
+    : [];
 $indiceItinerarioColag = null;
 $faltasItinerarioColag = [];
 if ($servicoColag instanceof \App\Modulos\Boletim26Colag\Services\Boletim26ColagService) {
@@ -70,7 +73,7 @@ $notaFaltaItinerario = static function (int $periodo, int $materiaId, string $no
 $fmtMeioColag = static function (?float $valor): string {
     return $valor === null ? '—' : number_format($valor, 1, ',', '');
 };
-$fechoColagLinha = static function (array $notas, int $materiaId, string $nome) use ($servicoColag, $recuperacoesColag): array {
+$fechoColagLinha = static function (array $notas, int $materiaId, string $nome) use ($servicoColag, $recuperacoesColag, $situacoesColag): array {
     $media = $notas === []
         ? null
         : (round((array_sum($notas) / count($notas)) * 2, 0, PHP_ROUND_HALF_UP) / 2);
@@ -78,12 +81,13 @@ $fechoColagLinha = static function (array $notas, int $materiaId, string $nome) 
         ? $servicoColag->buscarRecuperacaoFinal($recuperacoesColag, $materiaId, $nome)
         : null;
     $resultado = \App\Modulos\Boletim26Colag\Services\Boletim26ColagService::mediaComRecuperacaoFinal($media, $rec);
+    $salva = \App\Modulos\Boletim26Colag\Services\Boletim26ColagService::buscarSituacaoNoMapa($situacoesColag, $materiaId, $nome);
 
     return [
         'media' => $media,
         'rec' => $rec,
         'resultado' => $resultado,
-        'aprovado' => \App\Modulos\Boletim26Colag\Services\Boletim26ColagService::textoAprovado($resultado),
+        'aprovado' => \App\Modulos\Boletim26Colag\Services\Boletim26ColagService::textoSituacao($resultado, $salva),
     ];
 };
 $tracoChegada = static function (int $periodo, int $materiaId, string $nome) use ($servicoColag, $alunoIdBoletim, $anoFicha): bool {
@@ -855,7 +859,7 @@ $rotuloAbaFicha = static function (array $f): array {
                             <td class="px-2 py-2 text-center font-semibold tabular-nums text-gray-900">
                                 <?= $esc($fmtMeioColag($fechoLayout['resultado'])) ?>
                             </td>
-                            <td class="px-2 py-2 text-center font-semibold <?= $fechoLayout['aprovado'] === 'Aprovado' ? 'text-emerald-700' : 'text-gray-500' ?>">
+                            <td class="px-2 py-2 text-center font-semibold <?= mb_strtolower((string) $fechoLayout['aprovado'], 'UTF-8') === 'aprovado' ? 'text-emerald-700' : 'text-gray-500' ?>">
                                 <?= $esc($fechoLayout['aprovado']) ?>
                             </td>
                         <?php endif; ?>
@@ -1017,7 +1021,7 @@ $rotuloAbaFicha = static function (array $f): array {
                             <td class="px-2 py-2 text-center font-semibold tabular-nums text-gray-900">
                                 <?= $esc($fmtMeioColag($fechoSimples['resultado'])) ?>
                             </td>
-                            <td class="px-2 py-2 text-center font-semibold <?= $fechoSimples['aprovado'] === 'Aprovado' ? 'text-emerald-700' : 'text-gray-500' ?>">
+                            <td class="px-2 py-2 text-center font-semibold <?= mb_strtolower((string) $fechoSimples['aprovado'], 'UTF-8') === 'aprovado' ? 'text-emerald-700' : 'text-gray-500' ?>">
                                 <?= $esc($fechoSimples['aprovado']) ?>
                             </td>
                         <?php endif; ?>
