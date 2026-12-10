@@ -2297,7 +2297,7 @@ class ProntuarioVidaEscolarService
         if ($homologados !== null) {
             return $homologados === []
                 ? $linhas
-                : \App\Modulos\Fechamento\Services\NotaFinalSaida::aplicarAnuais($linhas, $codigos, $homologados);
+                : \App\Modulos\Fechamento\Services\NotaFinalSaida::aplicarAnuais($linhas, $codigos, $homologados, $colunasRegra);
         }
         $regra = $this->regraAcademicaDoAno($alunoId, $ano);
         if ($regra === []) {

@@ -121,6 +121,7 @@ class CalculoResultadoService
                 'convocado' => $base[$nome]['convocado_rf'],
                 'rf' => $base[$nome]['RF'],
                 'mf' => $base[$nome]['MF'],
+                'mt' => $base[$nome]['MT'] ?? [],
                 'frequencia_componente' => $freqComp,
                 'situacao' => $sit,
                 'codigo' => self::codigo($sit, $rot),
@@ -224,6 +225,8 @@ class CalculoResultadoService
             'convocado' => !empty($linha['convocado']),
             // Média de cada período depois da recuperação do período (a que entra na MA).
             'mf' => array_filter(is_array($linha['mf'] ?? null) ? $linha['mf'] : [], static fn ($v) => $v !== null),
+            // Média de cada período antes da recuperação, já arredondada pela regra (D1).
+            'mt' => array_filter(is_array($linha['mt'] ?? null) ? $linha['mt'] : [], static fn ($v) => $v !== null),
             'codigo' => (string) ($linha['codigo'] ?? 'nao_avaliado'),
             'rotulo' => (string) ($linha['situacao'] ?? 'Não avaliado'),
             'avisos' => is_array($linha['avisos'] ?? null) ? $linha['avisos'] : [],
