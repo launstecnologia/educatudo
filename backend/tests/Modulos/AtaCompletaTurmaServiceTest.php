@@ -5,6 +5,16 @@ use PHPUnit\Framework\TestCase;
 
 final class AtaCompletaTurmaServiceTest extends TestCase
 {
+    /**
+     * A ata completa é o modelo de ata do Colag, fora do projeto (decisão do Lucas, 10/12/2026):
+     * nenhum teste de ata entra na conta da suíte. O que se testa é que ela não aparece nas
+     * outras escolas (AtaCompletaSoNoColagTest).
+     */
+    protected function setUp(): void
+    {
+        $this->markTestSkipped('Ata fora do projeto (modelo do Colag).');
+    }
+
     public function testTurmaPequenaCabeNumaFolhaSemDuplicarAluno(): void
     {
         $html = (new AtaCompletaTurmaService())->html($this->contexto($this->alunos(5), 3));
