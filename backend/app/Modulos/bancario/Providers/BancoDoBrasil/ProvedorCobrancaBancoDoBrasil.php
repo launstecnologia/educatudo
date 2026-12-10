@@ -215,9 +215,11 @@ final class ProvedorCobrancaBancoDoBrasil implements ProvedorBancarioInterface, 
                 'Content-Type' => 'application/json',
             ]);
         } catch (BancarioException $e) {
+            $this->ultimoErro = SanitizadorBancario::limparTexto($e->getMessage());
             return new ResultadoProvedor(false, $this->tipoDaExcecao($e), false);
         }
         if ($resposta['timeout'] !== null) {
+            $this->ultimoErro = 'Sem resposta do banco (' . $resposta['timeout'] . ').';
             return new ResultadoProvedor(false, 'timeout_' . $resposta['timeout'], false, null, $montado['corpo']['numeroTituloCliente']);
         }
         $status = (int) $resposta['status'];
