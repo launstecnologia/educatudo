@@ -25,8 +25,66 @@ $tipos = ['nfse' => 'NFS-e municipal', 'nfsen' => 'NFS-e nacional', 'nfe' => 'NF
 $page_header_title = 'Central fiscal';
 $page_header_subtitle = 'Notas da escola, por estabelecimento, período e situação.';
 $page_header_icon = 'fa-solid fa-file-invoice';
+$page_header_actions = !empty($pode_configurar)
+    ? '<a href="' . URL . '/admin/educa-fiscal/configurar" class="px-4 py-2 rounded-lg text-sm font-semibold btn-primary-custom"><i class="fa-solid fa-gear mr-1"></i>Configuração e certificado</a>'
+    : '';
 include __DIR__ . '/../../../../../Views/admin/_partials/page_header_list.php';
+$instituicoes = is_array($instituicoes ?? null) ? $instituicoes : [];
+$rotuloTipo = ['matriz' => 'Matriz', 'filial' => 'Filial'];
 ?>
+
+<div class="bg-white rounded-xl shadow-sm border border-gray-200 mb-6 overflow-x-auto">
+    <div class="px-6 py-4 border-b border-gray-200">
+        <p class="text-sm font-semibold text-gray-900">Instituições</p>
+        <p class="text-sm text-gray-500 mt-0.5">Unidades cadastradas. Confirme a nota fiscal de cada uma.</p>
+    </div>
+    <table class="min-w-full divide-y divide-gray-200 text-sm">
+        <thead class="bg-gray-50">
+            <tr>
+                <?php foreach (['Nome', 'Tipo', 'CNPJ', 'Cidade/UF', 'Nota fiscal'] as $coluna): ?>
+                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"><?= htmlspecialchars($coluna) ?></th>
+                <?php endforeach; ?>
+            </tr>
+        </thead>
+        <tbody class="divide-y divide-gray-200">
+            <?php if ($instituicoes === []): ?>
+            <tr>
+                <td colspan="5" class="px-6 py-8 text-center text-gray-500">Nenhuma unidade ativa. Cadastre em Instituição.</td>
+            </tr>
+            <?php endif; ?>
+            <?php foreach ($instituicoes as $unidade): ?>
+            <?php
+            $tipo = (string) ($unidade['tipo'] ?? '');
+            $cidade = trim((string) ($unidade['cidade'] ?? ''));
+            $uf = trim((string) ($unidade['uf'] ?? ''));
+            $local = $cidade !== '' && $uf !== '' ? $cidade . ' / ' . $uf : ($cidade !== '' ? $cidade : $uf);
+            ?>
+            <tr class="hover:bg-gray-50">
+                <td class="px-6 py-4 font-medium text-gray-900"><?= htmlspecialchars((string) $unidade['nome']) ?></td>
+                <td class="px-6 py-4">
+                    <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700"><?= htmlspecialchars($rotuloTipo[$tipo] ?? ($tipo !== '' ? $tipo : '—')) ?></span>
+                </td>
+                <td class="px-6 py-4 text-gray-700"><?= htmlspecialchars((string) ($unidade['cnpj'] !== '' ? $unidade['cnpj'] : '—')) ?></td>
+                <td class="px-6 py-4 text-gray-700"><?= htmlspecialchars($local !== '' ? $local : '—') ?></td>
+                <td class="px-6 py-4">
+                    <?php if (empty($unidade['pode_confirmar'])): ?>
+                    <span class="text-gray-400">Cadastre o CNPJ na Instituição</span>
+                    <?php elseif ((int) $unidade['empresa_id'] > 0): ?>
+                    <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-green-800 mr-2">Confirmada</span>
+                    <?php if (!empty($pode_configurar)): ?>
+                    <a href="<?= URL ?>/admin/educa-fiscal/configurar?unidade_id=<?= (int) $unidade['id'] ?>" class="text-sm font-semibold text-gray-700 hover:underline">Atualizar</a>
+                    <?php endif; ?>
+                    <?php elseif (!empty($pode_configurar)): ?>
+                    <a href="<?= URL ?>/admin/educa-fiscal/configurar?unidade_id=<?= (int) $unidade['id'] ?>" class="btn-primary-custom inline-flex px-3 py-1.5 rounded-lg text-sm font-semibold">Confirmar nota fiscal</a>
+                    <?php else: ?>
+                    <span class="text-gray-400">Aguardando confirmação</span>
+                    <?php endif; ?>
+                </td>
+            </tr>
+            <?php endforeach; ?>
+        </tbody>
+    </table>
+</div>
 
 <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
     <div class="bg-white rounded-xl border border-gray-200 px-4 py-3">

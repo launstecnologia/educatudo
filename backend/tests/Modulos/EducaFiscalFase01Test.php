@@ -3,6 +3,7 @@
 namespace Tests\Modulos;
 
 use App\Core\AdminPermissionMatrix;
+use App\Core\ModuloCatalogo;
 use App\Core\ModuloRegistry;
 use App\Modulos\EducaFiscal\Contratos\ProvedorFiscalDesligado;
 use App\Modulos\EducaFiscal\Exceptions\FiscalException;
@@ -42,6 +43,32 @@ final class EducaFiscalFase01Test extends TestCase
         $this->assertTrue(AutorizacaoFiscal::permite([
             'educa_fiscal_emitir' => ['cadastrar' => true],
         ], 'emitir'));
+    }
+
+    public function testFiscalAcompanhaOFinanceiroLigado(): void
+    {
+        $this->assertSame('1', ModuloCatalogo::statusEfetivo('educa_fiscal', []));
+        $this->assertSame('1', ModuloCatalogo::statusEfetivo('educa_fiscal', [
+            'module_financeiro' => '1',
+            'module_educa_fiscal' => '0',
+        ]));
+        $gravado = ModuloCatalogo::configFromPost(['geral_financeiro' => '1'], ['0', '1', '2'], 'escola-a');
+        $this->assertSame('1', $gravado['module_financeiro']);
+        $this->assertSame('1', $gravado['module_educa_fiscal']);
+    }
+
+    public function testFiscalAcompanhaOFinanceiroDesligadoMesmoComFlagPropria(): void
+    {
+        $this->assertSame('0', ModuloCatalogo::statusEfetivo('educa_fiscal', [
+            'module_financeiro' => '0',
+            'module_educa_fiscal' => '1',
+        ]));
+        $this->assertSame('2', ModuloCatalogo::statusEfetivo('educa_fiscal', [
+            'module_financeiro' => '2',
+        ]));
+        $gravado = ModuloCatalogo::configFromPost(['geral_financeiro' => '0'], ['0', '1', '2'], 'escola-b');
+        $this->assertSame('0', $gravado['module_financeiro']);
+        $this->assertSame('0', $gravado['module_educa_fiscal']);
     }
 
     public function testCofreNaoAbreSegredoDeOutraEscola(): void

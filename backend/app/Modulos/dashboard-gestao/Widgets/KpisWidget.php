@@ -4,6 +4,7 @@ namespace App\Modulos\DashboardGestao\Widgets;
 
 use App\Modulos\DashboardGestao\Services\DashboardConsulta;
 use App\Modulos\DashboardGestao\Services\DashboardFiltro;
+use App\Modulos\DashboardGestao\Services\LeituraFichaPainel;
 use App\Services\FrequencyService;
 class KpisWidget implements WidgetDashboard
 {
@@ -23,9 +24,14 @@ class KpisWidget implements WidgetDashboard
     {
         $qs = http_build_query($filtro->queryModulo());
         $freqSvc = new FrequencyService();
-        $freq = $filtro->semTurmas
+        $freqDiario = $filtro->semTurmas
             ? null
             : $freqSvc->percentualGeral($filtro->inicio, $filtro->fim, $filtro->turmaIds);
+        $faltasBoletim = $freqDiario === null && !$filtro->semTurmas
+            ? $this->consulta->faltasBoletim($filtro)
+            : null;
+        $freqCartao = LeituraFichaPainel::apresentarFrequencia($freqDiario, $faltasBoletim);
+        $freq = $freqCartao['valor'];
         $freqHref = defined('URL') ? URL . '/admin/presenca' : '/admin/presenca';
         if (!class_exists('LayoutHelper', false) || !\App\Core\LayoutHelper::isModuleEnabled('presenca')) {
             $freqHref = defined('URL') ? URL . '/admin/diario' : '/admin/diario';
@@ -40,11 +46,21 @@ class KpisWidget implements WidgetDashboard
         }
 
         $freqAnterior = null;
+        $modoAnterior = null;
         if (!$filtro->semTurmas && $filtro->bimestre > 1) {
             $periodoAnterior = DashboardFiltro::periodoDoBimestre($filtro->anoCivil, $filtro->bimestre - 1);
-            $freqAnterior = $freqSvc->percentualGeral($periodoAnterior['inicio'], $periodoAnterior['fim'], $filtro->turmaIds);
+            $diarioAnterior = $freqSvc->percentualGeral($periodoAnterior['inicio'], $periodoAnterior['fim'], $filtro->turmaIds);
+            $boletimAnterior = $diarioAnterior === null ? $this->consulta->faltasBoletim($filtro, $filtro->bimestre - 1) : null;
+            $cartaoAnterior = LeituraFichaPainel::apresentarFrequencia($diarioAnterior, $boletimAnterior);
+            if ($cartaoAnterior['modo'] === $freqCartao['modo'] && $cartaoAnterior['valor'] !== null) {
+                $freqAnterior = $cartaoAnterior['valor'];
+                $modoAnterior = $cartaoAnterior['modo'];
+            }
         }
-        $deltaFreq = ($freq !== null && $freqAnterior !== null) ? round($freq - $freqAnterior, 1) : null;
+        $deltaFreq = ($freq !== null && $freqAnterior !== null && $modoAnterior === $freqCartao['modo'])
+            ? round($freq - $freqAnterior, 1)
+            : null;
+        $sufixoDeltaFreq = in_array($freqCartao['modo'], ['chamada', 'boletim_percentual'], true) ? '%' : '';
 
         $media = $this->mediaHomologada($filtro, $filtro->bimestre);
         $mediaDaFicha = false;
@@ -83,14 +99,14 @@ class KpisWidget implements WidgetDashboard
                 [
                     'label' => 'Frequência geral',
                     'valor' => $freq,
-                    'sufixo' => $freq === null ? '' : '%',
-                    'vazio' => $freq === null ? 'Sem chamada' : null,
+                    'sufixo' => $freqCartao['sufixo'],
+                    'vazio' => $freqCartao['vazio'],
                     'href' => $freqHref . ($qs !== '' ? '?' . $qs : ''),
                     'icon' => 'fa-calendar-check',
                     'iconClass' => 'bg-sky-50 text-sky-600',
-                    'delta_texto' => $deltaFreq === null || abs($deltaFreq) < 0.05 ? null : $this->numero($deltaFreq) . '%',
+                    'delta_texto' => $deltaFreq === null || abs($deltaFreq) < 0.05 ? null : $this->numero($deltaFreq) . $sufixoDeltaFreq,
                     'tom' => $this->tom($deltaFreq),
-                    'detalhe' => $deltaFreq === null ? 'média no período' : 'em relação ao bimestre anterior',
+                    'detalhe' => $deltaFreq === null ? $freqCartao['detalhe'] : 'em relação ao bimestre anterior',
                 ],
                 [
                     'label' => 'Média de notas',
@@ -103,7 +119,7 @@ class KpisWidget implements WidgetDashboard
                     'tom' => $this->tom($deltaMedia),
                     'detalhe' => ($deltaMedia !== null && abs($deltaMedia) >= 0.05)
                         ? 'em relação ao período anterior'
-                        : ($mediaDaFicha ? 'média das notas calculadas' : 'média geral no período'),
+                        : ($mediaDaFicha ? 'média das notas do boletim' : 'média geral no período'),
                 ],
             ],
         ];

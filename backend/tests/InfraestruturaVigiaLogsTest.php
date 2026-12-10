@@ -141,4 +141,17 @@ final class InfraestruturaVigiaLogsTest extends TestCase
         $this->assertStringContainsString('5× COLAG · tabela carteira_cortesia_lotes não existe no banco educa_002_colag', $res);
         $this->assertStringContainsString('1× sistema · Falha ao enviar e-mail', $res);
     }
+
+    public function testIgnoraErroDeScriptRodadoAMao(): void
+    {
+        $app = "ERROR [2026-12-10 01:09:20] [database]\nMessage: Erro na execução da query: SQLSTATE[42S22]: Unknown column 'expressao'\n\nStack Trace:\n#0 /var/www/html/app/Core/Database.php(458): PDOStatement->execute()\n#2 Standard input code(19): App\\Core\\Database->fetchAll('SELECT')\n#3 {main}\n"
+            . "ERROR [2026-12-10 01:10:00] [database]\nMessage: Erro de verdade\n#0 /var/www/html/index.php(10): x()\n";
+        $this->assertSame(['Erro de verdade'], array_column(App\Painel\Master\Services\Infraestrutura\VigiaLogs::parseApp($app), 'msg'));
+
+        $php = "[10-Dec-2026 01:09:20 UTC] PHP Fatal error:  Uncaught Exception: coluna in /var/www/html/app/Core/Database.php:485\nStack trace:\n#0 /var/www/html/app/Core/Database.php(503): q()\n#1 Standard input code(19): f()\n#2 {main}\n  thrown in x on line 485\n"
+            . "[10-Dec-2026 01:11:00 UTC] PHP Fatal error:  Uncaught Error: real in /var/www/html/a.php:1\nStack trace:\n#0 {main}\n";
+        $r = App\Painel\Master\Services\Infraestrutura\VigiaLogs::parsePhp($php);
+        $this->assertCount(1, $r);
+        $this->assertStringContainsString('real', $r[0]['msg']);
+    }
 }

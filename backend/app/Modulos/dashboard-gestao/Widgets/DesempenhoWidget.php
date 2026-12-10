@@ -4,6 +4,7 @@ namespace App\Modulos\DashboardGestao\Widgets;
 
 use App\Modulos\DashboardGestao\Services\DashboardConsulta;
 use App\Modulos\DashboardGestao\Services\DashboardFiltro;
+use App\Modulos\DashboardGestao\Services\LeituraFichaPainel;
 
 
 /**
@@ -113,6 +114,7 @@ class DesempenhoWidget implements WidgetDashboard
             'buckets' => $buckets,
             'disciplinas' => $this->disciplinas($filtro, $turmaSql, $turmaParams),
             'distribuicao' => $this->distribuicao($filtro, $turmaSql, $turmaParams),
+            'escala' => $this->escalaHomologada($filtro, $turmaSql, $turmaParams),
             'periodo_rotulo' => \App\Core\PeriodoLetivo::rotulo($filtro->anoCivil, $filtro->bimestre),
             'href' => '/admin/resultados-finais?' . $qs,
             'rotulos' => [
@@ -168,22 +170,40 @@ class DesempenhoWidget implements WidgetDashboard
      */
     private function distribuicao(DashboardFiltro $filtro, string $turmaSql, array $turmaParams): array
     {
-        $faixas = [
-            ['faixa' => '0–3', 'total' => 0],
-            ['faixa' => '3,1–5', 'total' => 0],
-            ['faixa' => '5,1–7', 'total' => 0],
-            ['faixa' => '7,1–9', 'total' => 0],
-            ['faixa' => '9,1–10', 'total' => 0],
-        ];
+        $db = \App\Core\Database::getInstance();
+        try {
+            $rows = $db->fetchAll(
+                "SELECT r.media_final
+                 FROM resultado_academico r
+                 WHERE r.status = 'homologado'
+                   AND r.ano_letivo = :ano
+                   AND r.periodo_tipo = 'bimestre'
+                   AND r.periodo_numero = :bim
+                   AND r.media_final IS NOT NULL{$turmaSql}",
+                array_merge(['ano' => $filtro->anoCivil, 'bim' => $filtro->bimestre], $turmaParams)
+            ) ?: [];
+        } catch (\Throwable $e) {
+            return LeituraFichaPainel::faixas([]);
+        }
+        $notas = [];
+        foreach ($rows as $row) {
+            if (is_numeric($row['media_final'] ?? null)) {
+                $notas[] = (float) $row['media_final'];
+            }
+        }
+
+        return LeituraFichaPainel::faixas($notas);
+    }
+
+    /**
+     * @param array<string,int> $turmaParams
+     */
+    private function escalaHomologada(DashboardFiltro $filtro, string $turmaSql, array $turmaParams): int
+    {
         $db = \App\Core\Database::getInstance();
         try {
             $row = $db->fetch(
-                "SELECT
-                    SUM(CASE WHEN r.media_final <= 3 THEN 1 ELSE 0 END) AS f1,
-                    SUM(CASE WHEN r.media_final > 3 AND r.media_final <= 5 THEN 1 ELSE 0 END) AS f2,
-                    SUM(CASE WHEN r.media_final > 5 AND r.media_final <= 7 THEN 1 ELSE 0 END) AS f3,
-                    SUM(CASE WHEN r.media_final > 7 AND r.media_final <= 9 THEN 1 ELSE 0 END) AS f4,
-                    SUM(CASE WHEN r.media_final > 9 THEN 1 ELSE 0 END) AS f5
+                "SELECT MAX(r.media_final) AS topo
                  FROM resultado_academico r
                  WHERE r.status = 'homologado'
                    AND r.ano_letivo = :ano
@@ -193,17 +213,10 @@ class DesempenhoWidget implements WidgetDashboard
                 array_merge(['ano' => $filtro->anoCivil, 'bim' => $filtro->bimestre], $turmaParams)
             );
         } catch (\Throwable $e) {
-            return $faixas;
+            return 10;
         }
-        if (!$row) {
-            return $faixas;
-        }
-        $faixas[0]['total'] = (int) ($row['f1'] ?? 0);
-        $faixas[1]['total'] = (int) ($row['f2'] ?? 0);
-        $faixas[2]['total'] = (int) ($row['f3'] ?? 0);
-        $faixas[3]['total'] = (int) ($row['f4'] ?? 0);
-        $faixas[4]['total'] = (int) ($row['f5'] ?? 0);
-        return $faixas;
+
+        return LeituraFichaPainel::escala([is_numeric($row['topo'] ?? null) ? (float) $row['topo'] : 0]);
     }
 
     /**
@@ -242,14 +255,15 @@ class DesempenhoWidget implements WidgetDashboard
             ],
             'chaves' => $minima !== null ? ['dentro_criterio', 'atencao'] : [],
             'disciplinas' => $this->consulta->disciplinasFicha($filtro),
-            'distribuicao' => $this->faixasDeMedias($medias),
+            'distribuicao' => LeituraFichaPainel::faixas($medias),
+            'escala' => LeituraFichaPainel::escala($medias),
             'periodo_rotulo' => \App\Core\PeriodoLetivo::rotulo($filtro->anoCivil, $filtro->bimestre),
             'href' => '/admin/boletim',
             'rotulos' => [
                 'dentro_criterio' => 'A partir de ' . $minTxt,
                 'atencao' => 'Abaixo de ' . $minTxt,
             ],
-            'nota' => 'Notas já calculadas na ficha. Aprovação e reprovação só entram depois da homologação.',
+            'nota' => 'Notas do boletim neste período. Aprovação e reprovação só entram depois da homologação.',
         ];
     }
 
@@ -257,30 +271,6 @@ class DesempenhoWidget implements WidgetDashboard
      * @param list<float> $medias
      * @return list<array{faixa:string,total:int}>
      */
-    private function faixasDeMedias(array $medias): array
-    {
-        $totais = [0, 0, 0, 0, 0];
-        foreach ($medias as $media) {
-            if ($media <= 3) {
-                $totais[0]++;
-            } elseif ($media <= 5) {
-                $totais[1]++;
-            } elseif ($media <= 7) {
-                $totais[2]++;
-            } elseif ($media <= 9) {
-                $totais[3]++;
-            } else {
-                $totais[4]++;
-            }
-        }
-        $faixas = ['0–3', '3,1–5', '5,1–7', '7,1–9', '9,1–10'];
-        $out = [];
-        foreach ($faixas as $i => $faixa) {
-            $out[] = ['faixa' => $faixa, 'total' => $totais[$i]];
-        }
-        return $out;
-    }
-
     private function tipoPeriodo(int $ano): string
     {
         $tipo = (string) (\App\Core\PeriodoLetivo::doAno($ano)['tipo'] ?? 'bimestre');

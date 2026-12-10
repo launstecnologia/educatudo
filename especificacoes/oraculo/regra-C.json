@@ -1,0 +1,23 @@
+{
+  "nome": "Regra C · 2021 (A com REC do período substitui a menor nota)",
+  "periodos": 3,
+  "media_minima": 6.0,
+  "casas": 1,
+  "arredondamento": "half_up",
+  "frequencia_minima": 75,
+  "pesos": {
+    "AP": 3,
+    "PT": 5,
+    "TA": 2
+  },
+  "rec_periodo": {
+    "efeito": "menor_nota",
+    "abaixo_de": 6.0
+  },
+  "rec_final": {
+    "efeito": "media",
+    "abaixo_de": 6.0
+  },
+  "nota_maxima": 10,
+  "aprovacao_por": "parte"
+}

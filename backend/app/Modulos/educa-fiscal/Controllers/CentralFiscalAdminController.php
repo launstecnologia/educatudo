@@ -4,6 +4,8 @@ namespace App\Modulos\EducaFiscal\Controllers;
 
 use App\Core\AdminPermissionMatrix;
 use App\Core\FeatureGate;
+use App\Dominio\Escola\Models\SchoolUnit;
+use App\Modulos\EducaFiscal\Servicos\CadastroInstituicaoFiscal;
 use App\Modulos\EducaFiscal\Exceptions\FiscalException;
 use App\Modulos\EducaFiscal\Infra\TransporteCurlFocus;
 use App\Modulos\EducaFiscal\Repositorios\LeituraFiscalPdo;
@@ -27,14 +29,17 @@ final class CentralFiscalAdminController extends \App\Painel\Admin\Controllers\A
             return;
         }
         $leitura = new LeituraFiscalPdo($this->db->getPdo());
+        $empresas = $leitura->empresas();
         $this->viewWithLayout('admin', 'admin/educa-fiscal/index', [
             'user' => $user,
             'current_page' => 'educa-fiscal',
             'title' => 'Central fiscal',
-            'empresas' => $leitura->empresas(),
+            'empresas' => $empresas,
+            'instituicoes' => CadastroInstituicaoFiscal::listar($this->unidadesAtivas(), $empresas),
             'lista' => (new CentralFiscal($leitura))->listar($_GET),
             'pode_exportar' => AutorizacaoFiscal::permite($permissoes, 'exportar'),
             'pode_dados' => AutorizacaoFiscal::permite($permissoes, 'dados_pessoais'),
+            'pode_configurar' => AutorizacaoFiscal::permite($permissoes, 'configurar'),
         ]);
     }
 
@@ -72,6 +77,18 @@ final class CentralFiscalAdminController extends \App\Painel\Admin\Controllers\A
             return;
         }
         $this->enviarXml($documento, $leitura->eventos($id), 'admin', AutorizacaoFiscal::permite($permissoes, 'exportar'), []);
+    }
+
+    /** @return list<array<string,mixed>> */
+    private function unidadesAtivas(): array
+    {
+        try {
+            $unidades = (new SchoolUnit())->getActive();
+        } catch (\Throwable) {
+            return [];
+        }
+
+        return is_array($unidades) ? $unidades : [];
     }
 
     /** @return array<string,mixed> */

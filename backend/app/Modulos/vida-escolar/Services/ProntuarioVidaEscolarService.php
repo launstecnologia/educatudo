@@ -979,7 +979,7 @@ class ProntuarioVidaEscolarService
 
         $regraId = $this->regraIdDoModeloTurma($turmaId, $serieId, $ano, $finalidadePref);
         if ($regraId > 0) {
-            $htmlRegra = $this->htmlDeRegraBoletimAluno($alunoId, $regraId);
+            $htmlRegra = $this->htmlDeRegraBoletimAluno($alunoId, $regraId, $turmaId);
             if ($htmlRegra !== '') {
                 return $htmlRegra;
             }
@@ -1827,7 +1827,7 @@ class ProntuarioVidaEscolarService
      * Renderiza o quadro exatamente como no assistente (boletim_quadro_tabela).
      * Prefere resultado gerado da regra; senão simula ao vivo.
      */
-    private function htmlDeRegraBoletimAluno(int $alunoId, int $regraId): string
+    private function htmlDeRegraBoletimAluno(int $alunoId, int $regraId, int $turmaId = 0): string
     {
         if ($alunoId <= 0 || $regraId <= 0) {
             return '';
@@ -1931,6 +1931,13 @@ class ProntuarioVidaEscolarService
                 $alunoId,
                 (int) ($regra['ano_letivo'] ?? 0),
                 $cols,
+                $linhas
+            );
+            $linhas = $this->linhasComNotaDoFechamento(
+                $alunoId,
+                (int) ($regra['ano_letivo'] ?? 0),
+                $turmaId,
+                is_array($regra['componentes'] ?? null) ? $regra['componentes'] : $cols,
                 $linhas
             );
             $html = $this->renderizarQuadroBoletimTabela(
@@ -2251,6 +2258,133 @@ class ProntuarioVidaEscolarService
     }
 
     /**
+     * Média anual e nota final do quadro saem do fechamento.
+     * Ano homologado usa o snapshot. Ano aberto usa a mesma regra, sem gravar de novo.
+     *
+     * @param list<array<string,mixed>> $colunasRegra
+     * @param list<array<string,mixed>> $linhas
+     * @return list<array<string,mixed>>
+     */
+    private function linhasComNotaDoFechamento(int $alunoId, int $ano, int $turmaId, array $colunasRegra, array $linhas): array
+    {
+        if ($alunoId <= 0 || $ano <= 0 || $linhas === []
+            || \App\Modulos\Boletim26Colag\Services\Boletim26ColagService::ativo()
+        ) {
+            return $linhas;
+        }
+        $codigos = \App\Modulos\Fechamento\Services\NotaFinalSaida::codigosAnuais($colunasRegra);
+        if ($codigos['ma'] === '' && $codigos['nf'] === '') {
+            return $linhas;
+        }
+        $homologados = $this->componentesHomologadosDoAno($alunoId, $ano, $turmaId);
+        if ($homologados !== null) {
+            return $homologados === []
+                ? $linhas
+                : \App\Modulos\Fechamento\Services\NotaFinalSaida::aplicarAnuais($linhas, $codigos, $homologados);
+        }
+        $regra = $this->regraAcademicaDoAno($alunoId, $ano);
+        if ($regra === []) {
+            return $linhas;
+        }
+        $calc = [];
+        $legiveis = \App\Modulos\Fechamento\Services\NotaFinalSaida::colunasLegiveis($colunasRegra);
+        foreach ($linhas as $linha) {
+            if (!is_array($linha)) {
+                continue;
+            }
+            $notas = is_array($linha['notas'] ?? null) ? $linha['notas'] : [];
+            $fechado = \App\Modulos\Fechamento\Services\NotaFinalSaida::daGeracao($regra, $notas, $legiveis);
+            $calc[] = [
+                'materia_id' => (int) ($linha['materia_id'] ?? 0),
+                'materia_nome' => (string) ($linha['materia_nome'] ?? ''),
+                'media' => $fechado['ma'],
+                'media_final' => $fechado['nf'],
+            ];
+        }
+
+        return \App\Modulos\Fechamento\Services\NotaFinalSaida::aplicarAnuais($linhas, $codigos, $calc);
+    }
+
+    /**
+     * Null quando o ano ainda não foi homologado. Lista vazia quando homologou sem itens
+     * ou a leitura falhou: o quadro gravado permanece, sem recalcular.
+     *
+     * @return list<array<string,mixed>>|null
+     */
+    private function componentesHomologadosDoAno(int $alunoId, int $ano, int $turmaId): ?array
+    {
+        $sql = "SELECT id FROM resultado_academico
+                 WHERE aluno_id = :aluno AND ano_letivo = :ano
+                   AND periodo_tipo = 'ano' AND status = 'homologado'";
+        $params = ['aluno' => $alunoId, 'ano' => $ano];
+        if ($turmaId > 0) {
+            $sql .= ' AND turma_id = :turma';
+            $params['turma'] = $turmaId;
+        }
+        $sql .= ' ORDER BY id DESC LIMIT 1';
+        try {
+            $row = $this->db->fetch($sql, $params);
+        } catch (\Throwable $e) {
+            return [];
+        }
+        if (!is_array($row) || (int) ($row['id'] ?? 0) <= 0) {
+            return null;
+        }
+        try {
+            $itens = (new \App\Modulos\Fechamento\Models\ResultadoAcademico())->listarItens((int) $row['id']);
+        } catch (\Throwable $e) {
+            return [];
+        }
+
+        return is_array($itens) ? $itens : [];
+    }
+
+    /**
+     * @return array<string,mixed>
+     */
+    private function regraAcademicaDoAno(int $alunoId, int $ano): array
+    {
+        $turma = [];
+        try {
+            $turma = $this->db->fetch(
+                'SELECT t.id, t.curso_novo_id, t.serie_id, t.matriz_curricular_id
+                   FROM matricula m
+                   INNER JOIN turmas t ON t.id = m.turma_id
+                   INNER JOIN ano_letivo al ON al.id = m.ano_letivo_id
+                  WHERE m.aluno_id = :aluno AND al.ano = :ano
+                  ORDER BY m.id DESC
+                  LIMIT 1',
+                ['aluno' => $alunoId, 'ano' => $ano]
+            ) ?: [];
+        } catch (\Throwable $e) {
+            $turma = [];
+        }
+        try {
+            $academica = (new \App\Modulos\Fechamento\Services\ResultadoAcademicoService())->resolverRegra(
+                \App\Modulos\Fechamento\Services\ResultadoHomologacaoService::contextoDaRegra(
+                    is_array($turma) ? $turma : [],
+                    $ano,
+                    ['tipo' => 'ano', 'numero' => 0],
+                    $alunoId
+                )
+            );
+        } catch (\Throwable $e) {
+            return [];
+        }
+        if (!is_array($academica)) {
+            return [];
+        }
+        $recs = [];
+        try {
+            $recs = (new \App\Modulos\RegrasAcademicas\Models\RecuperacaoConfig())->listarDaRegra((int) ($academica['id'] ?? 0));
+        } catch (\Throwable $e) {
+            $recs = [];
+        }
+
+        return \App\Modulos\Fechamento\Services\CalculoResultadoService::regraDoCadastro($academica, is_array($recs) ? $recs : []);
+    }
+
+    /**
      * @param 'oficial'|'complementar' $finalidadePref
      */
     private function htmlDeBoletimGerado(int $alunoId, int $ano, string $finalidadePref, int $turmaId): string
@@ -2369,6 +2503,16 @@ class ProntuarioVidaEscolarService
         }
 
         $linhas = $this->aplicarTracoChegadaNoQuadro($alunoId, $ano, $cols, $linhas);
+        $colunasRegra = (isset($regra) && is_array($regra) && !empty($regra['componentes']) && is_array($regra['componentes']))
+            ? $regra['componentes']
+            : $cols;
+        $linhas = $this->linhasComNotaDoFechamento(
+            $alunoId,
+            $ano > 0 ? $ano : (int) ($escolhido['ano_letivo'] ?? 0),
+            $turmaId,
+            $colunasRegra,
+            $linhas
+        );
 
         return $this->renderizarQuadroBoletimTabela(
             $cols,

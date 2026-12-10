@@ -326,7 +326,7 @@ class ResultadoAcademicoService
         $usarFreq = !empty($regra['usar_frequencia']);
         $recTipo = (string) ($regra['recuperacao_tipo'] ?? 'periodo');
 
-        if (!empty($entrada['conselho'])) {
+        if (!empty($entrada['conselho']) && \App\Modulos\Boletim26Colag\Services\Boletim26ColagService::ativo()) {
             return $this->montarRetorno('aprovado_conselho', $entrada, $regra, $media, $freq);
         }
 

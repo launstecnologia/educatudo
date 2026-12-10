@@ -551,8 +551,22 @@ class EventoAvaliativo
         }
     }
 
+    public function colunaMotivoPronta(): bool
+    {
+        if (!$this->tabelaAlunosPronta()) {
+            return false;
+        }
+        try {
+            $row = $this->db->fetch("SHOW COLUMNS FROM eventos_avaliativos_alunos LIKE 'motivo'");
+
+            return $row !== false && $row !== null;
+        } catch (\Throwable $e) {
+            return false;
+        }
+    }
+
     /**
-     * @return list<array{aluno_id:int,materia_id:int}>
+     * @return list<array{aluno_id:int,materia_id:int,motivo:string}>
      */
     public function alunosDoEvento(int $eventoId): array
     {
@@ -560,8 +574,9 @@ class EventoAvaliativo
             return [];
         }
         $materia = $this->colunaMateriaPronta() ? 'materia_id' : 'NULL AS materia_id';
+        $motivo = $this->colunaMotivoPronta() ? 'motivo' : 'NULL AS motivo';
         $rows = $this->db->fetchAll(
-            'SELECT aluno_id, ' . $materia . ' FROM eventos_avaliativos_alunos WHERE evento_id = :id ORDER BY aluno_id',
+            'SELECT aluno_id, ' . $materia . ', ' . $motivo . ' FROM eventos_avaliativos_alunos WHERE evento_id = :id ORDER BY aluno_id',
             ['id' => $eventoId]
         );
         $pares = [];
@@ -573,6 +588,7 @@ class EventoAvaliativo
             $pares[] = [
                 'aluno_id' => $alunoId,
                 'materia_id' => (int) ($row['materia_id'] ?? 0),
+                'motivo' => trim((string) ($row['motivo'] ?? '')),
             ];
         }
         return $pares;
@@ -644,10 +660,18 @@ class EventoAvaliativo
                     continue;
                 }
                 $vistos[$chave] = true;
-                $this->db->query(
-                    'INSERT INTO eventos_avaliativos_alunos (evento_id, aluno_id, materia_id) VALUES (:evento, :aluno, :materia)',
-                    ['evento' => $eventoId, 'aluno' => $alunoId, 'materia' => $materiaId]
-                );
+                $motivo = trim((string) ($par[2] ?? ''));
+                if ($this->colunaMotivoPronta()) {
+                    $this->db->query(
+                        'INSERT INTO eventos_avaliativos_alunos (evento_id, aluno_id, materia_id, motivo) VALUES (:evento, :aluno, :materia, :motivo)',
+                        ['evento' => $eventoId, 'aluno' => $alunoId, 'materia' => $materiaId, 'motivo' => $motivo !== '' ? $motivo : null]
+                    );
+                } else {
+                    $this->db->query(
+                        'INSERT INTO eventos_avaliativos_alunos (evento_id, aluno_id, materia_id) VALUES (:evento, :aluno, :materia)',
+                        ['evento' => $eventoId, 'aluno' => $alunoId, 'materia' => $materiaId]
+                    );
+                }
             }
             $this->db->commit();
         } catch (\Throwable $e) {

@@ -946,7 +946,12 @@ class BoletimConfigController extends BaseController
         }
         $flashAssistente = (string) ($_SESSION['boletim_flash'] ?? '');
         $flashTipoAssistente = (string) ($_SESSION['boletim_flash_type'] ?? '');
-        unset($_SESSION['boletim_flash'], $_SESSION['boletim_flash_type']);
+        $avisosColuna = $_SESSION['boletim_avisos_coluna'] ?? [];
+        unset($_SESSION['boletim_flash'], $_SESSION['boletim_flash_type'], $_SESSION['boletim_avisos_coluna']);
+        if (is_array($avisosColuna) && $avisosColuna !== []) {
+            $flashAssistente = trim($flashAssistente . ' ' . implode(' ', $avisosColuna));
+            $flashTipoAssistente = 'warning';
+        }
         $permissoes = \App\Core\AdminPermissionMatrix::effectivePermissionsForUser(
             Database::getInstance(),
             is_array($user) ? $user : []
@@ -2475,6 +2480,13 @@ class BoletimConfigController extends BaseController
             }
             if ($savedId > 0 && $publicarNotas && $this->iniciarNovaVersaoNotas((int) $savedId, $versaoConfig)) {
                 return;
+            }
+            $avisosColuna = $this->avisosColunaContraRegra(
+                (string) ($_POST['componentes_json'] ?? '[]'),
+                (int) ($_POST['ano_letivo'] ?? 0)
+            );
+            if ($avisosColuna !== []) {
+                $_SESSION['boletim_avisos_coluna'] = $avisosColuna;
             }
             $soConfiguracao = !empty($_POST['origem_assistente']);
             if ($exibirEm === 'notas') {
@@ -6760,6 +6772,7 @@ class BoletimConfigController extends BaseController
             ];
         }
         $this->repassarFormulasNaMatriz($componentes, $matrizPorCodigo, $componentesResultado, $roundMode, $manterManualPorCodigo);
+        $this->aplicarNotaFinalDaRegra($regra, $componentes, $matrizPorCodigo, $alunoId);
         $this->fundirMateriasIguaisNaMatriz($matrizPorCodigo, $materiaNomesPorId, $componentes);
 
         $porCodigoRes = [];
@@ -10837,6 +10850,151 @@ class BoletimConfigController extends BaseController
             'metodo' => 'ponderada',
             'erro' => null,
         ];
+    }
+
+    /**
+     * A nota final por matéria do boletim anual sai da regra de aprovação.
+     * O demonstrativo Colag não entra aqui.
+     *
+     * @param array<string,mixed> $regraBoletim
+     * @param array<int|string,mixed> $componentes
+     * @param array<string,array<int,float|null>> $matrizPorCodigo
+     */
+    private function aplicarNotaFinalDaRegra(array $regraBoletim, array $componentes, array &$matrizPorCodigo, int $alunoId = 0): void
+    {
+        if (\App\Modulos\Boletim26Colag\Services\Boletim26ColagService::ativo()) {
+            return;
+        }
+        $codigoFinal = '';
+        $colunas = [];
+        foreach ($componentes as $comp) {
+            if (!is_array($comp)) {
+                continue;
+            }
+            $colunas[] = $comp;
+            $grupo = strtolower(trim((string) ($comp['layout_group'] ?? '')));
+            $tipo = strtolower(trim((string) ($comp['layout_type'] ?? '')));
+            if ($grupo === 'final' && $tipo === 'media') {
+                $codigoFinal = trim((string) ($comp['codigo'] ?? ''));
+            }
+        }
+        if ($codigoFinal === '') {
+            return;
+        }
+        $mids = [];
+        foreach ($matrizPorCodigo as $mapa) {
+            if (!is_array($mapa)) {
+                continue;
+            }
+            foreach (array_keys($mapa) as $mid) {
+                $mid = (int) $mid;
+                if ($mid !== 0) {
+                    $mids[$mid] = true;
+                }
+            }
+        }
+        if ($mids === []) {
+            return;
+        }
+        $anoRegra = (int) ($regraBoletim['ano_letivo'] ?? 0);
+        $turmaRegra = [];
+        if ($alunoId > 0 && $anoRegra > 0) {
+            try {
+                $turmaRegra = Database::getInstance()->fetch(
+                    'SELECT t.id, t.curso_novo_id, t.serie_id, t.matriz_curricular_id
+                       FROM matricula m
+                       INNER JOIN turmas t ON t.id = m.turma_id
+                       INNER JOIN ano_letivo al ON al.id = m.ano_letivo_id
+                      WHERE m.aluno_id = :aluno AND al.ano = :ano
+                      ORDER BY m.id DESC
+                      LIMIT 1',
+                    ['aluno' => $alunoId, 'ano' => $anoRegra]
+                ) ?: [];
+                if ($turmaRegra !== []) {
+                    $homologado = Database::getInstance()->fetch(
+                        "SELECT id FROM resultado_academico
+                          WHERE aluno_id = :aluno AND turma_id = :turma AND ano_letivo = :ano
+                            AND periodo_tipo = 'ano' AND status = 'homologado'
+                          LIMIT 1",
+                        ['aluno' => $alunoId, 'turma' => (int) $turmaRegra['id'], 'ano' => $anoRegra]
+                    );
+                    if (!empty($homologado['id'])) {
+                        return;
+                    }
+                }
+            } catch (\Throwable $e) {
+                $turmaRegra = [];
+            }
+        }
+        try {
+            $academica = $this->resultadoAcademico()->resolverRegra(
+                \App\Modulos\Fechamento\Services\ResultadoHomologacaoService::contextoDaRegra(
+                    is_array($turmaRegra) ? $turmaRegra : [],
+                    $anoRegra,
+                    ['tipo' => 'ano', 'numero' => 0],
+                    $alunoId
+                )
+            );
+        } catch (\Throwable $e) {
+            return;
+        }
+        if (!is_array($academica)) {
+            $academica = ['media_minima' => $regraBoletim['nota_minima_aprovacao'] ?? 6];
+        }
+        $recs = [];
+        try {
+            $recs = (new \App\Modulos\RegrasAcademicas\Models\RecuperacaoConfig())->listarDaRegra((int) ($academica['id'] ?? 0));
+        } catch (\Throwable $e) {
+            $recs = [];
+        }
+        $regraCalc = \App\Modulos\Fechamento\Services\CalculoResultadoService::regraDoCadastro($academica, $recs);
+        foreach (array_keys($mids) as $mid) {
+            $notas = [];
+            foreach ($matrizPorCodigo as $codigo => $mapa) {
+                if (!is_array($mapa) || !isset($mapa[$mid]) || !is_numeric($mapa[$mid])) {
+                    continue;
+                }
+                $notas[(string) $codigo] = (float) $mapa[$mid];
+            }
+            $fechado = \App\Modulos\Fechamento\Services\NotaFinalSaida::daGeracao($regraCalc, $notas, $colunas);
+            if ($fechado['nf'] === null) {
+                continue;
+            }
+            if (!isset($matrizPorCodigo[$codigoFinal]) || !is_array($matrizPorCodigo[$codigoFinal])) {
+                $matrizPorCodigo[$codigoFinal] = [];
+            }
+            $matrizPorCodigo[$codigoFinal][$mid] = $fechado['nf'];
+        }
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function avisosColunaContraRegra(string $json, int $ano): array
+    {
+        if (\App\Modulos\Boletim26Colag\Services\Boletim26ColagService::ativo()) {
+            return [];
+        }
+        $comps = json_decode($json, true);
+        if (!is_array($comps) || $comps === []) {
+            return [];
+        }
+        $efeito = 'maior';
+        try {
+            $row = \App\Core\Database::getInstance()->fetch(
+                'SELECT id, recuperacao_composicao, media_minima FROM regras_academicas WHERE ano_letivo = :ano ORDER BY id DESC LIMIT 1',
+                ['ano' => $ano]
+            );
+            if (is_array($row)) {
+                $recs = (new \App\Modulos\RegrasAcademicas\Models\RecuperacaoConfig())->listarDaRegra((int) ($row['id'] ?? 0));
+                $calc = \App\Modulos\Fechamento\Services\CalculoResultadoService::regraDoCadastro($row, $recs);
+                $efeito = (string) ($calc['rec_periodo']['efeito'] ?? $calc['rec_final']['efeito'] ?? 'maior');
+            }
+        } catch (\Throwable $e) {
+            return [];
+        }
+
+        return \App\Modulos\Fechamento\Services\NotaFinalSaida::avisosDeColunas($comps, $efeito);
     }
 
     private function calcularNotaFinal(array $regra, array $componentes, array $valoresPorCodigo, array $faltantesObrigatorios): array

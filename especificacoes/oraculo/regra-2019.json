@@ -1,0 +1,23 @@
+{
+  "nome": "Regra 18 · Ensino Médio 2019 (trimestral)",
+  "periodos": 3,
+  "media_minima": 6.0,
+  "casas": 1,
+  "arredondamento": "half_up",
+  "frequencia_minima": 75,
+  "pesos": {
+    "AP": 3,
+    "PT": 5,
+    "TA": 2
+  },
+  "rec_periodo": {
+    "efeito": "maior",
+    "abaixo_de": 6.0
+  },
+  "rec_final": {
+    "efeito": "maior",
+    "abaixo_de": 6.0
+  },
+  "nota_maxima": 10,
+  "aprovacao_por": "parte"
+}

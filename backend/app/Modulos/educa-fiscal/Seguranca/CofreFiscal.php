@@ -20,17 +20,42 @@ final class CofreFiscal
         }
     }
 
-    public static function doAmbiente(): self
+    /**
+     * Cofre da escola. A chave é derivada da MASTER_ENCRYPTION_KEY (já exigida em produção)
+     * com HKDF e a referência da escola: cada escola tem a sua, sem variável nova no .env.
+     *
+     * Se FISCAL_ENCRYPTION_KEY existir (instalações antigas), ela continua abrindo o que já
+     * foi gravado com key_id v1; o que for gravado daqui em diante usa a chave v2 da escola.
+     */
+    public static function doAmbiente(?string $tenantRef = null): self
     {
-        $bruta = isset($_ENV['FISCAL_ENCRYPTION_KEY']) ? trim((string) $_ENV['FISCAL_ENCRYPTION_KEY']) : '';
-        if ($bruta === '') {
+        $tenantRef = trim($tenantRef ?? self::referenciaTenant());
+        $chaves = ['v2' => self::chaveDaEscola($tenantRef)];
+        $legada = isset($_ENV['FISCAL_ENCRYPTION_KEY']) ? trim((string) $_ENV['FISCAL_ENCRYPTION_KEY']) : '';
+        if ($legada === '') {
             $lida = getenv('FISCAL_ENCRYPTION_KEY');
-            $bruta = is_string($lida) ? trim($lida) : '';
+            $legada = is_string($lida) ? trim($lida) : '';
         }
-        if ($bruta === '') {
-            throw new FiscalException('cofre_sem_chave', 'Defina FISCAL_ENCRYPTION_KEY no ambiente. A chave não fica no código nem no banco.');
+        if ($legada !== '') {
+            $chaves['v1'] = $legada;
         }
-        return new self(['v1' => $bruta], 'v1');
+        return new self($chaves, 'v2');
+    }
+
+    /** HKDF-SHA256(MASTER_ENCRYPTION_KEY, info = educa-fiscal|escola). Chave crua de 32 bytes. */
+    public static function chaveDaEscola(string $tenantRef, ?string $mestra = null): string
+    {
+        if ($tenantRef === '') {
+            throw new FiscalException('cofre_sem_escola', 'O cofre fiscal precisa saber de qual escola é a chave.');
+        }
+        if ($mestra === null) {
+            try {
+                $mestra = \App\Core\MasterSecretVault::getKey();
+            } catch (\Throwable) {
+                throw new FiscalException('cofre_sem_chave', 'Defina MASTER_ENCRYPTION_KEY no ambiente do servidor.');
+            }
+        }
+        return hash_hkdf('sha256', $mestra, 32, 'educa-fiscal|' . $tenantRef, 'educatudo-fiscal-v2');
     }
 
     public static function referenciaTenant(): string

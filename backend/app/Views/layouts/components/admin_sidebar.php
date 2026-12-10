@@ -199,6 +199,7 @@
             'finance_bills', 'finance_cashflow', 'finance_dre', 'finance_dfc', 'finance_balanco',
             'finance_dmpl', 'finance_dlpa', 'finance_price', 'finance_discounts',
             'finance_inadimplencia', 'finance_settings', 'financeiro', 'finance_cnab', 'finance_bancario',
+            'educa-fiscal',
         ];
         $finItems = [
             // Ordem por fluxo: visão → cadastro → operação → acompanhamento → config.
@@ -229,6 +230,9 @@
                 ],
             ],
         ];
+        if ($canViewSidebar(['educa_fiscal_consultar']) && $modOn('educa_fiscal')) {
+            $finItems[] = ['url' => '/admin/educa-fiscal', 'label' => 'Notas fiscais', 'page' => 'educa-fiscal', 'icon' => 'fa-file-invoice'];
+        }
         $renderFinNav = static function (array $items, string $cpFin) use ($cobrancasNestedOpen, $finConfigNestedOpen): void {
             foreach ($items as $fi) {
                 $alsoActive = $fi['also_active'] ?? [];

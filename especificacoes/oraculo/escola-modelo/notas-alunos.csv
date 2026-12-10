@@ -1,0 +1,319 @@
+aluno,componente,area,periodo,AP,TA,PT,REC,faltas,aulas
+01 Ana Beatriz,Gramática,Língua Portuguesa,1,"9,00","9,00","9,00",,0,2
+01 Ana Beatriz,Gramática,Língua Portuguesa,2,"9,00","9,00","9,00",,0,2
+01 Ana Beatriz,Gramática,Língua Portuguesa,3,"9,00","9,00","9,00",,0,2
+01 Ana Beatriz,Produção de Texto,Língua Portuguesa,1,"9,00","9,00","9,00",,0,2
+01 Ana Beatriz,Produção de Texto,Língua Portuguesa,2,"9,00","9,00","9,00",,0,2
+01 Ana Beatriz,Produção de Texto,Língua Portuguesa,3,"9,00","9,00","9,00",,0,2
+01 Ana Beatriz,Matemática,,1,"9,00","9,00","9,00",,0,4
+01 Ana Beatriz,Matemática,,2,"9,00","9,00","9,00",,0,4
+01 Ana Beatriz,Matemática,,3,"9,00","9,00","9,00",,0,4
+01 Ana Beatriz,História,,1,"9,00","9,00","9,00",,0,2
+01 Ana Beatriz,História,,2,"9,00","9,00","9,00",,1,2
+01 Ana Beatriz,História,,3,"9,00","9,00","9,00",,0,2
+01 Ana Beatriz,Biologia,,1,"9,00","9,00","9,00",,0,2
+01 Ana Beatriz,Biologia,,2,"9,00","9,00","9,00",,0,2
+01 Ana Beatriz,Biologia,,3,"9,00","9,00","9,00",,0,2
+01 Ana Beatriz,Língua Inglesa,,1,"9,00","9,00","9,00",,0,2
+01 Ana Beatriz,Língua Inglesa,,2,"9,00","9,00","9,00",,0,2
+01 Ana Beatriz,Língua Inglesa,,3,"9,00","9,00","9,00",,0,2
+01 Ana Beatriz,Educação Física,,1,"9,00","9,00","9,00",,0,2
+01 Ana Beatriz,Educação Física,,2,"9,00","9,00","9,00",,0,2
+01 Ana Beatriz,Educação Física,,3,"9,00","9,00","9,00",,0,2
+02 Bernardo,Gramática,Língua Portuguesa,1,"7,00","7,00","7,00",,0,2
+02 Bernardo,Gramática,Língua Portuguesa,2,"7,00","7,00","7,00",,0,2
+02 Bernardo,Gramática,Língua Portuguesa,3,"7,00","7,00","7,00",,0,2
+02 Bernardo,Produção de Texto,Língua Portuguesa,1,"7,00","7,00","7,00",,0,2
+02 Bernardo,Produção de Texto,Língua Portuguesa,2,"7,00","7,00","7,00",,0,2
+02 Bernardo,Produção de Texto,Língua Portuguesa,3,"7,00","7,00","7,00",,0,2
+02 Bernardo,Matemática,,1,"7,00","7,00","7,00",,4,4
+02 Bernardo,Matemática,,2,"7,00","7,00","7,00",,4,4
+02 Bernardo,Matemática,,3,"7,00","7,00","7,00",,4,4
+02 Bernardo,História,,1,"7,00","7,00","7,00",,1,2
+02 Bernardo,História,,2,"7,00","7,00","7,00",,0,2
+02 Bernardo,História,,3,"7,00","7,00","7,00",,1,2
+02 Bernardo,Biologia,,1,"7,00","7,00","7,00",,0,2
+02 Bernardo,Biologia,,2,"7,00","7,00","7,00",,0,2
+02 Bernardo,Biologia,,3,"7,00","7,00","7,00",,0,2
+02 Bernardo,Língua Inglesa,,1,"7,00","7,00","7,00",,0,2
+02 Bernardo,Língua Inglesa,,2,"7,00","7,00","7,00",,0,2
+02 Bernardo,Língua Inglesa,,3,"7,00","7,00","7,00",,0,2
+02 Bernardo,Educação Física,,1,"7,00","7,00","7,00",,0,2
+02 Bernardo,Educação Física,,2,"7,00","7,00","7,00",,0,2
+02 Bernardo,Educação Física,,3,"7,00","7,00","7,00",,0,2
+03 Camila,Gramática,Língua Portuguesa,1,"7,00","7,00","7,00",,0,2
+03 Camila,Gramática,Língua Portuguesa,2,"7,00","7,00","7,00",,0,2
+03 Camila,Gramática,Língua Portuguesa,3,"7,00","7,00","7,00",,0,2
+03 Camila,Produção de Texto,Língua Portuguesa,1,"7,00","7,00","7,00",,0,2
+03 Camila,Produção de Texto,Língua Portuguesa,2,"7,00","7,00","7,00",,0,2
+03 Camila,Produção de Texto,Língua Portuguesa,3,"7,00","7,00","7,00",,0,2
+03 Camila,Matemática,,1,"4,00","4,00","4,00","9,00",0,4
+03 Camila,Matemática,,2,"6,50","6,50","6,50",,0,4
+03 Camila,Matemática,,3,"6,50","6,50","6,50",,0,4
+03 Camila,História,,1,"7,00","7,00","7,00",,0,2
+03 Camila,História,,2,"7,00","7,00","7,00",,0,2
+03 Camila,História,,3,"7,00","7,00","7,00",,0,2
+03 Camila,Biologia,,1,"7,00","7,00","7,00",,0,2
+03 Camila,Biologia,,2,"7,00","7,00","7,00",,0,2
+03 Camila,Biologia,,3,"7,00","7,00","7,00",,0,2
+03 Camila,Língua Inglesa,,1,"7,00","7,00","7,00",,0,2
+03 Camila,Língua Inglesa,,2,"7,00","7,00","7,00",,0,2
+03 Camila,Língua Inglesa,,3,"7,00","7,00","7,00",,0,2
+03 Camila,Educação Física,,1,"7,00","7,00","7,00",,0,2
+03 Camila,Educação Física,,2,"7,00","7,00","7,00",,0,2
+03 Camila,Educação Física,,3,"7,00","7,00","7,00",,0,2
+04 Davi Henrique,Gramática,Língua Portuguesa,1,"7,00","7,00","7,00",,0,2
+04 Davi Henrique,Gramática,Língua Portuguesa,2,"7,00","7,00","7,00",,0,2
+04 Davi Henrique,Gramática,Língua Portuguesa,3,"7,00","7,00","7,00",,0,2
+04 Davi Henrique,Produção de Texto,Língua Portuguesa,1,"7,00","7,00","7,00",,0,2
+04 Davi Henrique,Produção de Texto,Língua Portuguesa,2,"7,00","7,00","7,00",,0,2
+04 Davi Henrique,Produção de Texto,Língua Portuguesa,3,"7,00","7,00","7,00",,0,2
+04 Davi Henrique,Matemática,,1,"7,00","7,00","7,00",,0,4
+04 Davi Henrique,Matemática,,2,"7,00","7,00","7,00",,0,4
+04 Davi Henrique,Matemática,,3,"7,00","7,00","7,00",,0,4
+04 Davi Henrique,História,,1,"5,00","5,00","5,00","4,50",0,2
+04 Davi Henrique,História,,2,"5,00","5,00","5,00",,0,2
+04 Davi Henrique,História,,3,"5,50","5,50","5,50",,0,2
+04 Davi Henrique,História,,RF,,,,"5,00",,
+04 Davi Henrique,Biologia,,1,"7,00","7,00","7,00",,0,2
+04 Davi Henrique,Biologia,,2,"7,00","7,00","7,00",,0,2
+04 Davi Henrique,Biologia,,3,"7,00","7,00","7,00",,0,2
+04 Davi Henrique,Língua Inglesa,,1,"7,00","7,00","7,00",,0,2
+04 Davi Henrique,Língua Inglesa,,2,"7,00","7,00","7,00",,0,2
+04 Davi Henrique,Língua Inglesa,,3,"7,00","7,00","7,00",,0,2
+04 Davi Henrique,Educação Física,,1,"7,00","7,00","7,00",,0,2
+04 Davi Henrique,Educação Física,,2,"7,00","7,00","7,00",,0,2
+04 Davi Henrique,Educação Física,,3,"7,00","7,00","7,00",,0,2
+05 Eduarda,Gramática,Língua Portuguesa,1,"7,00","7,00","7,00",,0,2
+05 Eduarda,Gramática,Língua Portuguesa,2,"7,00","7,00","7,00",,0,2
+05 Eduarda,Gramática,Língua Portuguesa,3,"7,00","7,00","7,00",,0,2
+05 Eduarda,Produção de Texto,Língua Portuguesa,1,"7,00","7,00","7,00",,0,2
+05 Eduarda,Produção de Texto,Língua Portuguesa,2,"7,00","7,00","7,00",,0,2
+05 Eduarda,Produção de Texto,Língua Portuguesa,3,"7,00","7,00","7,00",,0,2
+05 Eduarda,Matemática,,1,"7,00","7,00","7,00",,0,4
+05 Eduarda,Matemática,,2,"7,00","7,00","7,00",,0,4
+05 Eduarda,Matemática,,3,"7,00","7,00","7,00",,0,4
+05 Eduarda,História,,1,"7,00","7,00","7,00",,0,2
+05 Eduarda,História,,2,"7,00","7,00","7,00",,0,2
+05 Eduarda,História,,3,"7,00","7,00","7,00",,0,2
+05 Eduarda,Biologia,,1,"3,60","3,60","3,60","3,00",0,2
+05 Eduarda,Biologia,,2,"3,60","3,60","3,60","3,00",0,2
+05 Eduarda,Biologia,,3,"3,60","3,60","3,60","3,00",0,2
+05 Eduarda,Biologia,,RF,,,,"6,00",,
+05 Eduarda,Língua Inglesa,,1,"7,00","7,00","7,00",,0,2
+05 Eduarda,Língua Inglesa,,2,"7,00","7,00","7,00",,0,2
+05 Eduarda,Língua Inglesa,,3,"7,00","7,00","7,00",,0,2
+05 Eduarda,Educação Física,,1,"7,00","7,00","7,00",,0,2
+05 Eduarda,Educação Física,,2,"7,00","7,00","7,00",,0,2
+05 Eduarda,Educação Física,,3,"7,00","7,00","7,00",,0,2
+06 Felipe,Gramática,Língua Portuguesa,1,"7,00","7,00","7,00",,0,2
+06 Felipe,Gramática,Língua Portuguesa,2,"7,00","7,00","7,00",,0,2
+06 Felipe,Gramática,Língua Portuguesa,3,"7,00","7,00","7,00",,0,2
+06 Felipe,Produção de Texto,Língua Portuguesa,1,"7,00","7,00","7,00",,0,2
+06 Felipe,Produção de Texto,Língua Portuguesa,2,"7,00","7,00","7,00",,0,2
+06 Felipe,Produção de Texto,Língua Portuguesa,3,"7,00","7,00","7,00",,0,2
+06 Felipe,Matemática,,1,"4,50","4,50","4,50",,0,4
+06 Felipe,Matemática,,2,"4,50","4,50","4,50",,0,4
+06 Felipe,Matemática,,3,"4,50","4,50","4,50",,0,4
+06 Felipe,História,,1,"4,50","4,50","4,50",,0,2
+06 Felipe,História,,2,"4,50","4,50","4,50",,0,2
+06 Felipe,História,,3,"4,50","4,50","4,50",,0,2
+06 Felipe,Biologia,,1,"4,50","4,50","4,50",,0,2
+06 Felipe,Biologia,,2,"4,50","4,50","4,50",,0,2
+06 Felipe,Biologia,,3,"4,50","4,50","4,50",,0,2
+06 Felipe,Língua Inglesa,,1,"4,50","4,50","4,50",,0,2
+06 Felipe,Língua Inglesa,,2,"4,50","4,50","4,50",,0,2
+06 Felipe,Língua Inglesa,,3,"4,50","4,50","4,50",,0,2
+06 Felipe,Educação Física,,1,"7,00","7,00","7,00",,0,2
+06 Felipe,Educação Física,,2,"7,00","7,00","7,00",,0,2
+06 Felipe,Educação Física,,3,"7,00","7,00","7,00",,0,2
+07 Gabriela,Gramática,Língua Portuguesa,1,"7,00","7,00","7,00",,0,2
+07 Gabriela,Gramática,Língua Portuguesa,2,"7,00","7,00","7,00",,0,2
+07 Gabriela,Gramática,Língua Portuguesa,3,"7,00","7,00","7,00",,0,2
+07 Gabriela,Produção de Texto,Língua Portuguesa,1,"7,00","7,00","7,00",,0,2
+07 Gabriela,Produção de Texto,Língua Portuguesa,2,"7,00","7,00","7,00",,0,2
+07 Gabriela,Produção de Texto,Língua Portuguesa,3,"7,00","7,00","7,00",,0,2
+07 Gabriela,Matemática,,1,"7,00","7,00","7,00",,0,4
+07 Gabriela,Matemática,,2,"7,00","7,00","7,00",,0,4
+07 Gabriela,Matemática,,3,"7,00","7,00","7,00",,0,4
+07 Gabriela,História,,1,"7,00","7,00","7,00",,0,2
+07 Gabriela,História,,2,"7,00","7,00","7,00",,0,2
+07 Gabriela,História,,3,"7,00","7,00","7,00",,0,2
+07 Gabriela,Biologia,,1,"7,00","7,00","7,00",,0,2
+07 Gabriela,Biologia,,2,"7,00","7,00","7,00",,0,2
+07 Gabriela,Biologia,,3,"7,00","7,00","7,00",,0,2
+07 Gabriela,Língua Inglesa,,1,"6,50","5,00","6,00",,0,2
+07 Gabriela,Língua Inglesa,,2,"6,00","6,00","6,00",,0,2
+07 Gabriela,Língua Inglesa,,3,"6,00","6,00","6,00",,0,2
+07 Gabriela,Educação Física,,1,"7,00","7,00","7,00",,0,2
+07 Gabriela,Educação Física,,2,"7,00","7,00","7,00",,0,2
+07 Gabriela,Educação Física,,3,"7,00","7,00","7,00",,0,2
+08 Heitor,Gramática,Língua Portuguesa,1,"7,00","7,00","7,00",,0,2
+08 Heitor,Gramática,Língua Portuguesa,2,"7,00","7,00","7,00",,0,2
+08 Heitor,Gramática,Língua Portuguesa,3,"7,00","7,00","7,00",,0,2
+08 Heitor,Produção de Texto,Língua Portuguesa,1,"7,00","7,00","7,00",,0,2
+08 Heitor,Produção de Texto,Língua Portuguesa,2,"7,00","7,00","7,00",,0,2
+08 Heitor,Produção de Texto,Língua Portuguesa,3,"7,00","7,00","7,00",,0,2
+08 Heitor,Matemática,,1,"7,00","7,00","7,00",,0,4
+08 Heitor,Matemática,,2,"5,50","5,50","5,50","4,00",0,4
+08 Heitor,Matemática,,3,"7,00","7,00","7,00",,0,4
+08 Heitor,História,,1,"7,00","7,00","7,00",,0,2
+08 Heitor,História,,2,"7,00","7,00","7,00",,0,2
+08 Heitor,História,,3,"7,00","7,00","7,00",,0,2
+08 Heitor,Biologia,,1,"7,00","7,00","7,00",,0,2
+08 Heitor,Biologia,,2,"7,00","7,00","7,00",,0,2
+08 Heitor,Biologia,,3,"7,00","7,00","7,00",,0,2
+08 Heitor,Língua Inglesa,,1,"7,00","7,00","7,00",,0,2
+08 Heitor,Língua Inglesa,,2,"7,00","7,00","7,00",,0,2
+08 Heitor,Língua Inglesa,,3,"7,00","7,00","7,00",,0,2
+08 Heitor,Educação Física,,1,"7,00","7,00","7,00",,0,2
+08 Heitor,Educação Física,,2,"7,00","7,00","7,00",,0,2
+08 Heitor,Educação Física,,3,"7,00","7,00","7,00",,0,2
+09 Isabela,Gramática,Língua Portuguesa,1,"8,00","8,00","8,00",,0,2
+09 Isabela,Gramática,Língua Portuguesa,2,"6,50","6,50","6,50",,0,2
+09 Isabela,Gramática,Língua Portuguesa,3,"6,50","6,50","6,50",,0,2
+09 Isabela,Produção de Texto,Língua Portuguesa,1,"8,00","8,00","8,00",,0,2
+09 Isabela,Produção de Texto,Língua Portuguesa,2,"6,50","6,50","6,50",,0,2
+09 Isabela,Produção de Texto,Língua Portuguesa,3,"6,50","6,50","6,50",,0,2
+09 Isabela,Matemática,,1,"8,00","8,00","8,00",,0,4
+09 Isabela,Matemática,,2,"6,50","6,50","6,50",,0,4
+09 Isabela,Matemática,,3,"6,50","6,50","6,50",,0,4
+09 Isabela,História,,1,"8,00","8,00","8,00",,0,2
+09 Isabela,História,,2,"6,50","6,50","6,50",,0,2
+09 Isabela,História,,3,"6,50","6,50","6,50",,0,2
+09 Isabela,Biologia,,1,"8,00","8,00","8,00",,0,2
+09 Isabela,Biologia,,2,"6,50","6,50","6,50",,0,2
+09 Isabela,Biologia,,3,"6,50","6,50","6,50",,0,2
+09 Isabela,Língua Inglesa,,1,"8,00","8,00","8,00",,0,2
+09 Isabela,Língua Inglesa,,2,"6,50","6,50","6,50",,0,2
+09 Isabela,Língua Inglesa,,3,"6,50","6,50","6,50",,0,2
+09 Isabela,Educação Física,,1,"8,00","8,00","8,00",,0,2
+09 Isabela,Educação Física,,2,"6,50","6,50","6,50",,0,2
+09 Isabela,Educação Física,,3,"6,50","6,50","6,50",,0,2
+10 João Pedro,Gramática,Língua Portuguesa,1,"7,00","7,00","7,00",,0,2
+10 João Pedro,Gramática,Língua Portuguesa,2,,,,,0,2
+10 João Pedro,Gramática,Língua Portuguesa,3,,,,,0,2
+10 João Pedro,Produção de Texto,Língua Portuguesa,1,"7,00","7,00","7,00",,0,2
+10 João Pedro,Produção de Texto,Língua Portuguesa,2,,,,,0,2
+10 João Pedro,Produção de Texto,Língua Portuguesa,3,,,,,0,2
+10 João Pedro,Matemática,,1,"7,00","7,00","7,00",,0,4
+10 João Pedro,Matemática,,2,,,,,0,4
+10 João Pedro,Matemática,,3,,,,,0,4
+10 João Pedro,História,,1,"7,00","7,00","7,00",,0,2
+10 João Pedro,História,,2,,,,,0,2
+10 João Pedro,História,,3,,,,,0,2
+10 João Pedro,Biologia,,1,"7,00","7,00","7,00",,0,2
+10 João Pedro,Biologia,,2,,,,,0,2
+10 João Pedro,Biologia,,3,,,,,0,2
+10 João Pedro,Língua Inglesa,,1,"7,00","7,00","7,00",,0,2
+10 João Pedro,Língua Inglesa,,2,,,,,0,2
+10 João Pedro,Língua Inglesa,,3,,,,,0,2
+10 João Pedro,Educação Física,,1,"7,00","7,00","7,00",,0,2
+10 João Pedro,Educação Física,,2,,,,,0,2
+10 João Pedro,Educação Física,,3,,,,,0,2
+11 Karina,Gramática,Língua Portuguesa,1,"7,00","7,00","7,00",,0,2
+11 Karina,Gramática,Língua Portuguesa,2,"7,00","7,00","7,00",,0,2
+11 Karina,Gramática,Língua Portuguesa,3,"7,00","7,00","7,00",,0,2
+11 Karina,Produção de Texto,Língua Portuguesa,1,"7,00","7,00","7,00",,0,2
+11 Karina,Produção de Texto,Língua Portuguesa,2,"7,00","7,00","7,00",,0,2
+11 Karina,Produção de Texto,Língua Portuguesa,3,"7,00","7,00","7,00",,0,2
+11 Karina,Matemática,,1,"7,00","7,00","7,00",,0,4
+11 Karina,Matemática,,2,"7,00","7,00","7,00",,0,4
+11 Karina,Matemática,,3,"7,00","7,00","7,00",,0,4
+11 Karina,História,,1,"7,00","7,00","7,00",,0,2
+11 Karina,História,,2,"7,00","7,00","7,00",,0,2
+11 Karina,História,,3,"7,00","7,00","7,00",,0,2
+11 Karina,Biologia,,1,"7,00","7,00","7,00",,0,2
+11 Karina,Biologia,,2,"7,00","7,00","7,00",,0,2
+11 Karina,Biologia,,3,"7,00","7,00","7,00",,0,2
+11 Karina,Língua Inglesa,,1,"7,00","7,00","7,00",,0,2
+11 Karina,Língua Inglesa,,2,"7,00","7,00","7,00",,0,2
+11 Karina,Língua Inglesa,,3,"7,00","7,00","7,00",,0,2
+11 Karina,Educação Física,,1,"7,00","7,00","7,00",,0,2
+11 Karina,Educação Física,,2,"7,00","7,00","7,00",,0,2
+11 Karina,Educação Física,,3,"7,00","7,00","7,00",,0,2
+12 Leonardo,Gramática,Língua Portuguesa,1,,,,,0,2
+12 Leonardo,Gramática,Língua Portuguesa,2,,,,,0,2
+12 Leonardo,Gramática,Língua Portuguesa,3,,,,,0,2
+12 Leonardo,Produção de Texto,Língua Portuguesa,1,,,,,0,2
+12 Leonardo,Produção de Texto,Língua Portuguesa,2,,,,,0,2
+12 Leonardo,Produção de Texto,Língua Portuguesa,3,,,,,0,2
+12 Leonardo,Matemática,,1,,,,,0,4
+12 Leonardo,Matemática,,2,,,,,0,4
+12 Leonardo,Matemática,,3,,,,,0,4
+12 Leonardo,História,,1,,,,,0,2
+12 Leonardo,História,,2,,,,,0,2
+12 Leonardo,História,,3,,,,,0,2
+12 Leonardo,Biologia,,1,,,,,0,2
+12 Leonardo,Biologia,,2,,,,,0,2
+12 Leonardo,Biologia,,3,,,,,0,2
+12 Leonardo,Língua Inglesa,,1,,,,,0,2
+12 Leonardo,Língua Inglesa,,2,,,,,0,2
+12 Leonardo,Língua Inglesa,,3,,,,,0,2
+12 Leonardo,Educação Física,,1,,,,,0,2
+12 Leonardo,Educação Física,,2,,,,,0,2
+12 Leonardo,Educação Física,,3,,,,,0,2
+13 Marina,Gramática,Língua Portuguesa,1,"7,00","7,00","7,00",,0,2
+13 Marina,Gramática,Língua Portuguesa,2,"7,00","7,00","7,00",,0,2
+13 Marina,Gramática,Língua Portuguesa,3,"7,00","7,00","7,00",,0,2
+13 Marina,Produção de Texto,Língua Portuguesa,1,"7,00","7,00","7,00",,0,2
+13 Marina,Produção de Texto,Língua Portuguesa,2,"7,00","7,00","7,00",,0,2
+13 Marina,Produção de Texto,Língua Portuguesa,3,"7,00","7,00","7,00",,0,2
+13 Marina,Matemática,,1,"5,40","5,40","5,40",,0,4
+13 Marina,Matemática,,2,"5,40","5,40","5,40",,0,4
+13 Marina,Matemática,,3,"7,00","7,00","7,00",,0,4
+13 Marina,História,,1,"7,00","7,00","7,00",,0,2
+13 Marina,História,,2,"7,00","7,00","7,00",,0,2
+13 Marina,História,,3,"7,00","7,00","7,00",,0,2
+13 Marina,Biologia,,1,"7,00","7,00","7,00",,0,2
+13 Marina,Biologia,,2,"7,00","7,00","7,00",,0,2
+13 Marina,Biologia,,3,"7,00","7,00","7,00",,0,2
+13 Marina,Língua Inglesa,,1,"7,00","7,00","7,00",,0,2
+13 Marina,Língua Inglesa,,2,"7,00","7,00","7,00",,0,2
+13 Marina,Língua Inglesa,,3,"7,00","7,00","7,00",,0,2
+13 Marina,Educação Física,,1,"7,00","7,00","7,00",,0,2
+13 Marina,Educação Física,,2,"7,00","7,00","7,00",,0,2
+13 Marina,Educação Física,,3,"7,00","7,00","7,00",,0,2
+14 Otávio,Gramática,Língua Portuguesa,1,"7,00","7,00","7,00",,0,2
+14 Otávio,Gramática,Língua Portuguesa,2,"7,00","7,00","7,00",,0,2
+14 Otávio,Gramática,Língua Portuguesa,3,"7,00","7,00","7,00",,0,2
+14 Otávio,Produção de Texto,Língua Portuguesa,1,"7,00","7,00","7,00",,0,2
+14 Otávio,Produção de Texto,Língua Portuguesa,2,"7,00","7,00","7,00",,0,2
+14 Otávio,Produção de Texto,Língua Portuguesa,3,"7,00","7,00","7,00",,0,2
+14 Otávio,Matemática,,1,"7,00","7,00","7,00",,0,4
+14 Otávio,Matemática,,2,"7,00","7,00","7,00",,0,4
+14 Otávio,Matemática,,3,"7,00","7,00","7,00",,0,4
+14 Otávio,História,,1,"7,00","7,00","7,00",,0,2
+14 Otávio,História,,2,"7,00","7,00","7,00",,0,2
+14 Otávio,História,,3,"7,00","7,00","7,00",,0,2
+14 Otávio,Biologia,,1,"7,00","7,00","7,00",,0,2
+14 Otávio,Biologia,,2,"7,00","7,00","7,00",,0,2
+14 Otávio,Biologia,,3,"7,00","7,00","7,00",,0,2
+14 Otávio,Língua Inglesa,,1,"7,00","7,00","7,00",,0,2
+14 Otávio,Língua Inglesa,,2,"7,00","7,00","7,00",,0,2
+14 Otávio,Língua Inglesa,,3,"7,00","7,00","7,00",,0,2
+14 Otávio,Educação Física,,1,"7,00","7,00","7,00",,2,2
+14 Otávio,Educação Física,,2,"7,00","7,00","7,00",,2,2
+14 Otávio,Educação Física,,3,"7,00","7,00","7,00",,2,2
+15 Pietra,Gramática,Língua Portuguesa,1,"5,50","5,50","5,50",,0,2
+15 Pietra,Gramática,Língua Portuguesa,2,"5,50","5,50","5,50",,0,2
+15 Pietra,Gramática,Língua Portuguesa,3,"5,50","5,50","5,50",,0,2
+15 Pietra,Gramática,Língua Portuguesa,RF,,,,"4,00",,
+15 Pietra,Produção de Texto,Língua Portuguesa,1,"8,00","8,00","8,00",,0,2
+15 Pietra,Produção de Texto,Língua Portuguesa,2,"8,00","8,00","8,00",,0,2
+15 Pietra,Produção de Texto,Língua Portuguesa,3,"8,00","8,00","8,00",,0,2
+15 Pietra,Matemática,,1,"7,00","7,00","7,00",,0,4
+15 Pietra,Matemática,,2,"7,00","7,00","7,00",,0,4
+15 Pietra,Matemática,,3,"7,00","7,00","7,00",,0,4
+15 Pietra,História,,1,"7,00","7,00","7,00",,0,2
+15 Pietra,História,,2,"7,00","7,00","7,00",,0,2
+15 Pietra,História,,3,"7,00","7,00","7,00",,0,2
+15 Pietra,Biologia,,1,"7,00","7,00","7,00",,0,2
+15 Pietra,Biologia,,2,"7,00","7,00","7,00",,0,2
+15 Pietra,Biologia,,3,"7,00","7,00","7,00",,0,2
+15 Pietra,Língua Inglesa,,1,"7,00","7,00","7,00",,0,2
+15 Pietra,Língua Inglesa,,2,"7,00","7,00","7,00",,0,2
+15 Pietra,Língua Inglesa,,3,"7,00","7,00","7,00",,0,2
+15 Pietra,Educação Física,,1,"7,00","7,00","7,00",,0,2
+15 Pietra,Educação Física,,2,"7,00","7,00","7,00",,0,2
+15 Pietra,Educação Física,,3,"7,00","7,00","7,00",,0,2

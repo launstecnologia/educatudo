@@ -30,6 +30,27 @@ class CodigoAcessoMasterService
         return $this->smtpHost() !== '';
     }
 
+    /**
+     * O código por e-mail vale fora do ambiente local. development, local e dev entram direto.
+     * Ambiente vazio ou desconhecido continua pedindo o código.
+     */
+    public static function exigeCodigoNoAmbiente(string $ambiente): bool
+    {
+        $ambiente = strtolower(trim($ambiente));
+
+        return !in_array($ambiente, ['development', 'local', 'dev'], true);
+    }
+
+    public static function exigeCodigo(): bool
+    {
+        if (defined('ENVIRONMENT')) {
+            return self::exigeCodigoNoAmbiente((string) ENVIRONMENT);
+        }
+        $bruto = function_exists('env') ? (string) env('APP_ENV', 'production') : (string) getenv('APP_ENV');
+
+        return self::exigeCodigoNoAmbiente($bruto === '' ? 'production' : $bruto);
+    }
+
     public function tabelaPronta(): bool
     {
         $row = $this->db->fetch(

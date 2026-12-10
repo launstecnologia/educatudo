@@ -51,8 +51,11 @@ final class EducaFiscalMigrationTest extends TestCase
         }
 
         $raiz = dirname(__DIR__, 2) . '/database/migrations';
-        $this->aplicarNoBanco($escolaA, $raiz . '/2026_12_04_educa_fiscal_fundacao.sql');
-        $this->aplicarNoBanco($escolaB, $raiz . '/2026_12_04_educa_fiscal_fundacao.sql');
+        // Produção aplica as duas, nesta ordem: a segunda acrescenta aluno_id em fiscal_documentos.
+        foreach ([$escolaA, $escolaB] as $banco) {
+            $this->aplicarNoBanco($banco, $raiz . '/2026_12_04_educa_fiscal_fundacao.sql');
+            $this->aplicarNoBanco($banco, $raiz . '/2026_12_04_educa_fiscal_fundacao_aluno.sql');
+        }
         $pdoA = $this->pdo($escolaA);
         $pdoB = $this->pdo($escolaB);
 
@@ -119,6 +122,7 @@ final class EducaFiscalMigrationTest extends TestCase
         );
         $this->assertNull($repetido);
 
+        $this->aplicarNoBanco($escolaA, $raiz . '/2026_12_04_educa_fiscal_fundacao_aluno_rollback.sql');
         $this->aplicarNoBanco($escolaA, $raiz . '/2026_12_04_educa_fiscal_fundacao_rollback.sql');
         $restou = $pdoA->query("SHOW TABLES LIKE 'fiscal\\_%'")->fetchAll();
         $this->assertSame([], $restou);

@@ -99,6 +99,7 @@ class MasterAuthController extends BaseController
         $this->view('master/login', [
             'title' => 'Login Admin Master - EducaTudo',
             'csrf_token' => $token,
+            'exige_codigo' => CodigoAcessoMasterService::exigeCodigo(),
             'flash' => $this->getFlashMessage(),
         ]);
     }
@@ -149,24 +150,22 @@ class MasterAuthController extends BaseController
             exit;
         }
 
-        $codigos = new CodigoAcessoMasterService();
-        if (!$codigos->tabelaPronta()) {
-            $this->setFlashMessage('O segundo fator ainda não está instalado. Aplique a migration 2026_11_19_usuarios_master_codigos_acesso_master.sql no banco master.', 'error');
-            header('Location: ' . URL . '/master');
-            exit;
-        }
-        if (!$codigos->emailConfigurado()) {
-            $this->setFlashMessage('O envio de e-mail do painel master não está configurado.', 'error');
-            header('Location: ' . URL . '/master');
-            exit;
-        }
-
         $senhaHash = password_hash($senha, PASSWORD_DEFAULT);
         $nomeConta = $nome ?: 'Admin Master';
         $id = (int) $db->insert(
             "INSERT INTO usuarios_master (email, senha_hash, nome, ativo) VALUES (?, ?, ?, 1)",
             [$email, $senhaHash, $nomeConta]
         );
+        if (!CodigoAcessoMasterService::exigeCodigo()) {
+            $this->concluirLoginMaster([
+                'id' => $id,
+                'email' => $email,
+                'nome' => $nomeConta,
+                'avatar_url' => null,
+            ]);
+            exit;
+        }
+
         try {
             $this->prepararDesafioSegundoFator([
                 'id' => $id,
@@ -249,6 +248,11 @@ class MasterAuthController extends BaseController
         }
 
         $this->limparFalhaLoginMaster($email);
+
+        if (!CodigoAcessoMasterService::exigeCodigo()) {
+            $this->concluirLoginMaster($user);
+            exit;
+        }
 
         try {
             $this->prepararDesafioSegundoFator($user);
@@ -337,13 +341,21 @@ class MasterAuthController extends BaseController
         }
 
         $this->limparDesafioSegundoFator();
+        $this->logMaster('confirmarCodigo() login ok', ['user_id' => (int) $user['id']]);
+        $this->concluirLoginMaster($user);
+    }
+
+    /**
+     * @param array{id: int|string, email: string, nome: string, avatar_url?: string|null} $user
+     */
+    private function concluirLoginMaster(array $user): void
+    {
         if (session_status() === PHP_SESSION_ACTIVE) {
             session_regenerate_id(true);
         }
-        $this->setMasterSession((int) $user['id'], $user['email'], $user['nome'], $user['avatar_url'] ?? null);
+        $this->setMasterSession((int) $user['id'], (string) $user['email'], (string) $user['nome'], $user['avatar_url'] ?? null);
         $this->clearMasterAuthCookie();
         $this->refreshCsrfToken();
-        $this->logMaster('confirmarCodigo() login ok', ['user_id' => (int) $user['id']]);
         $this->setFlashMessage('Login realizado.', 'success');
         if (function_exists('session_write_close')) {
             session_write_close();

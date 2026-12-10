@@ -34,7 +34,7 @@ class MasterEscolaDetailController extends BaseController
     {
         if (!class_exists('ModuloCatalogo', false)) {
         }
-        return ModuloCatalogo::todos();
+        return ModuloCatalogo::paraMaster();
     }
 
     private function getReleaseCatalog(): array
@@ -1415,7 +1415,11 @@ class MasterEscolaDetailController extends BaseController
         $modules = $_POST['modules'] ?? [];
         if (!class_exists('ModuloCatalogo', false)) {
         }
-        $config = ModuloCatalogo::configFromPost(is_array($modules) ? $modules : [], self::$MODULE_VALID_VALUES);
+        $config = ModuloCatalogo::configFromPost(
+            is_array($modules) ? $modules : [],
+            self::$MODULE_VALID_VALUES,
+            $this->getEscolaSlug($id)
+        );
 
         $layoutAtual = $this->getLayoutConfig($id);
         $tudicoinsOn = (($layoutAtual['creditos_habilitado'] ?? '0') === '1')

@@ -185,6 +185,31 @@
                 (r.percentual != null ? '<p class="mt-3 text-xs text-slate-400">Hoje: ' + esc(String(r.percentual)) + '%</p>' : '');
             return;
         }
+        if (data.modo === 'faltas') {
+            el.innerHTML = titulo('Frequência por turma', link) +
+                '<p class="mb-3 text-xs text-slate-400">' + esc(data.nota || 'Média de faltas no boletim.') + '</p>' +
+                '<div data-barras></div>';
+            var maxFalta = turmas.reduce(function (acc, t) {
+                return Math.max(acc, Number(t.faltas_media) || 0);
+            }, 0);
+            var boxF = el.querySelector('[data-barras]');
+            var listaF = turmas.slice().sort(function (a, b) {
+                return (Number(b.faltas_media) || 0) - (Number(a.faltas_media) || 0);
+            }).slice(0, 5);
+            if (boxF) {
+                boxF.innerHTML = listaF.map(function (t, i) {
+                    var valor = Number(t.faltas_media) || 0;
+                    var largura = maxFalta > 0 ? Math.max(4, Math.round((valor / maxFalta) * 100)) : 0;
+                    var cor = i === 0 ? '#0284c7' : (i === 1 ? '#0ea5e9' : '#7dd3fc');
+                    return '<div class="flex items-center gap-3 py-1.5">' +
+                        '<span class="w-24 shrink-0 truncate text-sm text-slate-600">' + esc(t.nome) + '</span>' +
+                        '<div class="h-2.5 flex-1 overflow-hidden rounded-full bg-slate-100">' +
+                        '<div class="h-full rounded-full" style="width:' + largura + '%;background:' + cor + '"></div></div>' +
+                        '<span class="w-14 text-right text-sm font-semibold text-slate-800">' + esc(fmtNum(valor)) + '</span></div>';
+                }).join('');
+            }
+            return;
+        }
         el.innerHTML = titulo('Frequência por turma (top 5)', '<div class="flex items-center gap-3">' + link +
             '<select data-ordem class="rounded-lg border border-slate-200 bg-white py-1 pl-2 pr-7 text-xs text-slate-600">' +
             '<option value="maiores">Maiores</option><option value="menores">Menores</option></select></div>') +
@@ -230,9 +255,10 @@
             : '';
         if (disc) {
             var itens = data.disciplinas || [];
+            var escalaDisc = Number(data.escala) > 0 ? Number(data.escala) : 10;
             disc.innerHTML = titulo('Desempenho por disciplina', badge || link) +
                 (itens.length ? itens.map(function (it, i) {
-                    var pct = Math.max(4, Math.min(100, (Number(it.media) / 10) * 100));
+                    var pct = Math.max(4, Math.min(100, (Number(it.media) / escalaDisc) * 100));
                     return '<div class="flex items-center gap-3 py-1.5">' +
                         '<span class="w-28 shrink-0 truncate text-sm text-slate-600">' + esc(it.nome) + '</span>' +
                         '<div class="h-2.5 flex-1 overflow-hidden rounded-full bg-slate-100">' +
@@ -391,7 +417,7 @@
                     x: Object.assign(opcoesEixo(), { grid: { display: false } }),
                     y: Object.assign(opcoesEixo(), notas ? {
                         suggestedMin: 0,
-                        suggestedMax: 10,
+                        suggestedMax: Number(data.escala) > 0 ? Number(data.escala) : 10,
                         ticks: { color: '#94a3b8', font: { size: 11 } }
                     } : {
                         suggestedMin: 60,

@@ -89,4 +89,62 @@ final class EmpresaFiscalMemoria implements EmpresaFiscalRepositorio
     {
         return $acao();
     }
+
+    public function empresaPorCnpj(string $cnpj): ?array
+    {
+        foreach ($this->empresas as $empresa) {
+            if ($empresa['cnpj'] === $cnpj) {
+                return $empresa;
+            }
+        }
+        return null;
+    }
+
+    public function atualizarDadosEmpresa(int $empresaId, array $dados): void
+    {
+        if (isset($this->empresas[$empresaId])) {
+            $this->empresas[$empresaId] = array_merge($this->empresas[$empresaId], $dados);
+        }
+    }
+
+    public function vincularProvedor(int $integracaoId, string $provedorEmpresaId): void
+    {
+        if (isset($this->integracoes[$integracaoId])) {
+            $this->integracoes[$integracaoId]['provedor_empresa_id'] = $provedorEmpresaId;
+            $this->integracoes[$integracaoId]['habilitada'] = 1;
+        }
+    }
+
+    public function resumoEmpresas(): array
+    {
+        $saida = [];
+        foreach ($this->empresas as $empresa) {
+            $id = (int) $empresa['id'];
+            $integracoes = [];
+            foreach ($this->integracoes as $i) {
+                if ((int) $i['empresa_id'] !== $id) {
+                    continue;
+                }
+                $temToken = false;
+                foreach ($this->credenciais as $c) {
+                    $temToken = $temToken || ((int) $c['integracao_id'] === (int) $i['id'] && $c['proposito'] === 'token');
+                }
+                $integracoes[] = $i + ['tem_token' => $temToken ? 1 : 0];
+            }
+            $cert = null;
+            foreach ($this->certificados as $c) {
+                if ((int) $c['empresa_id'] === $id) {
+                    $cert = $c;
+                }
+            }
+            $cad = null;
+            foreach ($this->configuracoes as $c) {
+                if ((int) $c['empresa_id'] === $id && $c['tipo'] === 'cadastro_focus') {
+                    $cad = ['config' => $c['config'], 'em' => null];
+                }
+            }
+            $saida[] = $empresa + ['integracoes' => $integracoes, 'certificado' => $cert, 'cadastro' => $cad, 'endereco' => $empresa['endereco_json'] ?? []];
+        }
+        return $saida;
+    }
 }

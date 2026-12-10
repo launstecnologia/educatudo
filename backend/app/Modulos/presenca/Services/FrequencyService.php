@@ -238,6 +238,47 @@ class FrequencyService
     }
 
     /**
+     * Aulas e faltas por aluno e componente. A falta é o que não entrou como
+     * presença, para o percentual sair de um serviço só.
+     *
+     * @return array<int,array<int,array{aulas:int,faltas:int}>>
+     */
+    public function contagemPorAlunoEComponente(int $turmaId, string $inicio, string $fim): array
+    {
+        if (!$this->schemaPronto() || $turmaId <= 0) {
+            return [];
+        }
+        $rows = $this->db->fetchAll(
+            "SELECT df.aluno_id, da.materia_id,
+                    COUNT(df.id) AS total_aulas,
+                    SUM(CASE WHEN df.situacao IN ('presente','atraso') THEN 1 ELSE 0 END) AS presencas
+             FROM diario_frequencias df
+             INNER JOIN diario_aulas da ON da.id = df.diario_aula_id
+             WHERE da.turma_id = :turma_id AND da.status = 'finalizada'
+               " . $this->vigenciaSql() . "
+               AND da.data_aula BETWEEN :inicio AND :fim
+             GROUP BY df.aluno_id, da.materia_id",
+            ['turma_id' => $turmaId, 'inicio' => $inicio, 'fim' => $fim]
+        ) ?: [];
+        $out = [];
+        foreach ($rows as $row) {
+            $alunoId = (int) ($row['aluno_id'] ?? 0);
+            $materiaId = (int) ($row['materia_id'] ?? 0);
+            $total = (int) ($row['total_aulas'] ?? 0);
+            if ($alunoId <= 0 || $materiaId <= 0 || $total <= 0) {
+                continue;
+            }
+            $presencas = (int) ($row['presencas'] ?? 0);
+            $out[$alunoId][$materiaId] = [
+                'aulas' => $total,
+                'faltas' => max(0, $total - $presencas),
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
      * Alunos com frequência abaixo do mínimo legal (default 75%) na turma/período.
      * Ignora alunos sem nenhuma aula registrada (percentual null).
      *

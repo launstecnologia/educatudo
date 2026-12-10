@@ -15,7 +15,11 @@
             <div class="text-center mb-8">
                 <img src="<?= URL ?>/assets/logos/logo-educatudo-black.png" alt="EducaTudo" class="h-10 w-auto mx-auto mb-6 object-contain">
                 <h1 class="text-xl font-bold text-slate-900">Painel Admin Master</h1>
+                <?php if (!empty($exige_codigo)): ?>
                 <p class="text-sm text-slate-500 mt-1">Depois da senha, enviamos um código para o seu e-mail</p>
+                <?php else: ?>
+                <p class="text-sm text-slate-500 mt-1">Neste ambiente o acesso é com e-mail e senha</p>
+                <?php endif; ?>
             </div>
             <?php $flash_msg = isset($flash) ? ($flash['message'] ?? null) : null; ?>
             <?php if (!empty($flash_msg)): ?>

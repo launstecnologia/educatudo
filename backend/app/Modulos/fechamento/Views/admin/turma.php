@@ -69,6 +69,9 @@ $statusBadge = static function (string $status): string {
 
 <div id="frequencia" class="bg-white rounded-xl shadow-sm border border-gray-200 p-4 mb-6 flex flex-wrap items-center justify-between gap-3">
     <div>
+        <?php if (!empty($periodo['sem_datas'])): ?>
+        <p class="mb-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950">Ano Letivo sem datas. Cadastre o início e o fim em Estrutura. Enquanto isso, a frequência do ano não tem o período oficial.</p>
+        <?php endif; ?>
         <div class="text-xs text-gray-500 uppercase tracking-wide">Estado do período</div>
         <span class="inline-flex mt-1 px-2 py-0.5 rounded-full text-xs font-medium <?= $statusBadge($statusPeriodo) ?>">
             <?= htmlspecialchars(\App\Modulos\Fechamento\Services\FechamentoMaquinaEstados::rotulo($statusPeriodo)) ?>
@@ -279,6 +282,13 @@ $fechHomologarQs = http_build_query([
                             · conselho: <?= htmlspecialchars((string) ($conselho['resultado'] ?? '—')) ?>
                             <?php if (!empty($aluno['transferido'])): ?> · transferência<?php endif; ?>
                         </div>
+                        <?php if (!empty($linha['avisos']) && is_array($linha['avisos'])): ?>
+                        <ul class="mb-2 text-xs text-amber-800 list-disc pl-4">
+                            <?php foreach ($linha['avisos'] as $aviso): ?>
+                            <li><?= htmlspecialchars((string) $aviso) ?></li>
+                            <?php endforeach; ?>
+                        </ul>
+                        <?php endif; ?>
                         <div class="overflow-x-auto">
                             <table class="min-w-full text-sm">
                                 <thead>

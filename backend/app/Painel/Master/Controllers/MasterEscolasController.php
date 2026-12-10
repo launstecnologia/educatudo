@@ -54,7 +54,7 @@ class MasterEscolasController extends BaseController
     {
         if (!class_exists('ModuloCatalogo', false)) {
         }
-        return ModuloCatalogo::todos();
+        return ModuloCatalogo::paraMaster();
     }
 
     public function __construct()
@@ -944,7 +944,7 @@ class MasterEscolasController extends BaseController
         }
         $config = array_merge(
             $config,
-            ModuloCatalogo::configFromPost(is_array($modules) ? $modules : [], self::MODULE_VALID_VALUES)
+            ModuloCatalogo::configFromPost(is_array($modules) ? $modules : [], self::MODULE_VALID_VALUES, $this->getEscolaSlug($escolaId))
         );
 
         // Links no submenu (JSON)

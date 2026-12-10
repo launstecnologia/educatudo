@@ -150,6 +150,85 @@ final class EmpresaFiscalPdo implements EmpresaFiscalRepositorio
         }
     }
 
+    public function empresaPorCnpj(string $cnpj): ?array
+    {
+        $st = $this->pdo->prepare('SELECT * FROM fiscal_empresas WHERE cnpj = :cnpj');
+        $st->execute(['cnpj' => $cnpj]);
+        $linha = $st->fetch(\PDO::FETCH_ASSOC);
+        return $linha === false ? null : $linha;
+    }
+
+    public function atualizarDadosEmpresa(int $empresaId, array $dados): void
+    {
+        $st = $this->pdo->prepare(
+            'UPDATE fiscal_empresas
+             SET razao_social = :razao_social, endereco_json = :endereco_json,
+                 inscricao_municipal = :inscricao_municipal, inscricao_estadual = :inscricao_estadual, crt = :crt,
+                 unidade_id = COALESCE(:unidade_id, unidade_id)
+             WHERE id = :id'
+        );
+        $st->execute([
+            'razao_social' => (string) $dados['razao_social'],
+            'endereco_json' => $this->json($dados['endereco_json'] ?? []),
+            'inscricao_municipal' => $dados['inscricao_municipal'] ?? null,
+            'inscricao_estadual' => $dados['inscricao_estadual'] ?? null,
+            'crt' => $dados['crt'] ?? null,
+            'unidade_id' => isset($dados['unidade_id']) && (int) $dados['unidade_id'] > 0 ? (int) $dados['unidade_id'] : null,
+            'id' => $empresaId,
+        ]);
+    }
+
+    public function vincularProvedor(int $integracaoId, string $provedorEmpresaId): void
+    {
+        $st = $this->pdo->prepare(
+            'UPDATE fiscal_integracoes SET provedor_empresa_id = :provedor, habilitada = 1 WHERE id = :id'
+        );
+        $st->execute(['provedor' => $provedorEmpresaId, 'id' => $integracaoId]);
+    }
+
+    public function resumoEmpresas(): array
+    {
+        $empresas = $this->pdo->query(
+            'SELECT id, cnpj, razao_social, inscricao_municipal, inscricao_estadual, crt, endereco_json
+             FROM fiscal_empresas WHERE ativo = 1 ORDER BY razao_social, id'
+        );
+        $saida = [];
+        foreach ($empresas === false ? [] : $empresas->fetchAll(\PDO::FETCH_ASSOC) as $e) {
+            $id = (int) $e['id'];
+            $integracoes = $this->pdo->prepare(
+                "SELECT i.id, i.ambiente, i.provedor_empresa_id, i.habilitada,
+                        EXISTS(SELECT 1 FROM fiscal_credenciais c WHERE c.integracao_id = i.id AND c.proposito = 'token') AS tem_token
+                 FROM fiscal_integracoes i WHERE i.empresa_id = :id AND i.provedor = 'focus_nfe'"
+            );
+            $integracoes->execute(['id' => $id]);
+            $cert = $this->pdo->prepare(
+                'SELECT valido_ate, status_provedor, created_at FROM fiscal_certificados
+                 WHERE empresa_id = :id ORDER BY id DESC LIMIT 1'
+            );
+            $cert->execute(['id' => $id]);
+            $config = $this->pdo->prepare(
+                "SELECT config_json, created_at FROM fiscal_configuracoes
+                 WHERE empresa_id = :id AND tipo = 'cadastro_focus' ORDER BY id DESC LIMIT 1"
+            );
+            $config->execute(['id' => $id]);
+            $c = $config->fetch(\PDO::FETCH_ASSOC);
+            $certificado = $cert->fetch(\PDO::FETCH_ASSOC);
+            $saida[] = [
+                'id' => $id,
+                'cnpj' => (string) $e['cnpj'],
+                'razao_social' => (string) $e['razao_social'],
+                'inscricao_municipal' => $e['inscricao_municipal'],
+                'inscricao_estadual' => $e['inscricao_estadual'],
+                'crt' => $e['crt'],
+                'endereco' => is_string($e['endereco_json']) ? (json_decode($e['endereco_json'], true) ?: []) : [],
+                'integracoes' => $integracoes->fetchAll(\PDO::FETCH_ASSOC),
+                'certificado' => $certificado === false ? null : $certificado,
+                'cadastro' => $c === false ? null : ['config' => json_decode((string) $c['config_json'], true) ?: [], 'em' => $c['created_at']],
+            ];
+        }
+        return $saida;
+    }
+
     private function json(mixed $valor): string
     {
         $json = json_encode($valor, JSON_UNESCAPED_UNICODE);

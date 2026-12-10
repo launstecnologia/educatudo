@@ -18,7 +18,7 @@ final class TransporteCurlFocus implements TransporteHttpFiscal
         $url = (string) ($pedido['url'] ?? '');
         $token = (string) ($pedido['token'] ?? '');
         $metodo = strtoupper((string) ($pedido['metodo'] ?? 'GET'));
-        if (!self::urlPermitida($url, $metodo)) {
+        if (!self::urlPermitida($url, $metodo, !empty($pedido['cadastro_real']))) {
             throw new FiscalException('host_recusado', 'A URL não está na lista de hosts da Focus.');
         }
         if ($token === '' || str_contains($token, ':') || preg_match('/\s/', $token)) {
@@ -73,7 +73,11 @@ final class TransporteCurlFocus implements TransporteHttpFiscal
         ];
     }
 
-    public static function urlPermitida(string $url, string $metodo = 'GET'): bool
+    /**
+     * $cadastroReal libera POST /v2/empresas e PUT /v2/empresas/{id} sem dry_run.
+     * Só ClienteFocus::cadastrarEmpresa/atualizarCadastroEmpresa ligam essa trava.
+     */
+    public static function urlPermitida(string $url, string $metodo = 'GET', bool $cadastroReal = false): bool
     {
         $partes = parse_url($url);
         if (!is_array($partes) || strtolower((string) ($partes['scheme'] ?? '')) !== 'https') {
@@ -150,6 +154,9 @@ final class TransporteCurlFocus implements TransporteHttpFiscal
         }
         if ($metodo === 'POST' && ($cartaNfe || $inutilizacaoNfe || $inutilizacaoNfce) && $query === []) {
             return true;
+        }
+        if ($cadastroReal && in_array($metodo, ['POST', 'PUT'], true)) {
+            return $empresa && $query === [] && ($metodo === 'POST' ? $caminho === '/v2/empresas' : $caminho !== '/v2/empresas');
         }
         if (in_array($metodo, ['POST', 'PUT'], true)) {
             return $empresa && !$consulta && !$emissaoServico && !$emissaoNfe && !$emissaoNfce && (string) ($query['dry_run'] ?? '') === '1';

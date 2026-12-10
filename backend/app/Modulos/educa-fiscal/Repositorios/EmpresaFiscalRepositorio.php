@@ -19,4 +19,20 @@ interface EmpresaFiscalRepositorio
     public function salvarConfiguracao(int $empresaId, string $ambiente, string $tipo, array $config): void;
 
     public function transacionar(callable $acao): mixed;
+
+    /** @return array<string,mixed>|null */
+    public function empresaPorCnpj(string $cnpj): ?array;
+
+    /** @param array<string,mixed> $dados razao_social, endereco_json, inscricao_municipal, inscricao_estadual, crt */
+    public function atualizarDadosEmpresa(int $empresaId, array $dados): void;
+
+    /** Grava o id da empresa na Focus e liga a integração. */
+    public function vincularProvedor(int $integracaoId, string $provedorEmpresaId): void;
+
+    /**
+     * Visão da tela de configuração. Sem segredo: só diz se o token existe.
+     *
+     * @return list<array<string,mixed>>
+     */
+    public function resumoEmpresas(): array;
 }

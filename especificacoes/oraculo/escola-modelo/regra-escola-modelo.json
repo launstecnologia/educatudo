@@ -1,0 +1,46 @@
+{
+  "nome": "Escola Modelo Educa (fictícia) · Ensino Médio 2021",
+  "periodos": 3,
+  "media_minima": 6.0,
+  "casas": 1,
+  "arredondamento": "half_up",
+  "frequencia_minima": 75,
+  "frequencia_modo": "total",
+  "pesos": {
+    "AP": 3,
+    "TA": 2,
+    "PT": 5
+  },
+  "pesos_periodos": [
+    3,
+    3,
+    4
+  ],
+  "rec_periodo": {
+    "efeito": "maior",
+    "abaixo_de": 6.0,
+    "teto": 6.0
+  },
+  "rec_final": {
+    "efeito": "media",
+    "abaixo_de": 6.0,
+    "max_componentes": 3,
+    "media_apos": 5.0
+  },
+  "nota_maxima": 10,
+  "aprovacao_por": "parte",
+  "conselho": {
+    "max_componentes": 2,
+    "aprova_por_frequencia": false
+  },
+  "rotulos": {
+    "aprovado_rf": "Aprovado após Recuperação Final",
+    "aprovado_conselho": "Aprovado pelo Conselho de Classe",
+    "reprovado_freq": "Retido por frequência",
+    "sem_rf": "Reprovado (sem direito à RF)"
+  },
+  "arredondamento_escopo": "cada_media",
+  "rotulos_oficiais": {
+    "aprovado_conselho": "Aprovado"
+  }
+}

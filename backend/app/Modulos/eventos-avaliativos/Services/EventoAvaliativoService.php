@@ -2248,6 +2248,11 @@ class EventoAvaliativoService
         if (count($validos) !== count($pares) || count($turmaDoAluno) !== count($alunosPedidos)) {
             return ['error' => 'Os alunos da recuperação precisam estar nas turmas deste evento.'];
         }
+        $motivos = is_array($post['motivo_recuperacao'] ?? null) ? $post['motivo_recuperacao'] : [];
+        foreach ($validos as $i => $par) {
+            $chave = $par[0] . ':' . $par[1];
+            $validos[$i][2] = trim((string) ($motivos[$chave] ?? ''));
+        }
         $this->model->substituirPares($eventoId, $validos);
         return ['ok' => true];
     }
