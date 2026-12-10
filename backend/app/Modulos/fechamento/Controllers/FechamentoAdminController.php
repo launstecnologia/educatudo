@@ -1004,7 +1004,7 @@ class FechamentoAdminController extends \App\Controllers\Admin\AdminBaseControll
             return;
         }
         $turmaId = (int) ($_POST['turma_id'] ?? 0);
-        $anoLetivo = (int) ($_POST['ano_letivo'] ?? date('Y'));
+        $anoLetivo = \App\Modulos\Fechamento\Services\AnoLetivoDaTurma::daRequisicao($turmaId, $_POST);
         [$periodoTipo, $periodoNumero] = $this->periodoDoPost();
         $voltar = $this->urlApoioDigitacao($anoLetivo, $periodoTipo, $periodoNumero, $turmaId);
         if (!$this->csrfOuRedirect($voltar)) {
@@ -1086,7 +1086,7 @@ class FechamentoAdminController extends \App\Controllers\Admin\AdminBaseControll
     private function urlApoioDigitacao(int $ano = 0, string $tipo = '', int $numero = -1, int $turmaId = 0): string
     {
         if ($ano <= 0) {
-            $ano = (int) ($_POST['ano_letivo'] ?? $_GET['ano_letivo'] ?? date('Y'));
+            $ano = \App\Modulos\Fechamento\Services\AnoLetivoDaTurma::daRequisicao($turmaId, $_POST + $_GET);
         }
         if ($tipo === '') {
             $tipo = (string) ($_POST['periodo_tipo'] ?? $_GET['periodo_tipo'] ?? 'ano');

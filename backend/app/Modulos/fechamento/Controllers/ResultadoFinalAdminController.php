@@ -53,7 +53,7 @@ class ResultadoFinalAdminController extends AdminBaseController
         if (!$this->csrfOuRedirect($voltar)) {
             return;
         }
-        $anoLetivo = (int) ($_POST['ano_letivo'] ?? date('Y'));
+        $anoLetivo = \App\Modulos\Fechamento\Services\AnoLetivoDaTurma::daRequisicao((int) $turmaId, $_POST);
         [$periodoTipo, $periodoNumero] = $this->periodoDoPost();
         $ids = [];
         foreach ((array) ($_POST['aluno_ids'] ?? []) as $id) {
@@ -113,7 +113,7 @@ class ResultadoFinalAdminController extends AdminBaseController
         }
         $input = $_POST;
         $input['turma_id'] = $turmaId;
-        $input['ano_letivo'] = (int) ($_POST['ano_letivo'] ?? date('Y'));
+        $input['ano_letivo'] = \App\Modulos\Fechamento\Services\AnoLetivoDaTurma::daRequisicao((int) $turmaId, $_POST);
         $result = $this->homologacao()->salvarEspecial($input, (int) ($this->auth->getUser()['id'] ?? 0));
         $this->setFlashMessage($result['success'] ? 'Situação especial registrada.' : ($result['error'] ?? 'Falha'), $result['success'] ? 'success' : 'error');
         $this->redirect($voltar);
@@ -140,12 +140,12 @@ class ResultadoFinalAdminController extends AdminBaseController
         }
         $alunoId = (int) $alunoId;
         $turmaId = (int) ($_GET['turma_id'] ?? 0);
-        $anoLetivo = (int) ($_GET['ano_letivo'] ?? date('Y'));
         [$periodoTipo, $periodoNumero] = $this->periodoDaRequest();
         if ($turmaId <= 0) {
             $aluno = $this->db->fetch('SELECT turma_id FROM alunos WHERE id = :id LIMIT 1', ['id' => $alunoId]);
             $turmaId = (int) ($aluno['turma_id'] ?? 0);
         }
+        $anoLetivo = \App\Modulos\Fechamento\Services\AnoLetivoDaTurma::daRequisicao($turmaId, $_GET);
         $payload = $this->documentos()->montarFicha($alunoId, $turmaId, $anoLetivo, $periodoTipo, $periodoNumero);
         if (!$payload) {
             $this->setFlashMessage('Não foi possível montar a ficha deste aluno.', 'error');
@@ -176,11 +176,11 @@ class ResultadoFinalAdminController extends AdminBaseController
         }
         $alunoId = (int) $alunoId;
         $turmaId = (int) ($_GET['turma_id'] ?? 0);
-        $anoLetivo = (int) ($_GET['ano_letivo'] ?? date('Y'));
         if ($turmaId <= 0) {
             $aluno = $this->db->fetch('SELECT turma_id FROM alunos WHERE id = :id LIMIT 1', ['id' => $alunoId]);
             $turmaId = (int) ($aluno['turma_id'] ?? 0);
         }
+        $anoLetivo = \App\Modulos\Fechamento\Services\AnoLetivoDaTurma::daRequisicao($turmaId, $_GET);
         try {
             $this->prepararSaidaPdf();
             $emitido = $this->documentos()->emitirFicha(
@@ -206,7 +206,7 @@ class ResultadoFinalAdminController extends AdminBaseController
             return;
         }
         $turmaId = (int) $turmaId;
-        $anoLetivo = (int) ($_GET['ano_letivo'] ?? date('Y'));
+        $anoLetivo = \App\Modulos\Fechamento\Services\AnoLetivoDaTurma::daRequisicao((int) $turmaId, $_GET);
         [$periodoTipo, $periodoNumero] = $this->periodoDaRequest();
         $preview = $this->homologacao()->previewTurma($turmaId, $anoLetivo, $periodoTipo, $periodoNumero);
         $flash = $this->getFlashMessage();
@@ -233,7 +233,7 @@ class ResultadoFinalAdminController extends AdminBaseController
             $this->prepararSaidaPdf();
             $emitido = $this->documentos()->emitirAta(
                 (int) $turmaId,
-                (int) ($_GET['ano_letivo'] ?? date('Y')),
+                \App\Modulos\Fechamento\Services\AnoLetivoDaTurma::daRequisicao((int) $turmaId, $_GET),
                 (string) ($_GET['periodo_tipo'] ?? 'ano'),
                 (int) ($_GET['periodo_numero'] ?? 0),
                 (int) ($this->auth->getUser()['id'] ?? 0),
@@ -256,7 +256,7 @@ class ResultadoFinalAdminController extends AdminBaseController
             $this->prepararSaidaPdf();
             $emitido = $this->documentos()->emitirAtaCompleta(
                 (int) $turmaId,
-                (int) ($_GET['ano_letivo'] ?? date('Y')),
+                \App\Modulos\Fechamento\Services\AnoLetivoDaTurma::daRequisicao((int) $turmaId, $_GET),
                 (string) ($_GET['periodo_tipo'] ?? 'ano'),
                 (int) ($_GET['periodo_numero'] ?? 0),
                 (int) ($this->auth->getUser()['id'] ?? 0),
@@ -284,7 +284,7 @@ class ResultadoFinalAdminController extends AdminBaseController
         try {
             $planilha = $this->documentos()->planilhaAtaCompleta(
                 (int) $turmaId,
-                (int) ($_GET['ano_letivo'] ?? date('Y')),
+                \App\Modulos\Fechamento\Services\AnoLetivoDaTurma::daRequisicao((int) $turmaId, $_GET),
                 (string) ($_GET['periodo_tipo'] ?? 'ano'),
                 (int) ($_GET['periodo_numero'] ?? 0),
                 $this->config ?? null
@@ -356,7 +356,7 @@ class ResultadoFinalAdminController extends AdminBaseController
     {
         $contextos = (new \App\Modulos\Boletim26Colag\Services\Boletim26ColagService())->contextosAtaItinerario(
             $turmaId,
-            (int) ($_GET['ano_letivo'] ?? date('Y'))
+            \App\Modulos\Fechamento\Services\AnoLetivoDaTurma::daRequisicao((int) $turmaId, $_GET)
         );
         $logo = '';
         try {
@@ -388,7 +388,7 @@ class ResultadoFinalAdminController extends AdminBaseController
             $emitido = $this->documentos()->emitirBoletim(
                 $alunoId,
                 $turmaId,
-                (int) ($_GET['ano_letivo'] ?? date('Y')),
+                \App\Modulos\Fechamento\Services\AnoLetivoDaTurma::daRequisicao((int) $turmaId, $_GET),
                 (string) ($_GET['periodo_tipo'] ?? 'ano'),
                 (int) ($_GET['periodo_numero'] ?? 0),
                 (int) ($this->auth->getUser()['id'] ?? 0),
@@ -465,7 +465,7 @@ class ResultadoFinalAdminController extends AdminBaseController
             $emitido = $this->documentos()->emitirRelatorio(
                 $tipo,
                 $turmaId,
-                (int) ($_GET['ano_letivo'] ?? date('Y')),
+                \App\Modulos\Fechamento\Services\AnoLetivoDaTurma::daRequisicao((int) $turmaId, $_GET),
                 (string) ($_GET['periodo_tipo'] ?? 'ano'),
                 (int) ($_GET['periodo_numero'] ?? 0),
                 (int) ($this->auth->getUser()['id'] ?? 0),
@@ -489,7 +489,7 @@ class ResultadoFinalAdminController extends AdminBaseController
         if (!isset(ResultadoAcademico::DOCUMENTO_TIPOS[$tipo]) || !str_starts_with($tipo, 'relatorio_')) {
             $tipo = 'relatorio_fechamento';
         }
-        $anoLetivo = (int) ($_GET['ano_letivo'] ?? date('Y'));
+        $anoLetivo = \App\Modulos\Fechamento\Services\AnoLetivoDaTurma::daRequisicao((int) $turmaId, $_GET);
         [$periodoTipo, $periodoNumero] = $this->periodoDaRequest();
         if ($turmaId <= 0) {
             $this->setFlashMessage('Selecione uma turma.', 'error');
