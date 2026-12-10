@@ -789,7 +789,6 @@ class ApoioDigitacaoFechamentoService
         $map = [
             'aprovado' => ['1', 'Aprovado'],
             'aprovado_recuperacao' => ['1', 'Aprovado'],
-            'aproveitamento' => ['1', 'Aprovado'],
             'reprovado_frequencia' => ['3', 'Retido por frequência'],
             'reprovado_rendimento' => ['4', 'Retido por rendimento'],
             'aprovado_conselho' => ['', 'Aprovado por conselho — escolher a opção liberada na SED'],
