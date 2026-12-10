@@ -224,14 +224,35 @@ final class BancarioFase05Test extends TestCase
         $this->assertStringNotContainsString('abc', ProvedorCobrancaBancoDoBrasil::motivoDoBanco(400, '{"errors":[{"code":"1","message":"token=abc"}]}'));
     }
 
+    public function testAppKeyAceitaOFormatoAtualDoPortal(): void
+    {
+        foreach (['0021239456d80136bebf00505689bed', '0123456789abcdef0123456789ABCDEF'] as $chave) {
+            $api = new TransporteCobrancaFase05();
+            $provedor = $this->provedorComChave($api, $chave)->comPagador(new PagadorBoleto(1, '12345678909', 'Aluno Exemplo'));
+            (new EmissaoBoletoSandbox())->emitir(new NucleoMemoria(), $provedor, $this->contexto(), $this->pedido('boleto'));
+            $this->assertSame(1, $api->chamadas, strlen($chave) . ' caracteres');
+            $this->assertStringContainsString('gw-dev-app-key=' . $chave, $api->pedidos[0]['url']);
+        }
+        $api = new TransporteCobrancaFase05();
+        $provedor = $this->provedorComChave($api, 'xyz')->comPagador(new PagadorBoleto(1, '12345678909', 'Aluno Exemplo'));
+        (new EmissaoBoletoSandbox())->emitir(new NucleoMemoria(), $provedor, $this->contexto(), $this->pedido('boleto'));
+        $this->assertSame(0, $api->chamadas);
+        $this->assertStringContainsString('31 ou 32', (string) $provedor->ultimoErro());
+    }
+
     private function provedor(TransporteCobrancaFase05 $api): ProvedorCobrancaBancoDoBrasil
+    {
+        return $this->provedorComChave($api, '0021239456d80136bebf00505689bed');
+    }
+
+    private function provedorComChave(TransporteCobrancaFase05 $api, string $chave): ProvedorCobrancaBancoDoBrasil
     {
         $oauth = new ClienteOAuthBancoDoBrasil(new TransporteTokenFase05(), new CacheTokenMemoria());
         return new ProvedorCobrancaBancoDoBrasil([
             'numeroConvenio' => '1234567',
             'client_id' => 'cliente-bb',
             'client_secret' => 'segredo-bb',
-            'gw-dev-app-key' => '0021239456d80136bebf00505689bed',
+            'gw-dev-app-key' => $chave,
         ], $oauth, $api);
     }
 

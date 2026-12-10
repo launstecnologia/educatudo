@@ -274,8 +274,9 @@ final class ProvedorCobrancaBancoDoBrasil implements ProvedorBancarioInterface, 
     private function appKey(): string
     {
         $chave = trim((string) ($this->configuracao['gw-dev-app-key'] ?? ''));
-        if (!preg_match('/^[0-9A-Fa-f]{31}$/', $chave)) {
-            throw new BancarioException('configuracao_incompleta', 'A app key do contrato tem 31 caracteres hexadecimais. Nenhuma cobrança foi emitida.');
+        // O contrato OpenAPI ainda diz 31; o portal BB hoje gera App Key com 32. Aceita as duas.
+        if (!preg_match('/^[0-9A-Fa-f]{31,32}$/', $chave)) {
+            throw new BancarioException('configuracao_incompleta', 'A App Key do BB tem 31 ou 32 caracteres hexadecimais (0-9, a-f). Confira em Credenciais no Portal Developers. Nenhuma cobrança foi emitida.');
         }
         return $chave;
     }
