@@ -12,30 +12,48 @@ $action = $editando ? $base . '/admin/biblioteca/acervo/' . (int) $obra['id'] . 
 <form method="post" action="<?= biblioteca_h($action) ?>" enctype="multipart/form-data" class="bg-white rounded-xl shadow-lg p-6 w-full space-y-6">
     <input type="hidden" name="_token" value="<?= biblioteca_h($csrf_token) ?>">
     <?php $capaUrl = biblioteca_capa_url($obra ?? []); ?>
-    <div class="flex flex-col md:flex-row gap-6 items-start">
-        <div class="w-full md:w-52 shrink-0 space-y-3" id="capa-obra" data-url="<?= biblioteca_h($base . '/admin/biblioteca/capa-online') ?>">
-            <span class="block text-sm font-medium">Capa</span>
-            <div class="flex justify-center md:block">
-                <img data-capa-previa src="<?= biblioteca_h($capaUrl) ?>" <?= $capaUrl === '' ? 'hidden' : '' ?> alt="Capa da obra" width="208" height="312" class="rounded-lg border object-cover shadow-sm" style="width:208px;height:312px">
-                <div data-capa-vazia <?= $capaUrl !== '' ? 'hidden' : '' ?>>
-                    <span aria-hidden="true" class="flex items-center justify-center rounded-lg border border-dashed bg-blue-50 text-5xl" style="width:208px;height:312px">📘</span>
-                </div>
+    <style>
+        /* Layout da ficha da obra em CSS próprio: o Tailwind do painel é compilado e não tem todas as classes. */
+        .obra-topo { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; align-items: start; }
+        .obra-capa { width: 150px; margin: 0 auto; }
+        .obra-capa [hidden] { display: none !important; }
+        .obra-capa .moldura { width: 150px; height: 214px; border-radius: .5rem; overflow: hidden; border: 1px solid #e5e7eb; background: #eff6ff; box-shadow: 0 1px 2px rgba(15, 23, 42, .08); }
+        .obra-capa .moldura img { display: block; width: 100%; height: 100%; object-fit: cover; }
+        .obra-capa .vazia { display: flex; width: 100%; height: 100%; align-items: center; justify-content: center; flex-direction: column; gap: .25rem; font-size: 2.25rem; color: #64748b; border: 1px dashed #bfdbfe; border-radius: .5rem; }
+        .obra-capa .vazia small { font-size: .6875rem; }
+        .obra-capa .acoes { display: grid; grid-template-columns: 1fr 1fr; gap: .375rem; margin-top: .5rem; }
+        .obra-capa .acoes button { font-size: .75rem; line-height: 1rem; padding: .375rem .25rem; border-radius: .375rem; }
+        .obra-capa .acoes button:not(.btn-primary-custom) { background: #fff; border: 1px solid #d1d5db; color: #1f2937; }
+        .obra-capa .acoes .largo { grid-column: span 2; }
+        .obra-capa .acoes .remover { color: #b91c1c; }
+        .obra-capa .aviso { font-size: .6875rem; line-height: 1rem; color: #4b5563; margin-top: .375rem; }
+        .obra-campos { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem 1.5rem; }
+        @media (min-width: 768px) {
+            .obra-topo { grid-template-columns: 150px minmax(0, 1fr); }
+            .obra-capa { margin: 0; }
+            .obra-campos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
+    </style>
+    <?php $capaUrl = biblioteca_capa_url($obra ?? []); ?>
+    <div class="obra-topo">
+        <div class="obra-capa" id="capa-obra" data-url="<?= biblioteca_h($base . '/admin/biblioteca/capa-online') ?>">
+            <div class="moldura">
+                <img data-capa-previa src="<?= biblioteca_h($capaUrl) ?>" <?= $capaUrl === '' ? 'hidden' : '' ?> alt="Capa da obra" width="150" height="214">
+                <div class="vazia" data-capa-vazia <?= $capaUrl !== '' ? 'hidden' : '' ?>><span aria-hidden="true">📘</span><small>Sem capa</small></div>
             </div>
-            <div class="grid gap-2">
-                <button type="button" data-capa-buscar class="btn-primary-custom rounded-lg px-3 py-2 text-sm">Buscar capa na internet</button>
-                <div class="grid grid-cols-2 gap-2">
-                    <button type="button" data-capa-foto class="bg-white border rounded-lg px-3 py-2 text-sm">Tirar foto</button>
-                    <button type="button" data-capa-arquivo class="bg-white border rounded-lg px-3 py-2 text-sm">Escolher foto</button>
-                </div>
-                <button type="button" data-capa-remover <?= $capaUrl === '' ? 'hidden' : '' ?> class="bg-white border rounded-lg px-3 py-2 text-sm text-red-700">Remover capa</button>
+            <div class="acoes">
+                <button type="button" data-capa-buscar class="btn-primary-custom largo">Buscar na internet</button>
+                <button type="button" data-capa-foto>Tirar foto</button>
+                <button type="button" data-capa-arquivo>Escolher foto</button>
+                <button type="button" data-capa-remover class="largo remover" <?= $capaUrl === '' ? 'hidden' : '' ?>>Remover capa</button>
             </div>
             <input type="file" name="capa" accept="image/jpeg,image/png,image/webp" hidden>
             <input type="hidden" name="capa_online" value="">
             <input type="hidden" name="remover_capa" value="">
-            <p role="status" data-capa-aviso class="text-xs text-gray-600"><?= $capaUrl !== '' ? 'Capa salva.' : 'A busca usa o ISBN na Open Library e no Google Livros. Se não encontrar, tire uma foto da capa.' ?></p>
+            <p role="status" data-capa-aviso class="aviso"><?= $capaUrl !== '' ? 'Capa salva.' : 'Busca pelo ISBN. Se não achar, tire uma foto.' ?></p>
             <script defer src="<?= biblioteca_h($base) ?>/assets/biblioteca/capa.js?v=1"></script>
         </div>
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 flex-1 min-w-0 w-full">
+        <div class="obra-campos">
         <div class="md:col-span-2">
             <label class="block text-sm font-medium mb-1">Título</label>
             <input name="titulo" required value="<?= biblioteca_h($obra['titulo'] ?? '') ?>" class="w-full px-4 py-2 border border-gray-300 rounded-lg">
