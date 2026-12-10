@@ -424,6 +424,26 @@ class ConselhoSessao
      */
     public function inserirDeliberacao(array $data): int
     {
+        $textoDocumento = trim((string) ($data['texto_documento'] ?? ''));
+        if ($textoDocumento !== '' && $this->colunaExiste('conselho_deliberacoes', 'texto_documento')) {
+            return (int) $this->db->insert(
+                "INSERT INTO conselho_deliberacoes
+                    (sessao_id, aluno_id, materia_id, resultado_anterior, resultado_decisao, justificativa, texto_documento, registrado_por)
+                 VALUES
+                    (:sessao_id, :aluno_id, :materia_id, :resultado_anterior, :resultado_decisao, :justificativa, :texto_documento, :registrado_por)",
+                [
+                    'sessao_id' => (int) $data['sessao_id'],
+                    'aluno_id' => (int) $data['aluno_id'],
+                    'materia_id' => !empty($data['materia_id']) ? (int) $data['materia_id'] : null,
+                    'resultado_anterior' => (string) $data['resultado_anterior'],
+                    'resultado_decisao' => (string) $data['resultado_decisao'],
+                    'justificativa' => (string) $data['justificativa'],
+                    'texto_documento' => $textoDocumento,
+                    'registrado_por' => (int) $data['registrado_por'],
+                ]
+            );
+        }
+
         return (int) $this->db->insert(
             "INSERT INTO conselho_deliberacoes
                 (sessao_id, aluno_id, materia_id, resultado_anterior, resultado_decisao, justificativa, registrado_por)

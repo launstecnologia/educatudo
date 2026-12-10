@@ -48,27 +48,31 @@ final class NotaFinalSaida
             if ($rf === '' && $grupo === 'final' && ($tipo === 'rec' || $tipo === 'recuperacao')) {
                 $rf = $codigo;
             }
-            if (preg_match('/^[bts]\d+$/', $grupo) === 1 && $tipo === 'media' && !LeituraCicloAnual::mediaPosRecuperacao($col)) {
+            if (preg_match('/^[bts]\d+$/', $grupo) === 1 && $tipo === 'media') {
+                // MT e MF do período: a MA pode ser a média de qualquer uma das duas.
                 $porPeriodo[$grupo][] = $col;
             }
         }
         $mediasPeriodo = [];
         foreach ($porPeriodo as $colsPeriodo) {
-            $calculada = '';
-            $ultima = '';
-            foreach ($colsPeriodo as $colPeriodo) {
-                $codigoPeriodo = trim((string) ($colPeriodo['codigo'] ?? ''));
-                if ($codigoPeriodo === '') {
-                    continue;
+            // A MA pode ser a média das MT ou das MF: entra a escolhida de cada lado da REC.
+            foreach ([false, true] as $depoisDaRec) {
+                $calculada = '';
+                $ultima = '';
+                foreach ($colsPeriodo as $colPeriodo) {
+                    $codigoPeriodo = trim((string) ($colPeriodo['codigo'] ?? ''));
+                    if ($codigoPeriodo === '' || LeituraCicloAnual::mediaPosRecuperacao($colPeriodo) !== $depoisDaRec) {
+                        continue;
+                    }
+                    $ultima = $codigoPeriodo;
+                    if (strtolower(trim((string) ($colPeriodo['source_type'] ?? ''))) === 'calculado') {
+                        $calculada = $codigoPeriodo;
+                    }
                 }
-                $ultima = $codigoPeriodo;
-                if (strtolower(trim((string) ($colPeriodo['source_type'] ?? ''))) === 'calculado') {
-                    $calculada = $codigoPeriodo;
+                $escolhida = $calculada !== '' ? $calculada : $ultima;
+                if ($escolhida !== '') {
+                    $mediasPeriodo[] = $escolhida;
                 }
-            }
-            $escolhida = $calculada !== '' ? $calculada : $ultima;
-            if ($escolhida !== '') {
-                $mediasPeriodo[] = $escolhida;
             }
         }
         $ma = '';
@@ -76,6 +80,10 @@ final class NotaFinalSaida
             $codigo = trim((string) ($col['codigo'] ?? ''));
             $expr = strtolower(trim((string) ($col['expressao'] ?? '')));
             if ($codigo === '' || $expr === '' || strtolower(trim((string) ($col['source_type'] ?? ''))) !== 'calculado') {
+                continue;
+            }
+            // A média do ano não é coluna de um período (a MF do período também cita a MT).
+            if (preg_match('/^[bts]\d+$/', strtolower(trim((string) ($col['layout_group'] ?? '')))) === 1) {
                 continue;
             }
             if (self::expressaoCita($expr, $rf) || !self::expressaoCitaAlgum($expr, $mediasPeriodo)) {
@@ -120,8 +128,9 @@ final class NotaFinalSaida
      * @param list<array<string,mixed>> $componentes
      * @return list<array<string,mixed>>
      */
-    public static function aplicarAnuais(array $linhas, array $codigos, array $componentes): array
+    public static function aplicarAnuais(array $linhas, array $codigos, array $componentes, array $colunas = []): array
     {
+        $porPeriodo = $colunas !== [] ? self::codigosDosPeriodos($colunas) : [];
         $ma = trim((string) ($codigos['ma'] ?? ''));
         $nf = trim((string) ($codigos['nf'] ?? ''));
         if ($ma === '' && $nf === '') {
@@ -169,8 +178,91 @@ final class NotaFinalSaida
             if ($nf !== '' && is_numeric($comp['media_final'] ?? null)) {
                 $notas[$nf] = (float) $comp['media_final'];
             }
+            // Períodos do fechamento: MT arredondada e MF (média depois da REC do período).
+            foreach ($porPeriodo as $numero => $cods) {
+                $mt = $comp['mts_periodo'][$numero] ?? null;
+                $mf = $comp['medias_periodo'][$numero] ?? null;
+                if ($cods['mt'] !== '' && is_numeric($mt)) {
+                    $notas[$cods['mt']] = (float) $mt;
+                }
+                if ($cods['mf'] !== '' && is_numeric($mf)) {
+                    $notas[$cods['mf']] = (float) $mf;
+                }
+            }
+            // Saída oficial mostra só nota que entrou na conta: RF de quem não foi convocado fica "—".
+            if (($codigos['rf'] ?? '') !== '' && array_key_exists('rf_convocado', $comp) && $comp['rf_convocado'] === false) {
+                $notas[$codigos['rf']] = null;
+            }
             $linha['notas'] = $notas;
             $linhas[$i] = $linha;
+        }
+
+        return $linhas;
+    }
+
+    /**
+     * Códigos da MT e da MF de cada período, pela ordem das colunas: a média antes da
+     * coluna de REC do período é a MT, a média depois dela é a MF.
+     *
+     * @param list<array<string,mixed>> $colunas
+     * @return array<int,array{mt:string,mf:string}>
+     */
+    public static function codigosDosPeriodos(array $colunas): array
+    {
+        $out = [];
+        foreach (self::colunasLegiveis($colunas) as $col) {
+            $grupo = strtolower(trim((string) ($col['layout_group'] ?? '')));
+            $codigo = trim((string) ($col['codigo'] ?? ''));
+            if ($codigo === '' || preg_match('/^[bts](\d+)$/', $grupo, $m) !== 1
+                || strtolower(trim((string) ($col['layout_type'] ?? ''))) !== 'media') {
+                continue;
+            }
+            $n = (int) $m[1];
+            $out[$n] ??= ['mt' => '', 'mf' => ''];
+            $out[$n][LeituraCicloAnual::mediaPosRecuperacao($col) ? 'mf' : 'mt'] = $codigo;
+        }
+        ksort($out);
+
+        return $out;
+    }
+
+    /**
+     * A área (mãe do grupo, ex.: Língua Portuguesa) é só cabeçalho até a regra da área (C3):
+     * nome, carga horária e faltas. Nenhuma nota (períodos, REC, MA, RF, NF), porque o
+     * fechamento aprova por parte e não calcula a área.
+     *
+     * @param list<array<string,mixed>> $linhas
+     * @param list<array<string,mixed>> $colunas
+     * @return list<array<string,mixed>>
+     */
+    public static function areaSoCabecalho(array $linhas, array $colunas): array
+    {
+        $faltas = [];
+        $codigos = [];
+        foreach (self::colunasLegiveis($colunas) as $col) {
+            $codigo = trim((string) ($col['codigo'] ?? ''));
+            if ($codigo === '') {
+                continue;
+            }
+            $tipo = strtolower(trim((string) ($col['layout_type'] ?? '')));
+            $fonte = strtolower(trim((string) ($col['source_type'] ?? '')));
+            if ($tipo === 'faltas' || str_starts_with($fonte, 'faltas')) {
+                $faltas[$codigo] = true;
+            } else {
+                $codigos[$codigo] = true;
+            }
+        }
+        foreach ($linhas as $i => $linha) {
+            if (!is_array($linha) || empty($linha['eh_grupo_pai'])) {
+                continue;
+            }
+            $notas = is_array($linha['notas'] ?? null) ? $linha['notas'] : [];
+            foreach (array_keys($notas + $codigos) as $codigo) {
+                if (!isset($faltas[$codigo])) {
+                    $notas[$codigo] = null;
+                }
+            }
+            $linhas[$i]['notas'] = $notas;
         }
 
         return $linhas;
@@ -215,10 +307,13 @@ final class NotaFinalSaida
                 'materia_nome' => (string) ($linha['materia_nome'] ?? ''),
                 'media' => $fechado['ma'],
                 'media_final' => $fechado['nf'],
+                'mts_periodo' => $fechado['mt'] ?? [],
+                'medias_periodo' => $fechado['mf'] ?? [],
+                'rf_convocado' => $fechado['nf'] !== null ? (bool) ($fechado['convocado'] ?? false) : null,
             ];
         }
 
-        return self::aplicarAnuais($linhas, $codigos, $calc);
+        return self::aplicarAnuais($linhas, $codigos, $calc, $colunasRegra);
     }
 
     /**
@@ -263,7 +358,7 @@ final class NotaFinalSaida
             $colunas[$i] = $col;
         }
 
-        return $colunas;
+        return LeituraCicloAnual::marcarPosRecuperacao($colunas);
     }
 
     /**

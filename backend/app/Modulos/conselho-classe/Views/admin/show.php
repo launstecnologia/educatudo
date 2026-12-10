@@ -276,6 +276,11 @@ if ($periodo === '') {
                     <span class="block text-sm font-medium text-gray-700 mb-1.5">Justificativa</span>
                     <textarea name="justificativa" rows="3" required class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"></textarea>
                 </label>
+                <label class="block md:col-span-2">
+                    <span class="block text-sm font-medium text-gray-700 mb-1.5">Texto para os documentos oficiais <span class="text-gray-400 font-normal">(opcional)</span></span>
+                    <textarea name="texto_documento" rows="2" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"></textarea>
+                    <span class="block text-xs text-gray-500 mt-1">A justificativa é registro interno do conselho. Só este texto sai na ficha individual.</span>
+                </label>
             </div>
             <div class="flex justify-end mt-4">
                 <button type="submit" class="btn-primary-custom px-4 py-2 rounded-lg text-sm font-semibold"><?= $proximoId > 0 ? 'Registrar e ir ao próximo' : 'Registrar deliberação' ?></button>

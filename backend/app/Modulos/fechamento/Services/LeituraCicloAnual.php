@@ -177,7 +177,7 @@ final class LeituraCicloAnual
     private static function gruposDePeriodo(array $colunas): array
     {
         $out = [];
-        foreach ($colunas as $col) {
+        foreach (self::marcarPosRecuperacao($colunas) as $col) {
             if (!is_array($col)) {
                 continue;
             }
@@ -271,9 +271,44 @@ final class LeituraCicloAnual
         if (array_key_exists('media_pos_recuperacao', $config)) {
             return self::flag($config['media_pos_recuperacao']);
         }
+        if (!empty($coluna['_depois_da_rec'])) {
+            return true;
+        }
         $expr = strtolower(trim((string) ($coluna['expressao'] ?? $config['expressao'] ?? '')));
 
         return $expr !== '' && (str_contains($expr, 'rec') || str_contains($expr, 'recuper'));
+    }
+
+    /**
+     * No período, a média que vem depois da coluna de recuperação do período é a média
+     * depois da recuperação (MF), qualquer que seja o nome ou a fórmula dela. Marca
+     * explícita no cadastro continua valendo.
+     *
+     * @param list<array<string,mixed>> $colunas
+     * @return list<array<string,mixed>>
+     */
+    public static function marcarPosRecuperacao(array $colunas): array
+    {
+        $viuRec = [];
+        foreach ($colunas as $i => $col) {
+            if (!is_array($col)) {
+                continue;
+            }
+            $grupo = strtolower(trim((string) ($col['layout_group'] ?? '')));
+            if (preg_match('/^[bts]\d+$/', $grupo) !== 1) {
+                continue;
+            }
+            $tipo = strtolower(trim((string) ($col['layout_type'] ?? '')));
+            if ($tipo === 'rec' || $tipo === 'recuperacao') {
+                $viuRec[$grupo] = true;
+                continue;
+            }
+            if ($tipo === 'media' && !empty($viuRec[$grupo])) {
+                $colunas[$i]['_depois_da_rec'] = true;
+            }
+        }
+
+        return $colunas;
     }
 
     private static function flag(mixed $valor): bool

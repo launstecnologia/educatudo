@@ -228,4 +228,83 @@ class FichaNotaDoFechamentoTest extends TestCase
         $this->assertSame('Cursando', $linhas[1]['rotulo']);
         $this->assertArrayNotHasKey('eh_grupo_pai', $linhas[0]);
     }
+
+    /**
+     * Decisão 4 do parecer (a): Felipe 2020. Os períodos saem com a recuperação do período,
+     * "Média" é a MA, a RF lançada sem convocação aparece "—" e "Final" é a NF.
+     */
+    public function testFichaFelipeMediaEFinalSemRfNaoConvocada(): void
+    {
+        $regra = $this->regraDoOraculo('regra-2020.json');
+        $fisica = \App\Modulos\Fechamento\Services\CalculoResultadoService::fecharMedias($regra, [
+            1 => ['mt' => 4.5, 'rec' => 9.0], 2 => ['mt' => 4.5, 'rec' => 6.5], 3 => ['mt' => 5.2, 'rec' => 5.5],
+        ], 7.0);
+        $espanhol = \App\Modulos\Fechamento\Services\CalculoResultadoService::fecharMedias($regra, [
+            1 => ['mt' => 5.0, 'rec' => 9.0], 2 => ['mt' => 5.5, 'rec' => 4.5], 3 => ['mt' => 5.6, 'rec' => 5.0],
+        ], 4.5);
+        $this->assertSame([1 => 9.0, 2 => 6.5, 3 => 5.5], $fisica['mf']);
+        $this->assertFalse($fisica['convocado']);
+
+        $linhas = DocumentoOficialService::linhasDaFicha(
+            [['materia_id' => 11, 'materia_nome' => 'Física', 't1' => 4.5, 't2' => 4.5, 't3' => 5.2, 'carga_prevista' => 80],
+             ['materia_id' => 12, 'materia_nome' => 'Língua Espanhola', 't1' => 5.0, 't2' => 5.5, 't3' => 5.6, 'carga_prevista' => 40]],
+            ['status' => 'homologado', 'componentes' => [
+                ['materia_id' => 11, 'materia_nome' => 'Física', 'media' => $fisica['ma'], 'media_final' => $fisica['nf'],
+                    'recuperacao' => 7.0, 'medias_periodo' => $fisica['mf'], 'rf_convocado' => $fisica['convocado'],
+                    'situacao' => 'aprovado', 'rotulo' => 'Aprovado'],
+                ['materia_id' => 12, 'materia_nome' => 'Língua Espanhola', 'media' => $espanhol['ma'], 'media_final' => $espanhol['nf'],
+                    'recuperacao' => 4.5, 'medias_periodo' => $espanhol['mf'], 'rf_convocado' => $espanhol['convocado'],
+                    'situacao' => 'aprovado', 'rotulo' => 'Aprovado'],
+            ]]
+        );
+        [$f, $e] = $linhas;
+        $this->assertSame([9.0, 6.5, 5.5], [$f['t1'], $f['t2'], $f['t3']]);
+        $this->assertEqualsWithDelta(7.0, (float) $f['media'], 0.001);
+        $this->assertNull($f['recuperacao'], 'RF de quem não foi convocado não entra na ficha');
+        $this->assertEqualsWithDelta(7.0, (float) $f['media_final'], 0.001);
+        $this->assertSame([9.0, 5.5, 5.6], [$e['t1'], $e['t2'], $e['t3']]);
+        $this->assertEqualsWithDelta(6.7, (float) $e['media'], 0.001);
+        $this->assertNull($e['recuperacao']);
+        $this->assertEqualsWithDelta(6.7, (float) $e['media_final'], 0.001);
+
+        $html = (new \ReflectionMethod(DocumentoOficialService::class, 'quadroFichaHtml'))
+            ->invoke((new ReflectionClass(DocumentoOficialService::class))->newInstanceWithoutConstructor(), $linhas, ['status' => 'homologado']);
+        $this->assertStringContainsString('>Média<', $html);
+        $this->assertStringContainsString('>Rec. final<', $html);
+        $this->assertStringContainsString('>Final<', $html);
+    }
+
+    /** Decisão 4 (b): Kamila 2019, Química, convocada para a RF: a RF aparece e decide a Final. */
+    public function testFichaKamilaQuimicaComRfConvocada(): void
+    {
+        $regra = $this->regraDoOraculo('regra-2019.json');
+        $quimica = \App\Modulos\Fechamento\Services\CalculoResultadoService::fecharMedias($regra, [
+            1 => ['mt' => 5.7, 'rec' => null], 2 => ['mt' => 5.5, 'rec' => null], 3 => ['mt' => 5.4, 'rec' => 6.0],
+        ], 6.0);
+        $this->assertTrue($quimica['convocado']);
+        $linhas = DocumentoOficialService::linhasDaFicha(
+            [['materia_id' => 20, 'materia_nome' => 'Química', 't1' => 5.7, 't2' => 5.5, 't3' => 5.4]],
+            ['status' => 'aberto', 'componentes' => [
+                ['materia_id' => 20, 'materia_nome' => 'Química', 'media' => $quimica['ma'], 'media_final' => $quimica['nf'],
+                    'recuperacao' => 6.0, 'medias_periodo' => $quimica['mf'], 'rf_convocado' => $quimica['convocado']],
+            ]]
+        );
+        $this->assertSame([5.7, 5.5, 6.0], [$linhas[0]['t1'], $linhas[0]['t2'], $linhas[0]['t3']]);
+        $this->assertEqualsWithDelta(5.7, (float) $linhas[0]['media'], 0.001);
+        $this->assertEqualsWithDelta(6.0, (float) $linhas[0]['recuperacao'], 0.001);
+        $this->assertEqualsWithDelta(6.0, (float) $linhas[0]['media_final'], 0.001);
+    }
+
+    /** @return array<string,mixed> */
+    private function regraDoOraculo(string $arquivo): array
+    {
+        $dir = \Tests\Oraculo::dir();
+        if ($dir === null || !is_file($dir . '/' . $arquivo)) {
+            $this->markTestSkipped('oráculo não encontrado');
+        }
+        $dados = json_decode((string) file_get_contents($dir . '/' . $arquivo), true);
+        $this->assertIsArray($dados);
+
+        return $dados;
+    }
 }

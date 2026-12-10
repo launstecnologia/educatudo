@@ -753,6 +753,7 @@ class HistoricoEscolarService
         $itens = [];
         $seen = [];
         $this->anexarItensHomologados($alunoId, $itens, $seen);
+        $this->anexarItensDoFechamentoAberto($alunoId, $itens, $seen);
         $this->anexarItensEscolarizacao($alunoId, $itens, $seen);
         $motor = new \App\Services\ResultadoAcademicoService();
         $ctxAluno = $this->contextoAcademicoDoAluno($alunoId);
@@ -997,7 +998,125 @@ class HistoricoEscolarService
         }
     }
 
-    private function mapearSituacaoHistorico(string $sit, bool $homologado = false): string
+    /**
+     * Linhas do histórico de um ano a partir do fechamento (payload de
+     * ResultadoHomologacaoService::payloadAluno): a nota final e a situação são as do
+     * fechamento, sem refazer a conta. Sem homologação, o resultado do ano é "Cursando".
+     *
+     * @param array<string,mixed> $payload
+     * @return list<array<string,mixed>>
+     */
+    public static function itensDoFechamento(array $payload, string $ano, string $serie, int $casas = 1): array
+    {
+        $homologado = !empty($payload['_homologado']) || ($payload['status'] ?? '') === 'homologado';
+        $resultadoAno = self::mapearSituacaoHistorico((string) ($payload['situacao'] ?? ''), $homologado);
+        if (!$homologado) {
+            $resultadoAno = 'Cursando';
+        }
+        if (!in_array($casas, [0, 1, 2], true)) {
+            $casas = 1;
+        }
+        $itens = [];
+        foreach ((array) ($payload['componentes'] ?? []) as $comp) {
+            if (!is_array($comp)) {
+                continue;
+            }
+            $nome = trim((string) ($comp['materia_nome'] ?? $comp['nome'] ?? ''));
+            if ($nome === '') {
+                continue;
+            }
+            $valor = $comp['media_final'] ?? $comp['media'] ?? null;
+            $ch = $comp['carga_horaria'] ?? null;
+            $freq = $comp['frequencia_percentual'] ?? null;
+            $mid = (int) ($comp['materia_id'] ?? 0);
+            $itens[] = [
+                'ano_letivo' => $ano,
+                'serie_ano' => $serie,
+                'componente' => $nome,
+                'materia_id' => $mid > 0 ? $mid : null,
+                'resultado_valor' => is_numeric($valor) ? number_format((float) $valor, $casas, ',', '.') : null,
+                'carga_horaria' => is_numeric($ch) ? (int) $ch : null,
+                'frequencia_percentual' => is_numeric($freq) ? (float) $freq : null,
+                '_resultado_ano' => $resultadoAno,
+            ];
+        }
+
+        return $itens;
+    }
+
+    /**
+     * Anos ainda não homologados em que o aluno tem turma no fechamento: o histórico lê a
+     * prévia do fechamento (mesma fonte da ficha), não as colunas do boletim gerado.
+     *
+     * @param list<array<string, mixed>> $itens
+     * @param array<string, true> $seen
+     */
+    private function anexarItensDoFechamentoAberto(int $alunoId, array &$itens, array &$seen): void
+    {
+        if (\App\Modulos\Boletim26Colag\Services\Boletim26ColagService::ativo()) {
+            return;
+        }
+        try {
+            $rows = $this->db->fetchAll(
+                "SELECT al.ano, m.turma_id
+                   FROM matricula m
+                   INNER JOIN ano_letivo al ON al.id = m.ano_letivo_id
+                  WHERE m.aluno_id = :aluno AND m.turma_id IS NOT NULL
+                    AND m.status IN ('ativa', 'concluido')
+                  ORDER BY al.ano, m.id DESC",
+                ['aluno' => $alunoId]
+            ) ?: [];
+        } catch (\Throwable $e) {
+            return;
+        }
+        $porAno = [];
+        foreach ($rows as $row) {
+            $ano = (int) ($row['ano'] ?? 0);
+            if ($ano > 0 && !isset($porAno[$ano])) {
+                $porAno[$ano] = (int) ($row['turma_id'] ?? 0);
+            }
+        }
+        if ($porAno === []) {
+            return;
+        }
+        try {
+            $fechamento = new \App\Modulos\Fechamento\Services\ResultadoHomologacaoService();
+        } catch (\Throwable $e) {
+            return;
+        }
+        foreach ($porAno as $ano => $turmaId) {
+            if ($turmaId <= 0 || $this->resultadoAnualHomologado($alunoId, $ano)) {
+                continue;
+            }
+            try {
+                $payload = $fechamento->payloadAluno($alunoId, $turmaId, $ano);
+            } catch (\Throwable $e) {
+                error_log('Histórico: fechamento aluno #' . $alunoId . ' ' . $ano . ': ' . $e->getMessage());
+                continue;
+            }
+            if (!is_array($payload) || empty($payload['componentes'])) {
+                continue;
+            }
+            $anoTxt = (string) $ano;
+            $serie = $this->serieDoAno($alunoId, $anoTxt, '');
+            $matriz = $this->matrizDoAlunoNoAno($alunoId, $ano);
+            $casas = (int) ($payload['regra']['decimal_places'] ?? 1);
+            foreach (self::itensDoFechamento($payload, $anoTxt, $serie, $casas) as $item) {
+                $chave = $anoTxt . '|' . mb_strtolower((string) $item['componente'], 'UTF-8');
+                if (isset($seen[$chave])) {
+                    continue;
+                }
+                $mid = (int) ($item['materia_id'] ?? 0);
+                if ($item['carga_horaria'] === null && $mid > 0 && isset($matriz['ch'][$mid])) {
+                    $item['carga_horaria'] = (int) $matriz['ch'][$mid];
+                }
+                $seen[$chave] = true;
+                $itens[] = $item;
+            }
+        }
+    }
+
+    private static function mapearSituacaoHistorico(string $sit, bool $homologado = false): string
     {
         $rotulo = match ($sit) {
             'aprovado', 'aprovado_recuperacao', 'aproveitamento', 'dispensado', 'progressao_parcial' => 'Aprovado',

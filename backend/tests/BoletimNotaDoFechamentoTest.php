@@ -174,6 +174,42 @@ class BoletimNotaDoFechamentoTest extends TestCase
         $this->assertEqualsWithDelta(6.8, (float) $linhas[1]['notas'][$codigos['nf']], 0.001);
     }
 
+    /**
+     * Decisão 3 do parecer (fecha o ajuste 2): a área é só cabeçalho. Sem MT, REC, MA, PF,
+     * NF nem situação; ficam o nome e as faltas. Caso visto na tela: Felipe 2020 (LP com
+     * MT 5,17 · 4,92 · 5,32, REC1 7,00, REC3 6,25 e PF 6,50).
+     */
+    public function testAreaFicaSoComNomeEFaltas(): void
+    {
+        $colunas = array_merge($this->colunasTrimestrais(), [
+            ['codigo' => 'fal1', 'nome' => 'FAL', 'layout_group' => 't1', 'layout_type' => 'faltas', 'source_type' => 'faltas_evento'],
+        ]);
+        $linhas = NotaFinalSaida::areaSoCabecalho([
+            ['materia_id' => 0, 'materia_nome' => 'Língua Portuguesa', 'eh_grupo_pai' => true,
+                'notas' => ['media_bim' => 5.17, 'rec1' => 7.0, 'media_3' => 5.32, 'media_4' => 5.14, 'pf' => 6.5, 'media_5' => 5.82, 'fal1' => 4, 'extra' => 6.25]],
+            ['materia_id' => 149, 'materia_nome' => 'Gramática', 'eh_grupo_filho' => true,
+                'notas' => ['media_bim' => 5.5, 'rec1' => 8.5, 'media_5' => 6.8, 'fal1' => 2]],
+        ], $colunas);
+
+        foreach (['media_bim', 'rec1', 'media_3', 'media_4', 'pf', 'media_5', 'extra'] as $codigo) {
+            $this->assertNull($linhas[0]['notas'][$codigo] ?? null, 'área sem ' . $codigo);
+        }
+        $this->assertSame(4, $linhas[0]['notas']['fal1'], 'faltas da área ficam');
+        $this->assertSame('Língua Portuguesa', $linhas[0]['materia_nome']);
+        $this->assertEqualsWithDelta(8.5, (float) $linhas[1]['notas']['rec1'], 0.001, 'a parte não muda');
+        $this->assertEqualsWithDelta(6.8, (float) $linhas[1]['notas']['media_5'], 0.001);
+    }
+
+    /** Outro cenário: bimestral, sem área no quadro, nada muda. */
+    public function testSemAreaNadaMuda(): void
+    {
+        $linhas = [['materia_id' => 7, 'materia_nome' => 'Ciências', 'notas' => ['b1' => 5.0, 'rec_b1' => 6.0, 'ma' => 6.2]]];
+        $this->assertSame($linhas, NotaFinalSaida::areaSoCabecalho($linhas, [
+            ['codigo' => 'b1', 'layout_group' => 'b1', 'layout_type' => 'media'],
+            ['codigo' => 'ma', 'layout_group' => 'final', 'layout_type' => 'media'],
+        ]));
+    }
+
     private function colunasTrimestrais(): array
     {
         return [

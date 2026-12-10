@@ -677,7 +677,10 @@ class AtaCompletaTurmaService
             return 'D';
         }
         if ($situacao === 'aprovado_conselho') {
-            return 'PC';
+            // Documento oficial: a sigla do nome oficial (D6), não um código próprio da ata.
+            $oficial = \App\Modulos\Fechamento\Services\CalculoResultadoService::rotuloOficialDoCodigo('aprovado_conselho', '');
+
+            return self::siglaDoNomeOficial($oficial);
         }
         $homologada = self::linhaHomologada($linha);
         if (!$homologada && in_array($situacao, ['reprovado_rendimento', 'reprovado_frequencia', 'reprovado'], true)) {
@@ -691,6 +694,26 @@ class AtaCompletaTurmaService
         }
 
         return '—';
+    }
+
+    /** Sigla da ata a partir do nome oficial do resultado. */
+    private static function siglaDoNomeOficial(string $nome): string
+    {
+        $nome = mb_strtolower(trim($nome), 'UTF-8');
+        if (str_starts_with($nome, 'aprovado') || str_starts_with($nome, 'promovido')) {
+            return 'P';
+        }
+        if (str_starts_with($nome, 'retido') || str_starts_with($nome, 'reprovado')) {
+            return 'R';
+        }
+
+        return '—';
+    }
+
+    /** Legenda das siglas da ata (uma fonte para o HTML, o PDF e a planilha). */
+    public static function legendaResultados(): string
+    {
+        return '(P) PROMOVIDO - (R) RETIDO - (TR) TRANSFERIDO - (D) DESISTENTE';
     }
 
     /**
@@ -1700,7 +1723,7 @@ class AtaCompletaTurmaService
             $xml .= $this->xlsxLinha($linhaAluno + $i, $celulas, 16);
         }
         $legenda = array_fill(0, $total, ['', 0]);
-        $legenda[0] = ['(P) PROMOVIDO - (R) RETIDO - (TR) TRANSFERIDO - (D) DESISTENTE - (PC) PROMOVIDO PELO CONSELHO', 0];
+        $legenda[0] = [self::legendaResultados(), 0];
         $xml .= $this->xlsxLinha($linhaLegenda, $legenda, 20);
         $xml .= $this->xlsxLinha($linhaLegenda + 1, array_fill(0, $total, ['', 0]), 28);
         $assinaturas = array_fill(0, $total, ['', 0]);
@@ -1910,7 +1933,7 @@ class AtaCompletaTurmaService
      */
     private function legenda(array $grupo): string
     {
-        return '<p class="legenda">(P) PROMOVIDO - (R) RETIDO - (TR) TRANSFERIDO - (D) DESISTENTE - (PC) PROMOVIDO PELO CONSELHO</p>';
+        return '<p class="legenda">' . htmlspecialchars(self::legendaResultados(), ENT_QUOTES, 'UTF-8') . '</p>';
     }
 
     /**
