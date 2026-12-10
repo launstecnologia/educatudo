@@ -4,6 +4,8 @@ namespace App\Modulos\Biblioteca\Services;
 
 class BibliotecaEtiquetaPdf
 {
+    private static ?\Dompdf\FontMetrics $metricas = null;
+
     /**
      * @param array<string, mixed> $modelo
      * @param list<list<int|null>> $paginas
@@ -43,15 +45,19 @@ class BibliotecaEtiquetaPdf
             .folha { position: relative; width: ' . self::mm($modelo['papel_largura_mm']) . '; height: ' . self::mm($modelo['papel_altura_mm']) . '; page-break-after: always; }
             .et { position: absolute; overflow: hidden; box-sizing: border-box; }
             .teste { border: 0.2mm solid #111; }
-            .lombada { float: left; height: ' . self::mm($altura) . '; position: relative; font-size: 9.5pt; line-height: 6mm; padding: 1mm 1mm 1mm 4mm; }
-            .faixa { position: absolute; left: 0; top: 0; bottom: 0; width: 3mm; }
-            .frente { margin-left: ' . self::mm($lombada) . '; padding: 1.2mm 16mm 1mm 1.5mm; }
-            .cabeca { font-size: 6.2pt; color: #444; line-height: 1.2; }
-            .cabeca strong { color: #111; }
-            .titulo { font-size: 8.3pt; font-weight: bold; line-height: 1.15; }
-            .autor { font-size: 8pt; line-height: 1.15; }
-            .tombo { font-size: 9pt; }
-            .logo { position: absolute; right: 1mm; bottom: 1mm; width: 14mm; height: 14mm; }
+            /* Tudo em posição absoluta e milímetros: o Dompdf não soma float com margem. */
+            .faixa { position: absolute; left: 1.5mm; top: 1.5mm; width: 3mm; height: ' . self::mm($altura - 3) . '; }
+            .lombada { position: absolute; left: 6mm; top: 2.5mm; font-size: 9.5pt; line-height: 6mm; white-space: nowrap; }
+            .dobra { position: absolute; top: 1.5mm; width: 0; height: ' . self::mm($altura - 3) . '; border-left: 0.2mm dotted #bbbbbb; }
+            .frente { position: absolute; top: 2mm; }
+            .cabeca, .titulo, .autor { white-space: nowrap; overflow: hidden; }
+            .cabeca { font-size: 6.2pt; color: #555555; line-height: 3.2mm; }
+            .cabeca strong { color: #1f2a5a; }
+            .titulo { font-size: 8.3pt; font-weight: bold; line-height: 4mm; margin-top: 0.6mm; }
+            .autor { font-size: 8pt; line-height: 3.8mm; }
+            .barras { position: absolute; height: 8.5mm; }
+            .tombo { position: absolute; font-size: 9pt; line-height: 3.6mm; }
+            .logo { position: absolute; width: 14mm; height: 14mm; }
         </style></head><body>';
         foreach ($paginas as $pagina) {
             $html .= '<div class="folha">';
@@ -66,7 +72,7 @@ class BibliotecaEtiquetaPdf
                 if ($id === null || !isset($itens[$id])) {
                     continue;
                 }
-                $html .= '<div class="et" style="' . $estilo . '">' . self::etiqueta($itens[$id], $lombada, $largura, $logo) . '</div>';
+                $html .= '<div class="et" style="' . $estilo . '">' . self::etiqueta($itens[$id], $lombada, $largura, $altura, $logo) . '</div>';
             }
             $html .= '</div>';
         }
@@ -82,44 +88,92 @@ class BibliotecaEtiquetaPdf
     }
 
     /**
+     * Lombada (faixa, classificação, Cutter, ano, EX) até a dobra; frente com cabeçalho,
+     * título, autor, código de barras e tombo; logo no canto inferior direito.
+     *
      * @param array<string, mixed> $item
      */
-    private static function etiqueta(array $item, float $lombada, float $larguraEtiqueta, string $logo): string
+    private static function etiqueta(array $item, float $lombada, float $larguraEtiqueta, float $altura, string $logo): string
     {
         $faixa = $item['faixa'] !== '' ? '<div class="faixa" style="background:' . $item['faixa'] . ';"></div>' : '';
         $linhas = '';
         foreach ($item['lombada'] as $linha) {
             $linhas .= '<div>' . self::h((string) $linha) . '</div>';
         }
+        $comLogo = $logo !== '' && $item['logo'];
+        $inicio = $lombada + 2.5;
+        $largura = $larguraEtiqueta - $inicio - 2;
         $cabeca = '';
         if ($item['cabeca'] !== []) {
+            // Primeira parte em negrito; as seguintes ocupam o que sobra da linha.
             $partes = [];
-            foreach ($item['cabeca'] as $indice => $nome) {
-                $texto = self::h((string) $nome);
-                $partes[] = $indice === 0 ? '<strong>' . $texto . '</strong>' : $texto;
+            $resto = $largura;
+            foreach (array_values($item['cabeca']) as $indice => $nome) {
+                $prefixo = $indice === 0 ? '' : ' · ';
+                $texto = self::caber((string) $nome, $resto - self::largura($prefixo, 6.2, false), 6.2, $indice === 0);
+                if ($texto === '') {
+                    break;
+                }
+                $resto -= self::largura($prefixo . $texto, 6.2, $indice === 0);
+                $partes[] = $indice === 0 ? '<strong>' . self::h($texto) . '</strong>' : self::h($texto);
             }
             $cabeca = '<div class="cabeca">' . implode(' · ', $partes) . '</div>';
         }
-        $codigo = BibliotecaCodigo128::pngBase64((string) $item['barras']);
         $barras = '';
+        $codigo = BibliotecaCodigo128::pngBase64((string) $item['barras']);
         if ($codigo !== '') {
             $modulos = strlen(BibliotecaCodigo128::modulos((string) $item['barras'])) + 20;
-            $largura = $modulos * 0.33;
-            $disponivel = max(18.0, $larguraEtiqueta - $lombada - ($logo !== '' && $item['logo'] ? 16 : 2));
-            if ($largura > $disponivel) {
-                $largura = $disponivel;
-            }
-            $barras = '<img alt="" src="data:image/png;base64,' . $codigo . '" style="height:8.5mm;width:' . self::mm($largura) . ';">';
+            $disponivel = max(18.0, $largura - ($comLogo ? 16 : 0));
+            $larguraBarras = min($modulos * 0.33, $disponivel);
+            $barras = '<img class="barras" alt="" src="data:image/png;base64,' . $codigo . '" style="left:' . self::mm($inicio)
+                . ';top:' . self::mm($altura - 14.2) . ';width:' . self::mm($larguraBarras) . ';">';
         }
-        $marca = ($logo !== '' && $item['logo']) ? '<img class="logo" alt="" src="' . $logo . '">' : '';
+        $marca = $comLogo
+            ? '<img class="logo" alt="" src="' . $logo . '" style="left:' . self::mm($larguraEtiqueta - 16) . ';top:' . self::mm($altura - 16) . ';">'
+            : '';
 
-        return '<div class="lombada" style="width:' . self::mm($lombada) . ';">' . $faixa . $linhas . '</div>'
-            . '<div class="frente">' . $cabeca
-            . '<div class="titulo">' . self::h((string) $item['titulo']) . '</div>'
-            . '<div class="autor">' . self::h((string) $item['autor']) . '</div>'
+        return $faixa
+            . '<div class="lombada">' . $linhas . '</div>'
+            . '<div class="dobra" style="left:' . self::mm($lombada) . ';"></div>'
+            . '<div class="frente" style="left:' . self::mm($inicio) . ';width:' . self::mm($largura) . ';">' . $cabeca
+            . '<div class="titulo">' . self::h(self::caber((string) $item['titulo'], $largura, 8.3, true)) . '</div>'
+            . '<div class="autor">' . self::h(self::caber((string) $item['autor'], $largura, 8.0, false)) . '</div></div>'
             . $barras
-            . '<div class="tombo">' . self::h((string) $item['tombo']) . '</div>'
-            . $marca . '</div>';
+            . '<div class="tombo" style="left:' . self::mm($inicio) . ';top:' . self::mm($altura - 5.4) . ';">' . self::h((string) $item['tombo']) . '</div>'
+            . $marca;
+    }
+
+    /** Corta o texto com "…" para caber na largura (mm), medindo na fonte do PDF. */
+    public static function caber(string $texto, float $larguraMm, float $tamanhoPt, bool $negrito): string
+    {
+        $texto = trim($texto);
+        $limite = $larguraMm - 0.5;
+        if ($texto === '' || $limite <= 0 || self::largura($texto, $tamanhoPt, $negrito) <= $limite) {
+            return $limite > 0 ? $texto : '';
+        }
+        $base = rtrim($texto, '…');
+        $min = 0;
+        $max = mb_strlen($base);
+        while ($min < $max) {
+            $meio = intdiv($min + $max + 1, 2);
+            if (self::largura(rtrim(mb_substr($base, 0, $meio)) . '…', $tamanhoPt, $negrito) <= $limite) {
+                $min = $meio;
+            } else {
+                $max = $meio - 1;
+            }
+        }
+
+        return $min > 0 ? rtrim(mb_substr($base, 0, $min)) . '…' : '';
+    }
+
+    private static function largura(string $texto, float $tamanhoPt, bool $negrito): float
+    {
+        if (self::$metricas === null) {
+            self::$metricas = (new \Dompdf\Dompdf((new \Dompdf\Options())->set('defaultFont', 'DejaVu Sans')))->getFontMetrics();
+        }
+        $fonte = self::$metricas->getFont('DejaVu Sans', $negrito ? 'bold' : 'normal');
+
+        return self::$metricas->getTextWidth($texto, $fonte, $tamanhoPt) / 72 * 25.4;
     }
 
     private static function h(string $texto): string
