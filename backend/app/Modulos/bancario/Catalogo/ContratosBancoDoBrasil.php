@@ -20,6 +20,8 @@ final class ContratosBancoDoBrasil
     /** Produção, como declarado em servers e securitySchemes.OAuth2 do contrato. */
     public const HOST_PRODUCAO_COBRANCAS = 'https://api.bb.com.br/cobrancas/v2';
     public const TOKEN_PRODUCAO = 'https://oauth.bb.com.br/oauth/token';
+    /** Só no ambiente de teste do BB: paga um BolePix pelo Pix copia e cola (simulação, sem dinheiro). */
+    public const TESTE_PAGAR_BOLEPIX = 'https://api.hm.bb.com.br/testes-portal-desenvolvedor/v1/boletos-pix/pagar';
 
     /** Host de cobrança do ambiente. Homologação do BB é o mesmo servidor de teste (sandbox). */
     public static function hostCobrancas(\App\Modulos\Bancario\Enums\AmbienteBancario $ambiente): string

@@ -28,11 +28,15 @@ final class BancoEmissaoParcela implements TransporteApiBancario
     public array $pedidos = [];
     public string $consulta = '{"codigoEstadoTituloCobranca":1,"valorPagoSacado":0}';
     public int $statusBaixa = 200;
+    public int $statusPagar = 200;
     public string $corpoBaixa = '{"numeroContratoCobranca":"19581316","dataBaixa":"10.12.2026","horarioBaixa":"10:00:00"}';
 
     public function enviar(string $metodo, string $url, ?string $corpo, array $cabecalhos): array
     {
         $this->pedidos[] = ['metodo' => $metodo, 'url' => $url, 'corpo' => $corpo];
+        if ($metodo === 'POST' && str_contains($url, '/boletos-pix/pagar')) {
+            return ['status' => $this->statusPagar, 'timeout' => null, 'corpo' => $this->statusPagar === 200 ? '{}' : '{"erros":[{"codigo":"1","mensagem":"Pix nao encontrado"}]}'];
+        }
         if ($metodo === 'POST' && str_contains($url, '/baixar')) {
             return ['status' => $this->statusBaixa, 'timeout' => null, 'corpo' => $this->corpoBaixa];
         }
@@ -389,6 +393,44 @@ final class EmissaoParcelaBancariaTest extends TestCase
         $this->assertFalse($servico->boletoDoAluno(3, 7), 'Boleto de teste não abre para os pais.');
         $this->assertFalse($servico->boletoDoAluno(5, 7), 'Boleto de outro aluno não abre.');
         $this->assertTrue($servico->boletoDoAluno(5, 8));
+    }
+
+    public function testSimularPagamentoNoTesteMandaOPixENaoMexeNoTitulo(): void
+    {
+        $this->rota('sandbox', 1, 'bolepix');
+        $r = $this->servico()->emitir(15);
+        $antes = $this->linha('SELECT status FROM bancario_titulos WHERE id = ' . (int) $r['titulo_id'])['status'];
+
+        $s = $this->servico()->simularPagamentoTeste((int) $r['titulo_id']);
+        $this->assertSame('enviado', $s['situacao']);
+        $ultimo = end($this->banco->pedidos);
+        $this->assertStringStartsWith('https://api.hm.bb.com.br/testes-portal-desenvolvedor/v1/boletos-pix/pagar?gw-dev-app-key=', $ultimo['url']);
+        $this->assertSame(['pix' => '00020101021226pix'], json_decode((string) $ultimo['corpo'], true));
+        $this->assertSame($antes, $this->linha('SELECT status FROM bancario_titulos WHERE id = ' . (int) $r['titulo_id'])['status'], 'Quem quita é o Atualizar.');
+        $this->assertStringContainsString('Clique em Atualizar', EmissaoParcelaBancaria::mensagemSimulacao($s));
+
+        $this->banco->statusPagar = 400;
+        $f = $this->servico()->simularPagamentoTeste((int) $r['titulo_id']);
+        $this->assertSame('falha', $f['situacao']);
+        $this->assertStringContainsString('Pix nao encontrado', EmissaoParcelaBancaria::mensagemSimulacao($f));
+    }
+
+    public function testSimularPagamentoRecusaProducaoEBoletoSemPix(): void
+    {
+        $this->rota('sandbox', 1, 'boleto');
+        $semPix = $this->servico()->emitir(15);
+        $this->pdo->exec("INSERT INTO bancario_titulos (id, integracao_id, ambiente, origem_tipo, origem_id, versao, metodo, status, pix_copia_cola)
+            VALUES (90, 2, 'producao', 'parcela', 16, 1, 'bolepix', 'emitido', '000201pix')");
+        foreach ([(int) $semPix['titulo_id'] => 'sem Pix', 90 => 'só existe no ambiente de teste'] as $id => $motivo) {
+            $pedidos = count($this->banco->pedidos);
+            try {
+                $this->servico()->simularPagamentoTeste($id);
+                $this->fail('Simulou o título ' . $id);
+            } catch (\App\Modulos\Bancario\Exceptions\BancarioException $e) {
+                $this->assertStringContainsString($motivo, $e->getMessage());
+            }
+            $this->assertCount($pedidos, $this->banco->pedidos, 'Nada vai ao banco.');
+        }
     }
 
     public function testLoteEmiteCadaParcelaEUmaRecusaNaoParaAsOutras(): void

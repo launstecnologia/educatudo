@@ -16,6 +16,14 @@ final class TransporteCobrancaBbUrlTest extends TestCase
         $this->assertTrue(T::urlPermitida('https://api.bb.com.br/cobrancas/v2/boletos/00031285571000000015/baixar', 'POST'));
     }
 
+    public function testSimularPagamentoSoNoServidorDeTeste(): void
+    {
+        $this->assertTrue(T::urlPermitida('https://api.hm.bb.com.br/testes-portal-desenvolvedor/v1/boletos-pix/pagar?gw-dev-app-key=x', 'POST'));
+        $this->assertFalse(T::urlPermitida('https://api.bb.com.br/testes-portal-desenvolvedor/v1/boletos-pix/pagar', 'POST'), 'Produção nunca.');
+        $this->assertFalse(T::urlPermitida('https://api.hm.bb.com.br/testes-portal-desenvolvedor/v1/boletos-pix/pagar', 'GET'));
+        $this->assertFalse(T::urlPermitida('https://api.hm.bb.com.br/testes-portal-desenvolvedor/v1/outra-coisa', 'POST'));
+    }
+
     public function testContinuaFechadoParaOResto(): void
     {
         $this->assertTrue(T::urlPermitida('https://api.hm.bb.com.br/cobrancas/v2/boletos?x=1', 'POST'));

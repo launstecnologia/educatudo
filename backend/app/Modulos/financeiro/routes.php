@@ -26,6 +26,7 @@ $router->get('/admin/finance/installments/{id}/boleto',             'Modulos/fin
 $router->post('/admin/finance/installments/{id}/boleto-api/emitir',  'Modulos/financeiro/FinanceController@installmentBoletoApiEmitir');
 $router->post('/admin/finance/installments/{id}/boleto-api/atualizar', 'Modulos/financeiro/FinanceController@installmentBoletoApiAtualizar');
 $router->post('/admin/finance/installments/{id}/boleto-api/baixar',   'Modulos/financeiro/FinanceController@installmentBoletoApiBaixar');
+$router->post('/admin/finance/installments/{id}/boleto-api/simular-pagamento', 'Modulos/financeiro/FinanceController@installmentBoletoApiSimularPagamento');
 $router->get('/admin/finance/installments/{id}/boleto-api/pdf',       'Modulos/financeiro/FinanceController@installmentBoletoApiPdf');
 $router->get('/admin/finance/price-table',                          'Modulos/financeiro/FinanceController@priceTable');
 $router->post('/admin/finance/price-table',                         'Modulos/financeiro/FinanceController@priceTableStore');

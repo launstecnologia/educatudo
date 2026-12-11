@@ -343,6 +343,39 @@ final class ProvedorCobrancaBancoDoBrasil implements ProvedorBancarioInterface, 
         );
     }
 
+    /**
+     * Ambiente de teste do BB: simula o pagamento de um BolePix pelo Pix copia e cola.
+     * Não existe em produção. O título só muda quando o sistema consulta o banco (Atualizar).
+     */
+    public function simularPagamentoTeste(ContextoIntegracao $contexto, string $pixCopiaCola): ResultadoProvedor
+    {
+        $this->ultimoErro = null;
+        if ($contexto->ambiente !== AmbienteBancario::Sandbox) {
+            $this->ultimoErro = 'Simular pagamento só existe no ambiente de teste do banco.';
+            return new ResultadoProvedor(false, 'recusado', false);
+        }
+        try {
+            $resposta = $this->transporte->enviar(
+                'POST',
+                \App\Modulos\Bancario\Catalogo\ContratosBancoDoBrasil::TESTE_PAGAR_BOLEPIX . '?' . $this->query(),
+                json_encode(['pix' => $pixCopiaCola], JSON_UNESCAPED_SLASHES),
+                ['Content-Type' => 'application/json']
+            );
+        } catch (BancarioException $e) {
+            $this->ultimoErro = SanitizadorBancario::limparTexto($e->getMessage());
+            return new ResultadoProvedor(false, $this->tipoDaExcecao($e), false);
+        }
+        if ($resposta['timeout'] !== null) {
+            $this->ultimoErro = 'Sem resposta do banco (' . $resposta['timeout'] . ').';
+            return new ResultadoProvedor(false, 'timeout_' . $resposta['timeout'], false);
+        }
+        $status = (int) $resposta['status'];
+        if ($status < 200 || $status > 299) {
+            return $this->falhaHttp($status, (string) ($resposta['corpo'] ?? ''));
+        }
+        return new ResultadoProvedor(true, null, true);
+    }
+
     private function autorizacao(ContextoIntegracao $contexto): string
     {
         return $this->oauth->cabecalhoAutorizacao(

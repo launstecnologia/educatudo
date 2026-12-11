@@ -178,6 +178,19 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                                 <i class="fa-solid fa-ban text-sm" aria-hidden="true"></i>
                             </button>
                         </form>
+                        <?php if ($tApi['ambiente'] !== 'producao' && !empty($tApi['tem_pix'])): ?>
+                        <form method="post" action="<?= URL ?>/admin/finance/installments/<?= (int)$inst['id'] ?>/boleto-api/simular-pagamento" class="inline-flex"
+                              onsubmit="return confirm('Simular o pagamento deste boleto no ambiente de teste do BB? Depois clique em Atualizar para quitar a parcela.');">
+                            <input type="hidden" name="_token" value="<?= $esc($csrf_token ?? '') ?>">
+                            <input type="hidden" name="titulo_id" value="<?= (int)$tApi['id'] ?>">
+                            <button type="submit"
+                                    class="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-amber-200 bg-white text-amber-700 hover:bg-amber-50 transition-colors"
+                                    title="Simular pagamento (só no teste do BB)"
+                                    aria-label="Simular pagamento no teste do banco">
+                                <i class="fa-solid fa-flask text-sm" aria-hidden="true"></i>
+                            </button>
+                        </form>
+                        <?php endif; ?>
                         <?php endif; ?>
                         <?php endif; ?>
                         <?php if (!$apiAtivo && $aberta && !empty($inst['ambiente_api']) && empty($inst['cnab_titulo'])): ?>

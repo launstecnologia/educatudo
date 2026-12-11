@@ -73,6 +73,10 @@ final class TransporteCurlCobrancaBancoDoBrasil implements TransporteApiBancario
             return false;
         }
         $caminho = (string) ($partes['path'] ?? '');
+        $teste = parse_url(ContratosBancoDoBrasil::TESTE_PAGAR_BOLEPIX);
+        if ($metodo === 'POST' && ($partes['host'] ?? '') === ($teste['host'] ?? '') && $caminho === ($teste['path'] ?? '')) {
+            return true; // simulação de pagamento: existe só no servidor de teste
+        }
         if ($metodo === 'POST') {
             // Registrar e baixar (RequisicaoBaixaBoleto) são os únicos POST do contrato que o sistema usa.
             return $caminho === '/cobrancas/v2/boletos'

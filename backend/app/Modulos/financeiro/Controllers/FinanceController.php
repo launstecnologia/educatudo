@@ -569,6 +569,28 @@ class FinanceController extends \App\Controllers\Admin\AdminBaseController
         $this->redirect($volta);
     }
 
+    /** Ambiente de teste: o BB simula o pagamento do boleto; o Atualizar depois quita a parcela. */
+    public function installmentBoletoApiSimularPagamento(int $id): void
+    {
+        $inst = $this->installments->findById($id);
+        $volta = $inst ? '/admin/finance/contracts/' . (int) $inst['contract_id'] : '/admin/finance/contracts';
+        if (!$this->verifyCsrfToken($_POST['_token'] ?? '') || !$inst) {
+            $this->redirect($volta);
+            return;
+        }
+        try {
+            [$servico, $tituloId] = $this->tituloApiDaParcela($id, (int) ($_POST['titulo_id'] ?? 0));
+            $r = $servico->simularPagamentoTeste($tituloId);
+            $this->setFlashMessage(
+                'Parcela ' . (int) $inst['num_parcela'] . ': ' . \App\Modulos\Bancario\Servicos\EmissaoParcelaBancaria::mensagemSimulacao($r),
+                $r['situacao'] === 'enviado' ? 'success' : 'error'
+            );
+        } catch (\App\Modulos\Bancario\Exceptions\BancarioException $e) {
+            $this->setFlashMessage('Parcela ' . (int) $inst['num_parcela'] . ': ' . $e->getMessage(), 'error');
+        }
+        $this->redirect($volta);
+    }
+
     /** PDF do boleto da API desta parcela, para mandar ao responsável. */
     public function installmentBoletoApiPdf(int $id): void
     {

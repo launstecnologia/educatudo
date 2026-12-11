@@ -349,6 +349,52 @@ final class EmissaoParcelaBancaria
         return ['situacao' => $resultado->ok ? 'baixado' : 'falha', 'motivo' => $motivo] + $base;
     }
 
+    /**
+     * Ambiente de teste: pede ao BB que simule o pagamento do boleto (pelo Pix do BolePix).
+     * Não mexe no título nem na parcela: quem quita é o Atualizar, pelo mesmo caminho de um pagamento real.
+     *
+     * @return array{situacao:string,motivo:?string,titulo_id:int}
+     */
+    public function simularPagamentoTeste(int $tituloId): array
+    {
+        $st = $this->pdo->prepare('SELECT id, integracao_id, ambiente, status, pix_copia_cola FROM bancario_titulos WHERE id = ?');
+        $st->execute([$tituloId]);
+        $t = $st->fetch(\PDO::FETCH_ASSOC);
+        if (!is_array($t)) {
+            throw new BancarioException('operacao_ausente', 'Boleto não encontrado.');
+        }
+        if ((string) $t['ambiente'] === 'producao') {
+            throw new BancarioException('somente_teste', 'Simular pagamento só existe no ambiente de teste. Em produção quem paga é o responsável.');
+        }
+        if (!in_array((string) $t['status'], ['emitido', 'vencido'], true)) {
+            throw new BancarioException('boleto_indisponivel', 'Este boleto não está em aberto (' . $t['status'] . '). Use Atualizar.');
+        }
+        $pix = trim((string) ($t['pix_copia_cola'] ?? ''));
+        if ($pix === '') {
+            throw new BancarioException('boleto_indisponivel', 'Este boleto foi emitido sem Pix. O teste do BB só simula pagamento pelo Pix do boleto (BolePix).');
+        }
+        $integracaoId = (int) $t['integracao_id'];
+        $provedor = $this->provedor($integracaoId);
+        $resultado = $provedor->simularPagamentoTeste($this->contexto($integracaoId), $pix);
+        $motivo = $provedor->ultimoErro();
+        (new ConfiguracaoPdo($this->pdo))->registrarLog(
+            $integracaoId,
+            (string) $t['ambiente'],
+            'admin',
+            'simular_pagamento',
+            $resultado->ok ? 'enviado' : 'falha',
+            'Título ' . $tituloId . ($motivo !== null ? '. Banco recusou: ' . $motivo : '')
+        );
+        return ['situacao' => $resultado->ok ? 'enviado' : 'falha', 'motivo' => $motivo, 'titulo_id' => $tituloId];
+    }
+
+    public static function mensagemSimulacao(array $r): string
+    {
+        return ($r['situacao'] ?? '') === 'enviado'
+            ? 'Pagamento simulado no teste do BB. Clique em Atualizar para o sistema buscar o pagamento e quitar a parcela (o banco pode levar alguns minutos).'
+            : 'O banco não aceitou a simulação de pagamento.' . (!empty($r['motivo']) ? ' Motivo: ' . $r['motivo'] : '');
+    }
+
     /** Texto para a escola depois de Baixar. */
     public static function mensagemBaixa(array $r): string
     {
@@ -584,7 +630,8 @@ final class EmissaoParcelaBancaria
         }
         try {
             $st = $this->pdo->prepare(
-                "SELECT id, origem_id, ambiente, status, status_provedor, nosso_numero, linha_digitavel, valor_pago, pago_em
+                "SELECT id, origem_id, ambiente, status, status_provedor, nosso_numero, linha_digitavel, valor_pago, pago_em,
+                        CASE WHEN pix_copia_cola IS NULL OR pix_copia_cola = '' THEN 0 ELSE 1 END AS tem_pix
                  FROM bancario_titulos
                  WHERE origem_tipo = 'parcela' AND origem_id IN (" . implode(',', array_fill(0, count($ids), '?')) . ')
                  ORDER BY id DESC'
