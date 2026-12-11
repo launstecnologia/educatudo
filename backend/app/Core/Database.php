@@ -26,6 +26,34 @@ class Database
     }
 
     /**
+     * Endereço para abrir conexão com o MySQL (fonte única).
+     *
+     * Com DB_POOL_HOST no .env, conexões para o MySQL principal (DB_HOST na mesma porta, ou um
+     * host listado em DB_POOL_ORIGENS) passam pelo pool de conexões da VM (ProxySQL, porta
+     * DB_POOL_PORT, padrão 6033), que reaproveita conexões abertas em vez de abrir uma nova a
+     * cada página. Sem DB_POOL_HOST nada muda. Outro host qualquer segue direto.
+     *
+     * @return array{0: string, 1: int} [host, porta]
+     */
+    public static function enderecoDeConexao(string $host, int $porta): array
+    {
+        $cfg = self::getConfigFromEnv();
+        $pool = trim((string) ($cfg['pool_host'] ?? ''));
+        if ($pool === '') {
+            return [$host, $porta];
+        }
+        $origens = array_map('trim', explode(',', (string) ($cfg['pool_origens'] ?? '')));
+        $origens[] = trim((string) ($cfg['host'] ?? ''));
+        $origens = array_values(array_filter($origens, static fn ($h) => $h !== ''));
+        $portaPrincipal = (int) ($cfg['port'] ?? 3306);
+        if (!in_array(trim($host), $origens, true) || $porta !== $portaPrincipal) {
+            return [$host, $porta];
+        }
+        $portaPool = (int) ($cfg['pool_port'] ?? 0);
+        return [$pool, $portaPool > 0 ? $portaPool : 6033];
+    }
+
+    /**
      * Timeout de handshake MySQL (segundos), limitado entre 1 e 60.
      */
     public static function resolveConnectTimeout(): int
@@ -59,8 +87,9 @@ class Database
             }
         }
         $port = isset($masterConfig['port']) && $masterConfig['port'] !== '' ? (int) $masterConfig['port'] : 3306;
+        [$host, $port] = self::enderecoDeConexao((string) $masterConfig['host'], $port);
         $connectTimeout = self::resolveConnectTimeout();
-        $dsn = "mysql:host={$masterConfig['host']};port={$port};dbname={$masterConfig['name']};charset=utf8mb4";
+        $dsn = "mysql:host={$host};port={$port};dbname={$masterConfig['name']};charset=utf8mb4";
         $options = [
             \PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION,
             \PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC,
@@ -125,6 +154,9 @@ class Database
             'user' => $get('DB_USER'),
             'pass' => $get('DB_PASS'),
             'port' => $port !== '' ? (int) $port : 3306,
+            'pool_host' => $get('DB_POOL_HOST'),
+            'pool_port' => (int) $get('DB_POOL_PORT', '6033'),
+            'pool_origens' => $get('DB_POOL_ORIGENS'),
             'charset' => 'utf8mb4',
             'options' => [
                 \PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION,
@@ -228,7 +260,8 @@ class Database
                 }
             }
             $port = isset($dbConfig['port']) && $dbConfig['port'] !== '' ? (int) $dbConfig['port'] : 3306;
-            $dsn = "mysql:host={$dbConfig['host']};port={$port};dbname={$dbConfig['name']};charset=utf8mb4";
+            [$host, $port] = self::enderecoDeConexao((string) $dbConfig['host'], $port);
+            $dsn = "mysql:host={$host};port={$port};dbname={$dbConfig['name']};charset=utf8mb4";
             
             $options = isset($dbConfig['options']) ? $dbConfig['options'] : [];
             // Conexão não-persistente evita "Packets out of order" quando o MySQL fecha conexões idle

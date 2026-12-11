@@ -50,6 +50,7 @@ class MasterTenantConnection
         if ($host === '' || $dbName === '' || $user === '') {
             return null;
         }
+        [$host, $port] = Database::enderecoDeConexao((string) $host, (int) $port);
         $dsn = "mysql:host={$host};port={$port};dbname={$dbName};charset=utf8mb4";
         try {
             $pdo = new \PDO($dsn, $user, $pass, [

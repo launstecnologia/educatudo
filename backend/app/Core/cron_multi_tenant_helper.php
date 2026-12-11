@@ -326,6 +326,7 @@ class CronMultiTenantHelper
     {
         $host = $config['host'] ?? 'localhost';
         $port = (int) ($config['port'] ?? 3306);
+        [$host, $port] = \App\Core\Database::enderecoDeConexao((string) $host, $port);
         $name = $config['name'] ?? '';
         $user = $config['user'] ?? '';
         $pass = $config['pass'] ?? '';
