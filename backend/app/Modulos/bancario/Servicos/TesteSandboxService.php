@@ -11,6 +11,7 @@ use App\Modulos\Bancario\Exceptions\BancarioException;
 use App\Modulos\Bancario\Providers\BancoDoBrasil\ProvedorCobrancaBancoDoBrasil;
 use App\Modulos\Bancario\Repositorios\ConfiguracaoPdo;
 use App\Modulos\Bancario\Repositorios\NucleoPdo;
+use App\Modulos\Bancario\Repositorios\NucleoWebhookPdo;
 
 /**
  * Emissão avulsa no sandbox, a partir do painel. Não quita parcela nem pedido.
@@ -133,12 +134,20 @@ final class TesteSandboxService
             'teste_sandbox',
             (string) $titulo['metodo']
         );
-        (new EmissaoBoletoSandbox())->consultar($nucleo, $provedor, $contexto, $pedido);
-        $atual = $nucleo->titulo($tituloId);
+        // Registro sem resposta: a consulta completa traz linha digitável, código de barras e Pix.
+        if (in_array((string) $titulo['status'], ['pendente', 'processando', 'desconhecido'], true) || empty($titulo['linha_digitavel'])) {
+            (new EmissaoBoletoSandbox())->consultar($nucleo, $provedor, $contexto, $pedido);
+        }
+        $conciliacao = new NucleoWebhookPdo($pdo);
+        $atual = $conciliacao->titulo($tituloId);
         if ($atual === null) {
             throw new BancarioException('operacao_ausente', 'Título de sandbox não encontrado.');
         }
-        return $atual;
+        $resultado = (new AtualizadorTituloBancario($conciliacao, new LiquidacaoParcelaFinanceira()))->atualizar($contexto, $atual, $provedor);
+        $final = $nucleo->titulo($tituloId) ?? $atual;
+        $final['situacao_atualizacao'] = $resultado->situacao;
+        $final['motivo'] = $resultado->situacao === 'sem_resposta' ? ($provedor->ultimoErro() ?? $resultado->codigoErro) : null;
+        return $final;
     }
 
     /** @return array<string,mixed> */

@@ -249,8 +249,19 @@ class BancarioAdminController extends \App\Controllers\Admin\AdminBaseController
         }
         $tituloId = (int) ($_POST['titulo_id'] ?? 0);
         try {
-            (new TesteSandboxService())->consultar($tituloId, $this->db->getPdo(), CofreBancario::referenciaTenant());
-            $this->setFlashMessage('Consulta de sandbox concluída. Nenhuma mensalidade foi quitada.', 'success');
+            $titulo = (new TesteSandboxService())->consultar($tituloId, $this->db->getPdo(), CofreBancario::referenciaTenant());
+            $noBanco = (string) ($titulo['status_provedor'] ?? '');
+            $mensagem = match ($titulo['situacao_atualizacao'] ?? '') {
+                'pago', 'ja_pago' => 'O banco informa o boleto pago' . (!empty($titulo['valor_pago']) ? ' (R$ ' . number_format((float) $titulo['valor_pago'], 2, ',', '.') . ')' : '') . '.',
+                'parcial' => 'O banco informa pagamento parcial. Ficou pendência para conferir.',
+                'cancelado' => 'O boleto está baixado no banco.',
+                'em_aberto' => 'Boleto em aberto no banco' . ($noBanco !== '' ? ' (situação ' . $noBanco . ')' : '') . '.',
+                default => 'O banco não respondeu a consulta. Nada mudou.',
+            };
+            if (!empty($titulo['motivo'])) {
+                $mensagem .= ' Motivo: ' . $titulo['motivo'];
+            }
+            $this->setFlashMessage($mensagem . ' Sandbox: nenhuma mensalidade foi quitada.', ($titulo['situacao_atualizacao'] ?? '') === 'sem_resposta' ? 'error' : 'success');
         } catch (BancarioException $e) {
             $this->setFlashMessage($e->getMessage(), 'error');
         }

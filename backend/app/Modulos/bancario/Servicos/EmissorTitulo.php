@@ -149,8 +149,11 @@ final class EmissorTitulo
             }
             return new ResultadoOperacao('nao_encontrado', (int) $row['titulo_id'], $antes['status'] ?? null, false, false, 'nao_encontrado');
         }
+        // A consulta confirma o registro; não desfaz pagamento ou baixa que o título já tenha.
+        $statusAntes = (string) ($antes['status'] ?? '');
+        $status = in_array($statusAntes, ['pendente', 'processando', 'desconhecido', 'falhou', ''], true) ? 'emitido' : $statusAntes;
         $this->nucleo->atualizarTitulo((int) $row['titulo_id'], [
-            'status' => 'emitido',
+            'status' => $status,
             'id_externo' => $resultado->idExterno,
             'nosso_numero' => $resultado->nossoNumero,
             'linha_digitavel' => $resultado->linhaDigitavel,
@@ -159,7 +162,7 @@ final class EmissorTitulo
             'status_provedor' => $resultado->statusProvedor,
         ]);
         $this->nucleo->atualizarOperacao((int) $row['id'], ['status' => 'concluida']);
-        return new ResultadoOperacao('consultado', (int) $row['titulo_id'], 'emitido', false, false);
+        return new ResultadoOperacao('consultado', (int) $row['titulo_id'], $status, false, false);
     }
 
     private function despachar(object $provedor, ContextoIntegracao $contexto, PedidoEmissao $pedido, string $chave): ResultadoProvedor

@@ -19,19 +19,15 @@ use App\Modulos\Bancario\Repositorios\NucleoBancarioInterface;
  */
 final class ConciliadorWebhookBancoDoBrasil
 {
-    /** @var list<int> Estados de RespostaDetalhamentoBoleto.codigoEstadoTituloCobranca que indicam liquidação. */
-    private const LIQUIDADOS = [6, 10, 11, 12, 16];
-
-    /** @var list<int> */
-    private const PARCIAIS = [18, 19];
-
     public function __construct(
         private readonly NucleoBancarioInterface $nucleo,
         private readonly FilaBancaria $fila,
         private readonly ContadorTaxaWebhook $taxa,
         private readonly BaixaRecebivelService $baixa,
-        private readonly MaquinaEstadoTitulo $maquina = new MaquinaEstadoTitulo()
+        private readonly MaquinaEstadoTitulo $maquina = new MaquinaEstadoTitulo(),
+        private ?AtualizadorTituloBancario $atualizador = null
     ) {
+        $this->atualizador ??= new AtualizadorTituloBancario($nucleo, new LiquidacaoBloqueada(), $maquina);
     }
 
     public function receber(ContextoIntegracao $contexto, string $corpo, bool $mtls): RespostaWebhook
@@ -138,62 +134,24 @@ final class ConciliadorWebhookBancoDoBrasil
         }
         $pago = $detalhe->valorPagoSacado !== null && DinheiroBancario::centavos($detalhe->valorPagoSacado) > 0;
         $estado = $detalhe->codigoEstadoTituloCobranca;
-        if (in_array($sinal->codigoEstado, [1, 2], true) && $pago && in_array($estado, self::PARCIAIS, true)) {
-            $proximo = $this->transicionar($titulo, 'parcialmente_pago', 'pagamento_parcial');
-            $this->nucleo->registrarConciliacao([
-                'titulo_id' => $titulo['id'],
-                'origem_tipo' => $titulo['origem_tipo'],
-                'origem_id' => $titulo['origem_id'],
-                'tipo_divergencia' => 'pagamento_parcial',
-                'evidencia' => 'estado_consulta=' . (string) $estado,
-            ]);
-            return new ResultadoOperacao('parcial', (int) $titulo['id'], $proximo, false, false, 'pagamento_parcial');
-        }
-        if (in_array($sinal->codigoEstado, [1, 2], true) && $pago && in_array($estado, self::LIQUIDADOS, true)) {
-            if (in_array($titulo['status'], ['pago', 'liquidado'], true)) {
+        $sinalPagamento = in_array($sinal->codigoEstado, [1, 2], true) && $pago;
+        $confirmado = ($sinalPagamento && (in_array($estado, AtualizadorTituloBancario::PARCIAIS, true) || in_array($estado, AtualizadorTituloBancario::LIQUIDADOS, true)))
+            || ($sinal->codigoEstado === 10 && $estado === AtualizadorTituloBancario::BAIXADO && !$pago);
+        if ($confirmado) {
+            if ($sinalPagamento && in_array($estado, AtualizadorTituloBancario::LIQUIDADOS, true) && in_array($titulo['status'], ['pago', 'liquidado'], true)) {
                 return $this->divergencia($titulo, 'pagamento_duplicado', 'titulo_ja_' . $titulo['status']);
             }
-            $proximo = $this->transicionar($titulo, 'pago', 'pagamento');
-            if ($proximo !== 'pago') {
-                return new ResultadoOperacao('ignorado', (int) $titulo['id'], $proximo, false, false, 'regressao_estado');
+            // A mudança do título sai da mesma regra do botão Atualizar e da consulta periódica.
+            $resultado = $this->atualizador->aplicar($contexto, $titulo, $detalhe);
+            if ($resultado->statusTitulo === (string) $titulo['status']) {
+                return new ResultadoOperacao('ignorado', (int) $titulo['id'], $resultado->statusTitulo, false, false, 'regressao_estado');
             }
-            $this->registrarTransacao($contexto, $titulo, $sinal, (string) $detalhe->valorPagoSacado);
-            return new ResultadoOperacao('pago', (int) $titulo['id'], $proximo, false, false);
-        }
-        if ($sinal->codigoEstado === 10 && $estado === 7 && !$pago) {
-            $proximo = $this->transicionar($titulo, 'cancelado', 'cancelamento');
-            return new ResultadoOperacao($proximo === (string) $titulo['status'] ? 'ignorado' : 'cancelado', (int) $titulo['id'], $proximo, false, false, $proximo === (string) $titulo['status'] ? 'regressao_estado' : null);
+            if ($resultado->situacao === 'pago') {
+                $this->registrarTransacao($contexto, $titulo, $sinal, (string) $detalhe->valorPagoSacado);
+            }
+            return $resultado;
         }
         return $this->divergencia($titulo, 'sinal_nao_confirmado', 'estado_consulta=' . (string) $estado);
-    }
-
-    /** @param array<string,mixed> $titulo */
-    private function transicionar(array $titulo, string $novo, string $evento): string
-    {
-        try {
-            $proximo = $this->maquina->transicionar((string) $titulo['status'], $novo);
-        } catch (BancarioException $e) {
-            if ($e->codigo !== 'regressao_estado') {
-                throw $e;
-            }
-            $this->nucleo->registrarEventoTitulo([
-                'titulo_id' => $titulo['id'],
-                'evento' => 'ignorado_regressao',
-                'status_anterior' => $titulo['status'],
-                'status_novo' => $titulo['status'],
-            ]);
-            return (string) $titulo['status'];
-        }
-        if ($proximo !== (string) $titulo['status']) {
-            $this->nucleo->atualizarTitulo((int) $titulo['id'], ['status' => $proximo]);
-            $this->nucleo->registrarEventoTitulo([
-                'titulo_id' => $titulo['id'],
-                'evento' => $evento,
-                'status_anterior' => $titulo['status'],
-                'status_novo' => $proximo,
-            ]);
-        }
-        return $proximo;
     }
 
     /** @param array<string,mixed> $titulo */

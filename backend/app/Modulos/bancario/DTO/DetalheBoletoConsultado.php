@@ -11,7 +11,9 @@ final class DetalheBoletoConsultado
         public readonly bool $encontrado,
         public readonly ?string $valorPagoSacado,
         public readonly ?int $codigoEstadoTituloCobranca,
-        public readonly ?string $tipoErro = null
+        public readonly ?string $tipoErro = null,
+        /** Data do pagamento (Y-m-d), quando o banco informa. */
+        public readonly ?string $dataPagamento = null
     ) {
     }
 }

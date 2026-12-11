@@ -23,7 +23,7 @@ include __DIR__ . '/_topo.php';
             <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal-600 text-sm font-semibold text-white">1</span>
             <div>
                 <p class="text-sm font-semibold text-gray-900">Último título de sandbox</p>
-                <p class="text-sm text-gray-500 mt-0.5">Referência <?= (int) $titulo['origem_id'] ?> · status <?= $esc($titulo['status']) ?></p>
+                <p class="text-sm text-gray-500 mt-0.5">Referência <?= (int) $titulo['origem_id'] ?> · status <?= $esc($titulo['status']) ?><?php if (!empty($titulo['status_provedor'])): ?> · no banco: <?= $esc($titulo['status_provedor']) ?><?php endif; ?><?php if (!empty($titulo['valor_pago'])): ?> · pago <?= $esc($titulo['valor_pago']) ?><?php endif; ?></p>
             </div>
         </div>
         <div class="p-5 space-y-4">
@@ -54,7 +54,7 @@ include __DIR__ . '/_topo.php';
             <form method="post" action="<?= URL ?>/admin/finance/bancario/sandbox/consultar">
                 <input type="hidden" name="_token" value="<?= $esc($csrf_token) ?>">
                 <input type="hidden" name="titulo_id" value="<?= (int) $titulo['id'] ?>">
-                <button type="submit" class="px-4 py-2 rounded-lg border border-gray-300 bg-white text-sm font-semibold text-gray-700">Consultar no sandbox</button>
+                <button type="submit" class="px-4 py-2 rounded-lg border border-gray-300 bg-white text-sm font-semibold text-gray-700">Atualizar situação no banco</button>
             </form>
         </div>
     </section>

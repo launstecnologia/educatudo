@@ -185,7 +185,23 @@ final class ProvedorCobrancaBancoDoBrasil implements ProvedorBancarioInterface, 
         if ($valor === null && $estado === null) {
             return new DetalheBoletoConsultado(false, null, null, 'resposta_invalida');
         }
-        return new DetalheBoletoConsultado(true, $valor, $estado);
+        return new DetalheBoletoConsultado(true, $valor, $estado, null, self::dataDoBanco($resposta['corpo']));
+    }
+
+    /** Data de crédito da liquidação ou, na falta dela, a do recebimento; o BB manda dd.mm.aaaa. */
+    public static function dataDoBanco(string $corpo): ?string
+    {
+        $json = json_decode($corpo, true);
+        if (!is_array($json)) {
+            return null;
+        }
+        foreach (['dataCreditoLiquidacao', 'dataRecebimentoTitulo'] as $campo) {
+            $texto = trim((string) ($json[$campo] ?? ''));
+            if (preg_match('/^(\d{2})[.\/](\d{2})[.\/](\d{4})$/', $texto, $m) && checkdate((int) $m[2], (int) $m[1], (int) $m[3])) {
+                return $m[3] . '-' . $m[2] . '-' . $m[1];
+            }
+        }
+        return null;
     }
 
     public function alterarBoleto(ContextoIntegracao $contexto, string $idExterno): ResultadoProvedor

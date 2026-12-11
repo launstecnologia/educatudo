@@ -55,16 +55,32 @@ final class NucleoWebhookPdo implements NucleoBancarioInterface
         if (!in_array($status, self::STATUS, true)) {
             throw new BancarioException('evento_invalido', 'Status de título fora da máquina.');
         }
-        $st = $this->pdo->prepare('UPDATE bancario_titulos SET status = :status WHERE id = :id');
-        $st->bindValue(':status', $status);
-        $st->bindValue(':id', $id, \PDO::PARAM_INT);
-        $st->execute();
+        $sets = ['status = :status'];
+        $params = ['status' => $status, 'id' => $id];
+        if (array_key_exists('status_provedor', $campos)) {
+            $sets[] = 'status_provedor = :status_provedor';
+            $params['status_provedor'] = $campos['status_provedor'] === null ? null : substr((string) $campos['status_provedor'], 0, 40);
+        }
+        if (array_key_exists('valor_pago', $campos)) {
+            $sets[] = 'valor_pago = :valor_pago';
+            $params['valor_pago'] = $campos['valor_pago'];
+        }
+        if (array_key_exists('pago_em', $campos)) {
+            $sets[] = 'pago_em = COALESCE(:pago_em, pago_em, CURRENT_TIMESTAMP)';
+            $params['pago_em'] = $campos['pago_em'];
+        }
+        if ($status === 'emitido') {
+            $sets[] = 'emitido_em = COALESCE(emitido_em, CURRENT_TIMESTAMP)';
+        }
+        $st = $this->pdo->prepare('UPDATE bancario_titulos SET ' . implode(', ', $sets) . ' WHERE id = :id');
+        $st->execute($params);
     }
 
     public function titulo(int $id): ?array
     {
         $st = $this->pdo->prepare(
-            'SELECT id, integracao_id, ambiente, origem_tipo, origem_id, status, nosso_numero, valor_original
+            'SELECT id, integracao_id, ambiente, origem_tipo, origem_id, status, nosso_numero, valor_original,
+                    valor_pago, pago_em, status_provedor
              FROM bancario_titulos WHERE id = :id'
         );
         $st->bindValue(':id', $id, \PDO::PARAM_INT);

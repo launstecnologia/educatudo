@@ -217,7 +217,7 @@ final class NucleoPdo implements NucleoBancarioInterface
         $st = $this->pdo->prepare(
             'SELECT id, integracao_id, ambiente, origem_tipo, origem_id, versao, metodo, status, nosso_numero,
                     valor_original, valor_desconto, valor_multa, valor_juros, data_vencimento,
-                    linha_digitavel, codigo_barras, pix_copia_cola, status_provedor
+                    linha_digitavel, codigo_barras, pix_copia_cola, status_provedor, valor_pago, pago_em
              FROM bancario_titulos WHERE id = :id'
         );
         $st->bindValue(':id', $id, \PDO::PARAM_INT);
