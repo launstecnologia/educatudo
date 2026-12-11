@@ -69,7 +69,8 @@ class CnabTituloService
                        (SELECT ct.id FROM cnab_titulos ct
                          WHERE ct.origem_tipo = \'parcela\' AND ct.origem_id = fi.id
                            AND ct.status_bancario NOT IN (\'cancelado\',\'rejeitado\')
-                         LIMIT 1) AS titulo_existente_id
+                         LIMIT 1) AS titulo_existente_id,
+                       ' . $this->tituloApiAtivo() . ' AS titulo_api_id
                 FROM finance_installments fi
                 JOIN finance_contracts fc ON fc.id = fi.contract_id AND fc.status = \'ativo\'
                 LEFT JOIN alunos a ON a.id = fc.aluno_id
@@ -77,6 +78,23 @@ class CnabTituloService
                 ORDER BY fi.data_vencimento ASC
                 LIMIT 500';
         return $this->db->fetchAll($sql, $params) ?: [];
+    }
+
+    /** Boleto ativo pela API do banco (qualquer ambiente), ou NULL; tenant sem as tabelas da API devolve NULL. */
+    private function tituloApiAtivo(): string
+    {
+        try {
+            $existe = $this->db->getPdo()->query('SELECT 1 FROM bancario_titulos LIMIT 1') !== false;
+        } catch (\Throwable $e) {
+            $existe = false;
+        }
+        if (!$existe) {
+            return 'NULL';
+        }
+        $ativos = "'" . implode("','", \App\Modulos\Bancario\Servicos\TravaTitulo::ATIVOS) . "'";
+        return '(SELECT bt.id FROM bancario_titulos bt
+                  WHERE bt.origem_tipo = \'parcela\' AND bt.origem_id = fi.id AND bt.status IN (' . $ativos . ')
+                  ORDER BY bt.id DESC LIMIT 1)';
     }
 
     /**

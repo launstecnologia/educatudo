@@ -17,6 +17,8 @@ $router->post('/admin/finance/bancario/rotas/salvar', 'Modulos/bancario/Bancario
 $router->post('/admin/finance/bancario/rotas/{id}/ativo', 'Modulos/bancario/BancarioAdminController@definirRotaAtiva');
 $router->get('/admin/finance/bancario/perfis', 'Modulos/bancario/BancarioAdminController@perfis');
 $router->post('/admin/finance/bancario/perfis/salvar', 'Modulos/bancario/BancarioAdminController@salvarPerfil');
+$router->get('/admin/finance/bancario/emissao', 'Modulos/bancario/BancarioAdminController@emissao');
+$router->post('/admin/finance/bancario/emissao/lote', 'Modulos/bancario/BancarioAdminController@emissaoLote');
 $router->get('/admin/finance/bancario/logs', 'Modulos/bancario/BancarioAdminController@logs');
 $router->get('/admin/finance/bancario/sandbox', 'Modulos/bancario/BancarioAdminController@sandbox');
 $router->post('/admin/finance/bancario/sandbox/salvar', 'Modulos/bancario/BancarioAdminController@emitirSandbox');

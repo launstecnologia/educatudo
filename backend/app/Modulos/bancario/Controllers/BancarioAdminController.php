@@ -185,6 +185,49 @@ class BancarioAdminController extends \App\Controllers\Admin\AdminBaseController
         $this->redirect('/admin/finance/bancario/rotas');
     }
 
+    /** Boletos do mês pela API: parcelas em aberto, sem boleto ativo no CNAB nem na API, do mês escolhido. */
+    public function emissao(): void
+    {
+        if (!$this->pronto()) {
+            return;
+        }
+        $mes = preg_match('/^\d{4}-\d{2}$/', (string) ($_GET['mes'] ?? '')) ? (string) $_GET['mes'] : date('Y-m');
+        $candidatas = [];
+        $erro = null;
+        try {
+            $todas = (new \App\Modulos\Cnab\Bb\Services\CnabTituloService())->listarCandidatos([
+                'vencimento_de' => $mes . '-01',
+                'vencimento_ate' => date('Y-m-t', strtotime($mes . '-01')),
+            ]);
+            $candidatas = array_values(array_filter($todas, static fn (array $p): bool => empty($p['titulo_existente_id']) && empty($p['titulo_api_id'])));
+        } catch (\Throwable $e) {
+            $erro = $e->getMessage();
+        }
+        $emissao = new \App\Modulos\Bancario\Servicos\EmissaoParcelaBancaria($this->db->getPdo(), \App\Modulos\Bancario\Seguranca\CofreBancario::referenciaTenant());
+        $this->tela('admin/bancario/emissao', 'Boletos do mês', [
+            'mes' => $mes,
+            'candidatas' => $candidatas,
+            'erro' => $erro,
+            'ambiente' => $emissao->ambienteDisponivel(),
+            'lote' => \App\Modulos\Bancario\Servicos\EmissaoParcelaBancaria::LOTE_MAXIMO,
+        ]);
+    }
+
+    /** Emite um bloco de parcelas (a tela manda em blocos e mostra o andamento). Responde JSON. */
+    public function emissaoLote(): void
+    {
+        header('Content-Type: application/json; charset=utf-8');
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || !$this->verifyCsrfToken($_POST['_token'] ?? '')) {
+            http_response_code(419);
+            echo json_encode(['erro' => 'Sessão expirada. Recarregue a página.']);
+            exit;
+        }
+        $ids = array_map('intval', (array) ($_POST['parcelas'] ?? []));
+        $emissao = new \App\Modulos\Bancario\Servicos\EmissaoParcelaBancaria($this->db->getPdo(), \App\Modulos\Bancario\Seguranca\CofreBancario::referenciaTenant());
+        echo json_encode(['resultados' => $emissao->emitirLote($ids)], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
     public function perfis(): void
     {
         if (!$this->pronto()) {

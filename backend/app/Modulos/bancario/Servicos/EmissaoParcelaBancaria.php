@@ -181,6 +181,33 @@ final class EmissaoParcelaBancaria
         return ['situacao' => $resultado->situacao, 'titulo_id' => $resultado->tituloId, 'ambiente' => $ambiente, 'motivo' => $motivo];
     }
 
+    /** Quantas parcelas um pedido de lote emite de uma vez (a tela manda em blocos e mostra o andamento). */
+    public const LOTE_MAXIMO = 20;
+
+    /**
+     * Emite várias parcelas, uma a uma, pelo mesmo caminho do botão Emitir. Uma recusa não para as outras.
+     *
+     * @param list<int> $parcelaIds
+     * @return list<array{parcela_id:int,situacao:string,mensagem:string}>
+     */
+    public function emitirLote(array $parcelaIds): array
+    {
+        $ids = array_slice(array_values(array_unique(array_filter(array_map('intval', $parcelaIds), static fn (int $id): bool => $id > 0))), 0, self::LOTE_MAXIMO);
+        $saida = [];
+        foreach ($ids as $id) {
+            try {
+                $r = $this->emitir($id);
+                $saida[] = ['parcela_id' => $id, 'situacao' => (string) $r['situacao'], 'mensagem' => self::mensagemEmissao($r)];
+            } catch (BancarioException $e) {
+                $saida[] = ['parcela_id' => $id, 'situacao' => 'falha', 'mensagem' => $e->getMessage()];
+            } catch (\Throwable $e) {
+                error_log('[EmissaoParcelaBancaria::emitirLote] parcela ' . $id . ': ' . $e->getMessage());
+                $saida[] = ['parcela_id' => $id, 'situacao' => 'falha', 'mensagem' => 'Erro inesperado nesta parcela; as outras seguiram. Veja o log do servidor.'];
+            }
+        }
+        return $saida;
+    }
+
     /**
      * Datas do boleto de teste: vencimento no passado vira daqui a 7 dias, e desconto e encargos andam junto,
      * mantendo a distância até o vencimento. Vencimento futuro fica como está.

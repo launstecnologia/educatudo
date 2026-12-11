@@ -13,6 +13,7 @@ $ativo = $ativo ?? '';
             <a href="<?= URL ?>/admin/finance/bancario" class="px-3 py-2 rounded-lg text-sm border <?= $ativo === 'integracoes' ? 'btn-primary-custom' : 'border-gray-300 text-gray-700 bg-white' ?>">Integrações</a>
             <a href="<?= URL ?>/admin/finance/bancario/rotas" class="px-3 py-2 rounded-lg text-sm border <?= $ativo === 'rotas' ? 'btn-primary-custom' : 'border-gray-300 text-gray-700 bg-white' ?>">Rotas</a>
             <a href="<?= URL ?>/admin/finance/bancario/perfis" class="px-3 py-2 rounded-lg text-sm border <?= $ativo === 'perfis' ? 'btn-primary-custom' : 'border-gray-300 text-gray-700 bg-white' ?>">Perfis</a>
+            <a href="<?= URL ?>/admin/finance/bancario/emissao" class="px-3 py-2 rounded-lg text-sm border <?= $ativo === 'emissao' ? 'btn-primary-custom' : 'border-gray-300 text-gray-700 bg-white' ?>">Boletos do mês</a>
             <a href="<?= URL ?>/admin/finance/bancario/logs" class="px-3 py-2 rounded-lg text-sm border <?= $ativo === 'logs' ? 'btn-primary-custom' : 'border-gray-300 text-gray-700 bg-white' ?>">Logs</a>
             <a href="<?= URL ?>/admin/finance/bancario/sandbox" class="px-3 py-2 rounded-lg text-sm border <?= $ativo === 'sandbox' ? 'btn-primary-custom' : 'border-gray-300 text-gray-700 bg-white' ?>">Sandbox</a>
         </div>

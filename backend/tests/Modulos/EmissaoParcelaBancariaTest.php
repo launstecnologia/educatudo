@@ -357,6 +357,22 @@ final class EmissaoParcelaBancariaTest extends TestCase
             'A mesma diferença não vira pendência nova a cada clique.');
     }
 
+    public function testLoteEmiteCadaParcelaEUmaRecusaNaoParaAsOutras(): void
+    {
+        $this->rota('producao', 2, 'boleto');
+        // A parcela 16 já tem boleto ativo em produção: a trava de emissão recusa só ela.
+        $this->pdo->exec("INSERT INTO bancario_titulos (integracao_id, ambiente, origem_tipo, origem_id, versao, metodo, status, nosso_numero)
+            VALUES (2, 'producao', 'parcela', 16, 1, 'boleto', 'emitido', '00031285571000000016')");
+
+        $r = $this->servico()->emitirLote([15, 16, 17, 15, 0, -3]);
+        $this->assertSame([15, 16, 17], array_column($r, 'parcela_id'), 'Repetidas e inválidas saem do lote.');
+        $this->assertSame(['emitido', 'falha', 'emitido'], array_column($r, 'situacao'));
+        $this->assertStringContainsString('Já existe boleto ativo', $r[1]['mensagem']);
+        $this->assertSame('Boleto registrado no Banco do Brasil.', $r[0]['mensagem']);
+
+        $this->assertCount(EmissaoParcelaBancaria::LOTE_MAXIMO, $this->servico()->emitirLote(range(100, 160)), 'Um pedido não passa do tamanho do lote.');
+    }
+
     private function servico(array $unidades = []): EmissaoParcelaBancaria
     {
         $banco = $this->banco;

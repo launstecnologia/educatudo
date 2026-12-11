@@ -102,6 +102,29 @@ final class BoletoAtivoParcelaTest extends TestCase
         }
     }
 
+    public function testCandidatasMostramBoletoAtivoDosDoisCanais(): void
+    {
+        foreach (['num_parcela INT', 'categoria TEXT', 'descricao TEXT', 'valor_cobrado TEXT', 'valor_nominal TEXT', 'valor_desconto TEXT', 'data_vencimento TEXT'] as $col) {
+            $this->pdo->exec('ALTER TABLE finance_installments ADD COLUMN ' . $col);
+        }
+        $this->pdo->exec('ALTER TABLE finance_contracts ADD COLUMN status TEXT');
+        $this->pdo->exec("INSERT INTO finance_contracts VALUES (1, 1, 0, 'Resp', '52998224725', 'r@x.com', 'ativo')");
+        $this->pdo->exec("INSERT INTO alunos VALUES (1, 'Aluno')");
+        foreach ([40, 41, 42, 43] as $i => $id) {
+            $this->pdo->exec("INSERT INTO finance_installments (id, contract_id, status, num_parcela, valor_cobrado, data_vencimento) VALUES ($id, 1, 'pendente', " . ($i + 1) . ", '100.00', '2027-03-1$i')");
+        }
+        $this->pdo->exec("INSERT INTO cnab_titulos VALUES (1, 'parcela', 41, 'registrado', '1')");
+        $this->pdo->exec("INSERT INTO bancario_titulos VALUES (1, 'parcela', 42, 'sandbox', 'emitido', '2'), (2, 'parcela', 43, 'producao', 'cancelado', '3')");
+
+        $lista = (new CnabTituloService())->listarCandidatos(['vencimento_de' => '2027-03-01', 'vencimento_ate' => '2027-03-31']);
+        $porId = array_column($lista, null, 'id');
+        $this->assertNull($porId[40]['titulo_existente_id']);
+        $this->assertNull($porId[40]['titulo_api_id']);
+        $this->assertSame(1, (int) $porId[41]['titulo_existente_id']);
+        $this->assertSame(1, (int) $porId[42]['titulo_api_id'], 'Boleto da API conta, até o de teste, para a lista não emitir de novo.');
+        $this->assertNull($porId[43]['titulo_api_id'], 'Boleto baixado libera a parcela.');
+    }
+
     public function testApiEmProducaoNaoEmiteQuandoOCnabJaTemBoletoMasSandboxEmite(): void
     {
         $nucleo = new NucleoMemoria();
