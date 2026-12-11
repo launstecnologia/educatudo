@@ -234,6 +234,31 @@ class JornadaProvaUsabilidadeTest extends TestCase
         ];
     }
 
+    // ── Status e contadores ─────────────────────────────────────────────────
+
+    public function testProvaEnviadaContaComoEnviadaNoBloco(): void
+    {
+        // (a) Prova 9 enviada (status 'enviada'): o bloco mostrava "Enviadas 0".
+        $this->assertSame(['enviada', 'aguardando_aprovacao'], \App\Modulos\Provas\Models\Exam::STATUS_ENVIADA);
+        $controller = $this->arquivo('app/Modulos/provas/Controllers/TeacherExamController.php');
+        $this->assertDoesNotMatchRegularExpression("/=== 'aguardando_aprovacao'/", $controller);
+        $this->assertGreaterThanOrEqual(4, substr_count($controller, 'Exam::STATUS_ENVIADA'));
+    }
+
+    public function testRotulosDoBlocoEDoProfessor(): void
+    {
+        $bloco = $this->arquivo('app/Modulos/provas/Views/admin/blocks/manage.php');
+        $this->assertStringContainsString("'Aguardando professor'", $bloco, 'antes do prazo não é "Não enviada"');
+        $this->assertStringNotContainsString("'reprovada' => 'Prova excluída'", $bloco);
+
+        // (b) Card do professor: data da prova e prazo separados; cards contam os eventos listados.
+        $professor = $this->arquivo('app/Modulos/provas/Views/professor/index.php');
+        $this->assertStringContainsString('Data e horário da prova', $professor);
+        $this->assertStringContainsString('Enviar à coordenação até', $professor);
+        $controller = $this->arquivo('app/Modulos/provas/Controllers/ExamController.php');
+        $this->assertStringContainsString("'total' => \$totalEventos,", $controller);
+    }
+
     // ── Diálogo único ───────────────────────────────────────────────────────
 
     public function testDialogoUnicoOfereceConfirmarAvisarEPedirTextoComEsc(): void

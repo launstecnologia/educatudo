@@ -682,7 +682,7 @@ $statusMapLancamento = [
             <i class="fa-solid fa-clock"></i>
         </span>
         <div class="min-w-0">
-            <p class="text-xs font-medium text-slate-500">Não enviadas</p>
+            <p class="text-xs font-medium text-slate-500"><?= !empty($bloco['prazo_entrega_professor']) && strtotime((string) $bloco['prazo_entrega_professor']) < time() ? 'Não enviadas (prazo vencido)' : 'Aguardando professor' ?></p>
             <p class="text-2xl font-bold text-slate-900 leading-none mt-1"><?= (int) ($contagem['nao_enviada'] ?? 0) ?></p>
         </div>
     </div>
@@ -718,13 +718,15 @@ usort($linhasProvasOnline, static function (array $a, array $b): int {
     }
     return strcasecmp((string) ($a['professor_nome'] ?? ''), (string) ($b['professor_nome'] ?? ''));
 });
+$prazoProfessorTs = !empty($bloco['prazo_entrega_professor']) ? strtotime((string) $bloco['prazo_entrega_professor']) : false;
+$prazoProfessorVencido = $prazoProfessorTs !== false && $prazoProfessorTs < time();
 $statusClassesOnline = [
     'nao_avaliada' => 'bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-200',
     'aprovado' => 'bg-emerald-50 text-emerald-800 ring-1 ring-inset ring-emerald-200',
     'em_andamento' => 'bg-sky-50 text-sky-800 ring-1 ring-inset ring-sky-200',
     'concluido' => 'bg-violet-50 text-violet-800 ring-1 ring-inset ring-violet-200',
     'reprovada' => 'bg-orange-50 text-orange-800 ring-1 ring-inset ring-orange-200',
-    'nao_enviada' => 'bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-200',
+    'nao_enviada' => $prazoProfessorVencido ? 'bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-200' : 'bg-slate-50 text-slate-700 ring-1 ring-inset ring-slate-200',
     'retornada' => 'bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-200',
     'pendente' => 'bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-200',
     'elaboracao' => 'bg-sky-50 text-sky-800 ring-1 ring-inset ring-sky-200',
@@ -734,8 +736,8 @@ $statusLabelsOnline = [
     'aprovado' => 'Aprovada',
     'em_andamento' => 'Em Andamento',
     'concluido' => 'Concluída',
-    'reprovada' => 'Prova excluída',
-    'nao_enviada' => 'Não Enviada',
+    'reprovada' => 'Reprovada (com o professor)',
+    'nao_enviada' => $prazoProfessorVencido ? 'Não enviada (prazo vencido)' : 'Aguardando professor',
     'retornada' => 'Retornada ao professor',
     'pendente' => 'Aguardando envio',
     'elaboracao' => 'Em elaboração',

@@ -522,8 +522,32 @@ class ExamController extends BaseController
         
         // Estatísticas
         $totalEventos = count($eventos);
+        // Os cards contam o que a lista mostra: os eventos de avaliação do professor.
+        $aElaborar = 0;
+        $enviadas = 0;
+        $aprovadas = 0;
+        foreach ($eventos as $evStat) {
+            $formatoStat = (string) ($evStat['formato_evento'] ?? 'online_questoes');
+            $professorElabora = $formatoStat !== 'lancamento_nota'
+                && !($formatoStat === 'prova_impressa' && ($evStat['configuracao_nota'] ?? '') === 'coordenacao_calcula');
+            if (!$professorElabora) {
+                continue;
+            }
+            $statusStat = (string) (($evStat['prova_existente'] ?? [])['status'] ?? '');
+            if (in_array($statusStat, \App\Modulos\Provas\Models\Exam::STATUS_ENVIADA, true)) {
+                $enviadas++;
+            } else {
+                $aElaborar++;
+            }
+        }
+        // Aprovada sai dos eventos e fica na lista de provas abaixo.
+        $aprovadas = count(array_filter($provas, static fn ($p) => ($p['status'] ?? '') === 'aprovada'));
         $stats = [
-            'total' => count($provas),
+            'total' => $totalEventos,
+            'a_elaborar' => $aElaborar,
+            'enviadas' => $enviadas,
+            'aprovadas' => $aprovadas,
+            'total_provas' => count($provas),
             'liberadas' => count(array_filter($provas, fn($p) => $p['liberada'] == 1)),
             'bloqueadas' => count(array_filter($provas, fn($p) => $p['liberada'] == 0)),
             'ativas' => count(array_filter($provas, fn($p) => $p['ativo'] == 1)),

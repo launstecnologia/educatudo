@@ -115,7 +115,7 @@ class TeacherExamController extends BaseController
                     m.nome as materia_nome,
                     (SELECT COUNT(*) FROM provas_questoes pq WHERE pq.prova_id = p.id) as numero_questoes,
                     CASE 
-                        WHEN p.status = 'aguardando_aprovacao' THEN 'enviada'
+                        WHEN p.status IN ('aguardando_aprovacao', 'enviada') THEN 'enviada'
                         WHEN p.status = 'aprovada' THEN 'aprovada'
                         WHEN p.status = 'rascunho' AND p.observacao_coordenacao IS NOT NULL AND TRIM(p.observacao_coordenacao) != '' THEN 'retornada'
                         WHEN p.status = 'rascunho' OR p.status = 'agendada' THEN 'em_andamento'
@@ -158,7 +158,7 @@ class TeacherExamController extends BaseController
             
             if ($ehRetornada) {
                 $contagem['retornada']++;
-            } elseif ($statusOriginal === 'aguardando_aprovacao') {
+            } elseif (in_array($statusOriginal, Exam::STATUS_ENVIADA, true)) {
                 $contagem['enviada']++;
                 $contagem['nao_avaliada']++;
             } elseif ($statusOriginal === 'aprovada') {
@@ -260,7 +260,7 @@ class TeacherExamController extends BaseController
                 $liberadaBanco = (int)($provaBanco['liberada'] ?? 0);
                 
                 // STATUS 1: Não avaliada
-                if ($statusBanco === 'aguardando_aprovacao') {
+                if (in_array($statusBanco, Exam::STATUS_ENVIADA, true)) {
                     $statusExibicao = 'nao_avaliada';
                 }
                 // STATUS 2, 3 ou 4: \Aprovada
@@ -341,7 +341,7 @@ class TeacherExamController extends BaseController
                 'numero_questoes' => $prova['numero_questoes'] ?? 0,
                 'data_envio' => $prova['data_envio'] ?? null,
                 'observacao_coordenacao' => $prova['observacao_coordenacao'] ?? null,
-                'travada' => ($statusOriginal === 'aprovada' || $statusOriginal === 'aguardando_aprovacao') ? 1 : 0
+                'travada' => ($statusOriginal === 'aprovada' || in_array($statusOriginal, Exam::STATUS_ENVIADA, true)) ? 1 : 0
             ];
             $provasPorMateria[$materiaNome][] = $provaView;
         }
@@ -413,7 +413,7 @@ class TeacherExamController extends BaseController
         $temAprovacaoPendente = false;
         foreach ($provas as $prova) {
             $statusOriginal = $prova['status_original'] ?? '';
-            if ($statusOriginal === 'aguardando_aprovacao') {
+            if (in_array($statusOriginal, Exam::STATUS_ENVIADA, true)) {
                 $temAprovacaoPendente = true;
                 break;
             }

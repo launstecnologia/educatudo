@@ -11,6 +11,9 @@ use App\Core\AlunoTurmaHelper;
 use App\Core\Database;
 class Exam
 {
+    /** Status de prova enviada pelo professor e esperando a coordenação ('enviada' é o que o envio grava hoje). */
+    public const STATUS_ENVIADA = ['enviada', 'aguardando_aprovacao'];
+
     private $db;
     private $hasInvalidadaColumnCache = null;
     
