@@ -472,25 +472,12 @@ class ImpressaoLoteFechamentoService
         if ($jobId <= 0) {
             return null;
         }
-        $dir = self::diretorio($slug);
-        $path = $dir . '/lote_' . $jobId . '.html';
-        $realDir = realpath($dir);
-        $realFile = realpath($path);
-        if ($realDir === false || $realFile === false || !str_starts_with($realFile, $realDir . DIRECTORY_SEPARATOR)) {
-            return null;
-        }
-
-        return $realFile;
-    }
-
-    public static function diretorio(string $slug): string
-    {
         $limpo = preg_replace('/[^a-z0-9_-]/i', '', $slug);
         if (!is_string($limpo) || $limpo === '') {
-            throw new \RuntimeException('Slug da escola ausente; não é possível gravar a impressão.');
+            return null;
         }
-        $base = defined('BASE_PATH') ? (string) BASE_PATH : dirname(__DIR__, 4);
-        return rtrim($base, '/\\') . '/storage/exports/' . $limpo . '/fechamento';
+        // Lote antigo (HTML): bucket ou disco antigo. Os novos já vão pelo tipo fechamento_impressao.
+        return \App\Infra\Services\MediaStorageService::doApp()->arquivoLocalCaminho('storage/exports/' . $limpo . '/fechamento/lote_' . $jobId . '.html');
     }
 
     /**

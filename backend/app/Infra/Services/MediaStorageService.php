@@ -117,6 +117,258 @@ class MediaStorageService
         return is_file($path) && is_readable($path) ? $path : null;
     }
 
+    // ------------------------------------------------------------------
+    // Arquivos guardados por caminho (matrícula, documentos, vida escolar, Censo, exportações...).
+    // O banco guarda o caminho relativo de sempre ("storage/enrollments/colag/docs/x.pdf").
+    // Com bucket: vai para o bucket na pasta da escola ("colag/enrollments/docs/x.pdf") e o
+    // arquivo antigo que ainda está no disco continua sendo lido. Sem bucket: disco, como hoje.
+    // ------------------------------------------------------------------
+
+    /** @var array<string,mixed>|null */
+    private static ?array $configApp = null;
+
+    /** Serviço com a configuração da aplicação (config/app.php), para quem não recebe $config. */
+    public static function doApp(): self
+    {
+        if (self::$configApp === null) {
+            self::$configApp = require dirname(__DIR__, 3) . '/config/app.php';
+        }
+        return new self(self::$configApp);
+    }
+
+    /** Regras caminho → chave no bucket, sempre começando pela escola. */
+    private const REGRAS_CAMINHO = [
+        '#^enrollments/([a-z0-9_-]+)/(.+)$#i' => '$1/enrollments/$2',
+        '#^uploads/documentos-familia/([a-z0-9_-]+)/(.+)$#i' => '$1/documentos-familia/$2',
+        '#^uploads/([a-z0-9_-]+)/vida-escolar/(.+)$#i' => '$1/vida-escolar/$2',
+        '#^modelos_documentos/([a-z0-9_-]+)/(.+)$#i' => '$1/modelos_documentos/$2',
+        '#^files/([a-z0-9_-]+)/(.+)$#i' => '$1/$2',
+        '#^exports/([a-z0-9_-]+)/(.+)$#i' => '$1/exports/$2',
+        '#^fechamento-apoio/([a-z0-9_-]+)/(.+)$#i' => '$1/fechamento-apoio/$2',
+        '#^tmp/([a-z0-9_-]+)/([a-z0-9_-]+)/(.+)$#i' => '$2/tmp/$1/$3',
+    ];
+
+    /** Caminho relativo válido ("storage/..."), sem "..", barras normalizadas; '' se inválido. */
+    private function normalizarCaminho(string $caminho): string
+    {
+        $c = ltrim(str_replace('\\', '/', trim($caminho)), '/');
+        $c = (string) preg_replace('#/+#', '/', $c);
+        if ($c === '' || str_contains($c, '..') || str_contains($c, "\0") || !str_starts_with($c, 'storage/')) {
+            return '';
+        }
+        return $c;
+    }
+
+    /** Chave do bucket para um caminho relativo (pública para o script de cópia e testes). */
+    public function chaveDoCaminho(string $caminho): string
+    {
+        $c = $this->normalizarCaminho($caminho);
+        if ($c === '') {
+            return '';
+        }
+        $resto = substr($c, strlen('storage/'));
+        foreach (self::REGRAS_CAMINHO as $re => $troca) {
+            if (preg_match($re, $resto) === 1) {
+                return (string) preg_replace($re, $troca, $resto);
+            }
+        }
+        return $this->getTenantSlug() . '/disco/' . $resto;
+    }
+
+    /** Caminho absoluto no disco (onde o arquivo fica sem bucket, ou ficava antes dele). */
+    public function caminhoNoDisco(string $caminho): string
+    {
+        $c = $this->normalizarCaminho($caminho);
+        if ($c === '') {
+            return '';
+        }
+        $base = defined('BASE_PATH') ? rtrim((string) BASE_PATH, '/') : rtrim((string) realpath(__DIR__ . '/../../..'), '/');
+        if (!empty($this->config['media']['base_caminhos'])) {
+            $base = rtrim((string) $this->config['media']['base_caminhos'], '/');
+        }
+        return $base . '/' . $c;
+    }
+
+    private function discoSeExistir(string $caminho): ?string
+    {
+        $abs = $this->caminhoNoDisco($caminho);
+        return $abs !== '' && is_file($abs) && is_readable($abs) ? $abs : null;
+    }
+
+    public function putCaminho(string $caminho, string $origem, ?string $mime = null): bool
+    {
+        $this->lastError = null;
+        $abs = $this->caminhoNoDisco($caminho);
+        if ($abs === '' || $origem === '' || !is_file($origem)) {
+            $this->lastError = 'Caminho ou arquivo de origem inválido.';
+            return false;
+        }
+        if ($this->useS3) {
+            try {
+                $this->s3Client->putObject([
+                    'Bucket' => $this->bucket,
+                    'Key' => $this->chaveDoCaminho($caminho),
+                    'Body' => (string) file_get_contents($origem),
+                    'ContentType' => $mime ?: $this->guessMimeByFilename($caminho),
+                ]);
+                return true;
+            } catch (\Throwable $e) {
+                $this->lastError = 'Falha ao gravar no bucket: ' . $e->getMessage();
+                error_log('MediaStorageService putCaminho: ' . $e->getMessage() . ' | ' . $caminho);
+                return false;
+            }
+        }
+        $dir = dirname($abs);
+        if (!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir)) {
+            $this->lastError = 'Não foi possível criar a pasta no disco.';
+            return false;
+        }
+        $ok = (is_uploaded_file($origem) && @move_uploaded_file($origem, $abs)) || @copy($origem, $abs);
+        if (!$ok) {
+            $this->lastError = 'Falha ao gravar no disco.';
+        }
+        return $ok;
+    }
+
+    public function putConteudoCaminho(string $caminho, string $conteudo, ?string $mime = null): bool
+    {
+        $tmp = tempnam(sys_get_temp_dir(), 'cam');
+        if ($tmp === false || file_put_contents($tmp, $conteudo) === false) {
+            $this->lastError = 'Falha ao preparar o arquivo.';
+            return false;
+        }
+        try {
+            return $this->putCaminho($caminho, $tmp, $mime);
+        } finally {
+            @unlink($tmp);
+        }
+    }
+
+    public function getContentsCaminho(string $caminho): ?string
+    {
+        if ($this->normalizarCaminho($caminho) === '') {
+            return null;
+        }
+        if ($this->useS3) {
+            try {
+                $r = $this->s3Client->getObject(['Bucket' => $this->bucket, 'Key' => $this->chaveDoCaminho($caminho)]);
+                $body = $r['Body'] ?? null;
+                return $body instanceof \Psr\Http\Message\StreamInterface ? $body->getContents() : (string) $body;
+            } catch (\Throwable $e) {
+                // Arquivo antigo, ainda só no disco.
+            }
+        }
+        $abs = $this->discoSeExistir($caminho);
+        if ($abs === null) {
+            return null;
+        }
+        $c = @file_get_contents($abs);
+        return $c === false ? null : $c;
+    }
+
+    public function existsCaminho(string $caminho): bool
+    {
+        if ($this->normalizarCaminho($caminho) === '') {
+            return false;
+        }
+        if ($this->useS3 && $this->existeChaveNoBucket($this->chaveDoCaminho($caminho))) {
+            return true;
+        }
+        return $this->discoSeExistir($caminho) !== null;
+    }
+
+    /** Só o bucket (para o script de cópia dos antigos). */
+    public function existeCaminhoNoBucket(string $caminho): bool
+    {
+        return $this->useS3 && $this->normalizarCaminho($caminho) !== '' && $this->existeChaveNoBucket($this->chaveDoCaminho($caminho));
+    }
+
+    private function existeChaveNoBucket(string $chave): bool
+    {
+        try {
+            $this->s3Client->headObject(['Bucket' => $this->bucket, 'Key' => $chave]);
+            return true;
+        } catch (\Throwable $e) {
+            return false;
+        }
+    }
+
+    /** Apaga do bucket e do disco antigo. */
+    public function deleteCaminho(string $caminho): bool
+    {
+        if ($this->normalizarCaminho($caminho) === '') {
+            return false;
+        }
+        $ok = false;
+        if ($this->useS3) {
+            try {
+                $this->s3Client->deleteObject(['Bucket' => $this->bucket, 'Key' => $this->chaveDoCaminho($caminho)]);
+                $ok = true;
+            } catch (\Throwable $e) {
+                error_log('MediaStorageService deleteCaminho: ' . $e->getMessage());
+            }
+        }
+        $abs = $this->discoSeExistir($caminho);
+        if ($abs !== null) {
+            $ok = @unlink($abs) || $ok;
+        }
+        return $ok;
+    }
+
+    /**
+     * Arquivo local para quem precisa de caminho (hash, dompdf, OCR, zip): o do disco antigo,
+     * ou uma cópia temporária baixada do bucket (apagada no fim do request).
+     */
+    public function arquivoLocalCaminho(string $caminho): ?string
+    {
+        $abs = $this->discoSeExistir($caminho);
+        if ($abs !== null) {
+            return $abs;
+        }
+        if (!$this->useS3) {
+            return null;
+        }
+        $conteudo = $this->getContentsCaminho($caminho);
+        if ($conteudo === null) {
+            return null;
+        }
+        $ext = strtolower(pathinfo($caminho, PATHINFO_EXTENSION));
+        $tmp = tempnam(sys_get_temp_dir(), 'bkt');
+        if ($tmp === false) {
+            return null;
+        }
+        $final = $ext !== '' ? $tmp . '.' . $ext : $tmp;
+        if ($final !== $tmp) {
+            @rename($tmp, $final);
+        }
+        if (file_put_contents($final, $conteudo) === false) {
+            return null;
+        }
+        register_shutdown_function(static function () use ($final): void {
+            @unlink($final);
+        });
+        return $final;
+    }
+
+    /** Entrega ao navegador (inline ou download). false se não existir. */
+    public function streamCaminho(string $caminho, string $nome, ?string $mime = null, bool $inline = true): bool
+    {
+        $conteudo = $this->getContentsCaminho($caminho);
+        if ($conteudo === null) {
+            return false;
+        }
+        if (!headers_sent()) {
+            $nomeSeguro = str_replace(['"', "\r", "\n"], '', $nome !== '' ? $nome : basename($caminho));
+            header('Content-Type: ' . ($mime ?: $this->guessMimeByFilename($caminho)));
+            header('Content-Disposition: ' . ($inline ? 'inline' : 'attachment') . '; filename="' . $nomeSeguro . '"');
+            header('Content-Length: ' . strlen($conteudo));
+            header('X-Content-Type-Options: nosniff');
+            header('Cache-Control: private, max-age=0, no-store');
+        }
+        echo $conteudo;
+        return true;
+    }
+
     /**
      * Só o bucket (sem olhar o disco antigo). Usado pela cópia dos arquivos antigos.
      */

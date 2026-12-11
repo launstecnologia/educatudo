@@ -1,0 +1,161 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests;
+
+use App\Infra\Services\ClienteS3;
+use App\Infra\Services\MediaStorageService;
+use Aws\CommandInterface;
+use Aws\Result;
+use Aws\S3\Exception\S3Exception;
+use GuzzleHttp\Promise\Create;
+use PHPUnit\Framework\TestCase;
+use Psr\Http\Message\RequestInterface;
+
+/**
+ * Arquivos guardados por caminho (matrícula, documentos da família, vida escolar, modelos de
+ * documento, Censo, exportações em lote, apoio do fechamento, arquivos de IA na fila).
+ *
+ * Regra: o banco guarda o caminho de sempre ("storage/..."); com bucket, o arquivo vai para a
+ * pasta da escola no bucket e o antigo do disco continua sendo lido; sem bucket, disco.
+ */
+final class ArquivoPorCaminhoNoBucketTest extends TestCase
+{
+    private string $raiz;
+    /** @var array<string,string> */
+    private array $bucket = [];
+
+    protected function setUp(): void
+    {
+        $this->raiz = sys_get_temp_dir() . '/caminho-' . bin2hex(random_bytes(4));
+        mkdir($this->raiz, 0777, true);
+        $this->bucket = [];
+    }
+
+    protected function tearDown(): void
+    {
+        $it = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($this->raiz, \FilesystemIterator::SKIP_DOTS), \RecursiveIteratorIterator::CHILD_FIRST);
+        foreach ($it as $f) {
+            $f->isDir() ? rmdir($f->getPathname()) : unlink($f->getPathname());
+        }
+        rmdir($this->raiz);
+    }
+
+    /** @return array<string,mixed> */
+    private function config(string $storage, string $escola = 'colag'): array
+    {
+        return [
+            'app' => ['url' => 'https://escola.exemplo'],
+            'media' => ['storage' => $storage, 'base_caminhos' => $this->raiz],
+            'aws' => ['bucket' => 'et-midia-teste', 'key' => 'k', 'secret' => 's', 'region' => 'sa-saopaulo-1'],
+            'tenant' => ['slug' => $escola],
+        ];
+    }
+
+    private function comBucket(string $escola = 'colag'): MediaStorageService
+    {
+        $m = new MediaStorageService($this->config('s3', $escola));
+        $bucket = &$this->bucket;
+        $cliente = ClienteS3::criar($this->config('s3')['aws'], ['handler' => static function (CommandInterface $cmd, RequestInterface $req) use (&$bucket) {
+            $k = (string) ($cmd['Key'] ?? '');
+            switch ($cmd->getName()) {
+                case 'PutObject':
+                    $bucket[$k] = (string) $cmd['Body'];
+                    return Create::promiseFor(new Result([]));
+                case 'HeadObject':
+                case 'GetObject':
+                    return isset($bucket[$k])
+                        ? Create::promiseFor(new Result(['Body' => \GuzzleHttp\Psr7\Utils::streamFor($bucket[$k])]))
+                        : Create::rejectionFor(new S3Exception('NoSuchKey', $cmd, ['code' => 'NoSuchKey']));
+                case 'DeleteObject':
+                    unset($bucket[$k]);
+                    return Create::promiseFor(new Result([]));
+            }
+            return Create::rejectionFor(new \RuntimeException('comando inesperado'));
+        }]);
+        $r = new \ReflectionProperty(MediaStorageService::class, 's3Client');
+        $r->setAccessible(true);
+        $r->setValue($m, $cliente);
+        return $m;
+    }
+
+    private function noDisco(string $caminho, string $conteudo): void
+    {
+        @mkdir(dirname($this->raiz . '/' . $caminho), 0777, true);
+        file_put_contents($this->raiz . '/' . $caminho, $conteudo);
+    }
+
+    /** (a) Documento da matrícula enviado com bucket ligado: vai para a pasta da escola no bucket. */
+    public function testDocumentoDaMatriculaVaiParaOBucketNaPastaDaEscola(): void
+    {
+        $m = $this->comBucket();
+        $this->assertTrue($m->putConteudoCaminho('storage/enrollments/colag/docs/doc_7_1.pdf', '%PDF-1'));
+        $this->assertSame('%PDF-1', $this->bucket['colag/enrollments/docs/doc_7_1.pdf'] ?? null);
+        $this->assertFileDoesNotExist($this->raiz . '/storage/enrollments/colag/docs/doc_7_1.pdf');
+        $this->assertSame('%PDF-1', $m->getContentsCaminho('storage/enrollments/colag/docs/doc_7_1.pdf'));
+        $this->assertTrue($m->existsCaminho('storage/enrollments/colag/docs/doc_7_1.pdf'));
+    }
+
+    /** (b) Regra geral: cada área vai para a pasta da escola certa, qualquer escola. */
+    public function testCadaAreaVaiParaAPastaDaEscola(): void
+    {
+        $m = $this->comBucket('escola-modelo');
+        $casos = [
+            'storage/uploads/documentos-familia/escola-modelo/12/rg.jpg' => 'escola-modelo/documentos-familia/12/rg.jpg',
+            'storage/uploads/escola-modelo/vida-escolar/12/hist.pdf' => 'escola-modelo/vida-escolar/12/hist.pdf',
+            'storage/modelos_documentos/escola-modelo/fundo.png' => 'escola-modelo/modelos_documentos/fundo.png',
+            'storage/files/escola-modelo/censo/3/mi2026_v1.txt' => 'escola-modelo/censo/3/mi2026_v1.txt',
+            'storage/exports/escola-modelo/boletins/lote1.zip' => 'escola-modelo/exports/boletins/lote1.zip',
+            'storage/fechamento-apoio/escola-modelo/a.json' => 'escola-modelo/fechamento-apoio/a.json',
+            'storage/tmp/boletim_modelo_ia/escola-modelo/m.pdf' => 'escola-modelo/tmp/boletim_modelo_ia/m.pdf',
+            'storage/outra-area/x.txt' => 'escola-modelo/disco/outra-area/x.txt',
+        ];
+        foreach ($casos as $caminho => $chave) {
+            $this->assertSame($chave, $m->chaveDoCaminho($caminho), $caminho);
+            $this->assertTrue($m->putConteudoCaminho($caminho, 'X'), $caminho);
+            $this->assertArrayHasKey($chave, $this->bucket, $caminho);
+        }
+        foreach (['', '../etc/passwd', 'storage/../.env', 'public/x.png', '/etc/hosts'] as $ruim) {
+            $this->assertSame('', $m->chaveDoCaminho($ruim), $ruim);
+            $this->assertFalse($m->putConteudoCaminho($ruim, 'X'), $ruim);
+        }
+    }
+
+    /** Arquivo antigo, só no disco: lido, entregue, com caminho local, apagado dos dois lados. */
+    public function testArquivoAntigoNoDiscoContinuaFuncionando(): void
+    {
+        $this->noDisco('storage/enrollments/demo/contrato_1.pdf', 'ANTIGO');
+        $m = $this->comBucket('demo');
+        $c = 'storage/enrollments/demo/contrato_1.pdf';
+        $this->assertTrue($m->existsCaminho($c));
+        $this->assertFalse($m->existeCaminhoNoBucket($c));
+        $this->assertSame('ANTIGO', $m->getContentsCaminho($c));
+        $this->assertSame($this->raiz . '/' . $c, $m->arquivoLocalCaminho($c));
+        ob_start();
+        $this->assertTrue($m->streamCaminho($c, 'contrato.pdf', 'application/pdf'));
+        $this->assertSame('ANTIGO', ob_get_clean());
+        $this->assertTrue($m->deleteCaminho($c));
+        $this->assertFalse($m->existsCaminho($c));
+    }
+
+    /** Arquivo só no bucket vira arquivo local temporário para quem precisa de caminho (hash, PDF, zip). */
+    public function testArquivoSoNoBucketViraTemporarioLocal(): void
+    {
+        $m = $this->comBucket();
+        $m->putConteudoCaminho('storage/files/colag/censo/1/mi.txt', 'LINHA');
+        $local = $m->arquivoLocalCaminho('storage/files/colag/censo/1/mi.txt');
+        $this->assertNotNull($local);
+        $this->assertStringEndsWith('.txt', $local);
+        $this->assertSame('LINHA', file_get_contents($local));
+    }
+
+    /** Sem bucket: disco, no caminho de sempre. */
+    public function testSemBucketGravaNoDisco(): void
+    {
+        $m = new MediaStorageService($this->config('local'));
+        $this->assertTrue($m->putConteudoCaminho('storage/uploads/documentos-familia/colag/1/a.pdf', 'D'));
+        $this->assertFileExists($this->raiz . '/storage/uploads/documentos-familia/colag/1/a.pdf');
+        $this->assertSame('D', $m->getContentsCaminho('storage/uploads/documentos-familia/colag/1/a.pdf'));
+    }
+}

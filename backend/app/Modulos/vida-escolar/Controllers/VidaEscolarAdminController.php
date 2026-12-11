@@ -351,12 +351,10 @@ class VidaEscolarAdminController extends \App\Controllers\Admin\AdminBaseControl
             $this->redirectAluno($id, 'documentos');
             return;
         }
-        $root = dirname(__DIR__, 4) . '/storage/uploads/' . $slug . '/vida-escolar/' . (int) $id;
-        $path = dirname(__DIR__, 4) . '/storage/uploads/' . $key;
-        $realRoot = realpath($root);
-        $realPath = realpath($path);
-        if ($realRoot === false || $realPath === false || !str_starts_with($realPath, $realRoot . DIRECTORY_SEPARATOR) || !is_file($realPath)) {
-            $this->setFlashMessage('Arquivo não encontrado no disco.', 'error');
+        // Bucket ou disco antigo (cópia temporária quando vem do bucket).
+        $realPath = \App\Infra\Services\MediaStorageService::doApp()->arquivoLocalCaminho('storage/uploads/' . $key);
+        if ($realPath === null) {
+            $this->setFlashMessage('Arquivo não encontrado.', 'error');
             $this->redirectAluno($id, 'documentos');
             return;
         }
@@ -958,14 +956,9 @@ class VidaEscolarAdminController extends \App\Controllers\Admin\AdminBaseControl
         if ($slug === '') {
             throw new \Exception('Não foi possível gravar o arquivo (escola não identificada).');
         }
-        $dir = dirname(__DIR__, 4) . '/storage/uploads/' . $slug . '/vida-escolar/' . $alunoId;
-        if (!is_dir($dir) && !mkdir($dir, 0755, true) && !is_dir($dir)) {
-            throw new \Exception('Não foi possível gravar o arquivo.');
-        }
         $nome = 'doc_' . date('YmdHis') . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
-        $dest = $dir . '/' . $nome;
-        if (!move_uploaded_file($file['tmp_name'], $dest)) {
-            throw new \Exception('Falha ao mover o arquivo.');
+        if (!\App\Infra\Services\MediaStorageService::doApp()->putCaminho('storage/uploads/' . $slug . '/vida-escolar/' . $alunoId . '/' . $nome, (string) $file['tmp_name'], $mime)) {
+            throw new \Exception('Falha ao gravar o arquivo.');
         }
         return [
             'arquivo_key' => $slug . '/vida-escolar/' . $alunoId . '/' . $nome,
@@ -1000,55 +993,28 @@ class VidaEscolarAdminController extends \App\Controllers\Admin\AdminBaseControl
         if ($slug === '') {
             throw new \Exception('Não foi possível gravar o arquivo (escola não identificada).');
         }
-        $dir = dirname(__DIR__, 4) . '/storage/uploads/' . $slug . '/vida-escolar/' . $alunoId;
-        if (!is_dir($dir) && !mkdir($dir, 0755, true) && !is_dir($dir)) {
-            throw new \Exception('Não foi possível gravar o arquivo.');
-        }
         $nome = 'doc_' . date('YmdHis') . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
-        $dest = $dir . '/' . $nome;
-        if (file_put_contents($dest, $conteudo) === false) {
-            if (is_file($dest)) {
-                @unlink($dest);
-            }
+        $mime = class_exists('finfo') ? ((new \finfo(FILEINFO_MIME_TYPE))->buffer($conteudo) ?: 'application/octet-stream') : 'application/octet-stream';
+        $okMime = [
+            'pdf' => 'application/pdf',
+            'jpg' => 'image/jpeg',
+            'jpeg' => 'image/jpeg',
+            'png' => 'image/png',
+            'webp' => 'image/webp',
+        ];
+        if (($okMime[$ext] ?? '') === '' || $mime !== $okMime[$ext]) {
+            throw new \Exception('Extensão e conteúdo do arquivo da ficha não coincidem.');
+        }
+        $tamanho = strlen($conteudo);
+        if (!\App\Infra\Services\MediaStorageService::doApp()->putConteudoCaminho('storage/uploads/' . $slug . '/vida-escolar/' . $alunoId . '/' . $nome, $conteudo, $mime)) {
             throw new \Exception('Falha ao copiar o arquivo da ficha.');
         }
-        @chmod($dest, 0640);
-        try {
-            $mime = 'application/octet-stream';
-            if (function_exists('finfo_open')) {
-                $finfo = finfo_open(FILEINFO_MIME_TYPE);
-                if ($finfo) {
-                    $detected = finfo_file($finfo, $dest);
-                    finfo_close($finfo);
-                    if (is_string($detected)) {
-                        $mime = $detected;
-                    }
-                }
-            }
-            $okMime = [
-                'pdf' => 'application/pdf',
-                'jpg' => 'image/jpeg',
-                'jpeg' => 'image/jpeg',
-                'png' => 'image/png',
-                'webp' => 'image/webp',
-            ];
-            if (($okMime[$ext] ?? '') === '' || $mime !== $okMime[$ext]) {
-                throw new \Exception('Extensão e conteúdo do arquivo da ficha não coincidem.');
-            }
-            $tamanho = filesize($dest);
-            if ($tamanho === false) {
-                throw new \Exception('Falha ao copiar o arquivo da ficha.');
-            }
-            return [
-                'arquivo_key' => $slug . '/vida-escolar/' . $alunoId . '/' . $nome,
-                'arquivo_nome' => $nomeOrig !== '' ? $nomeOrig : $nome,
-                'arquivo_mime' => $mime,
-                'arquivo_tamanho' => (int) $tamanho,
-            ];
-        } catch (\Throwable $e) {
-            @unlink($dest);
-            throw $e instanceof \Exception ? $e : new \Exception('Falha ao copiar o arquivo da ficha.');
-        }
+        return [
+            'arquivo_key' => $slug . '/vida-escolar/' . $alunoId . '/' . $nome,
+            'arquivo_nome' => $nomeOrig !== '' ? $nomeOrig : $nome,
+            'arquivo_mime' => $mime,
+            'arquivo_tamanho' => (int) $tamanho,
+        ];
     }
 }
 }

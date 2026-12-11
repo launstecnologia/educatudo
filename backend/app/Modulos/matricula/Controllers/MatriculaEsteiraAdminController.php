@@ -325,9 +325,9 @@ class MatriculaEsteiraAdminController extends \App\Core\BaseController
                 break;
             }
         }
-        $raiz = realpath(dirname(__DIR__, 4) . '/storage/enrollments');
-        $abs = $doc ? realpath(dirname(__DIR__, 4) . '/' . ltrim((string) $doc['path'], '/')) : false;
-        if (!$doc || $raiz === false || $abs === false || !str_starts_with($abs, $raiz . DIRECTORY_SEPARATOR) || !is_file($abs)) {
+        $caminho = $doc ? ltrim((string) $doc['path'], '/') : '';
+        $abs = str_starts_with($caminho, 'storage/enrollments/') ? \App\Infra\Services\MediaStorageService::doApp()->arquivoLocalCaminho($caminho) : null;
+        if (!$doc || $abs === null) {
             $this->redirectComMsg(self::BASE . '/' . (int) $id . '/analise', 'Arquivo não encontrado.', 'error');
             return;
         }

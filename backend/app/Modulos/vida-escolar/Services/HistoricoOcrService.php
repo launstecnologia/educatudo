@@ -91,19 +91,14 @@ class HistoricoOcrService
         if ($key === '' || str_contains($key, '..') || !str_contains($key, '/vida-escolar/')) {
             return '';
         }
-        $base = dirname(__DIR__, 4) . '/storage/uploads/';
-        $realUploads = realpath($base);
-        $realPath = realpath($base . $key);
-        if ($realUploads === false || $realPath === false || !str_starts_with($realPath, $realUploads . DIRECTORY_SEPARATOR) || !is_file($realPath)) {
-            return '';
-        }
         if (defined('TENANT_SLUG') && trim((string) TENANT_SLUG) !== '') {
             $slug = preg_replace('/[^a-z0-9_-]/i', '', (string) TENANT_SLUG);
             if ($slug !== '' && !str_starts_with($key, $slug . '/vida-escolar/')) {
                 return '';
             }
         }
-        return $realPath;
+        // Bucket ou disco antigo (cópia temporária quando vem do bucket).
+        return \App\Infra\Services\MediaStorageService::doApp()->arquivoLocalCaminho('storage/uploads/' . $key) ?? '';
     }
 
     /**

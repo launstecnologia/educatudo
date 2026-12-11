@@ -76,10 +76,7 @@ class VidaEscolarBoletinsLoteService
             throw new \RuntimeException('Nenhum aluno deste filtro tem ficha na Vida Escolar para o ano ' . $anoLetivo . '.');
         }
 
-        $dirZip = self::diretorioZip($slugTenant);
-        if (!is_dir($dirZip) && !mkdir($dirZip, 0770, true) && !is_dir($dirZip)) {
-            throw new \RuntimeException('Não foi possível criar a pasta dos boletins.');
-        }
+        $caminhoZip = self::caminhoRelativoZip($jobId, $slugTenant);
 
         $dirTmp = rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR)
             . DIRECTORY_SEPARATOR
@@ -178,11 +175,12 @@ class VidaEscolarBoletinsLoteService
             ];
 
             $nomeZip = 'boletins_' . $jobId . '.zip';
-            $pathZip = $dirZip . DIRECTORY_SEPARATOR . $nomeZip;
-            if (is_file($pathZip)) {
-                @unlink($pathZip);
-            }
+            // Monta no temporário e guarda no bucket (ou disco sem bucket): o download pode cair em outra VM.
+            $pathZip = $dirTmp . DIRECTORY_SEPARATOR . $nomeZip;
             $this->empacotarZip($pathZip, $arquivos);
+            if (!\App\Infra\Services\MediaStorageService::doApp()->putCaminho($caminhoZip, $pathZip, 'application/zip')) {
+                throw new \RuntimeException('Não foi possível guardar o ZIP dos boletins.');
+            }
             $finalizadoEm = date('Y-m-d H:i:s');
 
             $nomeDownload = trim((string) ($payload['nome_download'] ?? ''));
@@ -205,32 +203,23 @@ class VidaEscolarBoletinsLoteService
         }
     }
 
-    public static function diretorioZip(?string $slug = null): string
+    /** Caminho guardado do ZIP (storage/exports/{escola}/boletins/boletins_{job}.zip). */
+    public static function caminhoRelativoZip(int $jobId, ?string $slug = null): string
     {
         $normalizado = self::normalizarSlug($slug);
         if ($normalizado === '') {
             throw new \RuntimeException('Slug da escola ausente; não é possível gravar o ZIP dos boletins.');
         }
-        $base = defined('BASE_PATH') ? (string) BASE_PATH : dirname(__DIR__, 4);
-        return rtrim($base, '/\\') . '/storage/exports/' . $normalizado . '/boletins';
+        return 'storage/exports/' . $normalizado . '/boletins/boletins_' . $jobId . '.zip';
     }
 
+    /** Arquivo local do ZIP para download: bucket (cópia temporária) ou disco antigo. */
     public static function caminhoZip(int $jobId, ?string $slug = null): ?string
     {
         if ($jobId <= 0) {
             return null;
         }
-        $dir = self::diretorioZip($slug);
-        $path = $dir . '/boletins_' . $jobId . '.zip';
-        $realDir = realpath($dir);
-        $realFile = realpath($path);
-        if ($realDir === false || $realFile === false) {
-            return null;
-        }
-        if (!str_starts_with($realFile, $realDir . DIRECTORY_SEPARATOR)) {
-            return null;
-        }
-        return is_file($realFile) ? $realFile : null;
+        return \App\Infra\Services\MediaStorageService::doApp()->arquivoLocalCaminho(self::caminhoRelativoZip($jobId, $slug));
     }
 
     /**

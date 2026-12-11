@@ -689,9 +689,8 @@ class ZapSignService
         if ($relative === '') {
             return null;
         }
-        $base = dirname(__DIR__, 4);
-        $abs = $base . '/' . $relative;
-        return is_file($abs) ? $abs : null;
+        // Bucket ou disco antigo (cópia temporária quando vem do bucket).
+        return \App\Infra\Services\MediaStorageService::doApp()->arquivoLocalCaminho($relative);
     }
 
     /**

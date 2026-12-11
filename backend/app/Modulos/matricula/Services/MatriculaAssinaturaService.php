@@ -302,10 +302,7 @@ class MatriculaAssinaturaService
             'documento_hash' => $hash,
         ]);
         if ($antigo !== '' && $antigo !== $novo) {
-            $absAntigo = $this->resolverArquivoStorage($antigo);
-            if ($absAntigo !== null && is_file($absAntigo)) {
-                @unlink($absAntigo);
-            }
+            \App\Infra\Services\MediaStorageService::doApp()->deleteCaminho($antigo);
         }
         $this->assinaturas->registrarEvento($aid, 'documento_atualizado', $this->ipAtual(), null, 'termo-v2');
         $atual = $this->assinaturas->findById($aid);
@@ -820,12 +817,8 @@ class MatriculaAssinaturaService
         $dompdf->render();
 
         $relDir = 'storage/enrollments/' . $this->tenantSlug() . '/' . $subpasta . '/';
-        $absDir = $this->raizBackend() . '/' . $relDir;
-        if (!is_dir($absDir) && !mkdir($absDir, 0775, true) && !is_dir($absDir)) {
-            throw new \RuntimeException('Não foi possível criar a pasta de documentos.');
-        }
         $arquivo = $prefixo . '_' . date('Ymd_His') . '_' . bin2hex(random_bytes(4)) . '.pdf';
-        if (file_put_contents($absDir . $arquivo, $dompdf->output()) === false) {
+        if (!\App\Infra\Services\MediaStorageService::doApp()->putConteudoCaminho($relDir . $arquivo, (string) $dompdf->output(), 'application/pdf')) {
             throw new \RuntimeException('Falha ao gravar o PDF.');
         }
         return $relDir . $arquivo;
@@ -961,12 +954,8 @@ class MatriculaAssinaturaService
         if ($relativo === '' || !str_starts_with($relativo, 'storage/')) {
             return null;
         }
-        $base = realpath($this->raizBackend() . '/storage');
-        $abs = realpath($this->raizBackend() . '/' . $relativo);
-        if ($base === false || $abs === false || !str_starts_with($abs, $base) || !is_file($abs)) {
-            return null;
-        }
-        return $abs;
+        // Bucket ou disco antigo (cópia temporária quando vem do bucket).
+        return \App\Infra\Services\MediaStorageService::doApp()->arquivoLocalCaminho($relativo);
     }
 
     private function tenantSlug(): string

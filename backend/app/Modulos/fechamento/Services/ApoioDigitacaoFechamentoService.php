@@ -201,8 +201,10 @@ class ApoioDigitacaoFechamentoService
         }
 
         try {
-            $pasta = $this->diretorioBase() . '/' . $anoLetivo;
-            $base = $pasta . '/emissao_' . $id . '_turma_' . $turmaId . '_v' . $versao;
+            // Gera no temporário e guarda no bucket (ou disco sem bucket), na pasta da escola.
+            $tmpBase = rtrim(sys_get_temp_dir(), '/') . '/apoio_' . bin2hex(random_bytes(6));
+            $relBase = $anoLetivo . '/emissao_' . $id . '_turma_' . $turmaId . '_v' . $versao;
+            $base = $tmpBase . '/' . $relBase;
             $planilha = PlanilhaTextoDocumento::gravarPlanilha(
                 $base . '.xlsx',
                 $documento['colunas'],
@@ -210,13 +212,24 @@ class ApoioDigitacaoFechamentoService
                 $documento['orientacao']
             );
             PlanilhaTextoDocumento::gravarTexto($base . '.txt', $documento['txt']);
+            $relPlanilha = substr($planilha, strlen($tmpBase) + 1);
+            $midia = \App\Infra\Services\MediaStorageService::doApp();
+            foreach ([$relPlanilha => $planilha, $relBase . '.txt' => $base . '.txt'] as $rel => $arquivo) {
+                $ok = $midia->putCaminho($this->caminhoGuardado($rel), $arquivo);
+                @unlink($arquivo);
+                if (!$ok) {
+                    throw new \RuntimeException('Não foi possível guardar o arquivo gerado.');
+                }
+            }
+            @rmdir(dirname($base));
+            @rmdir($tmpBase);
             $this->db->query(
                 'UPDATE fechamento_apoio_digitacao
                  SET arquivo_planilha = :planilha, arquivo_txt = :txt
                  WHERE id = :id',
                 [
-                    'planilha' => $this->caminhoRelativo($planilha),
-                    'txt' => $this->caminhoRelativo($base . '.txt'),
+                    'planilha' => $relPlanilha,
+                    'txt' => $relBase . '.txt',
                     'id' => $id,
                 ]
             );
@@ -1167,11 +1180,6 @@ class ApoioDigitacaoFechamentoService
         return $valor;
     }
 
-    private function diretorioBase(): string
-    {
-        return dirname(__DIR__, 4) . '/storage/fechamento-apoio/' . $this->slugTenant();
-    }
-
     private function slugTenant(): string
     {
         $slug = defined('TENANT_SLUG') ? (string) TENANT_SLUG : 'default';
@@ -1179,14 +1187,10 @@ class ApoioDigitacaoFechamentoService
         return $slug !== '' ? $slug : 'default';
     }
 
-    private function caminhoRelativo(string $absoluto): string
+    /** Caminho completo guardado (storage/fechamento-apoio/{escola}/{ano}/...). */
+    private function caminhoGuardado(string $relativo): string
     {
-        $base = rtrim(str_replace('\\', '/', $this->diretorioBase()), '/');
-        $absoluto = str_replace('\\', '/', $absoluto);
-        if (str_starts_with($absoluto, $base . '/')) {
-            return substr($absoluto, strlen($base) + 1);
-        }
-        return basename($absoluto);
+        return 'storage/fechamento-apoio/' . $this->slugTenant() . '/' . ltrim($relativo, '/');
     }
 
     private function caminhoAbsoluto(string $relativo): ?string
@@ -1195,17 +1199,8 @@ class ApoioDigitacaoFechamentoService
         if ($relativo === '' || str_contains($relativo, '..')) {
             return null;
         }
-        $base = $this->diretorioBase();
-        $candidato = $base . '/' . ltrim($relativo, '/');
-        if (!is_file($candidato)) {
-            return null;
-        }
-        $realBase = realpath($base);
-        $real = realpath($candidato);
-        if ($realBase === false || $real === false || !str_starts_with($real, $realBase . DIRECTORY_SEPARATOR)) {
-            return null;
-        }
-        return $real;
+        // Bucket ou disco antigo (cópia temporária quando vem do bucket).
+        return \App\Infra\Services\MediaStorageService::doApp()->arquivoLocalCaminho($this->caminhoGuardado($relativo));
     }
 
     private function tabelaExiste(string $tabela): bool

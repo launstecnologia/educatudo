@@ -64,20 +64,16 @@ class BoletimModeloLeituraService
         }
 
         $slug = $this->tenantSlug();
-        $base = dirname(__DIR__, 4) . '/storage/tmp/boletim_modelo_ia/' . $slug;
-        if (!is_dir($base) && !@mkdir($base, 0700, true) && !is_dir($base)) {
-            throw new \RuntimeException('Não foi possível preparar o diretório temporário.');
-        }
 
         $nomeSeguro = preg_replace('/[^a-zA-Z0-9_.-]+/', '-', basename($nomeOriginal));
         if (!is_string($nomeSeguro) || $nomeSeguro === '') {
             $nomeSeguro = 'boletim.' . $permitidos[$mime];
         }
-        $destino = $base . '/modelo-' . date('YmdHis') . '-' . bin2hex(random_bytes(8)) . '-' . $nomeSeguro;
-        if (!move_uploaded_file($tmp, $destino)) {
+        // A leitura roda na fila (pode ser outra VM): o arquivo vai para o bucket, não para o disco.
+        $destino = 'storage/tmp/boletim_modelo_ia/' . $slug . '/modelo-' . date('YmdHis') . '-' . bin2hex(random_bytes(8)) . '-' . $nomeSeguro;
+        if (!\App\Infra\Services\MediaStorageService::doApp()->putCaminho($destino, $tmp, $mime)) {
             throw new \RuntimeException('Não foi possível salvar o arquivo para leitura.');
         }
-        @chmod($destino, 0600);
 
         return [
             'path' => $destino,
