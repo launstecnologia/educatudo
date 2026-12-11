@@ -18,6 +18,51 @@ final class CronJobService
     /** @var array<int, resource> */
     private static array $travas = [];
 
+    /** @var array<int, string> dono da trava compartilhada, por job */
+    private static array $donos = [];
+
+    /** Prazo da trava compartilhada; o executor renova a cada TRAVA_RENOVAR_SEG enquanto o job roda. */
+    public const TRAVA_TTL_SEG = 120;
+    public const TRAVA_RENOVAR_SEG = 30;
+
+    /** Pasta das travas locais (flock). Só o teste troca, para simular outra máquina. */
+    private static ?string $pastaTravas = null;
+
+    /** Trava compartilhada entre as VMs. Padrão: Redis. O teste troca por um falso em memória. */
+    private static ?object $travaCompartilhada = null;
+
+    public static function definirPastaDeTravas(?string $pasta): void
+    {
+        self::$pastaTravas = $pasta;
+    }
+
+    /**
+     * @param object|null $trava objeto com disponivel(), gravarSeAusente(chave, dono, ttl),
+     *                           renovarSeDono(chave, dono, ttl) e apagarSeDono(chave, dono); null volta ao Redis
+     */
+    public static function definirTravaCompartilhada(?object $trava): void
+    {
+        self::$travaCompartilhada = $trava;
+    }
+
+    private static function travaCompartilhada(): object
+    {
+        if (self::$travaCompartilhada === null) {
+            self::$travaCompartilhada = new class {
+                public function disponivel(): bool { return \App\Core\RedisCache::disponivel(); }
+                public function gravarSeAusente(string $k, string $d, int $ttl): bool { return \App\Core\RedisCache::gravarSeAusente($k, $d, $ttl); }
+                public function renovarSeDono(string $k, string $d, int $ttl): bool { return \App\Core\RedisCache::renovarSeDono($k, $d, $ttl); }
+                public function apagarSeDono(string $k, string $d): bool { return \App\Core\RedisCache::apagarSeDono($k, $d); }
+            };
+        }
+        return self::$travaCompartilhada;
+    }
+
+    private static function chaveTrava(int $id): string
+    {
+        return 'cron_trava_job_' . $id;
+    }
+
     public static function pdo(): ?\PDO
     {
         if (self::$pdo instanceof \PDO) {
@@ -403,16 +448,19 @@ final class CronJobService
     }
 
     /**
-     * Trava por job: impede duas execuções simultâneas do mesmo script.
-     * É um flock em arquivo, que o sistema operacional libera quando o processo termina,
-     * mesmo se ele morrer. Não depende da conexão com o banco.
+     * Trava por job: impede duas execuções simultâneas do mesmo script, na mesma VM e entre VMs.
+     *
+     * 1) flock em arquivo: o sistema libera quando o processo termina, mesmo se ele morrer.
+     * 2) trava compartilhada no Redis (SET NX com prazo), que todas as VMs enxergam. O executor
+     *    renova o prazo enquanto o job roda; se a VM morrer, a trava vence sozinha em TRAVA_TTL_SEG.
+     * Sem Redis (uma VM só, dev), vale só o flock, como antes.
      */
     public static function tentarTrava(int $id): bool
     {
         if (isset(self::$travas[$id])) {
             return true;
         }
-        $dir = dirname(__DIR__, 3) . '/storage/cron_locks';
+        $dir = self::$pastaTravas ?? dirname(__DIR__, 3) . '/storage/cron_locks';
         if (!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir)) {
             return false;
         }
@@ -424,12 +472,38 @@ final class CronJobService
             fclose($arquivo);
             return false;
         }
+
+        $compartilhada = self::travaCompartilhada();
+        if ($compartilhada->disponivel()) {
+            $dono = (gethostname() ?: 'vm') . ':' . getmypid() . ':' . bin2hex(random_bytes(4));
+            if (!$compartilhada->gravarSeAusente(self::chaveTrava($id), $dono, self::TRAVA_TTL_SEG)) {
+                // Outra VM está rodando este job.
+                flock($arquivo, LOCK_UN);
+                fclose($arquivo);
+                return false;
+            }
+            self::$donos[$id] = $dono;
+        }
+
         self::$travas[$id] = $arquivo;
         return true;
     }
 
+    /** Renova o prazo da trava compartilhada enquanto o job roda. False se a trava não é mais deste processo. */
+    public static function renovarTrava(int $id): bool
+    {
+        if (!isset(self::$donos[$id])) {
+            return isset(self::$travas[$id]);
+        }
+        return self::travaCompartilhada()->renovarSeDono(self::chaveTrava($id), self::$donos[$id], self::TRAVA_TTL_SEG);
+    }
+
     public static function liberarTrava(int $id): void
     {
+        if (isset(self::$donos[$id])) {
+            self::travaCompartilhada()->apagarSeDono(self::chaveTrava($id), self::$donos[$id]);
+            unset(self::$donos[$id]);
+        }
         if (!isset(self::$travas[$id])) {
             return;
         }

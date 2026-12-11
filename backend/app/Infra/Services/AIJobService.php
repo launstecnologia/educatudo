@@ -65,6 +65,10 @@ class AIJobService
      */
     public static function tentarDispararWorker(): bool
     {
+        if (\App\Core\PapelDaVm::eSite()) {
+            // VM do site só enfileira; a VM worker processa a fila.
+            return false;
+        }
         if (PHP_SAPI === 'cli') {
             return false;
         }
@@ -141,6 +145,10 @@ class AIJobService
      */
     public static function tryProcessImmediately(): void
     {
+        if (\App\Core\PapelDaVm::eSite()) {
+            // VM do site só enfileira; a VM worker processa a fila (sem prender processo do PHP-FPM).
+            return;
+        }
         if (PHP_SAPI === 'cli') {
             // Em contexto CLI (o próprio cron) processa direto; o loop do cron cuida do resto.
             return;
