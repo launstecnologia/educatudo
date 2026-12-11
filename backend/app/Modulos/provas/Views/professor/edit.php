@@ -3399,6 +3399,23 @@ function fecharModalEditar() {
     if (previewContainer) previewContainer.classList.add('hidden');
 }
 
+// Esc fecha o modal aberto (o diálogo da plataforma, se estiver aberto, trata o Esc antes).
+document.addEventListener('keydown', function(e) {
+    if (e.key !== 'Escape' || e.defaultPrevented) return;
+    const abertos = [
+        ['modal-editar-questao', fecharModalEditar],
+        ['modal-banco-questoes', fecharModalBancoQuestoes],
+        ['modal-colar-json', fecharModalColarJson],
+    ];
+    for (const [id, fechar] of abertos) {
+        const el = document.getElementById(id);
+        if (el && el.style.display !== 'none' && !el.classList.contains('hidden')) {
+            fechar();
+            return;
+        }
+    }
+});
+
 // Fechar modal ao clicar fora
 document.getElementById('modal-editar-questao').addEventListener('click', function(e) {
     if (e.target === this) {

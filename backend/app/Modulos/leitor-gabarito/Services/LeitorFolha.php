@@ -132,7 +132,10 @@ class LeitorFolha
             default => false,
         };
         if (!$im instanceof \GdImage) {
-            throw new \RuntimeException('Envie a folha em JPG ou PNG.');
+            // Tipo conhecido que não abre = arquivo corrompido ou cortado no envio; tipo desconhecido = formato errado.
+            throw new \RuntimeException($tipo === 0
+                ? 'O arquivo não é uma imagem. Envie a folha em JPG, PNG, WebP ou PDF.'
+                : 'Não foi possível abrir a imagem: o arquivo parece corrompido. Envie a folha de novo.');
         }
         $im = $this->paraTruecolor($im);
         return $this->aplicarOrientacao($caminho, $im);
