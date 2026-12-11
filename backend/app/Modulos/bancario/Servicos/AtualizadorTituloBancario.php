@@ -71,6 +71,17 @@ final class AtualizadorTituloBancario
         $pago = $valorPago !== null && DinheiroBancario::centavos($valorPago) > 0;
         $this->nucleo->atualizarTitulo($id, ['status' => $status, 'status_provedor' => self::nomeEstado($estado)]);
 
+        // Boleto já baixado (ou expirado) no sistema: a consulta não o reabre. Se o banco ainda o mostra em aberto,
+        // a baixa não chegou lá; se mostra pago, o dinheiro entrou num boleto baixado e fica pendência para conferir
+        // (a parcela pode já ter outro boleto, então nada é quitado sozinho).
+        if (in_array($status, ['cancelado', 'expirado'], true) && $estado !== self::BAIXADO) {
+            if ($pago) {
+                $this->conciliacao($titulo, 'pago_apos_baixa', 'estado_consulta=' . $estado . ' valor_pago=' . $valorPago);
+                return new ResultadoOperacao('pago_apos_baixa', $id, $status, false, false, 'pago_apos_baixa');
+            }
+            return new ResultadoOperacao('baixa_pendente', $id, $status, false, false);
+        }
+
         if (in_array($estado, self::LIQUIDADOS, true) && $pago) {
             if (in_array($status, ['pago', 'liquidado'], true)) {
                 return new ResultadoOperacao('ja_pago', $id, $status, false, false);

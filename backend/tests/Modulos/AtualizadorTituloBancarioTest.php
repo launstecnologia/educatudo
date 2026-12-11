@@ -11,6 +11,7 @@ use App\Modulos\Bancario\Enums\AmbienteBancario;
 use App\Modulos\Bancario\Providers\BancoDoBrasil\ClienteOAuthBancoDoBrasil;
 use App\Modulos\Bancario\Providers\BancoDoBrasil\ProvedorCobrancaBancoDoBrasil;
 use App\Modulos\Bancario\Repositorios\NucleoMemoria;
+use App\Modulos\Bancario\Servicos\EmissaoParcelaBancaria;
 use App\Modulos\Bancario\Servicos\AtualizadorTituloBancario;
 use App\Modulos\Bancario\Servicos\CacheTokenMemoria;
 use PHPUnit\Framework\TestCase;
@@ -100,6 +101,33 @@ final class AtualizadorTituloBancarioTest extends TestCase
         $this->assertSame('parcialmente_pago', $nucleo->titulo($parcial)['status']);
         $this->assertSame('pagamento_parcial', end($nucleo->conciliacoes)['tipo_divergencia']);
         $this->assertSame([], $espiao->chamadas);
+    }
+
+    public function testBoletoBaixadoNoSistemaNaoReabreEPagamentoDepoisDaBaixaViraPendencia(): void
+    {
+        [$nucleo, $espiao, , $atualizador] = $this->montar();
+        foreach ([AmbienteBancario::Sandbox, AmbienteBancario::Producao] as $i => $ambiente) {
+            $ctx = $this->contexto($ambiente);
+            $id = $this->titulo($nucleo, $ambiente === AmbienteBancario::Producao ? 'producao' : 'sandbox', 'cancelado', 40 + $i);
+
+            $r = $atualizador->aplicar($ctx, $nucleo->titulo($id), new DetalheBoletoConsultado(true, '0.00', 1));
+            $this->assertSame('baixa_pendente', $r->situacao, 'Banco ainda em aberto: não é "em aberto" para a escola.');
+            $this->assertSame('cancelado', $nucleo->titulo($id)['status']);
+            $this->assertSame('1 - normal', $nucleo->titulo($id)['status_provedor']);
+            $this->assertStringContainsString('baixado no sistema, mas o banco ainda mostra a situação 1 - normal',
+                EmissaoParcelaBancaria::mensagemAtualizacao(['situacao_atualizacao' => $r->situacao] + $nucleo->titulo($id)));
+
+            $r = $atualizador->aplicar($ctx, $nucleo->titulo($id), new DetalheBoletoConsultado(true, '450.00', 6, null, '2026-12-12'));
+            $this->assertSame('pago_apos_baixa', $r->situacao);
+            $this->assertFalse($r->quitouRecebivel);
+            $this->assertSame('cancelado', $nucleo->titulo($id)['status']);
+            $this->assertSame('pago_apos_baixa', end($nucleo->conciliacoes)['tipo_divergencia']);
+            $this->assertStringStartsWith('Atenção: o banco informa este boleto PAGO',
+                EmissaoParcelaBancaria::mensagemAtualizacao(['situacao_atualizacao' => $r->situacao, 'valor_pago' => '450.00'] + $nucleo->titulo($id)));
+
+            $this->assertSame('cancelado', $atualizador->aplicar($ctx, $nucleo->titulo($id), new DetalheBoletoConsultado(true, '0.00', 7))->situacao);
+        }
+        $this->assertSame([], $espiao->chamadas, 'Pagamento em boleto baixado não quita a parcela sozinho.');
     }
 
     public function testProducaoQuitaAParcelaPeloServicoUnicoUmaVezSo(): void

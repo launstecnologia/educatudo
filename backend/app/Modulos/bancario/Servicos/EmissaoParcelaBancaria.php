@@ -294,7 +294,8 @@ final class EmissaoParcelaBancaria
         $base = ['titulo_id' => $tituloId, 'ambiente' => $ambiente, 'motivo' => $antes['motivo'] ?? null, 'atualizacao' => $antes];
         $situacao = (string) ($antes['situacao_atualizacao'] ?? '');
         if ($situacao !== 'em_aberto') {
-            $mapa = ['pago' => 'pago', 'ja_pago' => 'pago', 'parcial' => 'pago', 'cancelado' => 'ja_baixado'];
+            $mapa = ['pago' => 'pago', 'ja_pago' => 'pago', 'parcial' => 'pago', 'pago_apos_baixa' => 'pago',
+                'cancelado' => 'ja_baixado', 'baixa_pendente' => 'ja_baixado'];
             return ['situacao' => $mapa[$situacao] ?? 'sem_resposta'] + $base;
         }
 
@@ -439,6 +440,8 @@ final class EmissaoParcelaBancaria
             'ja_pago' => 'O boleto já estava pago' . $valor . '. Nada mudou.',
             'parcial' => 'O banco informa pagamento parcial. Ficou pendência para conferir.',
             'cancelado' => 'O boleto está baixado no banco.',
+            'baixa_pendente' => 'O boleto está baixado no sistema, mas o banco ainda mostra' . ($noBanco !== '' ? ' a situação ' . $noBanco : ' outra situação') . '. Se continuar assim, confira no banco.',
+            'pago_apos_baixa' => 'Atenção: o banco informa este boleto PAGO' . $valor . ', mas ele estava baixado no sistema. Ficou pendência para conferir; a parcela não foi quitada sozinha.',
             'em_aberto' => 'Boleto em aberto no banco' . ($noBanco !== '' ? ' (situação ' . $noBanco . ')' : '') . '.',
             default => 'O banco não respondeu a consulta. Nada mudou.',
         };
