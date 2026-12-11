@@ -288,22 +288,26 @@ class EntradaSaidaVoltaTest extends TestCase
         self::assertSame('2026-05-11', $avisos[9]);
     }
 
-    /** A pendência vale para todo ano não homologado (2019 aberto sim; 2025 homologado não). */
+    /**
+     * A pendência vale para todo ano não homologado (2019 aberto sim; 2025 homologado não).
+     * Matrícula com entrada depois do fim do ano (rematrícula do ano seguinte) não é chegada.
+     */
     public function testPendenciaDaOrigemEmTodoAnoNaoHomologado(): void
     {
         $pdo = new PDO('sqlite::memory:');
-        $pdo->exec("CREATE TABLE ano_letivo(id INTEGER, ano INTEGER, data_inicio TEXT);
+        $pdo->exec("CREATE TABLE ano_letivo(id INTEGER, ano INTEGER, data_inicio TEXT, data_fim TEXT);
             CREATE TABLE turmas(id INTEGER, nome TEXT, ano_letivo INTEGER);
             CREATE TABLE alunos(id INTEGER, nome TEXT);
             CREATE TABLE matricula(id INTEGER, aluno_id INTEGER, turma_id INTEGER, ano_letivo_id INTEGER, data_entrada TEXT, data_saida TEXT, status TEXT, motivo_saida TEXT);
             CREATE TABLE resultado_academico(id INTEGER, aluno_id INTEGER, turma_id INTEGER, periodo_tipo TEXT, situacao TEXT, status TEXT);
             CREATE TABLE frequencia_origem_resolucao(id INTEGER PRIMARY KEY, aluno_id INTEGER, turma_id INTEGER, ano_letivo INTEGER, modo TEXT, usuario_id INTEGER);
-            INSERT INTO ano_letivo VALUES (1, 2019, '2019-02-04'), (2, 2025, '2025-02-03');
+            INSERT INTO ano_letivo VALUES (1, 2019, '2019-02-04', '2019-12-13'), (2, 2025, '2025-02-03', '2025-12-12'), (3, 2020, '2020-02-03', '2020-12-11');
             INSERT INTO turmas VALUES (145, '9º A', 2019), (122, '1º B', 2025);
-            INSERT INTO alunos VALUES (6781, 'Aluno 6781'), (6099, 'Chegou na homologada');
+            INSERT INTO alunos VALUES (6781, 'Aluno 6781'), (6099, 'Chegou na homologada'), (7000, 'Rematriculado para 2020');
             INSERT INTO matricula VALUES
               (1, 6781, 145, 1, '2019-11-04', NULL, 'ativa', NULL),
-              (2, 6099, 122, 2, '2025-06-02', NULL, 'ativa', NULL);
+              (2, 6099, 122, 2, '2025-06-02', NULL, 'ativa', NULL),
+              (3, 7000, 145, 3, '2020-02-03', NULL, 'concluido', NULL);
             INSERT INTO resultado_academico VALUES (1, 6099, 122, 'ano', 'aprovado', 'homologado');");
         $db = $this->banco($pdo);
         $pend = (new PendencyService($db))->pendenciasFaltasDeOrigem(null, new FrequenciaDeOrigem($db, static fn () => []));

@@ -223,7 +223,7 @@ $fechHomologarQs = http_build_query([
                         <div class="font-medium text-gray-900"><?= htmlspecialchars((string) ($aluno['nome'] ?? '')) ?></div>
                         <div class="text-xs text-gray-500">
                             <?= htmlspecialchars((string) ($aluno['ra'] ?? '')) ?>
-                            <?php if (!empty($aluno['transferido'])): ?> · transferido<?php endif; ?>
+                            <?php if (!empty($aluno['transferido'])): ?> · <?= htmlspecialchars(\App\Dominio\Pessoas\Services\SituacaoNaTurma::siglaNaTurma($turmaId, $aid) ?? 'saiu') ?><?php endif; ?>
                         </div>
                     </td>
                     <td class="px-4 py-3 text-sm">

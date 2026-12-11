@@ -210,10 +210,13 @@ class FrequenciaDeOrigem
             if ($inicioAno === null) {
                 return [];
             }
+            // Chegada no meio do ano: entrada depois do início e até o fim do ano letivo da turma.
+            // Matrícula com entrada depois do fim (rematrícula do ano seguinte) não é chegada.
+            $fimAno = $this->fimDoAno($ano);
             $rows = $this->db()->fetchAll(
                 'SELECT m.aluno_id, m.data_entrada, m.ano_letivo_id FROM matricula m
-                 WHERE m.turma_id = :t AND m.data_entrada > :ini',
-                ['t' => $turmaId, 'ini' => $inicioAno]
+                 WHERE m.turma_id = :t AND m.data_entrada > :ini AND m.data_entrada <= :fim',
+                ['t' => $turmaId, 'ini' => $inicioAno, 'fim' => $fimAno]
             ) ?: [];
             $out = [];
             foreach ($rows as $r) {
@@ -231,6 +234,26 @@ class FrequenciaDeOrigem
             error_log('[frequencia-origem] chegadas: ' . $e->getMessage());
             return [];
         }
+    }
+
+    /** Último dia do ano letivo (ano_letivo.data_fim; sem ele, o fim do último período). */
+    public function fimDoAno(int $ano): string
+    {
+        try {
+            $row = $this->db()->fetch('SELECT data_fim FROM ano_letivo WHERE ano = :a ORDER BY id DESC LIMIT 1', ['a' => $ano]);
+            $fim = is_array($row) ? trim((string) ($row['data_fim'] ?? '')) : '';
+            if ($fim !== '') {
+                return substr($fim, 0, 10);
+            }
+            $periodos = $this->periodosDoAno($ano);
+            if ($periodos !== []) {
+                return (string) end($periodos)['fim'];
+            }
+        } catch (\Throwable $e) {
+            error_log('[frequencia-origem] fim do ano: ' . $e->getMessage());
+        }
+
+        return $ano . '-12-31';
     }
 
     public function inicioDoAno(int $ano): ?string
