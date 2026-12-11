@@ -35,14 +35,28 @@ class JornadasDaTurmaService
      */
     public function idsAtivasDaTurma(int $turmaId): array
     {
+        return $this->idsQueCobremTurma($turmaId, self::SQL_ATIVA);
+    }
+
+    /**
+     * Ids das jornadas que passam em $sqlWhere (alias j) e cobrem a turma, da mais recente
+     * para a mais antiga (created_at DESC, id DESC). Use ANTES de qualquer LIMIT: limitar
+     * antes de filtrar a turma esconde jornadas da turma quando a escola tem muitas ativas.
+     *
+     * @param array<string,mixed> $params parâmetros de $sqlWhere
+     * @return list<int>
+     */
+    public function idsQueCobremTurma(int $turmaId, string $sqlWhere, array $params = []): array
+    {
         if ($turmaId < 1) {
             return [];
         }
         $rows = $this->db->fetchAll(
             "SELECT j.id, j.turma_id, j.estrutura
              FROM jornadas j
-             WHERE " . self::SQL_ATIVA . "
-             ORDER BY j.created_at DESC, j.id DESC"
+             WHERE {$sqlWhere}
+             ORDER BY j.created_at DESC, j.id DESC",
+            $params
         ) ?: [];
 
         $ids = [];
@@ -52,5 +66,25 @@ class JornadasDaTurmaService
             }
         }
         return $ids;
+    }
+
+    /**
+     * "j.id IN (:jt0, :jt1, ...)" e os parâmetros. Lista vazia vira "1 = 0".
+     *
+     * @param list<int> $ids
+     * @return array{0:string,1:array<string,int>}
+     */
+    public static function sqlIdIn(array $ids, string $prefixo = 'jt'): array
+    {
+        if ($ids === []) {
+            return ['1 = 0', []];
+        }
+        $ph = [];
+        $params = [];
+        foreach (array_values($ids) as $i => $id) {
+            $ph[] = ':' . $prefixo . $i;
+            $params[$prefixo . $i] = (int) $id;
+        }
+        return ['j.id IN (' . implode(', ', $ph) . ')', $params];
     }
 }
