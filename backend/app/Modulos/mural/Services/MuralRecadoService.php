@@ -213,10 +213,7 @@ class MuralRecadoService
             if (!$row) {
                 continue;
             }
-            $path = $this->caminhoFisicoAnexo((string) $row['arquivo']);
-            if ($path !== null) {
-                @unlink($path);
-            }
+            $this->apagarArquivoAnexo((string) $row['arquivo']);
             $this->db->query(
                 'DELETE FROM mural_recados_anexos WHERE id = :id AND mural_recado_id = :rid',
                 ['id' => $anexoId, 'rid' => $recadoId]
@@ -254,10 +251,7 @@ class MuralRecadoService
         if ($slug === '') {
             return ['salvos' => 0, 'erros' => ['Não foi possível guardar o anexo.']];
         }
-        $dir = dirname(__DIR__, 4) . '/storage/uploads/' . $slug . '/mural/' . $recadoId;
-        if (!is_dir($dir) && !mkdir($dir, 0755, true) && !is_dir($dir)) {
-            return ['salvos' => 0, 'erros' => ['Não foi possível guardar o anexo.']];
-        }
+        $midia = \App\Infra\Services\MediaStorageService::doApp();
         $permitidos = [
             'image/jpeg' => ['jpg', 'image/jpeg'],
             'image/jpg' => ['jpg', 'image/jpeg'],
@@ -304,7 +298,7 @@ class MuralRecadoService
             }
             [$extensao, $mimeGravado] = $permitidos[$mime];
             $filename = bin2hex(random_bytes(16)) . '.' . $extensao;
-            if (!move_uploaded_file($tmp, $dir . '/' . $filename)) {
+            if (!$midia->putCaminho('storage/uploads/' . $slug . '/mural/' . $recadoId . '/' . $filename, $tmp, $mimeGravado)) {
                 $erros[] = 'Não foi possível guardar ' . $nomeOriginal . '.';
                 continue;
             }
@@ -334,10 +328,7 @@ class MuralRecadoService
             ['id' => $recadoId]
         );
         foreach ($rows as $row) {
-            $path = $this->caminhoFisicoAnexo((string) ($row['arquivo'] ?? ''));
-            if ($path !== null) {
-                @unlink($path);
-            }
+            $this->apagarArquivoAnexo((string) ($row['arquivo'] ?? ''));
         }
     }
 
@@ -348,13 +339,18 @@ class MuralRecadoService
         if ($slug === '' || $caminho === '' || strpos($caminho, '..') !== false || strpos($caminho, $slug . '/mural/') !== 0) {
             return null;
         }
-        $base = realpath(dirname(__DIR__, 4) . '/storage/uploads');
-        $full = realpath(dirname(__DIR__, 4) . '/storage/uploads/' . $caminho);
-        $prefix = $base !== false ? rtrim($base, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR : '';
-        if ($base === false || $full === false || $prefix === '' || strpos($full, $prefix) !== 0 || !is_file($full)) {
-            return null;
+        // Bucket ou disco antigo (cópia temporária quando vem do bucket).
+        return \App\Infra\Services\MediaStorageService::doApp()->arquivoLocalCaminho('storage/uploads/' . $caminho);
+    }
+
+    private function apagarArquivoAnexo(string $caminho): void
+    {
+        $caminho = str_replace('\\', '/', $caminho);
+        $slug = defined('TENANT_SLUG') ? preg_replace('/[^a-z0-9_-]/i', '', (string) TENANT_SLUG) : '';
+        if ($slug === '' || $caminho === '' || str_contains($caminho, '..') || !str_starts_with($caminho, $slug . '/mural/')) {
+            return;
         }
-        return $full;
+        \App\Infra\Services\MediaStorageService::doApp()->deleteCaminho('storage/uploads/' . $caminho);
     }
 
     public function marcarVistoAluno(int $recadoId, int $alunoId): void

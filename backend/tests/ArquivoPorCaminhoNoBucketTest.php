@@ -122,6 +122,33 @@ final class ArquivoPorCaminhoNoBucketTest extends TestCase
         }
     }
 
+    /**
+     * Grupo 3 (comunicação): mural, ocorrências, reuniões, comunicados, Fique sabendo e
+     * Fale com a escola vão para a pasta da escola. (a) Colag; (b) Escola Modelo.
+     */
+    public function testComunicacaoVaiParaAPastaDaEscola(): void
+    {
+        foreach (['colag', 'escola-modelo'] as $e) {
+            $m = $this->comBucket($e);
+            $casos = [
+                "storage/uploads/{$e}/mural/7/a.pdf" => "{$e}/mural/7/a.pdf",
+                "storage/uploads/{$e}/ocorrencias/3/foto.jpg" => "{$e}/ocorrencias/3/foto.jpg",
+                "storage/uploads/{$e}/reunioes/9/ata.docx" => "{$e}/reunioes/9/ata.docx",
+                "storage/uploads/school-communications/{$e}/4/aviso.pdf" => "{$e}/school-communications/4/aviso.pdf",
+                "storage/uploads/fique-sabendo/{$e}/f.png" => "{$e}/fique-sabendo/f.png",
+                "storage/uploads/fale-com-a-escola/{$e}/v.webm" => "{$e}/fale-com-a-escola/v.webm",
+                // Reunião antiga (sem escola no caminho): não vira pasta de outra escola.
+                'storage/uploads/reunioes/9/colag_x.pdf' => "{$e}/disco/uploads/reunioes/9/colag_x.pdf",
+            ];
+            foreach ($casos as $caminho => $chave) {
+                $this->assertSame($chave, $m->chaveDoCaminho($caminho), $caminho);
+                $this->assertTrue($m->putConteudoCaminho($caminho, 'C'), $caminho);
+                $this->assertSame('C', $m->getContentsCaminho($caminho), $caminho);
+                $this->assertFileDoesNotExist($this->raiz . '/' . $caminho, $caminho);
+            }
+        }
+    }
+
     /** Arquivo antigo, só no disco: lido, entregue, com caminho local, apagado dos dois lados. */
     public function testArquivoAntigoNoDiscoContinuaFuncionando(): void
     {

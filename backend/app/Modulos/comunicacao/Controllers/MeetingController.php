@@ -23,6 +23,7 @@ class MeetingController extends \App\Controllers\Admin\AdminBaseController
 
         $reunioes = $this->db->fetchAll(
             "SELECT r.*, GROUP_CONCAT(ra.nome ORDER BY ra.id SEPARATOR '|') AS anexo_nomes,
+                    GROUP_CONCAT(ra.id ORDER BY ra.id SEPARATOR '|') AS anexo_ids,
                     GROUP_CONCAT(ra.caminho ORDER BY ra.id SEPARATOR '|') AS anexo_caminhos
              FROM reunioes r
              LEFT JOIN reuniao_anexos ra ON ra.reuniao_id = r.id
@@ -87,6 +88,7 @@ class MeetingController extends \App\Controllers\Admin\AdminBaseController
         $id      = (int) ($_POST['id'] ?? 0);
         $alunoId = (int) ($_POST['aluno_id'] ?? 0);
         if ($id > 0) {
+            $this->apagarArquivosAnexos($id);
             $this->db->query("DELETE FROM reuniao_anexos WHERE reuniao_id = ?", [$id]);
             $this->db->query("DELETE FROM reunioes WHERE id = ? AND tipo = 'pais'", [$id]);
         }
@@ -111,6 +113,7 @@ class MeetingController extends \App\Controllers\Admin\AdminBaseController
             "SELECT r.*,
                     GROUP_CONCAT(DISTINCT t.nome ORDER BY t.nome SEPARATOR ', ') AS turmas_nomes,
                     GROUP_CONCAT(DISTINCT ra.nome ORDER BY ra.id SEPARATOR '|') AS anexo_nomes,
+                    GROUP_CONCAT(DISTINCT ra.id ORDER BY ra.id SEPARATOR '|') AS anexo_ids,
                     GROUP_CONCAT(DISTINCT ra.caminho ORDER BY ra.id SEPARATOR '|') AS anexo_caminhos
              FROM reunioes r
              LEFT JOIN reuniao_turmas rt ON rt.reuniao_id = r.id
@@ -263,6 +266,7 @@ class MeetingController extends \App\Controllers\Admin\AdminBaseController
         $id = (int) ($_POST['id'] ?? 0);
         if ($id > 0) {
             $this->db->query("DELETE FROM reuniao_turmas WHERE reuniao_id = :id", ['id' => $id]);
+            $this->apagarArquivosAnexos($id);
             $this->db->query("DELETE FROM reuniao_anexos WHERE reuniao_id = :id", ['id' => $id]);
             $this->db->query("DELETE FROM reunioes WHERE id = :id AND tipo = 'geral'", ['id' => $id]);
         }
@@ -413,8 +417,9 @@ class MeetingController extends \App\Controllers\Admin\AdminBaseController
             'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         ];
 
-        $uploadDir = dirname(__DIR__, 4) . '/storage/uploads/' . $subdir . '/' . $reuniaoId . '/';
-        if (!is_dir($uploadDir)) mkdir($uploadDir, 0755, true);
+        $slugEscola = defined('TENANT_SLUG') ? (string) preg_replace('/[^a-z0-9_-]/i', '', (string) TENANT_SLUG) : '';
+        if ($slugEscola === '') return;
+        $midia = \App\Infra\Services\MediaStorageService::doApp();
 
         $count = count($_FILES['anexos']['name']);
         for ($i = 0; $i < $count; $i++) {
@@ -427,16 +432,41 @@ class MeetingController extends \App\Controllers\Admin\AdminBaseController
             finfo_close($finfo);
             if (!in_array($mime, $allowedMimes, true)) continue;
 
-            $slug = defined('TENANT_SLUG') ? TENANT_SLUG . '_' : '';
-            $filename = $slug . uniqid() . '_' . preg_replace('/[^a-zA-Z0-9._-]/', '_', $nome);
-            $dest = $uploadDir . $filename;
-            if (!move_uploaded_file($tmp, $dest)) continue;
-
-            $caminho = 'uploads/' . $subdir . '/' . $reuniaoId . '/' . $filename;
+            $filename = uniqid() . '_' . preg_replace('/[^a-zA-Z0-9._-]/', '_', $nome);
+            // Pasta da escola (bucket ou disco); o download passa por /admin/reunioes/anexo/{id}.
+            $caminho = 'uploads/' . $slugEscola . '/' . $subdir . '/' . $reuniaoId . '/' . $filename;
+            if (!$midia->putCaminho('storage/' . $caminho, $tmp, $mime)) continue;
             $this->db->insert(
                 "INSERT INTO reuniao_anexos (reuniao_id, nome, caminho, mime, tamanho) VALUES (?, ?, ?, ?, ?)",
                 [$reuniaoId, $nome, $caminho, $mime, (int) $_FILES['anexos']['size'][$i]]
             );
+        }
+    }
+
+    /** Entrega um anexo de reunião (ATA com pais ou reunião geral) desta escola. */
+    public function anexo($id): void
+    {
+        $anexo = $this->db->fetch(
+            "SELECT id, nome, caminho, mime FROM reuniao_anexos WHERE id = :id",
+            ['id' => (int) $id]
+        );
+        $caminho = str_replace('\\', '/', (string) ($anexo['caminho'] ?? ''));
+        if (!$anexo || !str_starts_with($caminho, 'uploads/') || str_contains($caminho, '..')
+            || !\App\Infra\Services\MediaStorageService::doApp()->streamCaminho('storage/' . $caminho, (string) $anexo['nome'], (string) ($anexo['mime'] ?? '') ?: null)) {
+            http_response_code(404);
+            echo 'Anexo não encontrado.';
+        }
+        exit;
+    }
+
+    private function apagarArquivosAnexos(int $reuniaoId): void
+    {
+        $midia = \App\Infra\Services\MediaStorageService::doApp();
+        foreach ($this->db->fetchAll("SELECT caminho FROM reuniao_anexos WHERE reuniao_id = ?", [$reuniaoId]) ?: [] as $a) {
+            $caminho = str_replace('\\', '/', (string) ($a['caminho'] ?? ''));
+            if (str_starts_with($caminho, 'uploads/') && !str_contains($caminho, '..')) {
+                $midia->deleteCaminho('storage/' . $caminho);
+            }
         }
     }
 

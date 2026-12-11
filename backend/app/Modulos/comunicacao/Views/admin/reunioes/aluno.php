@@ -29,7 +29,7 @@ include \App\Core\ViewPaths::adminPartial('page_header_list.php'); ?>
 <div class="space-y-4">
 <?php foreach ($reunioes as $r):
     $nomes    = $r['anexo_nomes']    ? explode('|', $r['anexo_nomes'])    : [];
-    $caminhos = $r['anexo_caminhos'] ? explode('|', $r['anexo_caminhos']) : [];
+    $idsAnexos = !empty($r['anexo_ids']) ? explode('|', (string) $r['anexo_ids']) : [];
 ?>
 <div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
     <div class="flex items-start justify-between px-6 py-4 border-b border-gray-100">
@@ -62,7 +62,7 @@ include \App\Core\ViewPaths::adminPartial('page_header_list.php'); ?>
     <?php if (!empty($nomes)): ?>
     <div class="px-6 py-3 flex flex-wrap gap-2 bg-gray-50">
         <?php foreach ($nomes as $idx => $nome): ?>
-        <a href="<?= URL ?>/<?= htmlspecialchars($caminhos[$idx] ?? '#') ?>" target="_blank"
+        <a href="<?= URL ?>/admin/reunioes/anexo/<?= (int) ($idsAnexos[$idx] ?? 0) ?>" target="_blank"
            class="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg border border-gray-300 bg-white text-gray-700 hover:bg-gray-100">
             <i class="fa-solid fa-paperclip"></i> <?= htmlspecialchars($nome) ?>
         </a>
