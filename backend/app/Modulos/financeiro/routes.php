@@ -13,6 +13,7 @@ $router->get('/admin/finance/contracts/create',                     'Modulos/fin
 $router->get('/admin/finance/contracts/prefill',                    'Modulos/financeiro/FinanceController@contractPrefill');
 $router->post('/admin/finance/contracts',                           'Modulos/financeiro/FinanceController@contractStore');
 $router->get('/admin/finance/contracts/{id}',                       'Modulos/financeiro/FinanceController@contractShow');
+$router->post('/admin/finance/contracts/{id}/pagador',              'Modulos/financeiro/FinanceController@contractPagadorUpdate');
 $router->post('/admin/finance/contracts/{id}/activate',             'Modulos/financeiro/FinanceController@contractActivate');
 $router->post('/admin/finance/contracts/{id}/cancel',               'Modulos/financeiro/FinanceController@contractCancel');
 $router->post('/admin/finance/contracts/{id}/discounts/add',        'Modulos/financeiro/FinanceController@discountAdd');

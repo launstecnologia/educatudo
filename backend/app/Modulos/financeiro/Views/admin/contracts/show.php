@@ -318,6 +318,36 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                 <i class="fa-brands fa-whatsapp"></i> WhatsApp
             </a>
             <?php endif; ?>
+            <?php
+            $docPagador = (string) ($contract['responsavel_cpf'] ?? '');
+            $docInvalido = $docPagador !== '' && !\App\Modulos\Cnab\Bb\Util\CnabDigito::documentoValido($docPagador);
+            ?>
+            <?php if ($docPagador === '' || $docInvalido): ?>
+            <p class="text-xs text-red-700 mt-2">
+                <?= $docPagador === '' ? 'Sem CPF/CNPJ: o banco não registra boleto.' : 'CPF/CNPJ com dígito errado: o banco recusa o boleto.' ?>
+                Corrija abaixo.
+            </p>
+            <?php endif; ?>
+            <details class="mt-3" <?= ($docPagador === '' || $docInvalido) ? 'open' : '' ?>>
+                <summary class="text-xs text-sky-700 cursor-pointer">Corrigir responsável financeiro</summary>
+                <form method="post" action="<?= URL ?>/admin/finance/contracts/<?= (int) $contract['id'] ?>/pagador" class="mt-2 space-y-2">
+                    <input type="hidden" name="_token" value="<?= $esc($csrf_token ?? '') ?>">
+                    <label class="block text-xs text-gray-600">Nome
+                        <input type="text" name="responsavel_nome" required value="<?= $esc($contract['responsavel_nome']) ?>" class="mt-1 w-full rounded-lg border-gray-300 text-sm">
+                    </label>
+                    <label class="block text-xs text-gray-600">CPF ou CNPJ
+                        <input type="text" name="responsavel_cpf" value="<?= $esc($docPagador) ?>" class="mt-1 w-full rounded-lg border-gray-300 text-sm">
+                    </label>
+                    <label class="block text-xs text-gray-600">E-mail
+                        <input type="email" name="responsavel_email" value="<?= $esc($contract['responsavel_email'] ?? '') ?>" class="mt-1 w-full rounded-lg border-gray-300 text-sm">
+                    </label>
+                    <label class="block text-xs text-gray-600">Telefone
+                        <input type="text" name="responsavel_telefone" value="<?= $esc($contract['responsavel_telefone'] ?? '') ?>" class="mt-1 w-full rounded-lg border-gray-300 text-sm">
+                    </label>
+                    <p class="text-xs text-gray-500">Vale para os próximos boletos. O endereço vem do cadastro do responsável.</p>
+                    <button type="submit" class="px-3 py-1.5 rounded-lg bg-sky-700 text-white text-xs">Salvar</button>
+                </form>
+            </details>
         </div>
     </div>
 

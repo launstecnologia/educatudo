@@ -306,6 +306,13 @@ class FinanceController extends \App\Controllers\Admin\AdminBaseController
             $this->redirect('/admin/finance/contracts/create');
             return;
         }
+        try {
+            $data = \App\Modulos\Financeiro\Services\PagadorContrato::normalizar($data) + $data;
+        } catch (\InvalidArgumentException $e) {
+            $this->setFlashMessage($e->getMessage(), 'error');
+            $this->redirect('/admin/finance/contracts/create');
+            return;
+        }
 
         if (!empty($data['responsavel_id'])) {
             $vinculo = $this->db->fetch(
@@ -602,6 +609,36 @@ class FinanceController extends \App\Controllers\Admin\AdminBaseController
             throw new \App\Modulos\Bancario\Exceptions\BancarioException('operacao_ausente', 'Boleto não encontrado para esta parcela.');
         }
         return [$servico, $tituloId];
+    }
+
+    /**
+     * Corrige o responsável financeiro do contrato (nome, CPF/CNPJ, e-mail, telefone).
+     * Vale para os próximos boletos; boleto já emitido continua com o pagador da emissão.
+     */
+    public function contractPagadorUpdate(int $id): void
+    {
+        $volta = '/admin/finance/contracts/' . $id;
+        if (!$this->verifyCsrfToken($_POST['_token'] ?? '')) {
+            $this->redirect($volta);
+            return;
+        }
+        $antes = $this->contracts->findById($id);
+        if (!$antes) {
+            $this->setFlashMessage('Contrato não encontrado.', 'error');
+            $this->redirect('/admin/finance/contracts');
+            return;
+        }
+        try {
+            $novo = \App\Modulos\Financeiro\Services\PagadorContrato::normalizar($_POST);
+        } catch (\InvalidArgumentException $e) {
+            $this->setFlashMessage($e->getMessage(), 'error');
+            $this->redirect($volta);
+            return;
+        }
+        $this->contracts->update($id, $novo);
+        $this->svc->audit('contract', $id, 'pagador_corrigido', array_intersect_key($antes, $novo), $novo, $this->auth->getUser());
+        $this->setFlashMessage('Responsável financeiro atualizado. Vale para os próximos boletos; os já emitidos não mudam.', 'success');
+        $this->redirect($volta);
     }
 
     // ── Ativar/cancelar contrato ─────────────────────────────────────────────
