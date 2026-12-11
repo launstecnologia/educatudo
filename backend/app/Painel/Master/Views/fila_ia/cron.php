@@ -99,7 +99,7 @@ $duracao = $ms === null ? '—' : ($ms < 1000 ? $ms . ' ms' : number_format($ms 
             <tbody class="bg-white divide-y divide-gray-200">
                 <?php if (empty($escolas_cron)): ?>
                 <tr>
-                    <td colspan="6" class="px-4 py-8 text-center text-sm text-slate-500">Sem detalhe por escola nesta execução.</td>
+                    <td colspan="6" class="px-4 py-8 text-center text-sm text-slate-500">Nenhuma escola teve job processado, erro ou pulo nesta execução (escolas sem trabalho entram só nos totais).</td>
                 </tr>
                 <?php else: ?>
                 <?php foreach ($escolas_cron as $esc): ?>

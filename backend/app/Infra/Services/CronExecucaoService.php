@@ -11,6 +11,15 @@ class CronExecucaoService
 
     private const RETENCAO_DIAS = 30;
 
+    /**
+     * Minuto de cada hora em que o cron faz a manutenção (limpeza de histórico,
+     * limpeza da fila). O cron roda todo minuto; limpar uma vez por hora basta.
+     */
+    public const MINUTO_MANUTENCAO = 0;
+
+    /** Linhas apagadas por passada de limpeza (evita um DELETE longo). */
+    private const LIMITE_LIMPEZA = 5000;
+
     /** @var \PDO|null */
     private static $masterPdo = null;
 
@@ -63,6 +72,32 @@ class CronExecucaoService
     }
 
     /**
+     * Diz se este é o minuto da manutenção horária do cron.
+     */
+    public static function ehMinutoDeManutencao(?int $minuto = null): bool
+    {
+        $minuto = $minuto ?? (int) date('i');
+        return $minuto === self::MINUTO_MANUTENCAO;
+    }
+
+    /**
+     * Só vale gravar o detalhe da escola quando aconteceu algo: job processado,
+     * erro ou escola pulada. Escola sem trabalho e sem erro entra só nos totais
+     * da execução (escolas_total / escolas_ok).
+     */
+    public static function deveRegistrarEscola(array $detalhe): bool
+    {
+        $status = (string) ($detalhe['status'] ?? 'ok');
+        if ($status !== 'ok') {
+            return true;
+        }
+        if ((int) ($detalhe['jobs_processados'] ?? 0) > 0) {
+            return true;
+        }
+        return trim((string) ($detalhe['mensagem_erro'] ?? '')) !== '';
+    }
+
+    /**
      * Inicia registro de uma execução. Retorna 0 se tabelas/migration ainda não existirem.
      */
     public static function iniciar(string $script): int
@@ -100,7 +135,7 @@ class CronExecucaoService
      */
     public static function registrarEscola(int $execucaoId, array $detalhe): void
     {
-        if ($execucaoId < 1) {
+        if ($execucaoId < 1 || !self::deveRegistrarEscola($detalhe)) {
             return;
         }
         $pdo = self::masterPdo();
@@ -146,8 +181,10 @@ class CronExecucaoService
      *   jobs_processados?: int,
      *   mensagem_erro?: string|null
      * } $totais
+     * @param int|null $minutoAtual minuto da hora (0–59); null = relógio. A limpeza
+     *                              do histórico só roda no MINUTO_MANUTENCAO.
      */
-    public static function finalizar(int $execucaoId, array $totais = []): void
+    public static function finalizar(int $execucaoId, array $totais = [], ?int $minutoAtual = null): void
     {
         if ($execucaoId < 1) {
             return;
@@ -199,7 +236,9 @@ class CronExecucaoService
             error_log('[CronExecucaoService] finalizar: ' . $e->getMessage());
         }
 
-        self::limparAntigas($pdo);
+        if (self::ehMinutoDeManutencao($minutoAtual)) {
+            self::limparAntigas($pdo);
+        }
     }
 
     /**
@@ -236,9 +275,12 @@ class CronExecucaoService
     {
         try {
             // Literal int: MySQL não aceita placeholder em INTERVAL de forma portátil.
+            // Usa o índice idx_cron_exec_iniciado (migration 2026_12_11); sem ele o
+            // DELETE lê a tabela inteira (~43 mil linhas).
             $dias = (int) self::RETENCAO_DIAS;
+            $limite = (int) self::LIMITE_LIMPEZA;
             $pdo->exec(
-                "DELETE FROM cron_execucoes WHERE iniciado_em < (NOW() - INTERVAL {$dias} DAY)"
+                "DELETE FROM cron_execucoes WHERE iniciado_em < (NOW() - INTERVAL {$dias} DAY) LIMIT {$limite}"
             );
         } catch (\Throwable $e) {
             // cleanup não deve derrubar o cron
