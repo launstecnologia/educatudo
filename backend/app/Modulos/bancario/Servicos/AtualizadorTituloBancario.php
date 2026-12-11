@@ -114,11 +114,12 @@ final class AtualizadorTituloBancario
         }
         // O banco gravou o que mandamos? Diferença vira pendência (uma só por diferença) e aviso para a escola.
         $diferencas = self::divergencias($titulo, $detalhe->registrado);
+        $conferidos = array_keys($detalhe->registrado);
         if ($diferencas !== []) {
             $this->conciliacao($titulo, 'valores_divergentes', implode('; ', $diferencas));
-            return new ResultadoOperacao('em_aberto', $id, $proximo, false, false, 'valores_divergentes: ' . implode('; ', $diferencas));
+            return new ResultadoOperacao('em_aberto', $id, $proximo, false, false, 'valores_divergentes: ' . implode('; ', $diferencas), $conferidos);
         }
-        return new ResultadoOperacao('em_aberto', $id, $proximo, false, false);
+        return new ResultadoOperacao('em_aberto', $id, $proximo, false, false, null, $conferidos);
     }
 
     /**

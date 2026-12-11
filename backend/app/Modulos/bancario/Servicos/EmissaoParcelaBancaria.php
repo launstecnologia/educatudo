@@ -278,6 +278,7 @@ final class EmissaoParcelaBancaria
         $final['situacao_atualizacao'] = $resultado->situacao;
         $final['quitou_parcela'] = $resultado->quitouRecebivel;
         $final['motivo'] = $resultado->situacao === 'sem_resposta' ? ($provedor->ultimoErro() ?? $resultado->codigoErro) : null;
+        $final['conferidos'] = $resultado->conferidos;
         $final['divergencias'] = str_starts_with((string) $resultado->codigoErro, 'valores_divergentes: ')
             ? substr((string) $resultado->codigoErro, strlen('valores_divergentes: '))
             : null;
@@ -450,6 +451,11 @@ final class EmissaoParcelaBancaria
         };
         if (!empty($titulo['motivo'])) {
             $texto .= ' Motivo: ' . $titulo['motivo'];
+        }
+        $nomes = ['valor_original' => 'valor', 'data_vencimento' => 'vencimento', 'valor_desconto' => 'desconto', 'valor_multa' => 'multa', 'valor_juros' => 'juros'];
+        $conferidos = array_values(array_intersect_key($nomes, array_flip($titulo['conferidos'] ?? [])));
+        if ($conferidos !== [] && empty($titulo['divergencias'])) {
+            $texto .= ' Conferido com o banco: ' . implode(', ', $conferidos) . '.';
         }
         if (!empty($titulo['divergencias'])) {
             $texto .= ' Atenção: o banco gravou diferente do que enviamos (' . $titulo['divergencias'] . '). Ficou pendência para conferir.';

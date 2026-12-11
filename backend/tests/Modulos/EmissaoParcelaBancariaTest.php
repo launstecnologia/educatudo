@@ -344,6 +344,7 @@ final class EmissaoParcelaBancariaTest extends TestCase
         $t = $this->servico()->atualizar((int) $r['titulo_id']);
         $this->assertNull($t['divergencias']);
         $this->assertStringNotContainsString('Atenção', EmissaoParcelaBancaria::mensagemAtualizacao($t));
+        $this->assertStringContainsString('Conferido com o banco: valor, vencimento, desconto, multa, juros.', EmissaoParcelaBancaria::mensagemAtualizacao($t));
 
         $this->banco->consulta = str_replace(['16.25', '10.01.2027'], ['0.00', '11.01.2027'], $igual);
         foreach ([1, 2] as $vez) {
