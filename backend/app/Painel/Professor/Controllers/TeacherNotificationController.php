@@ -264,12 +264,6 @@ class TeacherNotificationController extends BaseController
      */
     private function uploadArquivo($arquivo)
     {
-        $uploadDir = __DIR__ . '/../../public/uploads/notifications/';
-        
-        if (!is_dir($uploadDir)) {
-            mkdir($uploadDir, 0755, true);
-        }
-        
         $allowedTypes = ['video/mp4', 'video/avi', 'video/mov', 'video/wmv'];
         $maxSize = 50 * 1024 * 1024; // 50MB
         
@@ -281,19 +275,7 @@ class TeacherNotificationController extends BaseController
             throw new \Exception('Arquivo muito grande (máximo 50MB)');
         }
         
-        $extension = pathinfo($arquivo['name'], PATHINFO_EXTENSION);
-        $filename = 'notification_' . time() . '_' . uniqid() . '.' . $extension;
-        $filepath = $uploadDir . $filename;
-        
-        if (move_uploaded_file($arquivo['tmp_name'], $filepath)) {
-            return [
-                'url' => '/public/uploads/notifications/' . $filename,
-                'nome' => $arquivo['name'],
-                'tamanho' => $arquivo['size']
-            ];
-        }
-        
-        throw new \Exception('Erro ao fazer upload do arquivo');
+        return \App\Infra\Services\AnexoNotificacao::guardar($arquivo, 'notification', (string) pathinfo((string) $arquivo['name'], PATHINFO_EXTENSION), (string) $arquivo['type']);
     }
     
     /**

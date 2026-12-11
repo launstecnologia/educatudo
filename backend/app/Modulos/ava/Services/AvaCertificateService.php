@@ -165,47 +165,11 @@ class AvaCertificateService
     /** Logo da escola como data URI (reaproveita o padrão das Declarações). */
     private function resolveSchoolLogoForPdf(): string
     {
+        // Fonte única: bucket ou disco antigo, sem HTTP (ImagemParaPdf).
         try {
-            $url = (string) LayoutHelper::getDocumentLogoUrl();
-            if ($url === '') {
-                return '';
-            }
-            $parts = parse_url($url) ?: [];
-            $query = [];
-            if (!empty($parts['query'])) {
-                parse_str((string) $parts['query'], $query);
-            }
-            $filePath = '';
-            $key = isset($query['key']) ? (string) $query['key'] : '';
-            $type = isset($query['type']) ? (string) $query['type'] : 'layout';
-            if ($key !== '') {
-                $media = new MediaStorageService($this->config);
-                $localPath = $media->getLocalPath($type, $key);
-                if ($localPath !== null && is_file($localPath) && is_readable($localPath)) {
-                    $filePath = $localPath;
-                }
-            }
-            if ($filePath === '' && !empty($parts['path'])) {
-                $relative = ltrim((string) $parts['path'], '/');
-                foreach ([__DIR__ . '/../../public/' . $relative, __DIR__ . '/../../' . $relative] as $cand) {
-                    if (is_file($cand) && is_readable($cand)) {
-                        $filePath = $cand;
-                        break;
-                    }
-                }
-            }
-            if ($filePath === '') {
-                return '';
-            }
-            $bin = @file_get_contents($filePath);
-            if (!is_string($bin) || $bin === '') {
-                return '';
-            }
-            $ext = strtolower((string) pathinfo($filePath, PATHINFO_EXTENSION));
-            $mimeMap = ['png' => 'image/png', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'gif' => 'image/gif', 'webp' => 'image/webp', 'svg' => 'image/svg+xml'];
-            $mime = $mimeMap[$ext] ?? 'image/png';
-            return 'data:' . $mime . ';base64,' . base64_encode($bin);
+            return \App\Infra\Services\ImagemParaPdf::dataUri((string) \App\Core\LayoutHelper::getDocumentLogoUrl(), is_array($this->config ?? null) ? $this->config : []);
         } catch (\Throwable $e) {
+            error_log('AvaCertificateService logo PDF: ' . $e->getMessage());
             return '';
         }
     }

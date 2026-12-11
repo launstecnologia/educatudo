@@ -84,11 +84,72 @@ class MediaStorageService
     }
 
     /**
-     * Indica se o tipo usa sempre storage local (storage/files/{slug}/).
+     * Tipo guardado por escola (logo, avatares, fotos de professores, anexos de notificação).
+     * No disco: storage/files/{escola}/{tipo}/{arquivo}. No bucket: {escola}/{tipo}/{arquivo}, a mesma chave.
+     */
+    public function tipoPorEscola(string $type): bool
+    {
+        return in_array($type, self::$localFilesTypes, true);
+    }
+
+    /**
+     * Indica se o tipo grava no disco da escola (storage/files/{slug}/): só quando não há bucket.
+     * Com bucket, vai para o bucket e o arquivo antigo do disco continua sendo lido (caminhoAntigoNoDisco).
      */
     public function useLocalFilesForType(string $type): bool
     {
-        return in_array($type, self::$localFilesTypes, true);
+        return $this->tipoPorEscola($type) && !$this->useS3;
+    }
+
+    /**
+     * Arquivo de tipo por escola gravado no disco antes do bucket, se ainda existir.
+     */
+    private function caminhoAntigoNoDisco(string $type, string $key): ?string
+    {
+        if (!$this->useS3 || !$this->tipoPorEscola($type)) {
+            return null;
+        }
+        $key = $this->normalizeKey($key);
+        if ($key === '') {
+            return null;
+        }
+        $path = $this->localBasePath($type) . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $key);
+        return is_file($path) && is_readable($path) ? $path : null;
+    }
+
+    /**
+     * Só o bucket (sem olhar o disco antigo). Usado pela cópia dos arquivos antigos.
+     */
+    public function existeNoBucket(string $type, string $key): bool
+    {
+        if (!$this->useS3) {
+            return false;
+        }
+        try {
+            $this->s3Client->headObject(['Bucket' => $this->bucket, 'Key' => $this->buildS3ObjectKey($type, $this->normalizeKey($key))]);
+            return true;
+        } catch (\Exception $e) {
+            return false;
+        }
+    }
+
+    /**
+     * Imagem como data URI (logo em PDF etc.): lê do bucket ou do disco antigo; só PNG, JPEG, GIF ou WebP até $maxBytes.
+     */
+    public function dataUriImagem(string $type, string $key, int $maxBytes = 2097152, array $tipos = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']): string
+    {
+        $bin = $this->getContents($type, $key);
+        if (!is_string($bin) || $bin === '' || strlen($bin) > $maxBytes) {
+            return '';
+        }
+        $mime = '';
+        if (class_exists('finfo')) {
+            $mime = (string) ((new \finfo(FILEINFO_MIME_TYPE))->buffer($bin) ?: '');
+        }
+        if (!in_array($mime, $tipos, true)) {
+            return '';
+        }
+        return 'data:' . $mime . ';base64,' . base64_encode($bin);
     }
 
     /**
@@ -113,6 +174,9 @@ class MediaStorageService
     private function fullPrefix(string $type, ?string $key = null): string
     {
         $prefix = self::$typePrefixes[$type] ?? $type;
+        if ($this->tipoPorEscola($type)) {
+            return $this->getTenantSlug() . '/' . $prefix;
+        }
         if (empty($this->config['media']['tenant_prefix'])) {
             return $prefix;
         }
@@ -163,7 +227,7 @@ class MediaStorageService
                 . str_replace('/', DIRECTORY_SEPARATOR, $sub);
         }
 
-        if ($this->useLocalFilesForType($type)) {
+        if ($this->tipoPorEscola($type)) {
             $base = rtrim($this->config['media']['local_base'] ?? __DIR__ . '/../../', DIRECTORY_SEPARATOR);
             $filesBase = trim((string) ($this->config['media']['files_base'] ?? 'storage/files'), '/');
             $slug = $this->getTenantSlug();
@@ -308,7 +372,8 @@ class MediaStorageService
         if ($key === '') {
             return '';
         }
-        if ($this->useLocalFilesForType($type)) {
+        if ($this->tipoPorEscola($type)) {
+            // Disco ou bucket: a URL é a mesma (guardada no banco), servida por /media/serve.
             $baseUrl = rtrim($this->config['app']['url'] ?? '', '/');
             $url = $baseUrl . '/media/serve?type=' . rawurlencode($type) . '&key=' . rawurlencode($key);
             $slug = $this->getTenantSlug();
@@ -364,7 +429,13 @@ class MediaStorageService
         }
         try {
             if ($this->useS3 && !$this->useLocalFilesForType($type)) {
-                return $this->listarChavesS3($type, $prefixo);
+                $chaves = $this->listarChavesS3($type, $prefixo);
+                if ($this->tipoPorEscola($type)) {
+                    // Arquivos antigos que ainda só estão no disco também aparecem.
+                    $dir = $this->localBasePath($type) . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $prefixo);
+                    $chaves = array_values(array_unique(array_merge($chaves, $this->listarChavesNaPasta($dir, $prefixo))));
+                }
+                return $chaves;
             }
 
             return $this->listarChavesLocal($type, $prefixo);
@@ -381,7 +452,15 @@ class MediaStorageService
     private function listarChavesLocal(string $type, string $prefixo): array
     {
         $dir = $this->getLocalPath($type, $prefixo);
-        if ($dir === null || !is_dir($dir)) {
+        return $dir === null ? [] : $this->listarChavesNaPasta($dir, $prefixo);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function listarChavesNaPasta(string $dir, string $prefixo): array
+    {
+        if (!is_dir($dir)) {
             return [];
         }
         $base = rtrim(str_replace('\\', '/', $dir), '/');
@@ -466,7 +545,7 @@ class MediaStorageService
                 ]);
                 return true;
             } catch (\Exception $e) {
-                return false;
+                return $this->caminhoAntigoNoDisco($type, $key) !== null;
             }
         }
         $path = $this->getLocalPath($type, $key);
@@ -493,6 +572,10 @@ class MediaStorageService
 
         if ($this->useS3) {
             $s3Key = $this->buildS3ObjectKey($type, $key);
+            $antigo = $this->caminhoAntigoNoDisco($type, $key);
+            if ($antigo !== null) {
+                @unlink($antigo);
+            }
             try {
                 $this->s3Client->deleteObject([
                     'Bucket' => $this->bucket,
@@ -543,6 +626,11 @@ class MediaStorageService
                 }
                 return $body !== null ? (string) $body : null;
             } catch (\Exception $e) {
+                $antigo = $this->caminhoAntigoNoDisco($type, $key);
+                if ($antigo !== null) {
+                    $content = @file_get_contents($antigo);
+                    return $content !== false ? $content : null;
+                }
                 error_log('MediaStorageService S3 getContents: ' . $e->getMessage());
                 return null;
             }
@@ -650,6 +738,13 @@ class MediaStorageService
     private function buildS3ObjectKey(string $type, string $key): string
     {
         $key = $this->normalizeKey($key);
+        if ($this->tipoPorEscola($type)) {
+            $pasta = trim($this->fullPrefix($type, $key), '/');
+            if ($key === '' || $key === $pasta || str_starts_with($key, $pasta . '/')) {
+                return $key === '' ? $pasta : $key;
+            }
+            return $pasta . '/' . $key;
+        }
         $typePrefix = trim((string)(self::$typePrefixes[$type] ?? $type), '/');
         $fullPrefix = trim($this->fullPrefix($type, $key), '/');
         $tenantSlug = trim((string)($this->config['tenant']['slug'] ?? ''));

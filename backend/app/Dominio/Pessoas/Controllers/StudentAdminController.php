@@ -4525,72 +4525,11 @@ class StudentAdminController extends AdminBaseController
 
     private function resolveSchoolLogoForPdf(): string
     {
+        // Fonte única: bucket ou disco antigo, sem HTTP (ImagemParaPdf).
         try {
-            $url = (string) LayoutHelper::getDocumentLogoUrl();
-            if ($url === '') {
-                return '';
-            }
-
-            $parts = parse_url($url) ?: [];
-            $query = [];
-            if (!empty($parts['query'])) {
-                parse_str((string) $parts['query'], $query);
-            }
-
-            $filePath = '';
-
-            // Caso comum (storage local de layout/avatars/professores): \URL no formato
-            // /media/serve?type=layout&key=logo_xxx.png — usa o MediaStorageService para
-            // resolver o caminho absoluto no disco.
-            $key = isset($query['key']) ? (string) $query['key'] : '';
-            $type = isset($query['type']) ? (string) $query['type'] : 'layout';
-            if ($key !== '') {
-                $media = new MediaStorageService($this->config);
-                $localPath = $media->getLocalPath($type, $key);
-                if ($localPath !== null && is_file($localPath) && is_readable($localPath)) {
-                    $filePath = $localPath;
-                }
-            }
-
-            // Fallback: tenta resolver pelo path da URL (ex.: legado em /uploads/layout/x.png
-            // ou caminho direto público em /storage/files/.../x.png).
-            if ($filePath === '' && !empty($parts['path'])) {
-                $relative = ltrim((string) $parts['path'], '/');
-                $candidates = [
-                    __DIR__ . '/../../../public/' . $relative,
-                    __DIR__ . '/../../../' . $relative,
-                ];
-                foreach ($candidates as $cand) {
-                    if (is_file($cand) && is_readable($cand)) {
-                        $filePath = $cand;
-                        break;
-                    }
-                }
-            }
-
-            if ($filePath === '') {
-                return '';
-            }
-
-            $bin = @file_get_contents($filePath);
-            if (!is_string($bin) || $bin === '') {
-                return '';
-            }
-
-            $ext = strtolower((string) pathinfo($filePath, PATHINFO_EXTENSION));
-            $mimeMap = [
-                'png' => 'image/png',
-                'jpg' => 'image/jpeg',
-                'jpeg' => 'image/jpeg',
-                'gif' => 'image/gif',
-                'webp' => 'image/webp',
-                'svg' => 'image/svg+xml',
-            ];
-            $mime = $mimeMap[$ext] ?? 'image/png';
-
-            return 'data:' . $mime . ';base64,' . base64_encode($bin);
+            return \App\Infra\Services\ImagemParaPdf::dataUri((string) \App\Core\LayoutHelper::getDocumentLogoUrl(), is_array($this->config ?? null) ? $this->config : []);
         } catch (\Throwable $e) {
-            error_log('AdminController resolveSchoolLogoForPdf: ' . $e->getMessage());
+            error_log('StudentAdminController logo PDF: ' . $e->getMessage());
             return '';
         }
     }

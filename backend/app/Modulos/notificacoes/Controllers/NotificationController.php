@@ -348,9 +348,6 @@ class NotificationController extends BaseController
     {
         $this->validarErroUpload($arquivo, 'imagem');
 
-        $upload = $this->getNotificationsUploadPath();
-        $uploadDir = $upload['dir'];
-        $webPath = $upload['url'];
 
         $allowedTypes = [
             'image/jpeg' => 'jpg',
@@ -369,41 +366,9 @@ class NotificationController extends BaseController
             throw new \Exception('Tipo de imagem não permitido');
         }
         
-        $extension = $allowedTypes[$mimeReal];
-        $filename = 'notification_img_' . time() . '_' . uniqid() . '.' . $extension;
-        $filepath = $uploadDir . $filename;
-        
-        if (@move_uploaded_file($arquivo['tmp_name'], $filepath)) {
-            return [
-                'url' => $webPath . $filename,
-                'nome' => $arquivo['name'],
-                'tamanho' => $arquivo['size']
-            ];
-        }
-        
-        $erroSistema = error_get_last();
-        error_log('Notification upload imagem: falha ao gravar em ' . $filepath . ' | ' . (($erroSistema['message'] ?? '') ?: 'sem detalhe do PHP'));
-        throw new \Exception('Não foi possível salvar a imagem enviada. Verifique as permissões da pasta de uploads.');
+        return \App\Infra\Services\AnexoNotificacao::guardar($arquivo, 'notification_img', $allowedTypes[$mimeReal], $mimeReal);
     }
 
-    private function getNotificationsUploadPath()
-    {
-        $tenantSlug = defined('TENANT_SLUG') ? preg_replace('/[^a-z0-9_-]/i', '', (string) TENANT_SLUG) : '';
-        $tenantSlug = $tenantSlug !== '' ? $tenantSlug : 'default';
-        $basePath = defined('BASE_PATH') ? rtrim((string) BASE_PATH, '/') : dirname(__DIR__, 3);
-        $uploadDir = $basePath . '/storage/files/' . $tenantSlug . '/notifications/';
-
-        if (!is_dir($uploadDir) && !@mkdir($uploadDir, 0775, true) && !is_dir($uploadDir)) {
-            $erroSistema = error_get_last();
-            error_log('Notification upload: não foi possível criar diretório ' . $uploadDir . ' | ' . (($erroSistema['message'] ?? '') ?: 'sem detalhe do PHP'));
-            throw new \Exception('Não foi possível preparar a pasta de uploads.');
-        }
-
-        return [
-            'dir' => rtrim($uploadDir, '/') . '/',
-            'url' => '/media/serve?type=notifications&tenant=' . rawurlencode($tenantSlug) . '&key=',
-        ];
-    }
 
     private function validarErroUpload($arquivo, $tipo)
     {
@@ -451,17 +416,6 @@ class NotificationController extends BaseController
      */
     private function uploadVideo($arquivo)
     {
-        $docRoot = rtrim($_SERVER['DOCUMENT_ROOT'] ?? '', '/');
-        $uploadDir = $docRoot ? $docRoot . '/uploads/notifications/' : __DIR__ . '/../../public/uploads/notifications/';
-        $webPath = '/uploads/notifications/';
-        if (!is_dir($uploadDir) && $docRoot && is_dir($docRoot . '/public/uploads/notifications/')) {
-            $uploadDir = $docRoot . '/public/uploads/notifications/';
-            $webPath = '/public/uploads/notifications/';
-        }
-        if (!is_dir($uploadDir)) {
-            mkdir($uploadDir, 0755, true);
-        }
-        
         $allowedTypes = ['video/mp4', 'video/avi', 'video/mov', 'video/wmv'];
         $maxSize = 50 * 1024 * 1024; // 50MB
         
@@ -473,19 +427,7 @@ class NotificationController extends BaseController
             throw new \Exception('Vídeo muito grande (máximo 50MB)');
         }
         
-        $extension = pathinfo($arquivo['name'], PATHINFO_EXTENSION);
-        $filename = 'notification_video_' . time() . '_' . uniqid() . '.' . $extension;
-        $filepath = $uploadDir . $filename;
-        
-        if (move_uploaded_file($arquivo['tmp_name'], $filepath)) {
-            return [
-                'url' => $webPath . $filename,
-                'nome' => $arquivo['name'],
-                'tamanho' => $arquivo['size']
-            ];
-        }
-        
-        throw new \Exception('Erro ao fazer upload do vídeo');
+        return \App\Infra\Services\AnexoNotificacao::guardar($arquivo, 'notification_video', (string) pathinfo((string) $arquivo['name'], PATHINFO_EXTENSION), (string) $arquivo['type']);
     }
     
     /**

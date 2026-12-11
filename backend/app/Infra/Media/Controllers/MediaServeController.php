@@ -133,8 +133,8 @@ class MediaServeController extends BaseController
         }
 
         $media = new MediaStorageService($config);
-        $serveLocalTypes = ['layout', 'avatars', 'professores', 'notifications'];
-        $serveFromLocal = in_array($type, $serveLocalTypes, true);
+        // Logo, avatares, fotos de professores e anexos de notificação: do disco só quando não há bucket.
+        $serveFromLocal = $media->useLocalFilesForType($type);
         $candidateKeys = $this->buildCandidateKeys($type, $key, $resolvedTenant);
 
         if (!$serveFromLocal && $media->isS3()) {

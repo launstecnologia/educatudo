@@ -255,23 +255,17 @@ class AvatarAlunoAdminController extends AdminBaseController
             ];
         }
 
-        $dir = $this->media->getLocalPath('avatars', 'predefinidos');
-        if ($dir === null || !is_dir($dir)) {
-            return $avatares;
-        }
-
-        foreach (scandir($dir) ?: [] as $nomeArquivo) {
-            $arquivo = 'predefinidos/' . $nomeArquivo;
-            if (!$this->arquivoPermitido($arquivo)) {
+        // Bucket ou disco: a lista vem do serviço de mídia (inclui arquivos antigos ainda no disco).
+        $chaves = $this->media->listarChaves('avatars', 'predefinidos') ?? [];
+        sort($chaves);
+        foreach ($chaves as $arquivo) {
+            $nomeArquivo = basename($arquivo);
+            if ($arquivo !== 'predefinidos/' . $nomeArquivo || !$this->arquivoPermitido($arquivo)) {
                 continue;
             }
-
             $path = $this->media->getLocalPath('avatars', $arquivo);
-            if (!is_file($path)) {
-                continue;
-            }
-
-            $dimensoes = @getimagesize($path);
+            $bin = $path !== null && is_file($path) ? null : $this->media->getContents('avatars', $arquivo);
+            $dimensoes = $path !== null && is_file($path) ? @getimagesize($path) : (is_string($bin) ? @getimagesizefromstring($bin) : false);
             $avatares[] = [
                 'arquivo' => $arquivo,
                 'nome' => $nomeArquivo,
@@ -279,7 +273,7 @@ class AvatarAlunoAdminController extends AdminBaseController
                 'url' => $this->media->getDisplayUrl('avatars', $arquivo),
                 'tamanho' => is_array($dimensoes) ? ((int) $dimensoes[0] . 'x' . (int) $dimensoes[1] . 'px') : '-',
                 'usos' => $this->contarUsos($arquivo),
-                'modificado' => date('d/m/Y H:i', (int) filemtime($path)),
+                'modificado' => $path !== null && is_file($path) ? date('d/m/Y H:i', (int) filemtime($path)) : '-',
             ];
         }
 

@@ -267,29 +267,23 @@ class AvatarController extends BaseController
             ];
         }
 
-        $dirTenant = $this->media->getLocalPath('avatars', 'predefinidos');
-        if (is_string($dirTenant) && is_dir($dirTenant)) {
-            foreach (scandir($dirTenant) ?: [] as $arquivo) {
-                if ($arquivo === '.' || $arquivo === '..') {
-                    continue;
-                }
-                if ($arquivo !== basename($arquivo)) {
-                    continue;
-                }
-                $ext = strtolower(pathinfo($arquivo, PATHINFO_EXTENSION));
-                if (!in_array($ext, ['png', 'jpg', 'jpeg', 'webp', 'gif'], true)) {
-                    continue;
-                }
-                $key = 'predefinidos/' . $arquivo;
-                if (!$this->media->exists('avatars', $key)) {
-                    continue;
-                }
-                $opcoes[] = [
-                    'valor' => $key,
-                    'arquivo' => $arquivo,
-                    'url' => $this->media->getDisplayUrl('avatars', $key),
-                ];
+        // Avatares da escola: bucket ou disco, pelo serviço de mídia.
+        $chavesEscola = $this->media->listarChaves('avatars', 'predefinidos') ?? [];
+        sort($chavesEscola);
+        foreach ($chavesEscola as $key) {
+            $arquivo = basename($key);
+            if ($key !== 'predefinidos/' . $arquivo) {
+                continue;
             }
+            $ext = strtolower(pathinfo($arquivo, PATHINFO_EXTENSION));
+            if (!in_array($ext, ['png', 'jpg', 'jpeg', 'webp', 'gif'], true)) {
+                continue;
+            }
+            $opcoes[] = [
+                'valor' => $key,
+                'arquivo' => $arquivo,
+                'url' => $this->media->getDisplayUrl('avatars', $key),
+            ];
         }
 
         return $opcoes;

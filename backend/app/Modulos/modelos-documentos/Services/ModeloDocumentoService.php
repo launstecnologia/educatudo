@@ -3384,65 +3384,16 @@ HTML;
             return '';
         }
 
-        $base = defined('BASE_PATH') ? BASE_PATH : dirname(__DIR__, 4);
-        $filePath = '';
-        $cfg = is_array($config) ? $config : [];
+        // Fonte única: o serviço de mídia lê do bucket ou do disco antigo e só devolve imagem.
+        $cfg = is_array($config) && $config !== [] ? $config : (require dirname(__DIR__, 4) . '/config/app.php');
         if ($slugAtual !== '') {
             $cfg['tenant'] = array_merge($cfg['tenant'] ?? [], ['slug' => $slugAtual]);
         }
-
         try {
-            // MediaStorageService via Compat autoload
-            $media = new \App\Services\MediaStorageService($cfg);
-            $localPath = $media->getLocalPath('layout', $key);
-            if ($localPath !== null && is_file($localPath) && is_readable($localPath)) {
-                $filePath = $localPath;
-            }
+            return (new \App\Infra\Services\MediaStorageService($cfg))->dataUriImagem('layout', $key);
         } catch (\Throwable $e) {
-            $filePath = '';
-        }
-
-        if ($filePath === '' && $slugAtual !== '') {
-            $cand = $base . '/storage/files/' . $slugAtual . '/layout/' . $key;
-            if (is_file($cand) && is_readable($cand)) {
-                $filePath = $cand;
-            }
-        }
-
-        if ($filePath === '') {
             return '';
         }
-
-        $real = realpath($filePath);
-        if ($real === false) {
-            return '';
-        }
-        $slugPasta = $slugAtual !== '' ? $slugAtual : 'default';
-        $rootTenant = realpath($base . '/storage/files/' . $slugPasta . '/layout');
-        if ($rootTenant === false
-            || (!str_starts_with($real, $rootTenant . DIRECTORY_SEPARATOR) && $real !== $rootTenant)) {
-            return '';
-        }
-
-        $finfo = finfo_open(FILEINFO_MIME_TYPE);
-        $mimeReal = $finfo ? finfo_file($finfo, $real) : false;
-        if ($finfo) {
-            finfo_close($finfo);
-        }
-        $permitidos = [
-            'image/png' => true,
-            'image/jpeg' => true,
-            'image/gif' => true,
-            'image/webp' => true,
-        ];
-        if (!is_string($mimeReal) || !isset($permitidos[$mimeReal])) {
-            return '';
-        }
-        $bin = @file_get_contents($real);
-        if (!is_string($bin) || $bin === '') {
-            return '';
-        }
-        return 'data:' . $mimeReal . ';base64,' . base64_encode($bin);
     }
 
     /**

@@ -331,60 +331,13 @@ class AdminDeclarationController extends AdminBaseController
      */
     private function urlLocalParaDataUri(string $url): string
     {
-        if (str_starts_with($url, 'data:')) {
-            return $url;
-        }
-        $parts = parse_url($url) ?: [];
-        $query = [];
-        if (!empty($parts['query'])) {
-            parse_str((string) $parts['query'], $query);
-        }
-        $filePath = '';
-        $key = isset($query['key']) ? (string) $query['key'] : '';
-        $type = isset($query['type']) ? (string) $query['type'] : 'layout';
-        if ($key !== '') {
-            $media = new MediaStorageService($this->config);
-            $localPath = $media->getLocalPath($type, $key);
-            if ($localPath !== null && is_file($localPath) && is_readable($localPath)) {
-                $filePath = $localPath;
-            }
-        }
-        if ($filePath === '' && !empty($parts['path'])) {
-            $relative = ltrim((string) $parts['path'], '/');
-            if (!str_contains($relative, '..')) {
-                foreach ([__DIR__ . '/../../../public/' . $relative, __DIR__ . '/../../../' . $relative] as $cand) {
-                    if (is_file($cand) && is_readable($cand)) {
-                        $filePath = $cand;
-                        break;
-                    }
-                }
-            }
-        }
-        if ($filePath === '' && !str_contains($url, '://') && !str_starts_with($url, '/') && !str_contains($url, '..')) {
-            $base = defined('BASE_PATH') ? BASE_PATH : dirname(__DIR__, 3);
-            foreach ([$base . '/public/' . ltrim($url, '/'), $base . '/' . ltrim($url, '/')] as $cand) {
-                if (is_file($cand) && is_readable($cand)) {
-                    $filePath = $cand;
-                    break;
-                }
-            }
-        }
-        if ($filePath === '') {
+        // Fonte única: bucket ou disco antigo, sem HTTP (ImagemParaPdf).
+        try {
+            return \App\Infra\Services\ImagemParaPdf::dataUri($url, is_array($this->config ?? null) ? $this->config : []);
+        } catch (\Throwable $e) {
+            error_log('AdminDeclarationController logo PDF: ' . $e->getMessage());
             return '';
         }
-        $real = realpath($filePath);
-        $base = defined('BASE_PATH') ? realpath(BASE_PATH) : false;
-        if ($real === false || ($base !== false && !str_starts_with($real, $base . DIRECTORY_SEPARATOR) && $real !== $base)) {
-            return '';
-        }
-        $bin = @file_get_contents($real);
-        if (!is_string($bin) || $bin === '') {
-            return '';
-        }
-        $ext = strtolower((string) pathinfo($real, PATHINFO_EXTENSION));
-        $mimeMap = ['png' => 'image/png', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'gif' => 'image/gif', 'webp' => 'image/webp'];
-        $mime = $mimeMap[$ext] ?? 'image/png';
-        return 'data:' . $mime . ';base64,' . base64_encode($bin);
     }
 
     /**
