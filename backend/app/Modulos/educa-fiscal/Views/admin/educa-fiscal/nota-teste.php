@@ -94,7 +94,7 @@ include __DIR__ . '/../../../../../Views/admin/_partials/page_header_list.php';
         <label class="flex items-start gap-2 text-sm mb-3" data-formato="A">
             <input type="checkbox" name="layout_reforma" value="1" class="mt-1" <?= ($form['layout_reforma'] ?? '') === '1' ? 'checked' : '' ?>>
             <span><span class="font-medium text-gray-900">Enviar os campos da reforma</span>
-            <span class="block text-xs text-gray-500">Layout da reforma da prefeitura (em São Paulo, Paulistana versão 2). Exige também o indicador de operação (cIndOp) e o código NBS; o valor final cobrado e o IPI zero vão sozinhos.</span></span>
+            <span class="block text-xs text-gray-500">Layout da reforma da prefeitura (em São Paulo, Paulistana versão 2). Exige a classificação tributária, o indicador de operação (cIndOp) e o código NBS; o CST não vai nesse layout. O valor final cobrado e o IPI zero vão sozinhos.</span></span>
         </label>
         <p class="text-xs text-gray-500 mb-3">Obrigatórios no layout novo. Em homologação, 000 e 000001 (tributação integral) servem para o teste; para produção, confirme com o contador.</p>
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">

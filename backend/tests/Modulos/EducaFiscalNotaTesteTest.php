@@ -320,7 +320,7 @@ final class EducaFiscalNotaTesteTest extends TestCase
         $empresa = ['cnpj' => '48361685000128', 'crt' => '3', 'inscricao_municipal' => '74884697'];
         $form = ['codigo_servico_municipal' => '02660', 'layout_reforma' => '1', 'ibs_cbs_situacao_tributaria' => '000', 'ibs_cbs_classificacao_tributaria' => '000001', 'codigo_nbs' => '1.1502.10.00', 'codigo_indicador_operacao' => '100301', 'valor' => '150,00'] + self::FORM;
         $corpo = NotaTesteFiscal::corpoMunicipal($empresa, $form, new \DateTimeImmutable('2026-12-10 12:00:00'));
-        $this->assertSame('000', $corpo['servico']['ibs_cbs_situacao_tributaria']);
+        $this->assertArrayNotHasKey('ibs_cbs_situacao_tributaria', $corpo['servico'], 'CST fora do layout municipal (guia de São Paulo e exemplo do suporte da Focus).');
         $this->assertSame('000001', $corpo['servico']['ibs_cbs_classificacao_tributaria']);
         $this->assertSame('115021000', $corpo['servico']['codigo_nbs']);
         $this->assertSame('100301', $corpo['servico']['codigo_indicador_operacao']);
@@ -343,8 +343,8 @@ final class EducaFiscalNotaTesteTest extends TestCase
         $this->assertSame('4106902', $sem['prestador']['codigo_municipio']);
 
         try {
-            NotaTesteFiscal::corpoMunicipal($empresa, ['layout_reforma' => '1', 'ibs_cbs_situacao_tributaria' => '', 'codigo_servico_municipal' => '02660'] + self::FORM, new \DateTimeImmutable('2026-12-10'));
-            $this->fail('Pediu a reforma sem CST.');
+            NotaTesteFiscal::corpoMunicipal($empresa, ['layout_reforma' => '1', 'ibs_cbs_classificacao_tributaria' => '', 'codigo_servico_municipal' => '02660'] + self::FORM, new \DateTimeImmutable('2026-12-10'));
+            $this->fail('Pediu a reforma sem cClassTrib.');
         } catch (FiscalException $e) {
             $this->assertSame('reforma_incompleta', $e->codigo);
         }

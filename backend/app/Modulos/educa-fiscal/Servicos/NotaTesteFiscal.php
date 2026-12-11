@@ -198,21 +198,21 @@ final class NotaTesteFiscal
         if ((string) ($form['layout_reforma'] ?? '') === '1') {
             // Layout da reforma no sistema da prefeitura (guia da Focus para São Paulo): indicadores na raiz;
             // no serviço, NBS, cIndOp, cClassTrib, valor final cobrado e IPI são obrigatórios.
-            $campos = self::reforma($form);
+            // O CST (ibs_cbs_situacao_tributaria) não faz parte desse layout: o guia e o exemplo do suporte não o trazem.
             $raiz = [
-                'finalidade_emissao' => $campos['finalidade_emissao'],
-                'consumidor_final' => $campos['consumidor_final'],
-                'indicador_destinatario' => $campos['indicador_destinatario'],
+                'finalidade_emissao' => '0',
+                'consumidor_final' => '1',
+                'indicador_destinatario' => '0',
                 'exigibilidade_suspensa' => '0',
             ];
+            $classificacao = self::opcional($form['ibs_cbs_classificacao_tributaria'] ?? '', 6);
             $nbs = self::opcional($form['codigo_nbs'] ?? '', 9);
-            $indicador = $campos['codigo_indicador_operacao'] ?? null;
-            if ($nbs === null || $indicador === null) {
-                throw new FiscalException('reforma_incompleta', 'No layout da reforma da prefeitura, o código NBS (9 dígitos) e o indicador de operação (cIndOp, 6 dígitos) são obrigatórios.');
+            $indicador = self::opcional($form['codigo_indicador_operacao'] ?? '', 6);
+            if ($classificacao === null || $nbs === null || $indicador === null) {
+                throw new FiscalException('reforma_incompleta', 'No layout da reforma da prefeitura, a classificação tributária (cClassTrib, 6 dígitos), o código NBS (9 dígitos) e o indicador de operação (cIndOp, 6 dígitos) são obrigatórios.');
             }
             $reforma = [
-                'ibs_cbs_situacao_tributaria' => $campos['ibs_cbs_situacao_tributaria'],
-                'ibs_cbs_classificacao_tributaria' => $campos['ibs_cbs_classificacao_tributaria'],
+                'ibs_cbs_classificacao_tributaria' => $classificacao,
                 'codigo_indicador_operacao' => $indicador,
                 'codigo_nbs' => $nbs,
                 'valor_final_cobrado' => $valorServicos,
