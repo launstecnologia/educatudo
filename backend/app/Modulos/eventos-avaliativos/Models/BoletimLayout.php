@@ -572,6 +572,11 @@ class BoletimLayout
         foreach ($this->catalogo($ano) as $coluna) {
             $nomes[(string) $coluna['codigo']] = (string) $coluna['nome'];
         }
+        // Decisão 26: no layout sem personalização, o status do período segue o modo do ano do
+        // boletim (nenhum, rodapé ou coluna). Layout personalizado fica como está.
+        $statusPeriodo = $this->personalizado($ano, (array) $item['linhas'])
+            ? 'coluna'
+            : \App\Modulos\Boletins\Services\StatusPeriodoBoletim::modo($ano);
         $faixas = [];
         foreach ($item['linhas'] as $linha) {
             if (!is_array($linha)) {
@@ -599,6 +604,7 @@ class BoletimLayout
                 'colunas' => $colunas,
             ];
         }
+        [$faixas, $rodapePeriodos] = \App\Modulos\Boletins\Services\StatusPeriodoBoletim::aplicarNasFaixas($faixas, $statusPeriodo);
         if ($faixas === []) {
             return null;
         }
@@ -615,7 +621,36 @@ class BoletimLayout
             'media_minima' => $minima === null || $minima === '' ? 6.0 : (float) $minima,
             'escala' => $escala,
             'faixas' => $faixas,
+            'status_periodo' => $statusPeriodo,
+            'rodape_periodos' => $rodapePeriodos,
         ];
+    }
+
+    /**
+     * Decisão 26: o layout é personalizado quando as colunas gravadas não são as do padrão do ano.
+     *
+     * @param list<mixed> $linhas
+     */
+    public function personalizado(int $ano, array $linhas): bool
+    {
+        return self::codigosDasLinhas($linhas) !== self::codigosDasLinhas($this->padrao($ano));
+    }
+
+    /**
+     * @param list<mixed> $linhas
+     * @return list<string>
+     */
+    public static function codigosDasLinhas(array $linhas): array
+    {
+        $codigos = [];
+        foreach ($linhas as $linha) {
+            foreach ((array) (is_array($linha) ? ($linha['colunas'] ?? []) : []) as $c) {
+                $codigos[] = (string) $c;
+            }
+        }
+        sort($codigos);
+
+        return $codigos;
     }
 
     /**

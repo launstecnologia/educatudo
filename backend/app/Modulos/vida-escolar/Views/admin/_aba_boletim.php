@@ -233,6 +233,7 @@ if (($ocultarPeriodosPortal ?? []) !== [] && $layoutFaixas !== []) {
     $layoutFaixas = $faixasVisiveis;
 }
 $layoutMinima = (float) ($layoutExibicao['media_minima'] ?? 6);
+$rodapeMedias = [];
 $layoutFormula = (string) ($layoutExibicao['formula_final_media'] ?? '');
 // Título: layout de impressão (quadro montado) tem prioridade sobre o nome da regra de aprovação.
 $modeloNomeCadastro = trim((string) ($quadro['modelo_nome'] ?? ''));
@@ -728,6 +729,7 @@ $rotuloAbaFicha = static function (array $f): array {
                         $faltasPreenchidas = array_filter($faltasPeriodo, static fn ($v) => $v !== null);
                         $finalFaltas = $faltasPreenchidas === [] ? null : array_sum($faltasPreenchidas);
                         $formsAbertos = [];
+                        $rodapeMedias[(string) ($linha['componente_nome'] ?? '')] = $mediasPeriodo;
                     ?>
                     <tr class="hover:bg-gray-50">
                         <td class="px-3 py-2 font-medium text-gray-900 whitespace-nowrap"><?= $esc($linha['componente_nome'] ?? '') ?></td>
@@ -876,6 +878,17 @@ $rotuloAbaFicha = static function (array $f): array {
                 </tbody>
             </table>
         </div>
+        <?php
+        // Decisão 26: status do período no rodapé (modo do ano do boletim).
+        $rodapeLinhas = !empty($layoutExibicao['rodape_periodos'])
+            ? \App\Modulos\Boletins\Services\StatusPeriodoBoletim::linhasDoRodape($rodapeMedias ?? [], $layoutMinima, (array) $layoutExibicao['rodape_periodos'])
+            : [];
+        ?>
+        <?php if ($rodapeLinhas !== []): ?>
+        <ul class="mt-2 space-y-0.5 text-xs text-gray-600">
+            <?php foreach ($rodapeLinhas as $linhaRodape): ?><li><?= $esc($linhaRodape) ?></li><?php endforeach; ?>
+        </ul>
+        <?php endif; ?>
         <?php else: ?>
         <?php
         $mostrarMediaFinalColag = !$alunoTransferido && isset($servicoColag) && $resultadosColag !== [];

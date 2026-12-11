@@ -1395,7 +1395,12 @@ class ParentAcademicReadService
                 'subject_name' => $nome,
                 'grades' => $grades,
             ];
+            $rodapeMedias[$nome] = $medias;
         }
+        // Decisão 26: status do período no rodapé (modo do ano do boletim).
+        $notes = !empty($layout['rodape_periodos'])
+            ? \App\Modulos\Boletins\Services\StatusPeriodoBoletim::linhasDoRodape($rodapeMedias ?? [], (float) $minima, (array) $layout['rodape_periodos'])
+            : [];
 
         $turma = trim((string) ($ficha['turma_nome'] ?? ''));
         $titulo = trim(($ano > 0 ? (string) $ano : 'Boletim') . ($turma !== '' ? ' · ' . $turma : ''));
@@ -1413,6 +1418,7 @@ class ParentAcademicReadService
             'updated_at' => $this->isoDate($ficha['updated_at'] ?? null),
             'columns' => $publicColumns,
             'subjects' => $subjects,
+            'notes' => $notes,
         ];
     }
 

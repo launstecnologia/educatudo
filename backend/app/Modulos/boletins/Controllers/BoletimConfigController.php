@@ -2050,6 +2050,10 @@ class BoletimConfigController extends BaseController
         $notaMinimaAprovacaoRaw = trim((string) ($_POST['nota_minima_aprovacao'] ?? ''));
         $notaMinimaAprovacao = $notaMinimaAprovacaoRaw === '' ? null : (float) str_replace(',', '.', $notaMinimaAprovacaoRaw);
         $usarResultadoAprovacao = !empty($_POST['usar_resultado_aprovacao']) ? 1 : 0;
+        if ($anoLetivo > 0 && array_key_exists('status_periodo_boletim', $_POST)) {
+            // Decisão 26: a opção é do ano letivo do boletim.
+            \App\Modulos\Boletins\Services\StatusPeriodoBoletim::salvar($anoLetivo, (string) $_POST['status_periodo_boletim']);
+        }
         $roundMode = $this->normalizeRoundMode((string) ($_POST['round_mode'] ?? 'none'));
         $decimalPlaces = \App\Modulos\RegrasAcademicas\Services\EscalaNota::casasDecimais(
             $_POST['decimal_places'] ?? 2
@@ -8775,6 +8779,11 @@ class BoletimConfigController extends BaseController
                     // Ajuste 1 do Item 2: coluna de resultado fora do grupo final é de período, e no
                     // período não existe "Reprovado" (fonte única: ResultadoHomologacaoService::rotuloDoResultado).
                     $doPeriodo = ($grupoDoResultado[$codRes] ?? '') !== 'final';
+                    // Decisão 26: a coluna de status do período lê a opção do ano do boletim.
+                    if ($doPeriodo && !\App\Modulos\Boletins\Services\StatusPeriodoBoletim::colunaDoPeriodoNoGerado($usarResultadoAprovacao, (int) ($regra['ano_letivo'] ?? 0))) {
+                        $notasLinha[$codRes] = '';
+                        continue;
+                    }
                     $notasLinha[$codRes] = $doPeriodo
                         ? \App\Modulos\Fechamento\Services\ResultadoHomologacaoService::rotuloDoResultado(
                             $resultadoSituacao,
