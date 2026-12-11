@@ -164,7 +164,7 @@ class FechamentoAdminController extends \App\Controllers\Admin\AdminBaseControll
                 'rotulo' => \App\Modulos\Fechamento\Services\ResultadoHomologacaoService::rotuloDoPeriodo((string) $info['tipo'], $n),
             ];
         }
-        $db = \App\Core\Database::getInstance();
+        $turmasPrazo = $svc->homologacao()->model()->turmasAtivas($anoLetivo);
         $this->viewWithLayout('admin', 'admin/fechamento/prazos', [
             'title' => 'Prazos de lançamento - EducaTudo',
             'user' => $this->auth->getUser(),
@@ -172,14 +172,28 @@ class FechamentoAdminController extends \App\Controllers\Admin\AdminBaseControll
             'anos' => $anos,
             'ano_letivo' => $anoLetivo,
             'periodos' => $periodos,
-            'turmas' => $svc->homologacao()->model()->turmasAtivas($anoLetivo),
-            'materias' => $db->fetchAll('SELECT id, nome FROM materias ORDER BY nome') ?: [],
+            'turmas' => $turmasPrazo,
+            'materias_por_turma' => $this->materiasDasTurmasDoPrazo($turmasPrazo),
             'excecoes' => (new \App\Modulos\Fechamento\Services\PrazoLancamentoService())->excecoesDoAno($anoLetivo),
             'pode_alterar' => \App\Core\AdminPermissionMatrix::can($permissoes, $chave, 'alterar'),
             'csrf_token' => $this->generateCsrfToken(),
             'flash' => $this->getFlashMessage(),
             'hoje' => date('Y-m-d'),
         ]);
+    }
+
+    /**
+     * @param list<array<string,mixed>> $turmas
+     * @return array<int, list<array{id:int,nome:string}>>
+     */
+    private function materiasDasTurmasDoPrazo(array $turmas): array
+    {
+        $vida = new \App\Modulos\VidaEscolar\Models\VidaEscolar();
+
+        return \App\Modulos\Fechamento\Services\PrazoLancamentoService::materiasPorTurma(
+            $turmas,
+            static fn (int $turmaId): array => $vida->componentesDaTurma($turmaId)
+        );
     }
 
     public function criarExcecaoPrazo(): void
@@ -191,6 +205,13 @@ class FechamentoAdminController extends \App\Controllers\Admin\AdminBaseControll
         $ano = (int) ($_POST['ano_letivo'] ?? 0);
         if (!$this->validateCsrf((string) ($_POST['csrf_token'] ?? ''))) {
             $this->setFlashMessage('Sessão expirada. Tente de novo.', 'error');
+            $this->redirect(URL . '/admin/fechamento/prazos?ano_letivo=' . $ano);
+            return;
+        }
+        $turmaExc = (int) ($_POST['turma_id'] ?? 0);
+        $porTurma = $this->materiasDasTurmasDoPrazo([['id' => $turmaExc]]);
+        if ($turmaExc > 0 && !\App\Modulos\Fechamento\Services\PrazoLancamentoService::materiaDaTurma($porTurma, $turmaExc, (int) ($_POST['materia_id'] ?? 0))) {
+            $this->setFlashMessage('Essa matéria não está na matriz da turma escolhida.', 'error');
             $this->redirect(URL . '/admin/fechamento/prazos?ano_letivo=' . $ano);
             return;
         }

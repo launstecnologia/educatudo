@@ -168,6 +168,51 @@ class PrazoLancamentoService
      *
      * @param array<string,mixed> $dados
      */
+    /**
+     * Ajuste 2: as matérias de cada turma, pela matriz da turma (componentesDaTurma: matriz
+     * curricular, ou a grade quando não há matriz), sem repetição. Fonte da lista do formulário
+     * e da conferência ao gravar.
+     *
+     * @param list<array<string,mixed>> $turmas
+     * @param callable(int):list<array<string,mixed>> $componentes turma → linhas com materia_id e componente_nome
+     * @return array<int, list<array{id:int,nome:string}>>
+     */
+    public static function materiasPorTurma(array $turmas, callable $componentes): array
+    {
+        $out = [];
+        foreach ($turmas as $t) {
+            $turmaId = (int) ($t['id'] ?? 0);
+            if ($turmaId <= 0) {
+                continue;
+            }
+            $vistas = [];
+            foreach ($componentes($turmaId) as $c) {
+                $id = (int) ($c['materia_id'] ?? 0);
+                if ($id <= 0 || isset($vistas[$id])) {
+                    continue;
+                }
+                $vistas[$id] = ['id' => $id, 'nome' => trim((string) ($c['componente_nome'] ?? $c['materia_nome'] ?? ''))];
+            }
+            $lista = array_values($vistas);
+            usort($lista, static fn (array $a, array $b): int => strcasecmp($a['nome'], $b['nome']));
+            $out[$turmaId] = $lista;
+        }
+
+        return $out;
+    }
+
+    /** @param array<int, list<array{id:int,nome:string}>> $porTurma */
+    public static function materiaDaTurma(array $porTurma, int $turmaId, int $materiaId): bool
+    {
+        foreach ($porTurma[$turmaId] ?? [] as $m) {
+            if ((int) $m['id'] === $materiaId) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public static function validarExcecao(array $dados, string $hoje): ?string
     {
         foreach (['turma_id' => 'a turma', 'materia_id' => 'a matéria', 'ano_letivo' => 'o ano', 'periodo_numero' => 'o período'] as $campo => $nome) {

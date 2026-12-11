@@ -4,7 +4,7 @@ $anoLetivo = (int) ($ano_letivo ?? date('Y'));
 $periodos = is_array($periodos ?? null) ? $periodos : [];
 $excecoes = is_array($excecoes ?? null) ? $excecoes : [];
 $turmas = is_array($turmas ?? null) ? $turmas : [];
-$materias = is_array($materias ?? null) ? $materias : [];
+$materiasPorTurma = is_array($materias_por_turma ?? null) ? $materias_por_turma : [];
 $hoje = (string) ($hoje ?? date('Y-m-d'));
 $e = static fn ($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
 $br = static fn (?string $d): string => $d ? date('d/m/Y', strtotime($d)) : '—';
@@ -74,7 +74,7 @@ include __DIR__ . '/../../../../Views/admin/_partials/page_header_list.php';
     <input type="hidden" name="ano_letivo" value="<?= $anoLetivo ?>">
     <div>
         <label class="block text-xs font-medium text-gray-500 mb-1">Turma</label>
-        <select name="turma_id" required class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white">
+        <select name="turma_id" id="prazo-excecao-turma" required class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white">
             <option value="">Escolha</option>
             <?php foreach ($turmas as $t): ?>
             <option value="<?= (int) $t['id'] ?>"><?= $e(($t['nome'] ?? '') . ' (' . $anoLetivo . ')') ?></option>
@@ -83,11 +83,9 @@ include __DIR__ . '/../../../../Views/admin/_partials/page_header_list.php';
     </div>
     <div>
         <label class="block text-xs font-medium text-gray-500 mb-1">Matéria</label>
-        <select name="materia_id" required class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white">
-            <option value="">Escolha</option>
-            <?php foreach ($materias as $m): ?>
-            <option value="<?= (int) $m['id'] ?>"><?= $e($m['nome'] ?? '') ?></option>
-            <?php endforeach; ?>
+        <select name="materia_id" id="prazo-excecao-materia" required disabled class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white"
+                data-materias-por-turma="<?= $e(json_encode($materiasPorTurma, JSON_UNESCAPED_UNICODE)) ?>">
+            <option value="">Escolha a turma primeiro</option>
         </select>
     </div>
     <div>
@@ -108,6 +106,31 @@ include __DIR__ . '/../../../../Views/admin/_partials/page_header_list.php';
     </div>
     <div class="md:col-span-6"><button type="submit" class="px-4 py-2 rounded-lg bg-green-600 text-white text-sm">Gravar exceção</button></div>
 </form>
+<script>
+(function () {
+    // Ajuste 2: só as matérias da matriz da turma escolhida, sem repetição (lista do servidor).
+    var turma = document.getElementById('prazo-excecao-turma');
+    var materia = document.getElementById('prazo-excecao-materia');
+    if (!turma || !materia) { return; }
+    var porTurma = {};
+    try { porTurma = JSON.parse(materia.getAttribute('data-materias-por-turma') || '{}'); } catch (e) { porTurma = {}; }
+    turma.addEventListener('change', function () {
+        var lista = porTurma[turma.value] || [];
+        materia.innerHTML = '';
+        var vazio = document.createElement('option');
+        vazio.value = '';
+        vazio.textContent = turma.value === '' ? 'Escolha a turma primeiro' : (lista.length ? 'Escolha' : 'Turma sem matérias na matriz');
+        materia.appendChild(vazio);
+        lista.forEach(function (m) {
+            var op = document.createElement('option');
+            op.value = String(m.id);
+            op.textContent = m.nome;
+            materia.appendChild(op);
+        });
+        materia.disabled = lista.length === 0;
+    });
+})();
+</script>
 <?php endif; ?>
 
 <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">

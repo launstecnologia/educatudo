@@ -126,4 +126,26 @@ class DataDeCorteTest extends TestCase
         self::assertSame([], LembretePrazoService::periodosParaLembrar($prazos, '2026-12-24'));
         self::assertSame([], LembretePrazoService::periodosParaLembrar($prazos, '2026-09-02'), 'período sem corte não tem lembrete');
     }
+
+    /** Ajuste 2: na exceção, só as matérias da matriz da turma escolhida, sem repetidas. */
+    public function testMateriasDaExcecaoSaoDaTurmaSemRepetir(): void
+    {
+        $matriz = [
+            121 => [
+                ['materia_id' => 20, 'componente_nome' => 'Biologia'],
+                ['materia_id' => 10, 'componente_nome' => 'Arte'],
+                ['materia_id' => 10, 'componente_nome' => 'Arte'],
+            ],
+            145 => [['materia_id' => 31, 'componente_nome' => 'Física']],
+        ];
+        $porTurma = PrazoLancamentoService::materiasPorTurma(
+            [['id' => 121], ['id' => 145], ['id' => 999]],
+            static fn (int $t): array => $matriz[$t] ?? []
+        );
+        self::assertSame([['id' => 10, 'nome' => 'Arte'], ['id' => 20, 'nome' => 'Biologia']], $porTurma[121]);
+        self::assertSame([['id' => 31, 'nome' => 'Física']], $porTurma[145]);
+        self::assertSame([], $porTurma[999]);
+        self::assertTrue(PrazoLancamentoService::materiaDaTurma($porTurma, 121, 20));
+        self::assertFalse(PrazoLancamentoService::materiaDaTurma($porTurma, 121, 31), 'Física é de outra turma');
+    }
 }
