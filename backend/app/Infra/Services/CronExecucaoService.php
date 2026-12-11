@@ -275,7 +275,7 @@ class CronExecucaoService
     {
         try {
             // Literal int: MySQL não aceita placeholder em INTERVAL de forma portátil.
-            // Usa o índice idx_cron_exec_iniciado (migration 2026_12_11); sem ele o
+            // Usa o índice idx_cron_exec_iniciado (migration 2026_12_11_cron_execucoes_idx_iniciado_master.sql); sem ele o
             // DELETE lê a tabela inteira (~43 mil linhas).
             $dias = (int) self::RETENCAO_DIAS;
             $limite = (int) self::LIMITE_LIMPEZA;
