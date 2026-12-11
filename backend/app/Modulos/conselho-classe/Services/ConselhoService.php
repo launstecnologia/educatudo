@@ -851,16 +851,21 @@ class ConselhoService
         }
         $ph = [];
         $phItem = [];
+        $phSel = [];
+        $phSelItem = [];
         $idsSet = [];
         foreach ($alunoIds as $i => $id) {
             $ph[] = ':a' . $i;
             $phItem[] = ':i' . $i;
+            $phSel[] = ':sa' . $i;
+            $phSelItem[] = ':si' . $i;
             $idsSet[$id] = true;
         }
         $comItens = $this->model->tabelaExiste('alunos_ocorrencias_itens');
         $sql = $comItens
             ? 'SELECT o.id, o.aluno_id, oi.aluno_id AS item_aluno_id, o.titulo, o.data_ocorrencia
-               FROM alunos_ocorrencias o
+               FROM (' . \App\Modulos\Ocorrencias\Models\Ocorrencia::sqlIdsDosAlunos($phSel, $phSelItem) . ') sel_oc
+               JOIN alunos_ocorrencias o ON o.id = sel_oc.id
                LEFT JOIN alunos_ocorrencias_itens oi
                  ON oi.ocorrencia_id = o.id AND oi.aluno_id IN (' . implode(',', $phItem) . ')
                WHERE o.aluno_id IN (' . implode(',', $ph) . ')
@@ -877,6 +882,8 @@ class ConselhoService
             $paramsSql['a' . $i] = $id;
             if ($comItens) {
                 $paramsSql['i' . $i] = $id;
+                $paramsSql['sa' . $i] = $id;
+                $paramsSql['si' . $i] = $id;
             }
         }
         try {

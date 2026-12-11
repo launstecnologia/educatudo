@@ -419,7 +419,8 @@ class ParentAcademicReadService
             }
             $rows = $this->db->fetchAll(
                 "SELECT {$select}
-                 FROM alunos_ocorrencias o
+                 FROM (" . \App\Modulos\Ocorrencias\Models\Ocorrencia::sqlIdsDosAlunos([':sel_aluno'], [':sel_aluno_item']) . ") sel_oc
+                 JOIN alunos_ocorrencias o ON o.id = sel_oc.id
                  {$join}
                  WHERE o.enviar_pais = 1
                    AND (
@@ -430,7 +431,7 @@ class ParentAcademicReadService
                        )
                    )
                  ORDER BY o.data_ocorrencia DESC",
-                ['aluno' => $studentId, 'aluno_item' => $studentId]
+                ['aluno' => $studentId, 'aluno_item' => $studentId, 'sel_aluno' => $studentId, 'sel_aluno_item' => $studentId]
             );
         } catch (\Throwable $e) {
             return [];

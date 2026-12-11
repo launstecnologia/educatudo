@@ -765,7 +765,8 @@ class ParentController extends BaseController
         try {
             $ocorrencias = $this->db->fetchAll(
                 "SELECT o.data_ocorrencia, o.titulo, o.detalhe, o.nivel_gravidade, o.retorno_em
-                 FROM alunos_ocorrencias o
+                 FROM (" . \App\Modulos\Ocorrencias\Models\Ocorrencia::sqlIdsDosAlunos([':sel_aluno'], [':sel_aluno_item']) . ") sel_oc
+                 JOIN alunos_ocorrencias o ON o.id = sel_oc.id
                  WHERE o.enviar_pais = 1
                    AND (
                        o.aluno_id = :aluno_id
@@ -775,7 +776,7 @@ class ParentController extends BaseController
                        )
                    )
                  ORDER BY o.data_ocorrencia DESC",
-                ['aluno_id' => $filho['id'], 'aluno_id2' => $filho['id']]
+                ['aluno_id' => $filho['id'], 'aluno_id2' => $filho['id'], 'sel_aluno' => $filho['id'], 'sel_aluno_item' => $filho['id']]
             );
         } catch (\Exception $e) {
             $ocorrencias = [];
