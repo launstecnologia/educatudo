@@ -449,7 +449,10 @@ foreach ($familiasTituloJs as $paiTitulo => $cfgTitulo) {
                             <p class="text-xs text-gray-500 mt-0.5 js-hint-par">O resumo fica aqui. No painel, professor e disciplina se filtram um pelo outro.</p>
                         </div>
                     </div>
-                    <button type="button" id="btn-add-par-padrao" class="btn-primary-custom px-4 py-2 text-sm font-semibold rounded-lg">+ Adicionar disciplina</button>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" id="btn-limpar-pares-padrao" class="px-3 py-2 text-sm font-medium rounded-lg border border-gray-300 bg-white text-gray-700 hover:bg-gray-50">Remover todas</button>
+                        <button type="button" id="btn-add-par-padrao" class="btn-primary-custom px-4 py-2 text-sm font-semibold rounded-lg">+ Adicionar disciplina</button>
+                    </div>
                 </div>
                 <div class="p-5">
                 <div id="pares-padrao" data-prefix="pares_padrao" data-par="0">
@@ -1003,7 +1006,17 @@ foreach ($familiasTituloJs as $paiTitulo => $cfgTitulo) {
     function preencherProfessores(sel, materiaId, professorId) {
         if (!sel) return;
         var vazio = professorOpcional() ? 'Nenhum (opcional)' : 'Selecione o professor';
-        sel.innerHTML = opcoes(professoresParaSelecao(materiaId, professorId), professorId, vazio);
+        var daDisciplina = professoresParaSelecao(materiaId, professorId);
+        sel.innerHTML = opcoes(daDisciplina, professorId, vazio);
+        // Os demais professores continuam escolhíveis: trocar o professor não exige limpar a disciplina.
+        if (materiaId) {
+            var ids = {};
+            daDisciplina.forEach(function (p) { ids[String(p.id)] = true; });
+            var outros = (catalogo.professores || []).filter(function (p) { return !ids[String(p.id)]; });
+            if (outros.length) {
+                sel.insertAdjacentHTML('beforeend', '<optgroup label="Outros professores">' + opcoes(outros, professorId, '').replace(/^<option value="">[^<]*<\/option>/, '') + '</optgroup>');
+            }
+        }
         if (professorId && Array.prototype.some.call(sel.options, function (o) { return String(o.value) === String(professorId); })) {
             sel.value = String(professorId);
         }
@@ -1046,6 +1059,10 @@ foreach ($familiasTituloJs as $paiTitulo => $cfgTitulo) {
             return nome ? nome.textContent.trim() : '';
         }).filter(Boolean);
         titulo.textContent = nomeMat || ('Disciplina ' + card.getAttribute('data-par'));
+        if (parAberto === card) {
+            var tituloPainel = document.getElementById('disciplinaDrawerTitulo');
+            if (tituloPainel) tituloPainel.textContent = titulo.textContent;
+        }
         if (!nomeMat && !nomeProf && !turmas.length) {
             resumo.textContent = 'Defina professor, disciplina e turmas.';
             return;
@@ -1362,16 +1379,26 @@ foreach ($familiasTituloJs as $paiTitulo => $cfgTitulo) {
                     + htmlTurmasPar(prefixo, seqPar, dados.turmas || turmasEvento().map(function (t) { return String(t.id); }))
                 + '</div>'
             + '</div>';
+        // Opção única: já vem escolhida (professor de uma disciplina só, disciplina de um professor só).
+        function escolherSeUnica(sel) {
+            if (!sel || idSelecionado(sel)) return;
+            var validas = Array.prototype.filter.call(sel.options, function (o) { return o.value && o.parentElement === sel; });
+            if (validas.length === 1) sel.value = validas[0].value;
+        }
         card.querySelector('.js-prof').addEventListener('change', function () {
             var campos = this.closest('.js-par-campos');
             var sel = campos ? campos.querySelector('.js-mat') : null;
             preencherMaterias(sel, idSelecionado(this), sel ? idSelecionado(sel) : '');
+            escolherSeUnica(sel);
             pintarResumoPar(card);
         });
         card.querySelector('.js-mat').addEventListener('change', function () {
             var campos = this.closest('.js-par-campos');
             var sel = campos ? campos.querySelector('.js-prof') : null;
-            preencherProfessores(sel, idSelecionado(this), sel ? idSelecionado(sel) : '');
+            var profAtual = sel ? idSelecionado(sel) : '';
+            var ensina = professoresDaDisciplina(idSelecionado(this)).some(function (p) { return String(p.id) === String(profAtual); });
+            preencherProfessores(sel, idSelecionado(this), ensina ? profAtual : '');
+            escolherSeUnica(sel);
             pintarResumoPar(card);
             organizarFamiliasPares(row);
         });
@@ -2338,7 +2365,9 @@ foreach ($familiasTituloJs as $paiTitulo => $cfgTitulo) {
         if (pares.length) {
             var corpoDisc = '<div class="overflow-x-auto"><table class="min-w-full text-sm">';
             corpoDisc += '<thead><tr class="text-left text-xs font-medium uppercase tracking-wide text-gray-500">';
-            corpoDisc += '<th class="pb-2 pr-4 font-medium">Disciplina</th><th class="pb-2 pr-4 font-medium">Professor</th><th class="pb-2 font-medium">Turmas</th>';
+            var comQuestoes = online || impressa;
+            corpoDisc += '<th class="pb-2 pr-4 font-medium">Disciplina</th><th class="pb-2 pr-4 font-medium">Professor</th>'
+                + (comQuestoes ? '<th class="pb-2 pr-4 font-medium">Questões</th>' : '') + '<th class="pb-2 font-medium">Turmas</th>';
             corpoDisc += '</tr></thead><tbody class="divide-y divide-gray-100">';
             pares.forEach(function (par) {
                 var mat = (catalogo.materias || []).filter(function (m) { return String(m.id) === String(par.materia_id); })[0];
@@ -2347,6 +2376,7 @@ foreach ($familiasTituloJs as $paiTitulo => $cfgTitulo) {
                 var nomeProf = prof ? prof.nome : (porProfessor ? 'Não definido' : 'Sem professor');
                 corpoDisc += '<tr><td class="py-2.5 pr-4 font-medium text-gray-900">' + esc(mat ? mat.nome : 'Disciplina') + '</td>';
                 corpoDisc += '<td class="py-2.5 pr-4 text-gray-700">' + esc(nomeProf) + '</td>';
+                if (comQuestoes) corpoDisc += '<td class="py-2.5 pr-4 text-gray-700">' + esc(par.qtd || '—') + '</td>';
                 corpoDisc += '<td class="py-2.5 text-gray-700">' + esc(nomesTurmas.length ? nomesTurmas.join(', ') : '—') + '</td></tr>';
             });
             corpoDisc += '</tbody></table></div>';
@@ -2613,6 +2643,8 @@ foreach ($familiasTituloJs as $paiTitulo => $cfgTitulo) {
     }
 
     var disciplinasAutoChave = '';
+    // Depois de "Remover todas" quem escolhe as disciplinas é a coordenação: a matriz não preenche de novo.
+    var disciplinasEscolhaManual = false;
     var disciplinasMatrizFetchSeq = 0;
     var urlMateriasPorSeriesEvento = <?= json_encode(URL . '/admin/eventos-avaliativos/materias-por-series', JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     function seriesDasTurmasEvento() {
@@ -2636,7 +2668,7 @@ foreach ($familiasTituloJs as $paiTitulo => $cfgTitulo) {
         var box = document.getElementById('pares-padrao');
         if (!box) return;
         var atuais = lerPares(box);
-        if (!forcar && !paresSemMateria(atuais)) return;
+        if (!forcar && (disciplinasEscolhaManual || !paresSemMateria(atuais))) return;
         var turmasIds = turmasEvento().map(function (t) { return String(t.id); });
         if (!turmasIds.length) return;
         var mapaTurmas = {};
@@ -2666,7 +2698,7 @@ foreach ($familiasTituloJs as $paiTitulo => $cfgTitulo) {
     }
     function aplicarDisciplinasDaMatriz() {
         var box = document.getElementById('pares-padrao');
-        if (!box) return;
+        if (!box || disciplinasEscolhaManual) return;
         var atuais = lerPares(box);
         if (!paresSemMateria(atuais)) return;
         var series = seriesDasTurmasEvento();
@@ -2764,6 +2796,15 @@ foreach ($familiasTituloJs as $paiTitulo => $cfgTitulo) {
     }
     document.addEventListener('recuperacao-lista-pronta', function () {
         if (atual === 2) aplicarDisciplinasRecuperacao();
+    });
+    document.getElementById('btn-limpar-pares-padrao').addEventListener('click', async function () {
+        var box = document.getElementById('pares-padrao');
+        var total = box ? box.querySelectorAll('.js-par').length : 0;
+        if (!box || total === 0) return;
+        if (total > 1 && !(await EducaDialogo.confirmar('Remover as ' + total + ' disciplinas da lista? Depois adicione só as que entram neste evento.', { ok: 'Remover todas' }))) return;
+        disciplinasEscolhaManual = true;
+        limparParesBox(box);
+        adicionarPar(box, { turmas: turmasEvento().map(function (t) { return String(t.id); }) }, true);
     });
     document.getElementById('btn-add-par-padrao').addEventListener('click', function () {
         adicionarPar(document.getElementById('pares-padrao'), { turmas: turmasEvento().map(function (t) { return String(t.id); }) }, true);
