@@ -22,6 +22,8 @@ $descricao = $ctx['descricao'] ?? '';
 $barrasImg = $boleto['barras_data_uri'] ?? '';
 $linha = $boleto['linha_digitavel'] ?? '';
 $linhaNums = $boleto['linha_digitavel_numeros'] ?? preg_replace('/\D+/', '', $linha);
+$pixQr = $ctx['pix_qr_data_uri'] ?? '';
+$pixCopia = $ctx['pix_copia_cola'] ?? '';
 $hCarne = $formato === 'carne';
 ?>
 <div class="ficha <?= $hCarne ? 'carne' : '' ?>">
@@ -175,5 +177,19 @@ $hCarne = $formato === 'carne';
         </td>
       </tr>
     </table>
+    <?php if ($pixQr !== '' || $pixCopia !== ''): ?>
+    <div class="corte">Pague com Pix</div>
+    <table class="topo" style="border:none">
+      <tr>
+        <?php if ($pixQr !== ''): ?>
+        <td style="border:none;width:32mm"><img src="<?= $esc($pixQr) ?>" alt="QR Code Pix" style="width:30mm;height:30mm"></td>
+        <?php endif; ?>
+        <td style="border:none;vertical-align:top">
+          <span class="lbl">Pix copia e cola</span><br>
+          <span style="font-size:7px;word-break:break-all"><?= $esc($pixCopia) ?></span>
+        </td>
+      </tr>
+    </table>
+    <?php endif; ?>
   </div>
 </div>

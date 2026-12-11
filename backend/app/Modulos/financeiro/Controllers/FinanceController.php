@@ -528,15 +528,7 @@ class FinanceController extends \App\Controllers\Admin\AdminBaseController
         }
         $tituloId = (int) ($_POST['titulo_id'] ?? 0);
         try {
-            $servico = new \App\Modulos\Bancario\Servicos\EmissaoParcelaBancaria(
-                $this->db->getPdo(),
-                \App\Modulos\Bancario\Seguranca\CofreBancario::referenciaTenant()
-            );
-            // O título precisa ser desta parcela.
-            $doParcela = $servico->titulosPorParcela([$id])[$id] ?? null;
-            if ($doParcela === null || (int) $doParcela['id'] !== $tituloId) {
-                throw new \App\Modulos\Bancario\Exceptions\BancarioException('operacao_ausente', 'Boleto não encontrado para esta parcela.');
-            }
+            [$servico, $tituloId] = $this->tituloApiDaParcela($id, $tituloId);
             $titulo = $servico->atualizar($tituloId);
             $this->setFlashMessage(
                 'Parcela ' . (int) $inst['num_parcela'] . ': ' . \App\Modulos\Bancario\Servicos\EmissaoParcelaBancaria::mensagemAtualizacao($titulo),
@@ -546,6 +538,70 @@ class FinanceController extends \App\Controllers\Admin\AdminBaseController
             $this->setFlashMessage('Parcela ' . (int) $inst['num_parcela'] . ': ' . $e->getMessage(), 'error');
         }
         $this->redirect($volta);
+    }
+
+    /** Baixa no banco o boleto da API desta parcela (confere antes se já foi pago). */
+    public function installmentBoletoApiBaixar(int $id): void
+    {
+        $inst = $this->installments->findById($id);
+        $volta = $inst ? '/admin/finance/contracts/' . (int) $inst['contract_id'] : '/admin/finance/contracts';
+        if (!$this->verifyCsrfToken($_POST['_token'] ?? '') || !$inst) {
+            $this->redirect($volta);
+            return;
+        }
+        try {
+            [$servico, $tituloId] = $this->tituloApiDaParcela($id, (int) ($_POST['titulo_id'] ?? 0));
+            $r = $servico->baixar($tituloId);
+            $this->setFlashMessage(
+                'Parcela ' . (int) $inst['num_parcela'] . ': ' . \App\Modulos\Bancario\Servicos\EmissaoParcelaBancaria::mensagemBaixa($r),
+                in_array($r['situacao'], ['baixado', 'ja_baixado'], true) ? 'success' : 'error'
+            );
+        } catch (\App\Modulos\Bancario\Exceptions\BancarioException $e) {
+            $this->setFlashMessage('Parcela ' . (int) $inst['num_parcela'] . ': ' . $e->getMessage(), 'error');
+        }
+        $this->redirect($volta);
+    }
+
+    /** PDF do boleto da API desta parcela, para mandar ao responsável. */
+    public function installmentBoletoApiPdf(int $id): void
+    {
+        $inst = $this->installments->findById($id);
+        $volta = $inst ? '/admin/finance/contracts/' . (int) $inst['contract_id'] : '/admin/finance/contracts';
+        if (!$inst) {
+            $this->redirect($volta);
+            return;
+        }
+        try {
+            [$servico, $tituloId] = $this->tituloApiDaParcela($id, (int) ($_GET['titulo_id'] ?? 0));
+            $pagina = $servico->paginaBoleto($tituloId);
+            $pdf = (new \App\Modulos\Cnab\Bb\Services\CnabBoletoService())->pdfDaApi($pagina);
+            $nome = 'boleto-bb-api-' . ($pagina['modo'] === 'oficial' ? '' : 'teste-') . $tituloId . '.pdf';
+            header('Content-Type: application/pdf');
+            header('Content-Disposition: inline; filename="' . $nome . '"');
+            echo $pdf;
+            exit;
+        } catch (\App\Modulos\Bancario\Exceptions\BancarioException $e) {
+            $this->setFlashMessage('Parcela ' . (int) $inst['num_parcela'] . ': ' . $e->getMessage(), 'error');
+        }
+        $this->redirect($volta);
+    }
+
+    /**
+     * Serviço da API e o título pedido, que precisa ser o boleto mais recente desta parcela.
+     *
+     * @return array{0:\App\Modulos\Bancario\Servicos\EmissaoParcelaBancaria,1:int}
+     */
+    private function tituloApiDaParcela(int $parcelaId, int $tituloId): array
+    {
+        $servico = new \App\Modulos\Bancario\Servicos\EmissaoParcelaBancaria(
+            $this->db->getPdo(),
+            \App\Modulos\Bancario\Seguranca\CofreBancario::referenciaTenant()
+        );
+        $doParcela = $servico->titulosPorParcela([$parcelaId])[$parcelaId] ?? null;
+        if ($doParcela === null || (int) $doParcela['id'] !== $tituloId) {
+            throw new \App\Modulos\Bancario\Exceptions\BancarioException('operacao_ausente', 'Boleto não encontrado para esta parcela.');
+        }
+        return [$servico, $tituloId];
     }
 
     // ── Ativar/cancelar contrato ─────────────────────────────────────────────

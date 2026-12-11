@@ -221,9 +221,39 @@ final class ProvedorCobrancaBancoDoBrasil implements ProvedorBancarioInterface, 
         throw new BancarioException('comunicacao_indisponivel', 'Alteração de boleto fica fora desta fase. Nenhuma cobrança nova foi emitida.');
     }
 
+    /**
+     * Pede ao BB a baixa (cancelamento) do boleto: POST /boletos/{id}/baixar com o convênio (RequisicaoBaixaBoleto).
+     * 200 = baixa aceita; o título só vira "cancelado" no nosso lado depois disso.
+     */
     public function baixarBoleto(ContextoIntegracao $contexto, string $idExterno): ResultadoProvedor
     {
-        throw new BancarioException('comunicacao_indisponivel', 'Baixa de boleto fica fora desta fase. Nenhuma cobrança nova foi emitida.');
+        $this->ultimoErro = null;
+        if (!self::ambienteAtendido($contexto->ambiente)) {
+            return new ResultadoProvedor(false, 'recusado', false);
+        }
+        if (!preg_match('/^\d{20}$/', $idExterno)) {
+            $this->ultimoErro = 'Boleto sem o número do banco (20 dígitos).';
+            return new ResultadoProvedor(false, 'consulta_sem_identificador', false);
+        }
+        try {
+            $url = TransporteCurlCobrancaBancoDoBrasil::host($contexto->ambiente) . '/boletos/' . $idExterno . '/baixar?' . $this->query();
+            $resposta = $this->transporte->enviar('POST', $url, json_encode(['numeroConvenio' => $this->convenio()]), [
+                'Authorization' => $this->autorizacao($contexto),
+                'Content-Type' => 'application/json',
+            ]);
+        } catch (BancarioException $e) {
+            $this->ultimoErro = SanitizadorBancario::limparTexto($e->getMessage());
+            return new ResultadoProvedor(false, $this->tipoDaExcecao($e), false);
+        }
+        if ($resposta['timeout'] !== null) {
+            $this->ultimoErro = 'Sem resposta do banco (' . $resposta['timeout'] . ').';
+            return new ResultadoProvedor(false, 'timeout_' . $resposta['timeout'], false, $idExterno, $idExterno);
+        }
+        $status = (int) $resposta['status'];
+        if ($status !== 200) {
+            return $this->falhaHttp($status, (string) ($resposta['corpo'] ?? ''));
+        }
+        return new ResultadoProvedor(true, null, true, $idExterno, $idExterno, null, null, null, null, 'baixado');
     }
 
     private function registrar(ContextoIntegracao $contexto, PedidoEmissao $pedido, bool $bolepix): ResultadoProvedor

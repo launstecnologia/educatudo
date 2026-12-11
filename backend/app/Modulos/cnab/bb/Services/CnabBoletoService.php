@@ -95,6 +95,61 @@ class CnabBoletoService
     }
 
     /**
+     * PDF do boleto registrado pela API (EmissaoParcelaBancaria::paginaBoleto): a mesma ficha do CNAB, com o Pix.
+     *
+     * @param array<string,mixed> $pagina
+     */
+    public function pdfDaApi(array $pagina): string
+    {
+        $carteira = $pagina['carteira'];
+        $b = $pagina['beneficiario'] ?? [];
+        $endereco = implode(' — ', array_filter([
+            trim(implode(', ', array_filter([trim((string) ($b['endereco'] ?? '')), trim((string) ($b['numero'] ?? '')), trim((string) ($b['bairro'] ?? ''))]))),
+            trim((string) ($b['municipio'] ?? '')) . (!empty($b['uf']) ? '/' . $b['uf'] : ''),
+            !empty($b['cep']) ? 'CEP ' . $b['cep'] : '',
+        ]));
+        if ($endereco !== '') {
+            $carteira['endereco_beneficiario'] = $endereco;
+        }
+        $boleto = $pagina['boleto'];
+        $boleto['barras_data_uri'] = CnabCodigoBarrasItf::pngDataUri($boleto['codigo_barras'], 50, 1.2);
+        $ctx = $this->contextoRecibo($pagina['titulo'], $carteira);
+        $ctx['aluno_nome'] = (string) ($pagina['aluno_nome'] ?? '');
+        $ctx['descricao'] = (string) ($pagina['descricao'] ?? '');
+        $ctx['pix_copia_cola'] = (string) ($pagina['pix'] ?? '');
+        $ctx['pix_qr_data_uri'] = self::qrPix($ctx['pix_copia_cola']);
+
+        return self::renderPdfEstatico([[
+            'titulo' => $pagina['titulo'],
+            'carteira' => $carteira,
+            'boleto' => $boleto,
+            'ctx' => $ctx,
+            'modo' => (string) ($pagina['modo'] ?? 'teste'),
+        ]], 'a4');
+    }
+
+    private static function qrPix(string $copia): string
+    {
+        if ($copia === '') {
+            return '';
+        }
+        try {
+            $png = (new \chillerlan\QRCode\QRCode(new \chillerlan\QRCode\QROptions([
+                'outputType' => \chillerlan\QRCode\QRCode::OUTPUT_IMAGE_PNG,
+                'eccLevel' => \chillerlan\QRCode\QRCode::ECC_M,
+                'scale' => 4,
+                'outputBase64' => true,
+            ])))->render($copia);
+        } catch (\Throwable $e) {
+            return '';
+        }
+        if (!is_string($png) || $png === '') {
+            return '';
+        }
+        return str_starts_with($png, 'data:image/') ? $png : 'data:image/png;base64,' . base64_encode($png);
+    }
+
+    /**
      * Demonstração offline (sem banco) — dados fictícios.
      *
      * @param array<string,mixed>|null $override

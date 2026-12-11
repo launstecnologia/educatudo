@@ -27,17 +27,23 @@ final class BancoEmissaoParcela implements TransporteApiBancario
     /** @var list<array{metodo:string,url:string,corpo:?string}> */
     public array $pedidos = [];
     public string $consulta = '{"codigoEstadoTituloCobranca":1,"valorPagoSacado":0}';
+    public int $statusBaixa = 200;
+    public string $corpoBaixa = '{"numeroContratoCobranca":"19581316","dataBaixa":"10.12.2026","horarioBaixa":"10:00:00"}';
 
     public function enviar(string $metodo, string $url, ?string $corpo, array $cabecalhos): array
     {
         $this->pedidos[] = ['metodo' => $metodo, 'url' => $url, 'corpo' => $corpo];
+        if ($metodo === 'POST' && str_contains($url, '/baixar')) {
+            return ['status' => $this->statusBaixa, 'timeout' => null, 'corpo' => $this->corpoBaixa];
+        }
         if ($metodo === 'POST') {
-            $numero = (string) (json_decode((string) $corpo, true)['numeroTituloCliente'] ?? '');
+            $pedido = json_decode((string) $corpo, true);
+            $numero = (string) ($pedido['numeroTituloCliente'] ?? '');
             return ['status' => 201, 'timeout' => null, 'corpo' => json_encode([
                 'numero' => $numero,
                 'linhaDigitavel' => '00190000090312855725764876225174616680000001234',
                 'codigoBarraNumerico' => '00196166800000012340000003128557256487622517',
-                'qrCode' => ['emv' => '00020101021226pix'],
+                'qrCode' => ($pedido['indicadorPix'] ?? 'N') === 'S' ? ['emv' => '00020101021226pix'] : null,
             ])];
         }
         return ['status' => 200, 'timeout' => null, 'corpo' => $this->consulta];
@@ -238,6 +244,92 @@ final class EmissaoParcelaBancariaTest extends TestCase
     }
 
     /** @param list<int> $unidades */
+    public function testBaixaOBoletoEmAbertoEDeixaEmitirOutro(): void
+    {
+        $this->rota('sandbox', 1, 'bolepix');
+        $r = $this->servico()->emitir(15);
+
+        $b = $this->servico()->baixar((int) $r['titulo_id']);
+        $this->assertSame('baixado', $b['situacao']);
+        $ultimo = end($this->banco->pedidos);
+        $this->assertSame('POST', $ultimo['metodo']);
+        $this->assertStringStartsWith('https://api.hm.bb.com.br/cobrancas/v2/boletos/00031285571000000015/baixar?', $ultimo['url']);
+        $this->assertSame(['numeroConvenio' => 3128557], json_decode((string) $ultimo['corpo'], true));
+        $this->assertSame('cancelado', $this->linha('SELECT status FROM bancario_titulos WHERE id = ' . (int) $r['titulo_id'])['status']);
+        $this->assertStringContainsString('Boleto baixado', EmissaoParcelaBancaria::mensagemBaixa($b));
+
+        $novo = $this->servico()->emitir(15);
+        $this->assertSame('emitido', $novo['situacao'], 'Depois da baixa a parcela recebe boleto novo.');
+        $this->assertNotSame($r['titulo_id'], $novo['titulo_id']);
+    }
+
+    public function testBoletoPagoNaoEBaixadoEAParcelaQuita(): void
+    {
+        $this->rota('producao', 2, 'boleto');
+        $this->pdo->exec("INSERT INTO finance_installments (id, contract_id, status, valor_cobrado) VALUES (15, 1, 'pendente', 812.45)");
+        $r = $this->servico()->emitir(15);
+        $this->banco->consulta = '{"codigoEstadoTituloCobranca":6,"valorPagoSacado":812.45,"dataCreditoLiquidacao":"10.01.2027"}';
+
+        $b = $this->servico()->baixar((int) $r['titulo_id']);
+        $this->assertSame('pago', $b['situacao']);
+        foreach ($this->banco->pedidos as $pedido) {
+            $this->assertStringNotContainsString('/baixar', $pedido['url'], 'Boleto pago não vai para baixa.');
+        }
+        $this->assertSame('pago', $this->linha('SELECT status FROM finance_installments WHERE id = 15')['status']);
+        $this->assertStringStartsWith('O boleto não foi baixado', EmissaoParcelaBancaria::mensagemBaixa($b));
+    }
+
+    public function testBaixaRecusadaPeloBancoMantemOBoletoEMostraOMotivo(): void
+    {
+        $this->rota('sandbox', 1, 'bolepix');
+        $r = $this->servico()->emitir(15);
+        $this->banco->statusBaixa = 400;
+        $this->banco->corpoBaixa = '{"erros":[{"codigo":"4874915","mensagem":"Titulo ja baixado ou liquidado"}]}';
+
+        $b = $this->servico()->baixar((int) $r['titulo_id']);
+        $this->assertSame('falha', $b['situacao']);
+        $this->assertStringContainsString('Titulo ja baixado', (string) $b['motivo']);
+        $this->assertSame('emitido', $this->linha('SELECT status FROM bancario_titulos WHERE id = ' . (int) $r['titulo_id'])['status']);
+    }
+
+    public function testPdfDoBoletoDeTesteTemLinhaPixEPagadorDeTeste(): void
+    {
+        $this->rota('sandbox', 1, 'bolepix');
+        $r = $this->servico()->emitir(15);
+
+        $pagina = $this->servico()->paginaBoleto((int) $r['titulo_id']);
+        $this->assertSame('teste', $pagina['modo']);
+        $this->assertSame('PAGADOR DE TESTE', $pagina['titulo']['pagador_nome']);
+        $this->assertSame('11144477735', $pagina['titulo']['pagador_documento']);
+        $this->assertSame('00031285571000000015', $pagina['boleto']['nosso_numero_impresso']);
+        $this->assertSame('00190.00009 03128.557257 64876.225174 6 16680000001234', $pagina['boleto']['linha_digitavel']);
+        $this->assertSame('2027-01-05', $pagina['titulo']['data_desconto'], 'Desconto 5 dias antes do vencimento, como na parcela.');
+        $this->assertSame('00020101021226pix', $pagina['pix']);
+        $this->assertStringNotContainsString('52998224725', json_encode($pagina));
+
+        $pdf = (new \App\Modulos\Cnab\Bb\Services\CnabBoletoService())->pdfDaApi($pagina);
+        $texto = preg_replace('/\s+/u', ' ', (new \Smalot\PdfParser\Parser())->parseContent($pdf)->getText());
+        $this->assertStringContainsString('00190.00009 03128.557257 64876.225174 6 16680000001234', $texto);
+        $this->assertStringContainsString('Pague com Pix PIX COPIA E COLA 00020101021226pix', $texto);
+        $this->assertStringContainsString('NÃO PAGÁVEL', $texto);
+    }
+
+    public function testPdfDeProducaoLevaOResponsavelESoSaiComBoletoEmAberto(): void
+    {
+        $this->rota('producao', 2, 'boleto');
+        $r = $this->servico()->emitir(15);
+        $pagina = $this->servico()->paginaBoleto((int) $r['titulo_id']);
+        $this->assertSame('oficial', $pagina['modo']);
+        $this->assertSame(['Responsável Teste', '52998224725', 'SP'], [
+            $pagina['titulo']['pagador_nome'], $pagina['titulo']['pagador_documento'], $pagina['titulo']['pagador_uf'],
+        ]);
+        $this->assertSame('', $pagina['pix'], 'Boleto sem Pix não mostra QR.');
+
+        $this->servico()->baixar((int) $r['titulo_id']);
+        $this->expectException(BancarioException::class);
+        $this->servico()->paginaBoleto((int) $r['titulo_id']);
+    }
+
     private function servico(array $unidades = []): EmissaoParcelaBancaria
     {
         $banco = $this->banco;

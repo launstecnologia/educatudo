@@ -159,6 +159,26 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                                 <span><?= $esc($tApi['status']) ?><?= $tApi['ambiente'] !== 'producao' ? ' · teste' : '' ?></span>
                             </button>
                         </form>
+                        <?php if (in_array((string) $tApi['status'], ['emitido', 'vencido'], true)): ?>
+                        <a href="<?= URL ?>/admin/finance/installments/<?= (int)$inst['id'] ?>/boleto-api/pdf?titulo_id=<?= (int)$tApi['id'] ?>"
+                           target="_blank" rel="noopener"
+                           class="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-sky-200 bg-white text-sky-800 hover:bg-sky-50 transition-colors"
+                           title="Boleto da API em PDF, com Pix<?= $tApi['ambiente'] !== 'producao' ? ' (teste, não pagável)' : '' ?>"
+                           aria-label="Baixar PDF do boleto da API">
+                            <i class="fa-solid fa-file-pdf text-sm" aria-hidden="true"></i>
+                        </a>
+                        <form method="post" action="<?= URL ?>/admin/finance/installments/<?= (int)$inst['id'] ?>/boleto-api/baixar" class="inline-flex"
+                              onsubmit="return confirm('Baixar (cancelar) este boleto no Banco do Brasil? O responsável não poderá mais pagá-lo. A parcela continua em aberto.');">
+                            <input type="hidden" name="_token" value="<?= $esc($csrf_token ?? '') ?>">
+                            <input type="hidden" name="titulo_id" value="<?= (int)$tApi['id'] ?>">
+                            <button type="submit"
+                                    class="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-red-200 bg-white text-red-700 hover:bg-red-50 transition-colors"
+                                    title="Baixar (cancelar) o boleto no banco"
+                                    aria-label="Baixar o boleto no banco">
+                                <i class="fa-solid fa-ban text-sm" aria-hidden="true"></i>
+                            </button>
+                        </form>
+                        <?php endif; ?>
                         <?php endif; ?>
                         <?php if (!$apiAtivo && $aberta && !empty($inst['ambiente_api']) && empty($inst['cnab_titulo'])): ?>
                         <form method="post" action="<?= URL ?>/admin/finance/installments/<?= (int)$inst['id'] ?>/boleto-api/emitir" class="inline-flex">

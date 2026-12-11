@@ -16,6 +16,7 @@ use App\Modulos\Bancario\Repositorios\NucleoPdo;
 use App\Modulos\Bancario\Repositorios\NucleoWebhookPdo;
 use App\Modulos\Cnab\Bb\Services\CnabBeneficiarioService;
 use App\Modulos\Cnab\Bb\Services\CnabTituloService;
+use App\Modulos\Cnab\Bb\Util\CnabBoletoCodigo;
 use App\Modulos\Financeiro\Services\NossoNumeroConvenio;
 
 /**
@@ -273,6 +274,153 @@ final class EmissaoParcelaBancaria
         $final['quitou_parcela'] = $resultado->quitouRecebivel;
         $final['motivo'] = $resultado->situacao === 'sem_resposta' ? ($provedor->ultimoErro() ?? $resultado->codigoErro) : null;
         return $final;
+    }
+
+    /**
+     * Baixa (cancela) o boleto no banco. Antes confere a situação: boleto pago ou já baixado não é baixado de novo.
+     * A parcela continua como está; depois da baixa a escola pode emitir outro boleto para ela.
+     *
+     * @return array{situacao:string,titulo_id:int,ambiente:string,motivo:?string,atualizacao:array<string,mixed>}
+     */
+    public function baixar(int $tituloId): array
+    {
+        $antes = $this->atualizar($tituloId);
+        $ambiente = (string) ($antes['ambiente'] ?? '');
+        $base = ['titulo_id' => $tituloId, 'ambiente' => $ambiente, 'motivo' => $antes['motivo'] ?? null, 'atualizacao' => $antes];
+        $situacao = (string) ($antes['situacao_atualizacao'] ?? '');
+        if ($situacao !== 'em_aberto') {
+            $mapa = ['pago' => 'pago', 'ja_pago' => 'pago', 'parcial' => 'pago', 'cancelado' => 'ja_baixado'];
+            return ['situacao' => $mapa[$situacao] ?? 'sem_resposta'] + $base;
+        }
+
+        $integracaoId = (int) $antes['integracao_id'];
+        $provedor = $this->provedor($integracaoId);
+        $resultado = $provedor->baixarBoleto($this->contexto($integracaoId), (string) $antes['nosso_numero']);
+        $motivo = $provedor->ultimoErro();
+        if ($resultado->ok) {
+            $novo = (new MaquinaEstadoTitulo())->transicionar((string) $antes['status'], 'cancelado');
+            (new NucleoPdo($this->pdo))->atualizarTitulo($tituloId, ['status' => $novo, 'status_provedor' => 'baixado']);
+        }
+        (new ConfiguracaoPdo($this->pdo))->registrarLog(
+            $integracaoId,
+            $ambiente,
+            'admin',
+            'baixar_boleto',
+            $resultado->ok ? 'baixado' : 'falha',
+            'Título ' . $tituloId . ($motivo !== null ? '. Banco recusou: ' . $motivo : '')
+        );
+        return ['situacao' => $resultado->ok ? 'baixado' : 'falha', 'motivo' => $motivo] + $base;
+    }
+
+    /** Texto para a escola depois de Baixar. */
+    public static function mensagemBaixa(array $r): string
+    {
+        $teste = ($r['ambiente'] ?? '') !== 'producao' ? ' (teste)' : '';
+        $texto = match ((string) ($r['situacao'] ?? '')) {
+            'baixado' => 'Boleto baixado no Banco do Brasil' . $teste . '. A parcela continua em aberto e pode receber um boleto novo.',
+            'ja_baixado' => 'O boleto já estava baixado no banco. Nada mudou.',
+            'pago' => 'O boleto não foi baixado: ' . lcfirst(self::mensagemAtualizacao($r['atualizacao'] ?? [])),
+            'sem_resposta' => 'O boleto não foi baixado: o banco não respondeu a consulta.',
+            default => 'O banco não baixou o boleto.',
+        };
+        return $texto . (!empty($r['motivo']) && ($r['situacao'] ?? '') !== 'pago' ? ' Motivo: ' . $r['motivo'] : '');
+    }
+
+    /**
+     * Boleto da API para o responsável: os dados da ficha de compensação (o mesmo desenho do CNAB) e o Pix.
+     * Só boleto em aberto e com código de barras; o de teste sai marcado como não pagável e com o pagador de teste.
+     *
+     * @return array{titulo:array<string,mixed>,carteira:array<string,mixed>,boleto:array<string,string>,pix:string,aluno_nome:string,descricao:string,beneficiario:array<string,mixed>,modo:string}
+     */
+    public function paginaBoleto(int $tituloId): array
+    {
+        $st = $this->pdo->prepare(
+            'SELECT t.*, i.configuracoes, c.agencia, c.digito_agencia, c.numero_conta, c.digito_conta
+             FROM bancario_titulos t
+             INNER JOIN bancario_integracoes i ON i.id = t.integracao_id
+             INNER JOIN bancario_contas c ON c.id = i.conta_id
+             WHERE t.id = :id'
+        );
+        $st->execute(['id' => $tituloId]);
+        $t = $st->fetch(\PDO::FETCH_ASSOC);
+        if (!is_array($t)) {
+            throw new BancarioException('operacao_ausente', 'Boleto não encontrado.');
+        }
+        if (!in_array((string) $t['status'], ['emitido', 'vencido'], true)) {
+            throw new BancarioException('boleto_indisponivel', 'Este boleto não está em aberto no banco (' . $t['status'] . '). Use Atualizar ou emita outro.');
+        }
+        $barras = preg_replace('/\D+/', '', (string) $t['codigo_barras']) ?? '';
+        if (strlen($barras) !== 44) {
+            throw new BancarioException('boleto_indisponivel', 'O banco não devolveu o código de barras deste boleto. Use Atualizar.');
+        }
+        $linha = CnabBoletoCodigo::linhaDigitavel($barras);
+        $cfg = json_decode((string) ($t['configuracoes'] ?? ''), true);
+        $cfg = is_array($cfg) ? $cfg : [];
+        $snap = json_decode((string) ($t['snapshot_regras'] ?? ''), true);
+        $beneficiario = is_array($snap) && is_array($snap['beneficiario'] ?? null) ? $snap['beneficiario'] : [];
+        $producao = (string) $t['ambiente'] === 'producao';
+
+        $dados = ($this->dadosDe)((int) $t['origem_id']);
+        $p = $dados['parcela'] ?? [];
+        $vencimento = substr((string) $t['data_vencimento'], 0, 10);
+        // Desconto até X dias antes do vencimento do boleto, como na parcela (o boleto de teste tem vencimento movido).
+        $dataDesconto = null;
+        $descontoParcela = $dados['encargos']['data_desconto'] ?? null;
+        if ($descontoParcela && !empty($p['data_vencimento'])) {
+            $dias = (int) ((strtotime(substr((string) $p['data_vencimento'], 0, 10)) - strtotime((string) $descontoParcela)) / 86400);
+            $dataDesconto = date('Y-m-d', strtotime($vencimento . ' -' . $dias . ' days'));
+        }
+        if ($producao) {
+            $end = $dados['endereco'] ?? [];
+            $pagador = [
+                'pagador_nome' => (string) ($dados['nome'] ?? ''),
+                'pagador_documento' => (string) ($dados['documento'] ?? ''),
+                'pagador_logradouro' => (string) ($end['logradouro'] ?? ''),
+                'pagador_bairro' => (string) ($end['bairro'] ?? ''),
+                'pagador_cidade' => (string) ($end['cidade'] ?? ''),
+                'pagador_uf' => (string) ($end['uf'] ?? ''),
+                'pagador_cep' => (string) ($end['cep'] ?? ''),
+            ];
+        } else {
+            $pagador = [
+                'pagador_nome' => 'PAGADOR DE TESTE',
+                'pagador_documento' => preg_replace('/\D+/', '', (string) ($cfg['pagadorTeste'] ?? '')) ?? '',
+            ];
+        }
+
+        return [
+            'titulo' => [
+                'nosso_numero' => (string) $t['nosso_numero'],
+                'seu_numero' => (string) ($t['seu_numero'] ?? ''),
+                'valor_nominal' => (float) $t['valor_original'],
+                'valor_desconto' => (float) ($t['valor_desconto'] ?? 0),
+                'data_desconto' => $dataDesconto,
+                'valor_juros_dia' => (float) ($t['valor_juros'] ?? 0),
+                'valor_multa' => (float) ($t['valor_multa'] ?? 0),
+                'data_vencimento' => $vencimento,
+            ] + $pagador,
+            'carteira' => [
+                'agencia' => (string) ($t['agencia'] ?? ''),
+                'digito_agencia' => (string) ($t['digito_agencia'] ?? ''),
+                'numero_conta' => (string) ($t['numero_conta'] ?? ''),
+                'digito_conta' => (string) ($t['digito_conta'] ?? ''),
+                'carteira_cobranca' => (string) ($cfg['numeroCarteira'] ?? ''),
+                'variacao' => (string) ($cfg['numeroVariacaoCarteira'] ?? ''),
+                'nome_beneficiario' => (string) ($beneficiario['razao_social'] ?? ''),
+                'documento_beneficiario' => (string) ($beneficiario['documento'] ?? ''),
+            ],
+            'boleto' => [
+                'codigo_barras' => $barras,
+                'linha_digitavel' => $linha,
+                'linha_digitavel_numeros' => preg_replace('/\D+/', '', $linha) ?? '',
+                'nosso_numero_impresso' => (string) $t['nosso_numero'],
+            ],
+            'pix' => (string) ($t['pix_copia_cola'] ?? ''),
+            'aluno_nome' => (string) ($p['aluno_nome'] ?? ''),
+            'descricao' => (string) ($p['descricao'] ?? ''),
+            'beneficiario' => $beneficiario,
+            'modo' => $producao ? 'oficial' : 'teste',
+        ];
     }
 
     /** Texto para a escola depois de Atualizar (mesmo texto em todas as telas). */
