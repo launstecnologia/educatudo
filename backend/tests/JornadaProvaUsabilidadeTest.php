@@ -448,6 +448,21 @@ class JornadaProvaUsabilidadeTest extends TestCase
         $this->assertStringContainsString("(int) (\$contagem['nao_enviada'] ?? 0) + (int) (\$contagem['reprovada'] ?? 0)", $manage);
     }
 
+    public function testFontesDosCssEstaticosExistem(): void
+    {
+        $base = dirname(__DIR__) . '/public/static/css/';
+        $faltando = [];
+        foreach (glob($base . '*.css') as $css) {
+            preg_match_all('/url\\(\\s*[\'"]?(fonts\/[^)\'"?#]+)/', (string) file_get_contents($css), $m);
+            foreach (array_unique($m[1]) as $fonte) {
+                if (!is_file($base . $fonte)) {
+                    $faltando[] = basename($css) . ' → ' . $fonte;
+                }
+            }
+        }
+        $this->assertSame([], $faltando, 'Fonte referenciada no CSS e ausente (404 na tela)');
+    }
+
     // ── Erros de console ────────────────────────────────────────────────────
 
     public function testBarraDoProfessorDeclaraIsCollapsedNoEscopoEmQueUsa(): void
