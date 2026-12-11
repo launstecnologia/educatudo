@@ -1972,34 +1972,14 @@ class MatriculaProcessoService
         if ($type !== 'layout' || !preg_match('/^[a-z0-9][a-z0-9_-]*$/', $tenant) || !preg_match('/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/', $key)) {
             return '';
         }
-        $base = defined('BASE_PATH') ? BASE_PATH : dirname(__DIR__, 4);
-        $dir = realpath($base . '/storage/files/' . $tenant . '/layout');
-        $full = realpath($base . '/storage/files/' . $tenant . '/layout/' . $key);
-        if ($dir === false || $full === false || !is_file($full) || !is_readable($full)) {
+        // Fonte única: o serviço de mídia lê do bucket ou do disco antigo e só devolve imagem.
+        try {
+            $cfg = require dirname(__DIR__, 4) . '/config/app.php';
+            $cfg['tenant'] = array_merge($cfg['tenant'] ?? [], ['slug' => $tenant]);
+            return (new \App\Infra\Services\MediaStorageService($cfg))->dataUriImagem('layout', $key);
+        } catch (\Throwable $e) {
             return '';
         }
-        if (!str_starts_with($full, $dir . DIRECTORY_SEPARATOR) || filesize($full) > 2 * 1024 * 1024) {
-            return '';
-        }
-        $mime = 'image/png';
-        if (function_exists('finfo_open')) {
-            $finfo = finfo_open(FILEINFO_MIME_TYPE);
-            if ($finfo) {
-                $detected = finfo_file($finfo, $full);
-                finfo_close($finfo);
-                if (is_string($detected) && str_starts_with($detected, 'image/')) {
-                    $mime = $detected;
-                }
-            }
-        }
-        if (!in_array($mime, ['image/png', 'image/jpeg', 'image/gif', 'image/webp'], true)) {
-            return '';
-        }
-        $bin = file_get_contents($full);
-        if ($bin === false || $bin === '') {
-            return '';
-        }
-        return 'data:' . $mime . ';base64,' . base64_encode($bin);
     }
 
     /**

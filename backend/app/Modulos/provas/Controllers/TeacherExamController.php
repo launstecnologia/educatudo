@@ -4574,75 +4574,11 @@ class TeacherExamController extends BaseController
      */
     private function logoEscolaDataUriParaPdf(): string
     {
+        // Fonte única: bucket ou disco antigo, sem HTTP (ImagemParaPdf).
         try {
-            $url = trim((string) \App\Core\LayoutHelper::getDocumentLogoUrl());
-            if ($url === '' || stripos($url, 'data:image/') === 0) {
-                return $url;
-            }
-
-            $filePath = '';
-            $parts = parse_url($url) ?: [];
-            $query = [];
-            if (!empty($parts['query'])) {
-                parse_str((string) $parts['query'], $query);
-            }
-            $key = isset($query['key']) ? (string) $query['key'] : '';
-            $type = isset($query['type']) ? (string) $query['type'] : 'layout';
-            if ($key !== '') {
-                try {
-                    $media = new \App\Infra\Services\MediaStorageService(is_array($this->config ?? null) ? $this->config : []);
-                    $localPath = $media->getLocalPath($type, $key);
-                    if ($localPath !== null && is_file($localPath) && is_readable($localPath)) {
-                        $filePath = $localPath;
-                    }
-                } catch (\Throwable $e) {
-                    // Segue para fallback por path relativo.
-                }
-            }
-            if ($filePath === '' && !empty($parts['path'])) {
-                $relative = ltrim((string) $parts['path'], '/');
-                $bases = [];
-                if (defined('BASE_PATH')) {
-                    $bases[] = rtrim((string) BASE_PATH, '/') . '/public/' . $relative;
-                    $bases[] = rtrim((string) BASE_PATH, '/') . '/' . $relative;
-                }
-                $bases[] = dirname(__DIR__, 4) . '/public/' . $relative;
-                $bases[] = dirname(__DIR__, 4) . '/' . $relative;
-                foreach ($bases as $candidate) {
-                    if (is_file($candidate) && is_readable($candidate)) {
-                        $filePath = $candidate;
-                        break;
-                    }
-                }
-            }
-            if ($filePath === '') {
-                return '';
-            }
-
-            $tamanho = @filesize($filePath);
-            if ($tamanho === false || $tamanho <= 0 || $tamanho > 2 * 1024 * 1024) {
-                return '';
-            }
-            $mime = '';
-            if (function_exists('finfo_open')) {
-                $finfo = finfo_open(FILEINFO_MIME_TYPE);
-                if ($finfo !== false) {
-                    $mime = (string) finfo_file($finfo, $filePath);
-                    finfo_close($finfo);
-                }
-            }
-            $mimesOk = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
-            if (!in_array($mime, $mimesOk, true)) {
-                return '';
-            }
-            $bin = @file_get_contents($filePath);
-            if (!is_string($bin) || $bin === '') {
-                return '';
-            }
-
-            return 'data:' . $mime . ';base64,' . base64_encode($bin);
+            return \App\Infra\Services\ImagemParaPdf::dataUri((string) \App\Core\LayoutHelper::getDocumentLogoUrl(), is_array($this->config ?? null) ? $this->config : []);
         } catch (\Throwable $e) {
-            error_log('TeacherExamController logoEscolaDataUriParaPdf: ' . $e->getMessage());
+            error_log('TeacherExamController logo PDF: ' . $e->getMessage());
             return '';
         }
     }
