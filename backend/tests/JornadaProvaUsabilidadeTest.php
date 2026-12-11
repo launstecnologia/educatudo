@@ -442,6 +442,12 @@ class JornadaProvaUsabilidadeTest extends TestCase
         }
     }
 
+    public function testProvaReprovadaContaComoAguardandoProfessor(): void
+    {
+        $manage = $this->arquivo('app/Modulos/provas/Views/admin/blocks/manage.php');
+        $this->assertStringContainsString("(int) (\$contagem['nao_enviada'] ?? 0) + (int) (\$contagem['reprovada'] ?? 0)", $manage);
+    }
+
     // ── Erros de console ────────────────────────────────────────────────────
 
     public function testBarraDoProfessorDeclaraIsCollapsedNoEscopoEmQueUsa(): void

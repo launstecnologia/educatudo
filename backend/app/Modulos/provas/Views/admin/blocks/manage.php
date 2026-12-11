@@ -683,7 +683,8 @@ $statusMapLancamento = [
         </span>
         <div class="min-w-0">
             <p class="text-xs font-medium text-slate-500"><?= !empty($bloco['prazo_entrega_professor']) && strtotime((string) $bloco['prazo_entrega_professor']) < time() ? 'Não enviadas (prazo vencido)' : 'Aguardando professor' ?></p>
-            <p class="text-2xl font-bold text-slate-900 leading-none mt-1"><?= (int) ($contagem['nao_enviada'] ?? 0) ?></p>
+            <?php /* Reprovada volta para o professor: também está com ele. */ ?>
+            <p class="text-2xl font-bold text-slate-900 leading-none mt-1"><?= (int) ($contagem['nao_enviada'] ?? 0) + (int) ($contagem['reprovada'] ?? 0) ?></p>
         </div>
     </div>
     <div class="bg-white rounded-xl border border-slate-200 border-l-4 border-l-emerald-500 shadow-sm px-4 py-4 flex items-center gap-3">
