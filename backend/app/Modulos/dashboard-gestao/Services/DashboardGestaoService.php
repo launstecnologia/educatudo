@@ -24,6 +24,24 @@ class DashboardGestaoService
 {
     private const CACHE_TTL = 45;
 
+    /**
+     * Ano letivo encerrado (data_fim já passou): os blocos que leem o ano fechado ficam guardados por 6 h.
+     * Refazer o cálculo oficial do ano turma por turma levava até 34 s por abertura do painel.
+     * "Atualizar dados" (?atualizar=1) recalcula na hora.
+     */
+    public const CACHE_TTL_ANO_ENCERRADO = 21600;
+
+    /** Blocos cujo conteúdo é do ano filtrado. Pendências, calendário, avaliações e matrículas olham o hoje. */
+    public const BLOCOS_DO_ANO = [
+        'kpis',
+        'frequencia_hoje',
+        'desempenho',
+        'evolucao',
+        'atencao_pedagogica',
+        'conselho',
+        'alunos_em_risco',
+    ];
+
     /** @var array<string, class-string<WidgetDashboard>> */
     private const WIDGETS = [
         'kpis' => KpisWidget::class,
@@ -133,7 +151,7 @@ class DashboardGestaoService
         if ($chave === 'atencao_pedagogica') {
             $cacheKey .= $veRisco ? ':risco' : ':sem_risco';
         }
-        $cached = RedisCache::get($cacheKey);
+        $cached = self::pedeRecalculo($input) ? null : RedisCache::get($cacheKey);
         if ($cached !== null) {
             $decoded = json_decode($cached, true);
             if (is_array($decoded)) {
@@ -157,7 +175,8 @@ class DashboardGestaoService
             ];
         }
 
-        RedisCache::set($cacheKey, json_encode($payload, JSON_UNESCAPED_UNICODE), self::CACHE_TTL);
+        $ttl = self::ttlDoBloco($chave, $this->fimDoAnoLetivo($filtro->anoLetivoId), $filtro->hoje);
+        RedisCache::set($cacheKey, json_encode($payload, JSON_UNESCAPED_UNICODE), $ttl);
         $payload['cache'] = false;
         return $payload;
     }
@@ -213,6 +232,38 @@ class DashboardGestaoService
             return new $classe($this->consulta);
         }
         return new $classe();
+    }
+
+    /** "Atualizar dados" no painel: ignora o guardado e recalcula (o resultado novo volta a ser guardado). */
+    public static function pedeRecalculo(array $input): bool
+    {
+        return (string) ($input['atualizar'] ?? '') === '1';
+    }
+
+    /** Tempo de cache do bloco: longo só para bloco do ano com o ano letivo já encerrado. */
+    public static function ttlDoBloco(string $chave, ?string $fimAno, string $hoje): int
+    {
+        if ($fimAno === null || $fimAno === '' || $fimAno >= $hoje || !in_array($chave, self::BLOCOS_DO_ANO, true)) {
+            return self::CACHE_TTL;
+        }
+
+        return self::CACHE_TTL_ANO_ENCERRADO;
+    }
+
+    /** data_fim do ano letivo (Y-m-d), ou null se não houver. */
+    public function fimDoAnoLetivo(int $anoLetivoId): ?string
+    {
+        if ($anoLetivoId <= 0) {
+            return null;
+        }
+        try {
+            $row = $this->db->fetch('SELECT data_fim FROM ano_letivo WHERE id = :id', ['id' => $anoLetivoId]);
+        } catch (\Throwable $e) {
+            return null;
+        }
+        $fim = substr((string) ($row['data_fim'] ?? ''), 0, 10);
+
+        return preg_match('/^\d{4}-\d{2}-\d{2}$/', $fim) ? $fim : null;
     }
 
     private function cacheKey(string $chave, DashboardFiltro $filtro): string
