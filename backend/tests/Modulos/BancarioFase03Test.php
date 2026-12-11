@@ -23,7 +23,7 @@ final class BancarioFase03Test extends TestCase
         $repo = new ConfiguracaoMemoria();
         $servico = $this->servico($repo);
         $codigos = array_column($servico->instituicoesNaTela(), 'codigo');
-        $this->assertSame(['banco_do_brasil', 'asaas'], $codigos);
+        $this->assertSame(['banco_do_brasil', 'asaas', 'itau'], $codigos);
         $this->assertNotContains('simulado', $codigos);
 
         $asaas = new DescritorAsaas();
@@ -183,6 +183,7 @@ final class BancarioFase03Test extends TestCase
         $registro = new RegistroProvedores();
         $registro->registrar(new \App\Modulos\Bancario\Providers\BancoDoBrasil\DescritorBancoDoBrasil());
         $registro->registrar(new DescritorAsaas());
+        $registro->registrar(new \App\Modulos\Bancario\Providers\Itau\DescritorItau());
         $registro->registrar(new \App\Modulos\Bancario\Providers\Simulado\ProvedorSimulado());
         return new ServicoConfiguracaoBancaria($repo, $registro, null, null, self::unidades());
     }

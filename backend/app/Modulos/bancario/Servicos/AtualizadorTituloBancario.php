@@ -7,7 +7,7 @@ use App\Modulos\Bancario\DTO\ContextoIntegracao;
 use App\Modulos\Bancario\DTO\DetalheBoletoConsultado;
 use App\Modulos\Bancario\DTO\ResultadoOperacao;
 use App\Modulos\Bancario\Exceptions\BancarioException;
-use App\Modulos\Bancario\Providers\BancoDoBrasil\ProvedorCobrancaBancoDoBrasil;
+use App\Modulos\Bancario\Contracts\ProvedorCobrancaApi;
 use App\Modulos\Bancario\Repositorios\NucleoBancarioInterface;
 
 /**
@@ -49,10 +49,10 @@ final class AtualizadorTituloBancario
     }
 
     /** @param array<string,mixed> $titulo */
-    public function atualizar(ContextoIntegracao $contexto, array $titulo, ProvedorCobrancaBancoDoBrasil $provedor): ResultadoOperacao
+    public function atualizar(ContextoIntegracao $contexto, array $titulo, ProvedorCobrancaApi $provedor): ResultadoOperacao
     {
         $nosso = (string) ($titulo['nosso_numero'] ?? '');
-        if (!preg_match('/^\d{20}$/', $nosso)) {
+        if (!$provedor->nossoNumeroValido($nosso)) {
             return new ResultadoOperacao('sem_resposta', (int) $titulo['id'], (string) $titulo['status'], false, false, 'consulta_sem_identificador');
         }
         return $this->aplicar($contexto, $titulo, $provedor->detalhar($contexto, $nosso));

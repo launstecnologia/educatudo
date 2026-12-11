@@ -134,15 +134,17 @@ final class EmissorTitulo
         $chave = (string) $row['chave_idempotencia'];
         $antes = $this->nucleo->titulo((int) $row['titulo_id']);
         $identificador = $chave;
-        if ($contexto->provedorCodigo === 'banco_do_brasil') {
+        // Bancos por API consultam pelo nosso número reservado no registro.
+        $porApi = $provedor instanceof \App\Modulos\Bancario\Contracts\ProvedorCobrancaApi;
+        if ($porApi) {
             $identificador = (string) ($antes['nosso_numero'] ?? '');
-            if (!preg_match('/^\d{20}$/', $identificador)) {
+            if (!$provedor->nossoNumeroValido($identificador)) {
                 throw new BancarioException('consulta_sem_identificador', 'A consulta precisa do nosso número já reservado.');
             }
         }
         $resultado = $provedor->consultarBoleto($contexto, $identificador);
         if (!$resultado->registrado) {
-            if ($contexto->provedorCodigo === 'banco_do_brasil' && $resultado->tipoErro === 'nao_encontrado') {
+            if ($porApi && $resultado->tipoErro === 'nao_encontrado') {
                 $this->nucleo->atualizarTitulo((int) $row['titulo_id'], ['status' => 'falhou']);
                 $this->nucleo->atualizarOperacao((int) $row['id'], ['status' => 'falha']);
                 return new ResultadoOperacao('nao_encontrado', (int) $row['titulo_id'], 'falhou', false, false, 'nao_encontrado');

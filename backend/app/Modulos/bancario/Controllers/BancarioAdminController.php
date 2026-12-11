@@ -389,7 +389,7 @@ class BancarioAdminController extends \App\Controllers\Admin\AdminBaseController
     private function exibirFormulario(?array $formulario, string $titulo, array $rascunho = []): void
     {
         $escolha = ServicoConfiguracaoBancaria::codigoDaEscolha((string) ($rascunho['provedor_codigo'] ?? ($_GET['instituicao'] ?? '')));
-        if (!in_array($escolha, ['banco_do_brasil', 'asaas'], true)) {
+        if (!in_array($escolha, ServicoConfiguracaoBancaria::PROVEDORES_ESCOLA, true)) {
             $escolha = '';
         }
         $servico = $this->servico();

@@ -21,6 +21,9 @@ use PDO;
  */
 final class ServicoConfiguracaoBancaria
 {
+    /** Bancos que a escola pode cadastrar nesta tela. */
+    public const PROVEDORES_ESCOLA = ['banco_do_brasil', 'itau', 'asaas'];
+
     private const TIPOS_CONTA = ['corrente', 'poupanca', 'pagamento'];
 
     public function __construct(
@@ -154,8 +157,8 @@ final class ServicoConfiguracaoBancaria
         $provedorCodigo = $atual !== null
             ? (string) $atual['provedor_codigo']
             : self::codigoDaEscolha((string) ($post['provedor_codigo'] ?? ''));
-        if ($provedorCodigo === 'simulado' || !in_array($provedorCodigo, ['banco_do_brasil', 'asaas'], true)) {
-            throw new BancarioException('provedor_ausente', 'Escolha Banco do Brasil ou Asaas.');
+        if ($provedorCodigo === 'simulado' || !in_array($provedorCodigo, self::PROVEDORES_ESCOLA, true)) {
+            throw new BancarioException('provedor_ausente', 'Escolha Banco do Brasil, Itaú ou Asaas.');
         }
         if (!$this->habilitado($provedorCodigo)) {
             throw new BancarioException('provedor_ausente', 'Esta instituição está desligada no catálogo do master. Em Master, Catálogo bancário, Disponível precisa estar Sim.');
@@ -197,7 +200,9 @@ final class ServicoConfiguracaoBancaria
             if ($chave === '') {
                 continue;
             }
-            $valor = trim((string) ($post[$chave] ?? ''));
+            // Campos com o mesmo nome em bancos diferentes chegam agrupados pelo banco (itau[client_id]).
+            $grupo = is_array($post[$provedorCodigo] ?? null) ? $post[$provedorCodigo] : [];
+            $valor = trim((string) (array_key_exists($chave, $grupo) ? $grupo[$chave] : ($post[$chave] ?? '')));
             if (!empty($campo['segredo'])) {
                 if ($valor === '') {
                     // Em branco mantém o segredo já gravado: conta como preenchido na validação.
@@ -311,6 +316,21 @@ final class ServicoConfiguracaoBancaria
                 $this->repositorio->atualizarStatus($id, (string) $linha['status'], 'ultimo_sucesso_em');
                 $this->repositorio->registrarLog($id, $ambiente->value, $this->ator($atorId), 'testar_conexao', 'ok', $mensagem);
                 return ['ok' => true, 'mensagem' => $mensagem];
+            }
+            if ((string) $linha['provedor_codigo'] === 'itau') {
+                $itau = new \App\Modulos\Bancario\Providers\Itau\ProvedorCobrancaItau(
+                    $config,
+                    new \App\Modulos\Bancario\Providers\Itau\TransporteCurlItau($config['certificado'] ?? null, $config['chave_privada'] ?? null),
+                    new CacheTokenRedis()
+                );
+                $resultado = $itau->testarConexao($contexto, $config);
+                $config = [];
+                $mensagem = $resultado->ok
+                    ? ($ambiente === AmbienteBancario::Producao ? 'Token de produção do Itaú obtido.' : 'Token de sandbox do Itaú obtido.') . ' Nenhuma cobrança foi emitida.'
+                    : 'O Itaú recusou as credenciais: ' . ($itau->ultimoErro() ?? 'sem detalhe') . ' Nenhuma cobrança foi emitida.';
+                $this->repositorio->atualizarStatus($id, (string) $linha['status'], $resultado->ok ? 'ultimo_sucesso_em' : 'ultimo_erro_em');
+                $this->repositorio->registrarLog($id, $ambiente->value, $this->ator($atorId), 'testar_conexao', $resultado->ok ? 'ok' : 'recusado', $mensagem);
+                return ['ok' => $resultado->ok, 'mensagem' => $mensagem];
             }
             $resultado = $provedor->testarConexao($contexto, $config);
             $config = [];
@@ -697,13 +717,14 @@ final class ServicoConfiguracaoBancaria
         return match ($escolha) {
             'banco_do_brasil', 'banco do brasil' => 'banco_do_brasil',
             'asaas' => 'asaas',
+            'itau', 'itaú' => 'itau',
             default => $escolha,
         };
     }
 
     private function habilitado(string $codigo): bool
     {
-        if (!in_array($codigo, ['banco_do_brasil', 'asaas'], true)) {
+        if (!in_array($codigo, self::PROVEDORES_ESCOLA, true)) {
             return false;
         }
         if ($this->master instanceof PDO) {
