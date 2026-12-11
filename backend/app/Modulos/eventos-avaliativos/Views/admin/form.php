@@ -342,6 +342,7 @@ foreach ($familiasTituloJs as $paiTitulo => $cfgTitulo) {
                      data-ano="<?= $ano ?>"
                      data-periodo="<?= $periodoSel ?>"
                      data-regra="<?= (int) ($regra_id ?? 0) ?>"
+                     data-evento="<?= (int) $eventoIdForm ?>"
                      data-marcados="<?= htmlspecialchars(implode(',', $alunosRecuperacaoMarcados), ENT_QUOTES, 'UTF-8') ?>"
                      data-motivos="<?= htmlspecialchars(json_encode($motivosRecuperacao, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>">
                     <div class="flex flex-wrap items-center justify-between gap-3">
@@ -364,6 +365,10 @@ foreach ($familiasTituloJs as $paiTitulo => $cfgTitulo) {
                         </p>
                     </div>
                     <input type="hidden" name="definir_alunos_recuperacao" id="definir-alunos-recuperacao" value="<?= $alunosRecuperacaoMarcados !== [] ? '1' : '0' ?>">
+                    <div id="recuperacao-motivo-lista" class="hidden mt-3">
+                        <label for="motivo_alteracao_lista" class="block text-xs font-medium text-gray-700">Motivo para pôr ou tirar aluno desta lista (vai para o registro)</label>
+                        <input type="text" name="motivo_alteracao_lista" id="motivo_alteracao_lista" maxlength="500" class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
+                    </div>
                     <p id="recuperacao-resumo" class="mt-3 text-xs text-gray-500">Marque as turmas para listar os alunos.</p>
                     <div id="recuperacao-lista" class="mt-4"></div>
                 </div>
@@ -3135,6 +3140,24 @@ foreach ($familiasTituloJs as $paiTitulo => $cfgTitulo) {
 
     function atualizarAvisoMedia(dados) {
         if (!avisoMedia) return;
+        if (dados && dados.criterio === 'media_do_periodo') {
+            // Decisão 27: quem decide é a média do período da Regra; a Média do Ciclo é só informação.
+            mediaCicloConfigurada = true;
+            mediaCicloPendente = false;
+            mediaCicloPronta = true;
+            if (botao) {
+                botao.classList.toggle('hidden', !!dados.lista_automatica);
+                botao.disabled = !!dados.lista_automatica;
+            }
+            var caixaMotivo = document.getElementById('recuperacao-motivo-lista');
+            if (caixaMotivo) caixaMotivo.classList.toggle('hidden', !dados.lista_automatica);
+            avisoMedia.className = 'mt-4 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900';
+            avisoMedia.innerHTML = dados.lista_automatica
+                ? 'Lista automática: entra quem tem a média do período (antes da recuperação) abaixo da mínima da Regra de Aprovação. Quem já tem nota de recuperação não sai sozinho. Pôr ou tirar aluno pede motivo. Com o período homologado, a lista não muda.'
+                : 'A nota ao lado do aluno é a média do período da Regra de Aprovação, antes da recuperação. A Média do Ciclo do boletim aparece só como informação. Este evento mantém a lista feita à mão.';
+            avisoMedia.classList.remove('hidden');
+            return;
+        }
         var cfg = !!(dados && dados.media_ciclo_configurada);
         var pend = !!(dados && dados.media_ciclo_pendente);
         var motivo = String((dados && dados.media_ciclo_motivo) || '');
@@ -3257,6 +3280,12 @@ foreach ($familiasTituloJs as $paiTitulo => $cfgTitulo) {
 
     function linhaAluno(aluno) {
         var selo = notaVisivel(aluno);
+        if (aluno.nota_ciclo !== null && aluno.nota_ciclo !== undefined) {
+            selo = '<span class="flex items-center gap-2"><span class="text-xs text-gray-500" title="Média do Ciclo do boletim, só informação">Ciclo ' + notaTexto(aluno.nota_ciclo) + '</span>' + selo + '</span>';
+        }
+        if (aluno.marca) {
+            selo = '<span class="flex flex-col items-end gap-1">' + selo + '<span class="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">' + escapar(aluno.marca) + '</span></span>';
+        }
         var linha = aluno.abaixo
             ? 'text-red-900'
             : 'bg-white text-gray-900 hover:bg-gray-50';
@@ -3387,6 +3416,7 @@ foreach ($familiasTituloJs as $paiTitulo => $cfgTitulo) {
         var url = '/admin/eventos-avaliativos/alunos-recuperacao?ano=' + encodeURIComponent(painel.getAttribute('data-ano') || '')
             + '&periodo=' + encodeURIComponent(painel.getAttribute('data-periodo') || '')
             + '&regra=' + encodeURIComponent(painel.getAttribute('data-regra') || '0')
+            + '&evento=' + encodeURIComponent(painel.getAttribute('data-evento') || '0')
             + '&turmas=' + encodeURIComponent(turmas.join(','));
         fetch(url, { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
             .then(function (res) { return res.json(); })
@@ -3415,9 +3445,17 @@ foreach ($familiasTituloJs as $paiTitulo => $cfgTitulo) {
                         materia_id: parseInt(aluno.materia_id, 10) || 0,
                         materia: aluno.materia || '',
                         nota: aluno.nota === null || aluno.nota === undefined ? null : Number(aluno.nota),
-                        abaixo: !!aluno.abaixo
+                        abaixo: !!aluno.abaixo,
+                        nota_ciclo: aluno.nota_ciclo === null || aluno.nota_ciclo === undefined ? null : Number(aluno.nota_ciclo),
+                        marca: aluno.marca || '',
+                        na_lista: !!aluno.na_lista
                     };
                 });
+                if (dados.lista_automatica) {
+                    marcados = {};
+                    alunos.forEach(function (aluno) { if (aluno.na_lista) marcados[chaveAluno(aluno)] = true; });
+                    if (definir) definir.value = '1';
+                }
                 if (!alunos.length) {
                     lista.innerHTML = '';
                     resumo.textContent = 'Nenhuma nota do período nessas turmas para separar por matéria.';

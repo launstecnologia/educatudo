@@ -465,7 +465,7 @@ $trilhaItens = \App\Helpers\TrilhaAdmin::montar(
                     <div class="flex items-center justify-between gap-2">
                         <div>
                             <p class="text-sm font-bold text-slate-800">Média do Ciclo</p>
-                            <p class="text-[0.7rem] text-slate-500">Define quem entra na recuperação</p>
+                            <p class="text-[0.7rem] text-slate-500">Só informação na lista da recuperação (quem entra é decidido pela média do período da Regra)</p>
                         </div>
                         <button type="button" class="relative h-6 w-11 rounded-full" style="background:var(--bc2-primary)" aria-pressed="true" aria-label="Média do Ciclo ligada">
                             <span class="absolute top-0.5 right-0.5 h-5 w-5 rounded-full bg-white shadow"></span>

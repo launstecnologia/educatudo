@@ -792,9 +792,15 @@ class EventoAvaliativoService
             if (isset($gravado['error'])) {
                 throw new \RuntimeException((string) $gravado['error']);
             }
-            $alunosRec = $this->gravarAlunosRecuperacao($eventoId, $bimestre, $turmaIds, $post);
-            if (isset($alunosRec['error'])) {
-                throw new \RuntimeException((string) $alunosRec['error']);
+            if ($this->recuperacaoAutomaticaPronta() && $this->codigoDoPeriodoDaRecuperacao($bimestre) > 0) {
+                // Decisão 27: evento novo de recuperação do período tem a lista automática.
+                $this->db->query('UPDATE eventos_avaliativos SET lista_automatica = 1 WHERE id = :id', ['id' => $eventoId]);
+                $this->sincronizarListaAutomatica($eventoId);
+            } else {
+                $alunosRec = $this->gravarAlunosRecuperacao($eventoId, $bimestre, $turmaIds, $post);
+                if (isset($alunosRec['error'])) {
+                    throw new \RuntimeException((string) $alunosRec['error']);
+                }
             }
         } catch (Throwable $e) {
             $this->logarFalhaCriar($e);
@@ -1745,13 +1751,18 @@ class EventoAvaliativoService
      *   alunos:list<array{id:int,nome:string,turma_id:int,turma:string,nota:?float,abaixo:bool}>
      * }|array{error:string}
      */
-    public function candidatosRecuperacao(int $ano, int $codigoPeriodo, array $turmaIds, int $regraId = 0): array
+    public function candidatosRecuperacao(int $ano, int $codigoPeriodo, array $turmaIds, int $regraId = 0, int $eventoId = 0): array
     {
         $turmaIds = array_values(array_unique(array_filter(array_map('intval', $turmaIds), static function (int $id): bool {
             return $id > 0;
         })));
         if ($ano < 2000 || $codigoPeriodo < RecuperacaoConfig::CODIGO_CICLO_BASE || $turmaIds === []) {
             return ['media' => 6.0, 'alunos' => []];
+        }
+        $periodoRec = $this->codigoDoPeriodoDaRecuperacao($codigoPeriodo);
+        if ($periodoRec > 0) {
+            // Decisão 27: na recuperação do período quem decide é a média do período da Regra.
+            return $this->candidatosPelaMediaDoPeriodo($ano, $periodoRec, $codigoPeriodo, $turmaIds, $regraId, $eventoId);
         }
         $media = $this->mediaMinima($ano, $regraId);
         $escalaMax = $this->escalaMaximaPadrao($ano, $regraId);
@@ -1827,6 +1838,92 @@ class EventoAvaliativoService
             'media_ciclo_pendente' => $mediaCicloPendente,
             'media_ciclo_codigo' => $mediaCiclo['codigo'] ?? null,
             'media_ciclo_motivo' => $mediaCicloPendente ? $mediaCicloMotivo : 'ok',
+        ];
+    }
+
+    /**
+     * Decisão 27: candidatos pela média do período da Regra (antes da recuperação). A Média do
+     * Ciclo do boletim vem só como informação (nota_ciclo). Com o evento: quem está na lista, e a
+     * marca "acima da média após correção" de quem tem nota de recuperação e já passou da média.
+     *
+     * @param list<int> $turmaIds
+     * @return array<string,mixed>
+     */
+    private function candidatosPelaMediaDoPeriodo(int $ano, int $periodo, int $codigoPeriodo, array $turmaIds, int $regraId, int $eventoId): array
+    {
+        $rec = new \App\Modulos\Fechamento\Services\RecuperacaoDoPeriodoService($this->db);
+        $medias = [];
+        try {
+            foreach ($turmaIds as $turmaId) {
+                foreach ($rec->mediasDoPeriodo($turmaId, $ano, $periodo) as $chave => $m) {
+                    $medias[$chave] = $m + ['turma_id' => $turmaId];
+                }
+            }
+        } catch (Throwable $e) {
+            error_log('EventoAvaliativoService::candidatosPelaMediaDoPeriodo: ' . $e->getMessage());
+            return ['error' => 'Não foi possível calcular a média do período desta recuperação.'];
+        }
+        $ciclo = [];
+        $svcCiclo = new MediaCicloRecuperacaoService();
+        try {
+            $ciclo = $svcCiclo->resolverNotas($ano, $codigoPeriodo, $turmaIds);
+        } catch (Throwable $e) {
+            $ciclo = [];
+        }
+        $naLista = [];
+        $comNota = [];
+        $automatica = $eventoId > 0 && $this->eventoTemListaAutomatica($eventoId);
+        if ($eventoId > 0) {
+            foreach ($this->model->alunosDoEvento($eventoId) as $par) {
+                $naLista[$par['aluno_id'] . '|' . $par['materia_id']] = (string) $par['motivo'];
+            }
+            $comNota = $rec->comNotaNoEvento($eventoId);
+        }
+        $alunoIds = [];
+        $materiaIds = [];
+        foreach ($medias as $m) {
+            $alunoIds[(int) $m['aluno_id']] = true;
+            $materiaIds[(int) $m['materia_id']] = true;
+        }
+        $nomesAluno = $this->mapaNomesAlunosTurmas(array_keys($alunoIds), $turmaIds);
+        $nomesMateria = $this->mapaNomesMaterias(array_keys($materiaIds));
+        $minima = null;
+        $alunos = [];
+        foreach ($medias as $chave => $m) {
+            $info = $nomesAluno[(int) $m['aluno_id']] ?? null;
+            if ($info === null) {
+                continue;
+            }
+            $minima ??= (float) $m['minima'];
+            $notaCiclo = !empty($ciclo['configurada']) ? $svcCiclo->notaAlunoMateria($ciclo, (int) $m['aluno_id'], (int) $m['materia_id']) : null;
+            $alunos[] = [
+                'id' => (int) $m['aluno_id'],
+                'nome' => (string) ($info['nome'] ?? ''),
+                'turma_id' => (int) ($info['turma_id'] ?? $m['turma_id']),
+                'turma' => (string) ($info['turma'] ?? ''),
+                'materia_id' => (int) $m['materia_id'],
+                'materia' => (string) ($nomesMateria[(int) $m['materia_id']] ?? ''),
+                'nota' => (float) $m['media'],
+                'abaixo' => (bool) $m['abaixo'],
+                'nota_ciclo' => $notaCiclo,
+                'na_lista' => isset($naLista[$chave]),
+                'motivo' => $naLista[$chave] ?? '',
+                'marca' => isset($naLista[$chave]) && !$m['abaixo'] && isset($comNota[$chave])
+                    ? \App\Modulos\Fechamento\Services\RecuperacaoDoPeriodoService::TEXTO_MARCA_ACIMA
+                    : null,
+            ];
+        }
+
+        return [
+            'media' => $minima ?? $this->mediaMinima($ano, $regraId),
+            'alunos' => $alunos,
+            'escala_max' => $this->escalaMaximaPadrao($ano, $regraId),
+            'criterio' => 'media_do_periodo',
+            'lista_automatica' => $automatica,
+            'media_ciclo_configurada' => !empty($ciclo['configurada']),
+            'media_ciclo_pendente' => false,
+            'media_ciclo_codigo' => $ciclo['codigo'] ?? null,
+            'media_ciclo_motivo' => 'informacao',
         ];
     }
 
@@ -2204,6 +2301,9 @@ class EventoAvaliativoService
         if ($codigoPeriodo < RecuperacaoConfig::CODIGO_CICLO_BASE) {
             return ['ok' => true];
         }
+        if ($this->eventoTemListaAutomatica($eventoId)) {
+            return $this->gravarMudancaNaListaAutomatica($eventoId, $turmaIds, $post);
+        }
         if (empty($post['definir_alunos_recuperacao'])) {
             if ($this->model->tabelaAlunosPronta()) {
                 $this->model->limparAlunos($eventoId);
@@ -2421,6 +2521,183 @@ class EventoAvaliativoService
     /**
      * @return list<int>
      */
+    /** Decisão 27: número do período da recuperação do período (ciclo), ou 0. */
+    private function codigoDoPeriodoDaRecuperacao(int $codigo): int
+    {
+        if ($codigo >= RecuperacaoConfig::CODIGO_CICLO_BASE + 1 && $codigo < RecuperacaoConfig::CODIGO_PAR_BASE) {
+            return $codigo - RecuperacaoConfig::CODIGO_CICLO_BASE;
+        }
+
+        return 0;
+    }
+
+    private function recuperacaoAutomaticaPronta(): bool
+    {
+        try {
+            return (bool) $this->db->fetch("SHOW COLUMNS FROM eventos_avaliativos LIKE 'lista_automatica'")
+                && $this->model->colunaMateriaPronta();
+        } catch (Throwable $e) {
+            return false;
+        }
+    }
+
+    public function eventoTemListaAutomatica(int $eventoId): bool
+    {
+        if ($eventoId <= 0 || !$this->recuperacaoAutomaticaPronta()) {
+            return false;
+        }
+        $row = $this->db->fetch('SELECT lista_automatica FROM eventos_avaliativos WHERE id = :id', ['id' => $eventoId]);
+
+        return (int) ($row['lista_automatica'] ?? 0) === 1;
+    }
+
+    /**
+     * @return array{ano:int,periodo:int,turmas:list<int>,materias:array<int,bool>,congelada:bool}|null
+     */
+    private function contextoDaListaAutomatica(int $eventoId): ?array
+    {
+        $evento = $this->db->fetch('SELECT ano_letivo, bimestre FROM eventos_avaliativos WHERE id = :id', ['id' => $eventoId]);
+        $ano = (int) ($evento['ano_letivo'] ?? 0);
+        $periodo = $this->codigoDoPeriodoDaRecuperacao((int) ($evento['bimestre'] ?? 0));
+        if ($ano <= 0 || $periodo <= 0) {
+            return null;
+        }
+        $turmas = $this->turmasDoEvento($eventoId);
+        $materias = [];
+        foreach ($this->db->fetchAll(
+            'SELECT DISTINCT pbp.materia_id FROM provas_blocos_professores pbp
+             INNER JOIN provas_blocos pb ON pb.id = pbp.bloco_id
+             WHERE pb.evento_avaliativo_id = :id AND pb.deleted_at IS NULL',
+            ['id' => $eventoId]
+        ) ?: [] as $r) {
+            $materias[(int) $r['materia_id']] = true;
+        }
+        // Regra 3: período homologado congela a lista.
+        $congelada = false;
+        try {
+            $fp = new \App\Modulos\Fechamento\Models\FechamentoPeriodo();
+            $tipo = (string) (\App\Core\PeriodoLetivo::doAno($ano)['tipo'] ?? \App\Core\PeriodoLetivo::tipoPadrao());
+            foreach ($turmas as $t) {
+                if ($fp->estaTravado((int) $t, $ano, $tipo, $periodo)) {
+                    $congelada = true;
+                    break;
+                }
+            }
+        } catch (Throwable $e) {
+            $congelada = false;
+        }
+
+        return ['ano' => $ano, 'periodo' => $periodo, 'turmas' => array_map('intval', $turmas), 'materias' => $materias, 'congelada' => $congelada];
+    }
+
+    /**
+     * Decisão 27: refaz a lista automática pela média do período da Regra (abaixoDaMediaNoPeriodo),
+     * sem tirar quem tem nota de recuperação lançada nem quem foi posto à mão, e sem repor quem a
+     * coordenação tirou. Período homologado: não mexe.
+     *
+     * @return array{ok:bool,congelada?:bool,entraram?:int,sairam?:int}
+     */
+    public function sincronizarListaAutomatica(int $eventoId, int $usuarioId = 0): array
+    {
+        if (!$this->eventoTemListaAutomatica($eventoId)) {
+            return ['ok' => true];
+        }
+        $ctx = $this->contextoDaListaAutomatica($eventoId);
+        if ($ctx === null) {
+            return ['ok' => true];
+        }
+        if ($ctx['congelada']) {
+            return ['ok' => true, 'congelada' => true];
+        }
+        $rec = new \App\Modulos\Fechamento\Services\RecuperacaoDoPeriodoService($this->db);
+        $abaixo = [];
+        foreach ($ctx['turmas'] as $turmaId) {
+            foreach ($rec->abaixoDaMediaNoPeriodo($turmaId, $ctx['ano'], $ctx['periodo']) as $chave => $m) {
+                if ($ctx['materias'] === [] || isset($ctx['materias'][(int) $m['materia_id']])) {
+                    $abaixo[$chave] = $m;
+                }
+            }
+        }
+        $atuais = [];
+        foreach ($this->model->alunosDoEvento($eventoId) as $par) {
+            $atuais[$par['aluno_id'] . '|' . $par['materia_id']] = (string) $par['motivo'];
+        }
+        $r = \App\Modulos\Fechamento\Services\RecuperacaoDoPeriodoService::sincronizar($abaixo, $atuais, $rec->comNotaNoEvento($eventoId), $rec->tiradosAMao($eventoId));
+        if ($r['entraram'] === [] && $r['sairam'] === []) {
+            return ['ok' => true, 'entraram' => 0, 'sairam' => 0];
+        }
+        $pares = [];
+        foreach ($r['lista'] as $chave => $item) {
+            [$a, $m] = array_map('intval', explode('|', $chave, 2));
+            $pares[] = [$a, $m, mb_substr($item['motivo'], 0, 255)];
+        }
+        $this->model->substituirPares($eventoId, $pares);
+        foreach ($r['entraram'] as $chave) {
+            $rec->registrar($eventoId, $chave, 'entrou_automatico', (string) $r['lista'][$chave]['motivo'], $usuarioId);
+        }
+        foreach ($r['sairam'] as $chave) {
+            $rec->registrar($eventoId, $chave, 'saiu_automatico', 'média do período atingiu a mínima, sem nota de recuperação', $usuarioId);
+        }
+
+        return ['ok' => true, 'entraram' => count($r['entraram']), 'sairam' => count($r['sairam'])];
+    }
+
+    /**
+     * Regra 2: pôr ou tirar aluno de uma lista automática pede motivo e vai para o log.
+     * Regra 3: período homologado não muda.
+     *
+     * @param list<int> $turmaIds
+     * @param array<string,mixed> $post
+     * @return array{ok:bool}|array{error:string}
+     */
+    private function gravarMudancaNaListaAutomatica(int $eventoId, array $turmaIds, array $post): array
+    {
+        $atuais = [];
+        foreach ($this->model->alunosDoEvento($eventoId) as $par) {
+            $atuais[$par['aluno_id'] . '|' . $par['materia_id']] = (string) $par['motivo'];
+        }
+        $pedidos = [];
+        if (!empty($post['definir_alunos_recuperacao'])) {
+            foreach ($this->paresRecuperacao($post['alunos_recuperacao'] ?? []) as $par) {
+                $pedidos[$par[0] . '|' . $par[1]] = true;
+            }
+        } else {
+            $pedidos = array_fill_keys(array_keys($atuais), true);
+        }
+        $motivo = trim((string) ($post['motivo_alteracao_lista'] ?? ''));
+        $erro = \App\Modulos\Fechamento\Services\RecuperacaoDoPeriodoService::validarMudancaManual(array_keys($atuais), array_keys($pedidos), $motivo);
+        if ($erro !== null) {
+            return ['error' => $erro];
+        }
+        $postos = array_diff(array_keys($pedidos), array_keys($atuais));
+        $tirados = array_diff(array_keys($atuais), array_keys($pedidos));
+        if ($postos === [] && $tirados === []) {
+            $this->sincronizarListaAutomatica($eventoId);
+            return ['ok' => true];
+        }
+        $ctx = $this->contextoDaListaAutomatica($eventoId);
+        if ($ctx !== null && $ctx['congelada']) {
+            return ['error' => 'O período desta recuperação está homologado: a lista não muda mais.'];
+        }
+        $usuarioId = (int) ($_SESSION['user_id'] ?? 0);
+        $pares = [];
+        foreach (array_keys($pedidos) as $chave) {
+            [$a, $m] = array_map('intval', explode('|', $chave, 2));
+            $pares[] = [$a, $m, mb_substr($atuais[$chave] ?? ('Posto pela coordenação: ' . $motivo), 0, 255)];
+        }
+        $this->model->substituirPares($eventoId, $pares);
+        $rec = new \App\Modulos\Fechamento\Services\RecuperacaoDoPeriodoService($this->db);
+        foreach ($postos as $chave) {
+            $rec->registrar($eventoId, $chave, 'posto', $motivo, $usuarioId);
+        }
+        foreach ($tirados as $chave) {
+            $rec->registrar($eventoId, $chave, 'tirado', $motivo, $usuarioId);
+        }
+        $this->sincronizarListaAutomatica($eventoId, $usuarioId);
+
+        return ['ok' => true];
+    }
+
     private function periodosDaRecuperacao(int $codigo): array
     {
         if ($codigo >= RecuperacaoConfig::CODIGO_CICLO_BASE + 1 && $codigo < RecuperacaoConfig::CODIGO_PAR_BASE) {
