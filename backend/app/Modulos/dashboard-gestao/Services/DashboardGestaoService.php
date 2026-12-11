@@ -155,10 +155,8 @@ class DashboardGestaoService
             }
         }
 
-        try {
-            $widget = $this->instanciar($chave);
-            $payload = $widget->montar($filtro);
-        } catch (\Throwable $e) {
+        $payload = $this->calcularEGuardar($chave, $filtro);
+        if ($payload === null) {
             return [
                 'ok' => false,
                 'disponivel' => false,
@@ -166,11 +164,70 @@ class DashboardGestaoService
                 'cache' => false,
             ];
         }
-
-        $ttl = self::ttlDoBloco($chave, $this->fimDoAnoLetivo($filtro->anoLetivoId), $filtro->hoje);
-        RedisCache::set($cacheKey, json_encode($payload, JSON_UNESCAPED_UNICODE), $ttl);
         $payload['cache'] = false;
         return $payload;
+    }
+
+    /** Monta o bloco pelo serviço oficial e guarda no cache com o tempo do ano (null se falhar). */
+    private function calcularEGuardar(string $chave, DashboardFiltro $filtro): ?array
+    {
+        try {
+            $payload = $this->instanciar($chave)->montar($filtro);
+        } catch (\Throwable $e) {
+            return null;
+        }
+        $ttl = self::ttlDoBloco($chave, $this->fimDoAnoLetivo($filtro->anoLetivoId), $filtro->hoje);
+        RedisCache::set($this->cacheKey($chave, $filtro), json_encode($payload, JSON_UNESCAPED_UNICODE), $ttl);
+
+        return $payload;
+    }
+
+    /**
+     * Anos letivos encerrados (data_fim antes de hoje), do mais recente para o mais antigo.
+     *
+     * @return list<array{id:int,ano:int}>
+     */
+    public function anosEncerrados(string $hoje, int $limite = 1): array
+    {
+        try {
+            $rows = $this->db->fetchAll(
+                'SELECT id, ano FROM ano_letivo WHERE data_fim IS NOT NULL AND data_fim < :hoje ORDER BY data_fim DESC, id DESC LIMIT ' . max(1, $limite),
+                ['hoje' => $hoje]
+            ) ?: [];
+        } catch (\Throwable $e) {
+            return [];
+        }
+
+        return array_map(static fn (array $r): array => ['id' => (int) $r['id'], 'ano' => (int) $r['ano']], $rows);
+    }
+
+    /**
+     * Pré-cálculo (cron painel_gestao_precalculo): monta e guarda os blocos do ano de um ano encerrado,
+     * no recorte que o painel abre (escola inteira), para cada período. Não confere permissão: o cache
+     * não depende do usuário, e a permissão continua sendo conferida em widget() na hora de mostrar.
+     *
+     * @return array<string,string> bloco@período => "ok 1234 ms" | "falhou"
+     */
+    public function precalcularAno(int $anoLetivoId, int $periodos): array
+    {
+        $out = [];
+        for ($periodo = 1; $periodo <= max(1, min(4, $periodos)); $periodo++) {
+            try {
+                $filtro = DashboardFiltro::deInput(['ano_letivo_id' => $anoLetivoId, 'bimestre' => $periodo], $this->db);
+            } catch (\Throwable $e) {
+                foreach (self::BLOCOS_DO_ANO as $chave) {
+                    $out[$chave . '@' . $periodo] = 'falhou';
+                }
+                continue;
+            }
+            foreach (self::BLOCOS_DO_ANO as $chave) {
+                $inicio = microtime(true);
+                $ok = $this->calcularEGuardar($chave, $filtro) !== null;
+                $out[$chave . '@' . $periodo] = $ok ? 'ok ' . (int) round((microtime(true) - $inicio) * 1000) . ' ms' : 'falhou';
+            }
+        }
+
+        return $out;
     }
 
     /**
