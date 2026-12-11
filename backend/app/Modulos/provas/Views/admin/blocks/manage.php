@@ -972,8 +972,8 @@ function fecharModalVincular() {
     document.getElementById('modalVincularProva').classList.add('hidden');
 }
 
-function vincularProvaSubmit(blocoId, provaId) {
-    if (!confirm('Vincular esta prova ao bloco? Ela voltará a aparecer como enviada/aprovada neste evento.')) return;
+async function vincularProvaSubmit(blocoId, provaId) {
+    if (!(await EducaDialogo.confirmar('Vincular esta prova ao bloco? Ela voltará a aparecer como enviada/aprovada neste evento.'))) return;
     fetch('<?= URL ?>/admin/provas/blocos/' + blocoId + '/vincular', {
         method: 'POST',
         headers: {
@@ -985,20 +985,20 @@ function vincularProvaSubmit(blocoId, provaId) {
     .then(function(r) { return r.json(); })
     .then(function(data) {
         if (data.success) {
-            alert(data.message || 'Prova vinculada.');
+            EducaDialogo.avisar(data.message || 'Prova vinculada.');
             fecharModalVincular();
             location.reload();
         } else {
-            alert('Erro: ' + (data.error || 'Não foi possível vincular'));
+            EducaDialogo.avisar('Erro: ' + (data.error || 'Não foi possível vincular'));
         }
     })
     .catch(function(e) {
-        alert('Erro de conexão: ' + e.message);
+        EducaDialogo.avisar('Erro de conexão: ' + e.message);
     });
 }
 
-function trocarProvaSubmit(blocoId, provaAtualId, novaProvaId) {
-    if (!confirm('Trocar a prova vinculada por esta? A prova atual será desvinculada do bloco.')) return;
+async function trocarProvaSubmit(blocoId, provaAtualId, novaProvaId) {
+    if (!(await EducaDialogo.confirmar('Trocar a prova vinculada por esta? A prova atual será desvinculada do bloco.'))) return;
     fetch('<?= URL ?>/admin/provas/blocos/' + blocoId + '/trocar-prova', {
         method: 'POST',
         headers: {
@@ -1014,20 +1014,20 @@ function trocarProvaSubmit(blocoId, provaAtualId, novaProvaId) {
     .then(function(r) { return r.json(); })
     .then(function(data) {
         if (data.success) {
-            alert(data.message || 'Prova trocada.');
+            EducaDialogo.avisar(data.message || 'Prova trocada.');
             fecharModalVincular();
             location.reload();
         } else {
-            alert('Erro: ' + (data.error || 'Não foi possível trocar'));
+            EducaDialogo.avisar('Erro: ' + (data.error || 'Não foi possível trocar'));
         }
     })
     .catch(function(e) {
-        alert('Erro de conexão: ' + e.message);
+        EducaDialogo.avisar('Erro de conexão: ' + e.message);
     });
 }
 
-function aprovarProva(provaId) {
-    if (!confirm('Deseja aprovar esta avaliação? O professor não poderá mais editar. A prova só será liberada para os alunos na aprovação final do bloco.')) {
+async function aprovarProva(provaId) {
+    if (!(await EducaDialogo.confirmar('Deseja aprovar esta avaliação? O professor não poderá mais editar. A prova só será liberada para os alunos na aprovação final do bloco.'))) {
         return;
     }
     
@@ -1051,24 +1051,31 @@ function aprovarProva(provaId) {
     })
     .then(data => {
         if (data.success) {
-            alert('Prova aprovada com sucesso! O professor não poderá mais editar. Libere para os alunos na aprovação final do bloco.');
+            EducaDialogo.avisar('Prova aprovada com sucesso! O professor não poderá mais editar. Libere para os alunos na aprovação final do bloco.');
             location.reload();
         } else {
-            alert('Erro: ' + (data.error || 'Erro ao aprovar prova'));
+            EducaDialogo.avisar('Erro: ' + (data.error || 'Erro ao aprovar prova'));
         }
     })
     .catch(error => {
-        alert('Erro de conexão: ' + error.message);
+        EducaDialogo.avisar('Erro de conexão: ' + error.message);
         console.error(error);
     });
 }
 
-function reprovarProva(provaId) {
-    if (!confirm('Deseja reprovar esta prova? A prova será marcada como não aprovada.')) {
+async function reprovarProva(provaId) {
+    const motivo = await EducaDialogo.pedirTexto('A prova volta para o professor corrigir. Ele verá este motivo.', {
+        titulo: 'Reprovar prova',
+        rotulo: 'Motivo da reprovação',
+        placeholder: 'Ex.: a questão 4 está sem a imagem dos heredogramas.',
+        ok: 'Reprovar',
+        perigo: true,
+        obrigatorio: true
+    });
+    if (motivo === null) {
         return;
     }
-    
-    // Atualiza status da prova para 'rascunho' e remove liberação
+
     fetch(`<?= URL ?>/admin/provas/${provaId}/reprovar`, {
         method: 'POST',
         headers: {
@@ -1076,26 +1083,27 @@ function reprovarProva(provaId) {
             'X-CSRF-Token': <?= json_encode($_SESSION['csrf_token'] ?? '') ?>
         },
         body: JSON.stringify({
+            motivo_reprovacao: motivo,
             _token: <?= json_encode($_SESSION['csrf_token'] ?? '') ?>
         })
     })
     .then(response => response.json())
     .then(data => {
         if (data.success) {
-            alert('Prova reprovada.');
+            EducaDialogo.avisar('Prova reprovada. O professor verá o motivo e poderá corrigir.');
             location.reload();
         } else {
-            alert('Erro: ' + (data.error || 'Erro ao reprovar prova'));
+            EducaDialogo.avisar('Erro: ' + (data.error || 'Erro ao reprovar prova'));
         }
     })
     .catch(error => {
-        alert('Erro de conexão: ' + error.message);
+        EducaDialogo.avisar('Erro de conexão: ' + error.message);
         console.error(error);
     });
 }
 
-function aprovarBlocoFinal(blocoId) {
-    if (!confirm('Deseja fazer a aprovação final do bloco? Isso irá liberar todas as provas aprovadas para os alunos quando estiver na data e horário corretos.')) {
+async function aprovarBlocoFinal(blocoId) {
+    if (!(await EducaDialogo.confirmar('Deseja fazer a aprovação final do bloco? Isso irá liberar todas as provas aprovadas para os alunos quando estiver na data e horário corretos.'))) {
         return;
     }
     
@@ -1112,20 +1120,20 @@ function aprovarBlocoFinal(blocoId) {
     .then(response => response.json())
     .then(data => {
         if (data.success) {
-            alert('Bloco aprovado e liberado com sucesso! As provas estarão disponíveis para os alunos na data e horário programados.');
+            EducaDialogo.avisar('Bloco aprovado e liberado com sucesso! As provas estarão disponíveis para os alunos na data e horário programados.');
             location.reload();
         } else {
-            alert('Erro: ' + (data.error || 'Erro ao aprovar bloco'));
+            EducaDialogo.avisar('Erro: ' + (data.error || 'Erro ao aprovar bloco'));
         }
     })
     .catch(error => {
-        alert('Erro de conexão: ' + error.message);
+        EducaDialogo.avisar('Erro de conexão: ' + error.message);
         console.error(error);
     });
 }
 
-function editarObsCoordenacao(provaId, obsAtual) {
-    var novoTexto = prompt('Observação da coordenação para esta prova/matéria:', obsAtual || '');
+async function editarObsCoordenacao(provaId, obsAtual) {
+    var novoTexto = (await EducaDialogo.pedirTexto('Observação da coordenação para esta prova/matéria:', {valor: obsAtual || '', obrigatorio: false}));
     if (novoTexto === null) return;
     fetch(`<?= URL ?>/admin/provas/${provaId}/observacao-coordenacao`, {
         method: 'POST',
@@ -1141,14 +1149,14 @@ function editarObsCoordenacao(provaId, obsAtual) {
     .then(response => response.json())
     .then(data => {
         if (data.success) {
-            alert('Observação salva com sucesso.');
+            EducaDialogo.avisar('Observação salva com sucesso.');
             location.reload();
         } else {
-            alert('Erro: ' + (data.error || 'Não foi possível salvar a observação.'));
+            EducaDialogo.avisar('Erro: ' + (data.error || 'Não foi possível salvar a observação.'));
         }
     })
     .catch(error => {
-        alert('Erro de conexão: ' + error.message);
+        EducaDialogo.avisar('Erro de conexão: ' + error.message);
     });
 }
 </script>

@@ -49,6 +49,20 @@
     </div>
 </div>
 
+<?php if (($prova['status'] ?? '') === 'reprovada' && !empty($prova['motivo_reprovacao'])): ?>
+<!-- Prova reprovada pela coordenação: o motivo orienta a correção -->
+<div class="bg-red-50 border-2 border-red-300 rounded-xl p-6 mb-6">
+    <h3 class="text-lg font-semibold text-red-900 mb-2">
+        Reprovada pela coordenação
+        <?php if (!empty($prova['data_reprovacao'])): ?>
+        <span class="ml-2 text-sm font-normal text-red-700">(em <?= date('d/m/Y \à\s H:i', strtotime($prova['data_reprovacao'])) ?>)</span>
+        <?php endif; ?>
+    </h3>
+    <p class="text-sm font-medium text-red-800 mb-2">Corrija o que a coordenação apontou e envie de novo para aprovação:</p>
+    <div class="bg-white border border-red-200 rounded-lg p-4 text-gray-800 whitespace-pre-wrap"><?= nl2br(htmlspecialchars($prova['motivo_reprovacao'])) ?></div>
+</div>
+<?php endif; ?>
+
 <?php if (!empty($prova['observacao_coordenacao'])): ?>
 <!-- Observações da coordenação (prova retornada) -->
 <div class="bg-amber-50 border-2 border-amber-300 rounded-xl p-6 mb-6">
