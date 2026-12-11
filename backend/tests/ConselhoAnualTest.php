@@ -555,6 +555,27 @@ class ConselhoAnualTest extends TestCase
     }
 
     /**
+     * Defeito 5 (parecer da volta 2, 11/12): Mariana Beatriz (121, 2º trimestre de 2025, DS) tinha
+     * "reprovado_rendimento" gravado no período reaberto e aparecia "Abaixo da média no período",
+     * dentro do cartão. Decisão 10: a matrícula que saiu tem a situação da saída em qualquer período,
+     * antes da situação gravada, e fica fora dos cartões de nota e de frequência (como fica do total).
+     * Cenário (b): uma transferida (TR) num bimestre.
+     */
+    public function testMatriculaQueSaiuTemASituacaoDaSaidaNoPeriodo(): void
+    {
+        [$regraA, $recs] = $this->regraA();
+        $mariana = $this->fechamentoDoPeriodo([$regraA, $recs], 4.0, 95.5, 'reprovado_rendimento', 'Reprovado por rendimento', false, ['tipo' => 'trimestre', 'numero' => 2], 'desistencia');
+        self::assertSame('desistente', $mariana['situacao']);
+        self::assertStringStartsWith('Desistente', $mariana['rotulo'], 'o nome da situação da regra (hoje "Desistente/Cancelado")');
+        self::assertStringNotContainsString('média', $mariana['rotulo']);
+        self::assertSame('outros', ResultadoHomologacaoService::grupoDoResumo($mariana['situacao'], 'trimestre', 2), 'fora dos cartões de nota e de frequência');
+
+        $tr = $this->fechamentoDoPeriodo([$regraA, $recs], 8.0, 90.0, 'aprovado', 'Aprovado', false, ['tipo' => 'bimestre', 'numero' => 3], 'transferencia');
+        self::assertSame('transferido', $tr['situacao']);
+        self::assertSame('outros', ResultadoHomologacaoService::grupoDoResumo($tr['situacao'], 'bimestre', 3));
+    }
+
+    /**
      * Na mesma tela (145, 3º trimestre): todas as matérias do Fábio apareciam "Frequência abaixo do
      * mínimo no período", inclusive Matemática com 7,45. A matéria mostra o status dela; a frequência
      * geral fica na linha, como no ano. Com a regra que reprova por matéria, vale a frequência da matéria.
@@ -727,7 +748,7 @@ class ConselhoAnualTest extends TestCase
      * @param array{0:array<string,mixed>,1:list<array<string,mixed>>} $regraERecs
      * @return array<string,mixed>
      */
-    private function fechamentoDoPeriodo(array $regraERecs, float $media, float $frequencia, string $gravada, string $rotuloGravado, bool $comPeriodos = true, array $periodo = []): array
+    private function fechamentoDoPeriodo(array $regraERecs, float $media, float $frequencia, string $gravada, string $rotuloGravado, bool $comPeriodos = true, array $periodo = [], ?string $motivoSaida = null): array
     {
         $periodo += ['tipo' => 'trimestre', 'numero' => 3];
         $cel = ['materia_id' => 1, 'media' => $media, 'recuperacao' => null];
@@ -744,10 +765,13 @@ class ConselhoAnualTest extends TestCase
         $ref->getProperty('db')->setValue($svc, null);
         $ref->getProperty('snapshotPeriodoCache')->setValue($svc, ['77:2019:trimestre:3' => true]);
         $ref->getProperty('recuperacoesCache')->setValue($svc, [(int) $regra['id'] => $recs]);
+        if ($motivoSaida !== null) {
+            $ref->getProperty('saidasPorTurma')->setValue($svc, [77 => [9001 => ['motivo' => $motivoSaida]]]);
+        }
 
         return $ref->getMethod('montarLinhaPreview')->invoke(
             $svc,
-            ['id' => 9001, 'nome' => 'Aluno'],
+            ['id' => 9001, 'nome' => 'Aluno'] + ($motivoSaida !== null ? ['transferido' => 1] : []),
             ['id' => 77, 'nome' => 'Turma de teste', 'matriz_curricular_id' => 0],
             2019,
             ['tipo' => $periodo['tipo'], 'numero' => $periodo['numero'], 'label' => 'Período', 'inicio' => '2019-09-01', 'fim' => '2019-12-13'],

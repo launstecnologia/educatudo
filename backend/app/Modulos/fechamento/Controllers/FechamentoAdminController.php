@@ -107,6 +107,11 @@ class FechamentoAdminController extends \App\Controllers\Admin\AdminBaseControll
             'turma_id' => $turmaId,
             'motivo' => $motivo,
             'alunos' => $risco->doAno($anoLetivo, $turmaId > 0 ? [$turmaId] : [], $motivo),
+            // Decisão 29: turmas com o ano encerrado não entram no aviso; a tela explica.
+            'encerradas' => array_values(array_filter(
+                array_map(static fn (array $t): int => (int) ($t['id'] ?? 0), $turmaId > 0 ? [['id' => $turmaId]] : $turmas),
+                static fn (int $id): bool => $id > 0 && $risco->anoEncerrado($id, $anoLetivo)
+            )),
             'professor_liberado' => \App\Core\LayoutHelper::get(\App\Modulos\Fechamento\Services\RiscoAcademicoService::CHAVE_PROFESSOR, '0') === '1',
             'pode_alterar' => \App\Core\AdminPermissionMatrix::can($permissoes, \App\Modulos\Fechamento\Services\RiscoAcademicoService::PERMISSAO, 'alterar'),
             'csrf_token' => $this->generateCsrfToken(),

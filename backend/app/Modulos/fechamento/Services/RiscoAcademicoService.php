@@ -50,6 +50,8 @@ class RiscoAcademicoService
     private $previstas;
     /** @var null|callable(int,string):list<int> */
     private $encerrados;
+    /** Quantidade de períodos do ano (injetada nos testes). */
+    private ?int $totalPeriodos;
     /** Com fonte injetada (testes), não usa o cache. */
     private bool $semCache;
 
@@ -57,13 +59,15 @@ class RiscoAcademicoService
         ?ResultadoHomologacaoService $homologacao = null,
         ?FrequenciaOficialService $frequencia = null,
         ?callable $previstas = null,
-        ?callable $encerrados = null
+        ?callable $encerrados = null,
+        ?int $totalPeriodos = null
     ) {
         $this->encerrados = $encerrados;
+        $this->totalPeriodos = $totalPeriodos;
         $this->homologacao = $homologacao;
         $this->frequencia = $frequencia;
         $this->previstas = $previstas;
-        $this->semCache = $homologacao !== null || $frequencia !== null || $previstas !== null;
+        $this->semCache = $homologacao !== null || $frequencia !== null || $previstas !== null || $totalPeriodos !== null;
     }
 
     /**
@@ -279,7 +283,7 @@ class RiscoAcademicoService
      *
      * @return list<int>
      */
-    public static function periodosEncerrados(int $ano, string $data): array
+    public static function periodosEncerrados(int $ano, string $data, int $turmaId = 0): array
     {
         $tipo = (string) (\App\Core\PeriodoLetivo::doAno($ano)['tipo'] ?? \App\Core\PeriodoLetivo::tipoPadrao());
         $fins = [];
@@ -325,6 +329,11 @@ class RiscoAcademicoService
         $intervalo = $hom->intervaloAnual($ano);
         $data = $data ?? date('Y-m-d');
         $data = max((string) $intervalo['inicio'], min((string) $intervalo['fim'], $data));
+        // Decisão 29: o ano encerrado da turma não aparece no aviso (o resultado está no Fechamento).
+        $encerrados = $this->encerradosDaTurma($turmaId, $ano, $data);
+        if ($this->todosEncerrados($ano, $encerrados)) {
+            return [];
+        }
 
         $chave = sprintf('risco:%s:%d:%d:%s', defined('TENANT_SLUG') ? (string) TENANT_SLUG : 'default', $turmaId, $ano, $data);
         if (!$this->semCache) {
@@ -342,7 +351,6 @@ class RiscoAcademicoService
         $restantes = $amanha <= (string) $intervalo['fim']
             ? $this->aulasPrevistas($turmaId, $amanha, (string) $intervalo['fim'])
             : [];
-        $encerrados = $this->encerrados !== null ? ($this->encerrados)($ano, $data) : self::periodosEncerrados($ano, $data);
 
         $out = [];
         foreach ((array) ($preview['linhas'] ?? []) as $linha) {
@@ -484,6 +492,37 @@ class RiscoAcademicoService
         }
 
         return $out;
+    }
+
+    /**
+     * Decisão 29: o ano da turma está encerrado para o aviso quando o último período encerrou
+     * (o corte, decisão 24; ou a homologação). Lista, selo, painel e Atenção pedagógica leem daqui.
+     */
+    public function anoEncerrado(int $turmaId, int $ano, ?string $data = null): bool
+    {
+        $hom = $this->homologacao ??= new ResultadoHomologacaoService();
+        $intervalo = $hom->intervaloAnual($ano);
+        $data = max((string) $intervalo['inicio'], min((string) $intervalo['fim'], $data ?? date('Y-m-d')));
+
+        return $this->todosEncerrados($ano, $this->encerradosDaTurma($turmaId, $ano, $data));
+    }
+
+    /** @return list<int> */
+    private function encerradosDaTurma(int $turmaId, int $ano, string $data): array
+    {
+        return $this->encerrados !== null
+            ? ($this->encerrados)($ano, $data, $turmaId)
+            : self::periodosEncerrados($ano, $data, $turmaId);
+    }
+
+    /** @param list<int> $encerrados */
+    private function todosEncerrados(int $ano, array $encerrados): bool
+    {
+        $total = $this->totalPeriodos ?? \App\Core\PeriodoLetivo::quantidade(
+            (string) (\App\Core\PeriodoLetivo::doAno($ano)['tipo'] ?? \App\Core\PeriodoLetivo::tipoPadrao())
+        );
+
+        return $total > 0 && count(array_unique($encerrados)) >= $total;
     }
 
     /** Selo do perfil do aluno: o aviso do aluno na turma da matrícula do ano. */

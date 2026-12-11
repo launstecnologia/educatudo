@@ -217,7 +217,7 @@ class RiscoAcademicoTest extends TestCase
             6790 => [1 => ['aulas' => 100, 'faltas' => 90, 'origem' => 'diario']],
         ]);
         // Na data do 3º trimestre em curso: só o 1º e o 2º estão encerrados (C2).
-        $svc = new RiscoAcademicoService($hom, $freq, static fn (): array => [1 => 40], static fn (): array => [1, 2]);
+        $svc = new RiscoAcademicoService($hom, $freq, static fn (): array => [1 => 40], static fn (): array => [1, 2], 3);
         $alunos = $svc->daTurma(145, 2019, '2019-10-01');
 
         self::assertSame([6727], array_column($alunos, 'aluno_id'), 'o 3,0 do trimestre em curso não dispara aviso; homologado fica de fora');
@@ -279,5 +279,25 @@ class RiscoAcademicoTest extends TestCase
         $duasCasas = CalculoResultadoService::regraDoCadastro(['media_minima' => 6, 'periodos' => 2, 'decimal_places' => 2]);
         $r = RiscoAcademicoService::classificar(['medias' => RiscoAcademicoService::mediasParciais($quase, [1, 2], $duasCasas), 'nota_minima' => 6.0, 'casas' => 2], $this->padrao());
         self::assertSame('Média parcial 5,96 em História (mínima 6,00)', $r['motivos'][0]['texto']);
+    }
+
+    /**
+     * Decisão 29: o ano encerrado não aparece no aviso. A turma sai quando o último período
+     * encerra (corte, decisão 24; até lá, o fim) ou quando o ano da turma é homologado.
+     * Daniel em 2019 (145) e o salto de 2025 (41 + 39) somem. Cenário (b): bimestral.
+     */
+    public function testAnoEncerradoSaiDoAviso(): void
+    {
+        $hom = $this->getMockBuilder(ResultadoHomologacaoService::class)->disableOriginalConstructor()->getMock();
+        $hom->method('intervaloAnual')->willReturn(['inicio' => '2019-02-01', 'fim' => '2019-12-15', 'origem' => 'ano_letivo']);
+        $hom->expects(self::never())->method('previewTurma');
+        $freq = $this->getMockBuilder(FrequenciaOficialService::class)->disableOriginalConstructor()->getMock();
+        $encerrado = new RiscoAcademicoService($hom, $freq, static fn (): array => [], static fn (): array => [1, 2, 3], 3);
+        self::assertTrue($encerrado->anoEncerrado(145, 2019, '2026-12-11'));
+        self::assertSame([], $encerrado->daTurma(145, 2019, '2026-12-11'));
+        self::assertNull($encerrado->doAluno(6779, 145, 2019, '2026-12-11'));
+
+        $bim = new RiscoAcademicoService($hom, $freq, static fn (): array => [], static fn (): array => [1, 2, 3], 4);
+        self::assertFalse($bim->anoEncerrado(121, 2025, '2025-10-01'), 'bimestral com o 4º em curso continua no aviso');
     }
 }

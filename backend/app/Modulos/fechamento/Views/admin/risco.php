@@ -53,6 +53,21 @@ include __DIR__ . '/../../../../Views/admin/_partials/page_header_list.php';
     <button type="submit" class="inline-flex items-center justify-center px-4 py-2.5 rounded-lg text-sm font-medium border border-gray-300 bg-white text-gray-700 hover:bg-gray-50">Filtrar</button>
 </form>
 
+<?php
+$encerradas = is_array($encerradas ?? null) ? $encerradas : [];
+$nTurmas = $turmaSel > 0 ? 1 : count($turmas);
+if ($encerradas !== []):
+    $linkFechamento = URL . '/admin/fechamento' . ($turmaSel > 0 ? '/turma/' . $turmaSel : '') . '?ano_letivo=' . $anoLetivo;
+?>
+<div class="mb-6 rounded-xl border border-gray-200 bg-gray-50 p-4 text-sm text-gray-700">
+    <?php if (count($encerradas) >= $nTurmas): ?>
+    <?= $turmaSel > 0 ? 'Ano encerrado para esta turma' : 'Ano encerrado para as turmas deste ano' ?>: o resultado está no <a class="underline" href="<?= $e($linkFechamento) ?>">Fechamento</a>.
+    <?php else: ?>
+    <?= count($encerradas) ?> turma(s) com o ano encerrado ficam fora do aviso: o resultado delas está no <a class="underline" href="<?= $e($linkFechamento) ?>">Fechamento</a>.
+    <?php endif; ?>
+</div>
+<?php endif; ?>
+
 <div class="grid grid-cols-2 gap-4 mb-6">
     <div class="bg-white rounded-xl shadow-sm border border-red-200 p-4">
         <p class="text-xs font-medium text-red-700 uppercase"><?= $e(RiscoAcademicoService::NIVEIS['perigo']) ?></p>

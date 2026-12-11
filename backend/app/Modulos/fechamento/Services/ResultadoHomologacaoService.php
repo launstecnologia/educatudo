@@ -1271,7 +1271,9 @@ class ResultadoHomologacaoService
             if ($conselhoGravadoNoPeriodo && $status !== 'homologado') {
                 $avisosLinha[] = 'Registro anterior: sem efeito no resultado (' . $this->motor->rotuloSituacao('aprovado_conselho', is_array($regra) ? $regra : null) . ')';
             }
-            if ($status !== 'homologado' && !$conselhoGravadoNoPeriodo && FechamentoGates::situacaoPermiteHomologar($sitGravada)) {
+            // Defeito 5 (decisão 10): a matrícula que saiu tem a situação da saída em qualquer
+            // período; ela vem antes da situação gravada no período reaberto.
+            if ($status !== 'homologado' && !$conselhoGravadoNoPeriodo && $situacaoSaida === null && FechamentoGates::situacaoPermiteHomologar($sitGravada)) {
                 // Reaberto para re-homologar: mantém aprovado/reprovado já gravado.
                 $avaliado['situacao'] = $sitGravada;
                 $avaliado['rotulo'] = (string) ($homolog['rotulo'] !== null && $homolog['rotulo'] !== ''
