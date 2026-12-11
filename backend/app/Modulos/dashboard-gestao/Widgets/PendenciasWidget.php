@@ -139,7 +139,7 @@ class PendenciasWidget implements WidgetDashboard
         if ($turmaIds === []) {
             return 0;
         }
-        $params = ['inicio' => $inicio, 'fim' => $fim];
+        [$whereData, $params] = \App\Modulos\Ocorrencias\Models\Ocorrencia::filtroPorDia('o.data_ocorrencia', $inicio, $fim);
         $ph = [];
         foreach ($turmaIds as $i => $id) {
             $chave = 'tid_' . $i;
@@ -148,7 +148,7 @@ class PendenciasWidget implements WidgetDashboard
         }
         $inTurmas = implode(', ', $ph);
         $sql = "SELECT COUNT(*) AS n FROM alunos_ocorrencias o
-                WHERE DATE(o.data_ocorrencia) BETWEEN :inicio AND :fim
+                WHERE " . implode(' AND ', $whereData) . "
                   AND o.turma_id IN ($inTurmas)";
         if ($svc->model()->schemaEstendido()) {
             $sql .= " AND o.status = 'aberta'";

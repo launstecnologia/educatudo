@@ -385,7 +385,8 @@ class AdminStudentProfileService
         try {
             $ocorrenciasAluno = $this->db->fetchAll(
                 "SELECT o.*, MAX(u.nome) as criado_por_nome, MAX(cat.nome) as categoria_nome
-                 FROM alunos_ocorrencias o
+                 FROM (" . \App\Modulos\Ocorrencias\Models\Ocorrencia::sqlIdsDosAlunos([':sel_aluno'], [':sel_aluno_item']) . ") sel_oc
+                 JOIN alunos_ocorrencias o ON o.id = sel_oc.id
                  LEFT JOIN alunos_ocorrencias_itens oi ON oi.ocorrencia_id = o.id
                  LEFT JOIN usuarios u ON u.id = o.criado_por
                  LEFT JOIN ocorrencias_categorias cat ON cat.id = o.categoria_id
@@ -393,20 +394,21 @@ class AdminStudentProfileService
                  GROUP BY o.id
                  ORDER BY o.data_ocorrencia DESC, o.created_at DESC
                  LIMIT 100",
-                ['aluno_id' => $id, 'aluno_id2' => $id]
+                ['aluno_id' => $id, 'aluno_id2' => $id, 'sel_aluno' => $id, 'sel_aluno_item' => $id]
             );
         } catch (\Exception $e) {
             try {
                 $ocorrenciasAluno = $this->db->fetchAll(
                     "SELECT o.*, MAX(u.nome) as criado_por_nome
-                     FROM alunos_ocorrencias o
+                     FROM (" . \App\Modulos\Ocorrencias\Models\Ocorrencia::sqlIdsDosAlunos([':sel_aluno'], [':sel_aluno_item']) . ") sel_oc
+                     JOIN alunos_ocorrencias o ON o.id = sel_oc.id
                      LEFT JOIN alunos_ocorrencias_itens oi ON oi.ocorrencia_id = o.id
                      LEFT JOIN usuarios u ON u.id = o.criado_por
                      WHERE o.aluno_id = :aluno_id OR oi.aluno_id = :aluno_id2
                      GROUP BY o.id
                      ORDER BY o.data_ocorrencia DESC, o.created_at DESC
                      LIMIT 100",
-                    ['aluno_id' => $id, 'aluno_id2' => $id]
+                    ['aluno_id' => $id, 'aluno_id2' => $id, 'sel_aluno' => $id, 'sel_aluno_item' => $id]
                 );
             } catch (\Exception $e2) {
                 $ocorrenciasAluno = [];
