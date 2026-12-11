@@ -176,7 +176,17 @@ final class EmissaoParcelaBancariaTest extends TestCase
         $this->assertSame([], $this->banco->pedidos);
     }
 
-    private function servico(): EmissaoParcelaBancaria
+    /** A tela e a emissão acham a rota pela unidade da parcela (rota cadastrada por unidade). */
+    public function testRotaDaUnidadeApareceParaAParcelaDaquelaUnidade(): void
+    {
+        $this->rota('sandbox', 1, 'bolepix', 1);
+        $this->assertSame('sandbox', $this->servico([1])->ambienteDaParcela(15, 'mensalidade'));
+        $this->assertNull($this->servico([2])->ambienteDaParcela(15, 'mensalidade'), 'Parcela de outra unidade não usa a rota.');
+        $this->assertSame('sandbox', $this->servico([1])->emitir(15)['ambiente']);
+    }
+
+    /** @param list<int> $unidades */
+    private function servico(array $unidades = []): EmissaoParcelaBancaria
     {
         $banco = $this->banco;
         return new EmissaoParcelaBancaria(
@@ -199,15 +209,16 @@ final class EmissaoParcelaBancariaTest extends TestCase
                 'encargos' => ['valor_desconto' => '40.62', 'data_desconto' => '2027-01-05', 'valor_multa' => '16.25', 'data_multa' => '2027-01-11',
                     'valor_juros_dia' => '0.54', 'data_juros' => '2027-01-11'],
             ],
-            static fn (int $integracaoId): ?array => null
+            static fn (int $integracaoId): ?array => null,
+            static fn (int $parcelaId): array => $unidades
         );
     }
 
-    private function rota(string $ambiente, int $integracaoId, string $modalidade): void
+    private function rota(string $ambiente, int $integracaoId, string $modalidade, ?int $unidade = null): void
     {
         $st = $this->pdo->prepare("INSERT INTO bancario_rotas (finalidade, categoria, unidade_id, modalidade, ambiente, integracao_id, prioridade, vigencia_inicio, vigencia_fim, ativo)
-            VALUES ('mensalidade', NULL, NULL, ?, ?, ?, 100, '2026-01-01', NULL, 1)");
-        $st->execute([$modalidade, $ambiente, $integracaoId]);
+            VALUES ('mensalidade', NULL, ?, ?, ?, ?, 100, '2026-01-01', NULL, 1)");
+        $st->execute([$unidade, $modalidade, $ambiente, $integracaoId]);
     }
 
     /** @return array<string,mixed> */

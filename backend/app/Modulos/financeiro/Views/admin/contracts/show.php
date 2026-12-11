@@ -160,12 +160,12 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                             </button>
                         </form>
                         <?php endif; ?>
-                        <?php if (!$apiAtivo && $aberta && !empty($ambiente_api) && empty($inst['cnab_titulo'])): ?>
+                        <?php if (!$apiAtivo && $aberta && !empty($inst['ambiente_api']) && empty($inst['cnab_titulo'])): ?>
                         <form method="post" action="<?= URL ?>/admin/finance/installments/<?= (int)$inst['id'] ?>/boleto-api/emitir" class="inline-flex">
                             <input type="hidden" name="_token" value="<?= $esc($csrf_token ?? '') ?>">
                             <button type="submit"
                                     class="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-amber-200 bg-white text-amber-700 hover:bg-amber-50 transition-colors"
-                                    title="Emitir boleto pela API do Banco do Brasil<?= $ambiente_api !== 'producao' ? ' (teste, não pagável)' : '' ?>"
+                                    title="Emitir boleto pela API do Banco do Brasil<?= $inst['ambiente_api'] !== 'producao' ? ' (teste, não pagável)' : '' ?>"
                                     aria-label="Emitir boleto pela API do Banco do Brasil">
                                 <i class="fa-solid fa-file-invoice-dollar text-sm" aria-hidden="true"></i>
                             </button>

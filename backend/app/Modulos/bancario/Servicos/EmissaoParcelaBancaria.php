@@ -37,13 +37,23 @@ final class EmissaoParcelaBancaria
     /** @var (\Closure(int):?array<string,mixed>) */
     private \Closure $beneficiarioDe;
 
+    private \Closure $unidadesDe;
+
     public function __construct(
         private readonly \PDO $pdo,
         private readonly string $tenantRef,
         ?\Closure $provedorDe = null,
         ?\Closure $dadosDe = null,
-        ?\Closure $beneficiarioDe = null
+        ?\Closure $beneficiarioDe = null,
+        ?\Closure $unidadesDe = null
     ) {
+        $this->unidadesDe = $unidadesDe ?? static function (int $parcelaId): array {
+            try {
+                return (new CnabBeneficiarioService())->unidadesDaParcela($parcelaId);
+            } catch (\Throwable $e) {
+                return [];
+            }
+        };
         $this->beneficiarioDe = $beneficiarioDe ?? fn (int $integracaoId): ?array => $this->configuracao()->beneficiarioDaIntegracao($integracaoId);
         $this->provedorDe = $provedorDe
             ?? fn (int $integracaoId, string $tenant): ?ProvedorCobrancaBancoDoBrasil => (new MontadorProvedorCobrancaSandbox())->montar($this->pdo, $integracaoId, $tenant);
@@ -61,6 +71,22 @@ final class EmissaoParcelaBancaria
         return null;
     }
 
+    /**
+     * Ambiente da parcela pela mesma regra da emissão (unidade da parcela + categoria).
+     * A tela usa isto para mostrar o botão Emitir só quando a emissão vai achar rota.
+     */
+    public function ambienteDaParcela(int $parcelaId, ?string $categoria = null): ?string
+    {
+        return $this->ambienteDisponivel($this->unidadeDaParcela($parcelaId), $categoria !== '' ? $categoria : null);
+    }
+
+    /** Unidade usada na rota: a da parcela quando é uma só; com várias ou nenhuma, vale a rota sem unidade. */
+    private function unidadeDaParcela(int $parcelaId): ?int
+    {
+        $unidades = ($this->unidadesDe)($parcelaId);
+        return count($unidades) === 1 ? (int) $unidades[0] : null;
+    }
+
     /** @return array{situacao:string,titulo_id:?int,ambiente:string,motivo:?string} */
     public function emitir(int $parcelaId): array
     {
@@ -70,8 +96,7 @@ final class EmissaoParcelaBancaria
             throw new BancarioException('parcela_invalida', $e->getMessage());
         }
         $p = $dados['parcela'];
-        $unidades = $this->unidades($parcelaId);
-        $unidade = count($unidades) === 1 ? $unidades[0] : null;
+        $unidade = $this->unidadeDaParcela($parcelaId);
         $categoria = isset($p['categoria']) && $p['categoria'] !== '' ? (string) $p['categoria'] : null;
 
         $rota = null;
@@ -356,16 +381,6 @@ final class EmissaoParcelaBancaria
             throw new BancarioException('configuracao_incompleta', 'A integração do Banco do Brasil não está pronta para registrar.');
         }
         return $provedor;
-    }
-
-    /** @return list<int> */
-    private function unidades(int $parcelaId): array
-    {
-        try {
-            return (new CnabBeneficiarioService())->unidadesDaParcela($parcelaId);
-        } catch (\Throwable $e) {
-            return [];
-        }
     }
 
     private function configuracao(): ServicoConfiguracaoBancaria

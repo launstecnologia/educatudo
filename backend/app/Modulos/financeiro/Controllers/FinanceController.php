@@ -426,7 +426,7 @@ class FinanceController extends \App\Controllers\Admin\AdminBaseController
         // Boleto pela API do banco (Financeiro › Bancário): título por parcela e ambiente disponível.
         $emissaoApi = null;
         $titulosApi = [];
-        $ambienteApi = null;
+        $ambientesApi = [];
         if (class_exists(\App\Modulos\Bancario\Servicos\EmissaoParcelaBancaria::class)) {
             try {
                 $emissaoApi = new \App\Modulos\Bancario\Servicos\EmissaoParcelaBancaria(
@@ -434,15 +434,18 @@ class FinanceController extends \App\Controllers\Admin\AdminBaseController
                     \App\Modulos\Bancario\Seguranca\CofreBancario::referenciaTenant()
                 );
                 $titulosApi = $emissaoApi->titulosPorParcela(array_map(static fn($i) => (int) ($i['id'] ?? 0), $installments));
-                $ambienteApi = $emissaoApi->ambienteDisponivel();
+                foreach ($installments as $i) {
+                    $ambientesApi[(int) ($i['id'] ?? 0)] = $emissaoApi->ambienteDaParcela((int) ($i['id'] ?? 0), $i['categoria'] ?? null);
+                }
             } catch (\Throwable $e) {
-                $ambienteApi = null;
+                $ambientesApi = [];
             }
         }
 
         // Encargos por parcela + vínculo CNAB (boleto BB).
         foreach ($installments as &$inst) {
             $inst['titulo_api'] = $titulosApi[(int) ($inst['id'] ?? 0)] ?? null;
+            $inst['ambiente_api'] = $ambientesApi[(int) ($inst['id'] ?? 0)] ?? null;
             $inst['encargos'] = $this->svc->calcularEncargos($inst);
             $tid = (int) ($inst['id'] ?? 0);
             $titulo = $titulosCnab[$tid] ?? null;
@@ -468,7 +471,6 @@ class FinanceController extends \App\Controllers\Admin\AdminBaseController
             'summary'        => $summary,
             'discount_rules' => $discRules,
             'audit'          => $audit,
-            'ambiente_api'   => $ambienteApi,
             'csrf_token'     => $this->generateCsrfToken(),
         ]);
     }
