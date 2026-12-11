@@ -416,6 +416,32 @@ class JornadaProvaUsabilidadeTest extends TestCase
         $this->assertStringContainsString('bqAplicarMateriaDaProva()', $corpo);
     }
 
+    // ── Erros de console ────────────────────────────────────────────────────
+
+    public function testBarraDoProfessorDeclaraIsCollapsedNoEscopoEmQueUsa(): void
+    {
+        $barra = $this->arquivo('app/Views/layouts/components/professor_sidebar.php');
+        $usos = strpos($barra, 'updateMainContentMargin(isCollapsed)');
+        $decl = strpos($barra, 'const isCollapsed');
+        $this->assertNotFalse($decl);
+        // A declaração não pode estar dentro de um bloco que fecha antes do uso.
+        $saldo = 0;
+        $menor = 0;
+        foreach (str_split(substr($barra, $decl, $usos - $decl)) as $c) {
+            $saldo += $c === '{' ? 1 : ($c === '}' ? -1 : 0);
+            $menor = min($menor, $saldo);
+        }
+        $this->assertSame(0, $menor, 'o bloco de isCollapsed fecha antes do uso');
+    }
+
+    public function testBotaoVincularProvaNaoMontaOnclickEmString(): void
+    {
+        $manage = $this->arquivo('app/Modulos/provas/Views/admin/blocks/manage.php');
+        $this->assertStringNotContainsString('onclick="\' + btnOnclick', $manage);
+        $this->assertStringContainsString('function vincularProvaDoBotao(el)', $manage);
+        $this->assertStringContainsString('function trocarProvaDoBotao(el)', $manage);
+    }
+
     // ── Diálogo único ───────────────────────────────────────────────────────
 
     public function testDialogoUnicoOfereceConfirmarAvisarEPedirTextoComEsc(): void
@@ -441,12 +467,19 @@ class JornadaProvaUsabilidadeTest extends TestCase
         $js = preg_replace('#//[^\n]*#', '', $js);
 
         $this->assertDoesNotMatchRegularExpression('/(?<![.\w$])(confirm|alert|prompt)\s*\(/', (string) $js, $relativo);
+        $this->assertDoesNotMatchRegularExpression('/\son\w+="[^"]*(confirm|alert|prompt)\(/', $codigo, $relativo . ': atributo on* com diálogo nativo');
     }
 
     public static function telasDaJornada(): array
     {
         return [
             'bloco da coordenação' => ['app/Modulos/provas/Views/admin/blocks/manage.php'],
+            'editor do professor' => ['app/Modulos/provas/Views/professor/edit.php'],
+            'provas do professor' => ['app/Modulos/provas/Views/professor/index.php'],
+            'ver prova (coordenação)' => ['app/Modulos/provas/Views/admin/view.php'],
+            'eventos do período' => ['app/Modulos/eventos-avaliativos/Views/admin/index.php'],
+            'novo evento' => ['app/Modulos/eventos-avaliativos/Views/admin/form.php'],
+            'layout da prova' => ['app/Modulos/provas/Views/admin/blocks/layout.php'],
         ];
     }
 }

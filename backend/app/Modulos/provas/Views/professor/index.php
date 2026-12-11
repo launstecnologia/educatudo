@@ -390,20 +390,20 @@ function toggleLiberada(id) {
     .then(response => response.json())
     .then(data => {
         if (data.success) {
-            alert(data.message);
+            EducaDialogo.avisar(data.message);
             location.reload();
         } else {
-            alert('Erro: ' + (data.error || 'Erro ao alterar liberação'));
+            EducaDialogo.avisar('Erro: ' + (data.error || 'Erro ao alterar liberação'));
         }
     })
     .catch(error => {
         console.error('Erro:', error);
-        alert('Erro ao alterar liberação da prova');
+        EducaDialogo.avisar('Erro ao alterar liberação da prova');
     });
 }
 
-function excluirProva(id) {
-    if (!confirm('Tem certeza que deseja excluir esta prova?')) {
+async function excluirProva(id) {
+    if (!(await EducaDialogo.confirmar('Tem certeza que deseja excluir esta prova?'))) {
         return;
     }
     
@@ -416,15 +416,15 @@ function excluirProva(id) {
     .then(response => response.json())
     .then(data => {
         if (data.success) {
-            alert(data.message);
+            EducaDialogo.avisar(data.message);
             location.reload();
         } else {
-            alert('Erro: ' + (data.error || 'Erro ao excluir prova'));
+            EducaDialogo.avisar('Erro: ' + (data.error || 'Erro ao excluir prova'));
         }
     })
     .catch(error => {
         console.error('Erro:', error);
-        alert('Erro ao excluir prova');
+        EducaDialogo.avisar('Erro ao excluir prova');
     });
 }
 

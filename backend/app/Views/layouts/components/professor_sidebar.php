@@ -929,10 +929,10 @@ document.addEventListener('DOMContentLoaded', function() {
     // No mobile, desabilitar collapse/expand
     const isMobile = window.innerWidth <= 768;
     
+    // Fora do if: o mesmo valor é usado mais abaixo (updateMainContentMargin).
+    const isCollapsed = !isMobile && localStorage.getItem('sidebarCollapsed') === 'true';
     // No mobile, não aplicar collapsed
     if (!isMobile) {
-        // Check if sidebar was previously collapsed
-        const isCollapsed = localStorage.getItem('sidebarCollapsed') === 'true';
         if (isCollapsed) {
             sidebar.classList.add('collapsed');
         }

@@ -446,8 +446,8 @@ $btnCabecalho = 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border 
 </div>
 
 <script <?= $csp_nonce_attr ?? \App\Core\CspPolitica::attrNonce() ?>>
-function aprovarProva(provaId) {
-    if (!confirm('Deseja aprovar esta avaliação? Após aprovar, o professor não poderá mais editar. A prova só será liberada para os alunos quando você fizer a aprovação final do bloco.')) {
+async function aprovarProva(provaId) {
+    if (!(await EducaDialogo.confirmar('Deseja aprovar esta avaliação? Após aprovar, o professor não poderá mais editar. A prova só será liberada para os alunos quando você fizer a aprovação final do bloco.'))) {
         return;
     }
     
@@ -472,14 +472,14 @@ function aprovarProva(provaId) {
         if (data.success) {
             const btn = document.getElementById('btnAprovarProva');
             if (btn) btn.style.display = 'none';
-            alert('Prova aprovada com sucesso! O professor não poderá mais editar. Libere para os alunos na aprovação final do bloco.');
+            EducaDialogo.avisar('Prova aprovada com sucesso! O professor não poderá mais editar. Libere para os alunos na aprovação final do bloco.');
             location.reload();
         } else {
-            alert('Erro: ' + (data.error || 'Erro ao aprovar prova'));
+            EducaDialogo.avisar('Erro: ' + (data.error || 'Erro ao aprovar prova'));
         }
     })
     .catch(error => {
-        alert('Erro de conexão: ' + error.message);
+        EducaDialogo.avisar('Erro de conexão: ' + error.message);
         console.error(error);
     });
 }
@@ -503,7 +503,7 @@ function retornarProva(event) {
     const provaId = formData.get('prova_id');
     
     if (!observacao || observacao.trim() === '') {
-        alert('Por favor, informe as observações para o professor.');
+        EducaDialogo.avisar('Por favor, informe as observações para o professor.');
         return;
     }
     
@@ -527,15 +527,15 @@ function retornarProva(event) {
     })
     .then(data => {
         if (data.success) {
-            alert('Prova retornada ao professor com sucesso!');
+            EducaDialogo.avisar('Prova retornada ao professor com sucesso!');
             fecharModalRetornar();
             location.reload();
         } else {
-            alert('Erro: ' + (data.error || 'Erro ao retornar prova'));
+            EducaDialogo.avisar('Erro: ' + (data.error || 'Erro ao retornar prova'));
         }
     })
     .catch(error => {
-        alert('Erro de conexão: ' + error.message);
+        EducaDialogo.avisar('Erro de conexão: ' + error.message);
         console.error(error);
     });
 }
@@ -563,7 +563,7 @@ function fecharModalRemover() {
 function confirmarRemocao() {
     const senha = document.getElementById('senhaRemocao').value;
     if (!senha || senha.trim() === '') {
-        alert('Digite sua senha para confirmar a remoção.');
+        EducaDialogo.avisar('Digite sua senha para confirmar a remoção.');
         return;
     }
     const motivo = document.getElementById('motivoRemocao').value.trim();
@@ -597,20 +597,20 @@ function confirmarRemocao() {
     .then(data => {
         if (data.success) {
             fecharModalRemover();
-            alert(data.message || 'Prova removida.');
+            EducaDialogo.avisar(data.message || 'Prova removida.');
             <?php if (!empty($bloco_id)): ?>
             window.location.href = '<?= URL ?>/admin/provas/blocos/<?= (int)$bloco_id ?>/gerenciar';
             <?php else: ?>
             window.location.href = '<?= URL ?>/admin/provas';
             <?php endif; ?>
         } else {
-            alert('Erro: ' + (data.error || 'Não foi possível remover.'));
+            EducaDialogo.avisar('Erro: ' + (data.error || 'Não foi possível remover.'));
             btn.disabled = false;
             btn.textContent = 'Confirmar remoção';
         }
     })
     .catch(err => {
-        alert('Erro: ' + err.message);
+        EducaDialogo.avisar('Erro: ' + err.message);
         btn.disabled = false;
         btn.textContent = 'Confirmar remoção';
     });
@@ -660,7 +660,7 @@ function abrirModalInvalidacaoQuestao(botao) {
 function avancarSenhaInvalidacaoQuestao() {
     const observacao = (document.getElementById('motivoInvalidacaoQuestao').value || '').trim();
     if (observacao === '') {
-        alert('Informe o motivo da invalidação.');
+        EducaDialogo.avisar('Informe o motivo da invalidação.');
         return;
     }
     document.getElementById('modalInvalidarQuestao').classList.add('hidden');
@@ -683,18 +683,18 @@ function fecharModalInvalidacaoQuestao() {
     document.getElementById('senhaInvalidacaoQuestao').value = '';
 }
 
-function confirmarInvalidacaoQuestao() {
+async function confirmarInvalidacaoQuestao() {
     const questaoId = questaoInvalidacaoAtual.id;
     if (!questaoId) return;
 
     const observacao = (document.getElementById('motivoInvalidacaoQuestao').value || '').trim();
     const senha = document.getElementById('senhaInvalidacaoQuestao').value || '';
     if (observacao === '') {
-        alert('Informe o motivo da invalidação.');
+        EducaDialogo.avisar('Informe o motivo da invalidação.');
         return;
     }
     if (senha.trim() === '') {
-        alert('Digite sua senha para confirmar.');
+        EducaDialogo.avisar('Digite sua senha para confirmar.');
         return;
     }
 
@@ -702,7 +702,7 @@ function confirmarInvalidacaoQuestao() {
     const msgConfirm = invalidar
         ? 'Confirmar invalidação desta questão? Ela deixa de contar como acerto, como erro e na quantidade de questões.'
         : 'Confirmar revalidação desta questão? As notas serão recalculadas.';
-    if (!confirm(msgConfirm)) {
+    if (!(await EducaDialogo.confirmar(msgConfirm))) {
         return;
     }
 
@@ -733,17 +733,17 @@ function confirmarInvalidacaoQuestao() {
     })
     .then(res => {
         if (!res.ok || !res.data.success) {
-            alert('Erro: ' + (res.data.error || 'Não foi possível salvar.'));
+            EducaDialogo.avisar('Erro: ' + (res.data.error || 'Não foi possível salvar.'));
             btn.disabled = false;
             btn.textContent = questaoInvalidacaoAtual.invalidada ? 'Confirmar revalidação' : 'Confirmar invalidação';
             return;
         }
-        alert(res.data.message || 'Questão atualizada com sucesso.');
+        EducaDialogo.avisar(res.data.message || 'Questão atualizada com sucesso.');
         fecharModalInvalidacaoQuestao();
         location.reload();
     })
     .catch(err => {
-        alert('Erro: ' + err.message);
+        EducaDialogo.avisar('Erro: ' + err.message);
         btn.disabled = false;
         btn.textContent = questaoInvalidacaoAtual.invalidada ? 'Confirmar revalidação' : 'Confirmar invalidação';
     });

@@ -946,20 +946,22 @@ function abrirModalVincularOuTrocar(blocoId, professorId, materiaId, professorNo
             var html = '<ul class="space-y-2">';
             data.provas.forEach(function(p) {
                 var dataEnvio = p.data_envio ? new Date(p.data_envio).toLocaleDateString('pt-BR') : '-';
-                var turmaTexto = (p.turma_nome && p.turma_nome.trim()) ? ' · ' + (p.turma_nome.trim()) : '';
+                var turmaTexto = (p.turma_nome && p.turma_nome.trim()) ? ' · ' + p.turma_nome.trim() : '';
                 var btnLabel = isTrocar ? 'Trocar' : 'Vincular';
-                var btnOnclick = isTrocar
-                    ? 'trocarProvaSubmit(' + blocoId + ',' + provaAtualId + ',' + p.id + ')'
-                    : 'vincularProvaSubmit(' + blocoId + ',' + p.id + ')';
+                // Sem onclick montado em string (a CSP bloqueia): delegação com os ids em data-*.
+                var btnAcao = 'data-csp-click="' + (isTrocar ? 'trocarProvaDoBotao' : 'vincularProvaDoBotao') + '" data-csp-pass="el"'
+                    + ' data-bloco="' + parseInt(blocoId, 10) + '" data-prova="' + parseInt(p.id, 10) + '"'
+                    + (isTrocar ? ' data-prova-atual="' + parseInt(provaAtualId, 10) + '"' : '');
+                var escTexto = function (t) { var d = document.createElement('div'); d.textContent = String(t == null ? '' : t); return d.innerHTML; };
                 var urlVer = '<?= URL ?>/admin/provas/visualizar/' + p.id;
                 html += '<li class="flex items-center justify-between p-3 border rounded-lg hover:bg-gray-50">';
                 html += '<div class="flex items-center gap-3">';
                 html += '<span class="shrink-0 px-2 py-0.5 text-xs font-mono font-semibold rounded bg-gray-200 text-gray-700" title="ID da prova">#' + (p.id || '') + '</span>';
-                html += '<div><span class="font-medium">' + (p.titulo || 'Prova #' + p.id) + '</span><span class="text-sm text-gray-500 ml-2">' + (p.numero_questoes || 0) + ' questões · ' + dataEnvio + turmaTexto + '</span></div>';
+                html += '<div><span class="font-medium">' + escTexto(p.titulo || 'Prova #' + p.id) + '</span><span class="text-sm text-gray-500 ml-2">' + (parseInt(p.numero_questoes, 10) || 0) + ' questões · ' + dataEnvio + escTexto(turmaTexto) + '</span></div>';
                 html += '</div>';
                 html += '<div class="flex items-center gap-2 shrink-0">';
                 html += '<a href="' + urlVer + '" target="_blank" rel="noopener" class="px-3 py-1 text-sm text-gray-700 bg-gray-100 rounded hover:bg-gray-200">Visualizar</a>';
-                html += '<button type="button" onclick="' + btnOnclick + '" class="px-3 py-1 text-sm bg-indigo-600 text-white rounded hover:bg-indigo-700">' + btnLabel + '</button>';
+                html += '<button type="button" ' + btnAcao + ' class=""px-3 py-1 text-sm bg-indigo-600 text-white rounded hover:bg-indigo-700">' + btnLabel + '</button>';
                 html += '</div></li>';
             });
             html += '</ul>';
@@ -968,6 +970,14 @@ function abrirModalVincularOuTrocar(blocoId, professorId, materiaId, professorNo
         .catch(function() {
             document.getElementById('modalVincularLista').innerHTML = '<p class="text-red-600">Erro ao carregar provas.</p>';
         });
+}
+
+function vincularProvaDoBotao(el) {
+    vincularProvaSubmit(parseInt(el.getAttribute('data-bloco'), 10), parseInt(el.getAttribute('data-prova'), 10));
+}
+
+function trocarProvaDoBotao(el) {
+    trocarProvaSubmit(parseInt(el.getAttribute('data-bloco'), 10), parseInt(el.getAttribute('data-prova-atual'), 10), parseInt(el.getAttribute('data-prova'), 10));
 }
 
 function fecharModalVincular() {

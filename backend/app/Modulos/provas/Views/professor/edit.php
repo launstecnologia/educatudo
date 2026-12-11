@@ -1915,7 +1915,7 @@ function abrirRecorteImagem(imgOriginal) {
                 if (!blob) {
                     botao.disabled = false;
                     botao.textContent = 'Usar este recorte';
-                    alert('Não foi possível recortar esta imagem.');
+                    EducaDialogo.avisar('Não foi possível recortar esta imagem.');
                     return;
                 }
                 uploadImageForEditor(blob).then(function(novaUrl) {
@@ -1930,14 +1930,14 @@ function abrirRecorteImagem(imgOriginal) {
                 }).catch(function(erro) {
                     botao.disabled = false;
                     botao.textContent = 'Usar este recorte';
-                    alert('Erro ao salvar o recorte: ' + (erro.message || erro));
+                    EducaDialogo.avisar('Erro ao salvar o recorte: ' + (erro.message || erro));
                 });
             }, 'image/png');
         } catch (erro) {
             botao.disabled = false;
             botao.textContent = 'Usar este recorte';
             botao.style.opacity = '1';
-            alert('Não foi possível recortar esta imagem.');
+            EducaDialogo.avisar('Não foi possível recortar esta imagem.');
         }
     });
 }
@@ -1975,7 +1975,7 @@ uploadArea.addEventListener('drop', function(e) {
         if (file.type.startsWith('image/') || arquivoEhPdf(file)) {
             processarImagem(file);
         } else {
-            alert('Envie um PDF ou uma imagem (PNG, JPG ou WEBP).');
+            EducaDialogo.avisar('Envie um PDF ou uma imagem (PNG, JPG ou WEBP).');
         }
     }
 });
@@ -2060,13 +2060,13 @@ function uploadImagemQuestao(input) {
             document.getElementById('imagem-preview').src = data.image_url;
             document.getElementById('imagem-preview-container').classList.remove('hidden');
         } else {
-            alert('Erro: ' + (data.error || 'Erro ao fazer upload'));
+            EducaDialogo.avisar('Erro: ' + (data.error || 'Erro ao fazer upload'));
         }
     })
     .catch(error => {
         loadingBtn.disabled = false;
         loadingBtn.textContent = originalText;
-        alert('Erro ao fazer upload: ' + (error.message || 'tente novamente'));
+        EducaDialogo.avisar('Erro ao fazer upload: ' + (error.message || 'tente novamente'));
         console.error(error);
     });
 }
@@ -2094,7 +2094,7 @@ document.addEventListener('mousedown', function (e) {
 
 function adicionarOpcao() {
     if (opcoesCount >= 5) {
-        alert('Máximo de 5 alternativas permitidas (A, B, C, D, E)');
+        EducaDialogo.avisar('Máximo de 5 alternativas permitidas (A, B, C, D, E)');
         return;
     }
     
@@ -2224,7 +2224,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 uploadImageForEditor(file).then(function(url) {
                     insertImageInEditor(editor, url);
                 }).catch(function(err) {
-                    alert('Erro ao enviar imagem: ' + (err.message || err));
+                    EducaDialogo.avisar('Erro ao enviar imagem: ' + (err.message || err));
                 });
                 return;
             }
@@ -2351,7 +2351,7 @@ document.addEventListener('DOMContentLoaded', function() {
             uploadImageForEditor(file).then(function(url) {
                 insertImageInEditor(el, url);
             }).catch(function(err) {
-                alert('Erro ao enviar imagem: ' + (err.message || err));
+                EducaDialogo.avisar('Erro ao enviar imagem: ' + (err.message || err));
             });
             this.value = '';
         });
@@ -2366,7 +2366,7 @@ document.addEventListener('DOMContentLoaded', function() {
             uploadImageForEditor(file).then(function(url) {
                 insertImageInEditor(el, url);
             }).catch(function(err) {
-                alert('Erro ao enviar imagem: ' + (err.message || err));
+                EducaDialogo.avisar('Erro ao enviar imagem: ' + (err.message || err));
             });
             this.value = '';
         });
@@ -2382,7 +2382,7 @@ document.addEventListener('DOMContentLoaded', function() {
             uploadImageForEditor(file).then(function(url) {
                 insertImageInEditor(el, url);
             }).catch(function(err) {
-                alert('Erro ao enviar imagem: ' + (err.message || err));
+                EducaDialogo.avisar('Erro ao enviar imagem: ' + (err.message || err));
             });
             this.value = '';
             altEditorForImage = null;
@@ -2480,7 +2480,7 @@ document.getElementById('lerImagemForm').addEventListener('submit', function(e) 
     const imagemData = imagemDataLerEl ? imagemDataLerEl.value : '';
     
     if (!imagemFile && !imagemData) {
-        alert('Por favor, selecione ou cole uma imagem antes de continuar.');
+        EducaDialogo.avisar('Por favor, selecione ou cole uma imagem antes de continuar.');
         return;
     }
     
@@ -2516,7 +2516,7 @@ document.getElementById('lerImagemForm').addEventListener('submit', function(e) 
             })
             .catch(error => {
                 console.error('Erro ao processar imagem colada:', error);
-                alert('Erro ao processar imagem colada. Tente novamente.');
+                EducaDialogo.avisar('Erro ao processar imagem colada. Tente novamente.');
             });
         return;
     }
@@ -2557,7 +2557,7 @@ function salvarQuestoesTranscritas(questoes) {
         var comGabarito = questoes.some(function(questao) {
             return (questao.alternativas || []).some(function(alt) { return !!alt.correta; });
         });
-        alert(questoes.length + (questoes.length === 1 ? ' questão foi adicionada' : ' questões foram adicionadas') + (comGabarito ? ', já com o gabarito.' : '.'));
+        EducaDialogo.avisar(questoes.length + (questoes.length === 1 ? ' questão foi adicionada' : ' questões foram adicionadas') + (comGabarito ? ', já com o gabarito.' : '.'));
         window.location.reload();
     });
 }
@@ -2605,7 +2605,7 @@ function preencherQuestaoTranscrita(questao) {
     }
     var aviso = 'Questão transcrita. Revise o texto e as figuras e clique em Adicionar Questão.';
     if (questao.outras > 0) aviso += ' O arquivo tinha mais questões; esta é a primeira.';
-    alert(aviso);
+    EducaDialogo.avisar(aviso);
     fecharModalLerImagem();
 }
 
@@ -2696,14 +2696,14 @@ function enviarFormulario(formData, provaId) {
             if (listaDireta.length) {
                 return salvarQuestoesTranscritas(listaDireta);
             }
-            alert('A transcrição não devolveu as questões.');
+            EducaDialogo.avisar('A transcrição não devolveu as questões.');
         } else {
             throw new Error(data.error || 'Erro ao processar imagem');
         }
     })
     .catch(error => {
         console.error('Erro:', error);
-        alert('Erro ao processar imagem: ' + error.message);
+        EducaDialogo.avisar('Erro ao processar imagem: ' + error.message);
     })
     .finally(() => {
         btnLer.disabled = false;
@@ -2721,7 +2721,7 @@ document.getElementById('adicionarQuestaoForm').addEventListener('submit', funct
     }
     var enunciadoVal = document.getElementById('enunciado-questao') && document.getElementById('enunciado-questao').value;
     if (!enunciadoVal || String(enunciadoVal).trim() === '') {
-        alert('O enunciado é obrigatório. Digite ou cole o texto da questão no campo Enunciado.');
+        EducaDialogo.avisar('O enunciado é obrigatório. Digite ou cole o texto da questão no campo Enunciado.');
         return;
     }
     const formData = new FormData(this);
@@ -2733,12 +2733,12 @@ document.getElementById('adicionarQuestaoForm').addEventListener('submit', funct
         const respostaIndex = formData.get('resposta_opcao');
         
         if (itens.length < 2) {
-            alert('Adicione pelo menos 2 alternativas');
+            EducaDialogo.avisar('Adicione pelo menos 2 alternativas');
             return;
         }
         
         if (respostaIndex === null || respostaIndex === '') {
-            alert('Marque o gabarito.');
+            EducaDialogo.avisar('Marque o gabarito.');
             return;
         }
         
@@ -2755,7 +2755,7 @@ document.getElementById('adicionarQuestaoForm').addEventListener('submit', funct
         });
         
         if (opcoes.length < 2) {
-            alert('Adicione pelo menos 2 alternativas válidas');
+            EducaDialogo.avisar('Adicione pelo menos 2 alternativas válidas');
             return;
         }
         
@@ -2792,20 +2792,20 @@ document.getElementById('adicionarQuestaoForm').addEventListener('submit', funct
     })
     .then(data => {
         if (data.success) {
-            alert(data.message);
+            EducaDialogo.avisar(data.message);
             location.reload();
         } else {
-            alert('Erro: ' + (data.error || 'Erro desconhecido'));
+            EducaDialogo.avisar('Erro: ' + (data.error || 'Erro desconhecido'));
         }
     })
     .catch(error => {
-        alert('Erro: ' + (error.message || 'Erro de conexão. Verifique se está logado e tente novamente.'));
+        EducaDialogo.avisar('Erro: ' + (error.message || 'Erro de conexão. Verifique se está logado e tente novamente.'));
         console.error(error);
     });
 });
 
 // Formulário de gerar com IA
-document.getElementById('gerarQuestoesIAForm').addEventListener('submit', function(e) {
+document.getElementById('gerarQuestoesIAForm').addEventListener('submit', async function(e) {
     e.preventDefault();
     const formData = new FormData(this);
     
@@ -2836,11 +2836,11 @@ document.getElementById('gerarQuestoesIAForm').addEventListener('submit', functi
     
     const quantidadeTotal = Object.values(quantidadesPorNivel).reduce((sum, qtd) => sum + qtd, 0);
     if (niveis.length === 0 || quantidadeTotal === 0) {
-        alert('Informe a quantidade de questões em pelo menos um nível de dificuldade');
+        EducaDialogo.avisar('Informe a quantidade de questões em pelo menos um nível de dificuldade');
         return;
     }
     
-    if (!confirm(`Deseja gerar ${quantidadeTotal} questão(ões) com IA? Pode levar até 2-3 minutos (inclui geração de imagens). Aguarde e não feche a página.`)) {
+    if (!(await EducaDialogo.confirmar(`Deseja gerar ${quantidadeTotal} questão(ões) com IA? Pode levar até 2-3 minutos (inclui geração de imagens). Aguarde e não feche a página.`))) {
         return;
     }
     
@@ -2913,10 +2913,10 @@ document.getElementById('gerarQuestoesIAForm').addEventListener('submit', functi
         
         if (data.success) {
             const quantidade = data.questoes_ids ? data.questoes_ids.length : 0;
-            alert(`${quantidade} questão(ões) gerada(s) com sucesso!`);
+            EducaDialogo.avisar(`${quantidade} questão(ões) gerada(s) com sucesso!`);
             location.reload();
         } else {
-            alert('Erro: ' + (data.error || 'Erro desconhecido'));
+            EducaDialogo.avisar('Erro: ' + (data.error || 'Erro desconhecido'));
         }
     })
     .catch(function(error) {
@@ -2925,11 +2925,11 @@ document.getElementById('gerarQuestoesIAForm').addEventListener('submit', functi
             loadingOverlay.parentNode.removeChild(loadingOverlay);
         }
         if (error.name === 'AbortError') {
-            alert('A requisição demorou muito. A IA pode levar até 2 minutos. Tente novamente ou recarregue a página.');
+            EducaDialogo.avisar('A requisição demorou muito. A IA pode levar até 2 minutos. Tente novamente ou recarregue a página.');
         } else if (error && error.message) {
-            alert(error.message);
+            EducaDialogo.avisar(error.message);
         } else {
-            alert('Erro de conexão ou timeout. A geração por IA pode levar até 2 minutos. Se persistir, recarregue a página e tente novamente.');
+            EducaDialogo.avisar('Erro de conexão ou timeout. A geração por IA pode levar até 2 minutos. Se persistir, recarregue a página e tente novamente.');
         }
         console.error(error);
     });
@@ -3025,7 +3025,7 @@ function inicializarBancoQuestoes() {
         })
         .catch((err) => {
             if (loading) loading.classList.add('hidden');
-            alert('Erro ao carregar banco de questões: ' + (err.message || err));
+            EducaDialogo.avisar('Erro ao carregar banco de questões: ' + (err.message || err));
         });
 }
 
@@ -3061,7 +3061,7 @@ function buscarBancoQuestoes(resetOffset) {
             renderBancoQuestoes(data.data || {});
         })
         .catch((err) => {
-            alert('Erro ao buscar questões: ' + (err.message || err));
+            EducaDialogo.avisar('Erro ao buscar questões: ' + (err.message || err));
         })
         .finally(() => {
             if (loading) loading.classList.add('hidden');
@@ -3196,12 +3196,12 @@ function mudarPaginaBancoQuestoes(direction) {
     buscarBancoQuestoes(false);
 }
 
-function importarSelecionadasBancoQuestoes() {
+async function importarSelecionadasBancoQuestoes() {
     if (bqSelecionadas.size === 0) {
-        alert('Selecione ao menos uma questão para importar.');
+        EducaDialogo.avisar('Selecione ao menos uma questão para importar.');
         return;
     }
-    if (!confirm('Importar as questões selecionadas para esta prova?')) {
+    if (!(await EducaDialogo.confirmar('Importar as questões selecionadas para esta prova?'))) {
         return;
     }
     const tokenBanco = typeof getCsrfTokenForUpload === 'function' ? getCsrfTokenForUpload() : '';
@@ -3222,11 +3222,11 @@ function importarSelecionadasBancoQuestoes() {
         const msg = falhas > 0
             ? `${data.importados} questão(ões) importada(s) com ${falhas} falha(s). Créditos consumidos: ${creditosConsumidos}.${detalheFalha}`
             : `${data.importados} questão(ões) importada(s) com sucesso. Créditos consumidos: ${creditosConsumidos}.`;
-        alert(msg);
+        EducaDialogo.avisar(msg);
         window.location.href = '<?= URL ?>/professor/provas/editar/<?= (int)$prova['id'] ?>';
     })
     .catch((err) => {
-        alert('Erro ao importar questões: ' + (err.message || err));
+        EducaDialogo.avisar('Erro ao importar questões: ' + (err.message || err));
     });
 }
 
@@ -3304,8 +3304,8 @@ document.addEventListener('DOMContentLoaded', function() {
     }, 100);
 });
 
-function removerQuestao(questaoId) {
-    if (!confirm('Tem certeza que deseja remover esta questão?')) {
+async function removerQuestao(questaoId) {
+    if (!(await EducaDialogo.confirmar('Tem certeza que deseja remover esta questão?'))) {
         return;
     }
     
@@ -3324,14 +3324,14 @@ function removerQuestao(questaoId) {
     })
     .then(data => {
         if (data.success) {
-            alert(data.message);
+            EducaDialogo.avisar(data.message);
             location.reload();
         } else {
-            alert('Erro: ' + (data.error || 'Erro ao remover questão'));
+            EducaDialogo.avisar('Erro: ' + (data.error || 'Erro ao remover questão'));
         }
     })
     .catch(error => {
-        alert('Erro de conexão: ' + error.message);
+        EducaDialogo.avisar('Erro de conexão: ' + error.message);
         console.error(error);
     });
 }
@@ -3358,7 +3358,7 @@ function atualizarBotaoExcluirQuestoes() {
     }
 }
 
-function excluirQuestoesSelecionadas() {
+async function excluirQuestoesSelecionadas() {
     var ids = Array.from(document.querySelectorAll('.questao-selecao:checked')).map(function(caixa) {
         return parseInt(caixa.value, 10);
     }).filter(function(id) { return id > 0; });
@@ -3368,7 +3368,7 @@ function excluirQuestoesSelecionadas() {
     var texto = ids.length === 1
         ? 'Excluir 1 questão? Essa ação não pode ser desfeita.'
         : 'Excluir ' + ids.length + ' questões? Essa ação não pode ser desfeita.';
-    if (!confirm(texto)) {
+    if (!(await EducaDialogo.confirmar(texto))) {
         return;
     }
     var botao = document.getElementById('btn-excluir-questoes');
@@ -3390,11 +3390,11 @@ function excluirQuestoesSelecionadas() {
             location.reload();
             return;
         }
-        alert(data.error || 'Erro ao excluir as questões');
+        EducaDialogo.avisar(data.error || 'Erro ao excluir as questões');
         if (botao) botao.disabled = false;
     })
     .catch(function(error) {
-        alert('Erro de conexão: ' + error.message);
+        EducaDialogo.avisar('Erro de conexão: ' + error.message);
         if (botao) botao.disabled = false;
     });
 }
@@ -3473,7 +3473,7 @@ function editarQuestao(questaoId) {
     const questao = questoesData.find(q => parseInt(q.id) === parseInt(questaoId));
     
     if (!questao) {
-        alert('Questão não encontrada');
+        EducaDialogo.avisar('Questão não encontrada');
         return;
     }
     
@@ -3569,7 +3569,7 @@ function textoSemLetraDaAlternativa(texto) {
 
 function adicionarOpcaoEdicao(texto = '', correta = false) {
     if (opcoesCountEdicao >= 5) {
-        alert('Máximo de 5 alternativas permitidas (A, B, C, D, E)');
+        EducaDialogo.avisar('Máximo de 5 alternativas permitidas (A, B, C, D, E)');
         return;
     }
     
@@ -3717,13 +3717,13 @@ function uploadImagemQuestaoEdicao(input) {
                 previewContainer.classList.remove('hidden');
             }
         } else {
-            alert('Erro: ' + (data.error || 'Erro ao fazer upload'));
+            EducaDialogo.avisar('Erro: ' + (data.error || 'Erro ao fazer upload'));
         }
     })
     .catch(error => {
         loadingBtn.disabled = false;
         loadingBtn.textContent = originalText;
-        alert('Erro ao fazer upload: ' + (error.message || 'tente novamente'));
+        EducaDialogo.avisar('Erro ao fazer upload: ' + (error.message || 'tente novamente'));
         console.error(error);
     });
 }
@@ -3772,12 +3772,12 @@ document.getElementById('editarQuestaoForm').addEventListener('submit', function
         const respostaIndex = formData.get('resposta_opcao_edit');
         
         if (itens.length < 2) {
-            alert('Adicione pelo menos 2 alternativas');
+            EducaDialogo.avisar('Adicione pelo menos 2 alternativas');
             return;
         }
         
         if (respostaIndex === null || respostaIndex === '') {
-            alert('Marque o gabarito.');
+            EducaDialogo.avisar('Marque o gabarito.');
             return;
         }
         
@@ -3794,7 +3794,7 @@ document.getElementById('editarQuestaoForm').addEventListener('submit', function
         });
         
         if (opcoes.length < 2) {
-            alert('Adicione pelo menos 2 alternativas válidas');
+            EducaDialogo.avisar('Adicione pelo menos 2 alternativas válidas');
             return;
         }
         
@@ -3826,25 +3826,25 @@ document.getElementById('editarQuestaoForm').addEventListener('submit', function
     })
     .then(data => {
         if (data.success) {
-            alert(data.message);
+            EducaDialogo.avisar(data.message);
             location.reload();
         } else {
-            alert('Erro: ' + (data.error || 'Erro ao atualizar questão'));
+            EducaDialogo.avisar('Erro: ' + (data.error || 'Erro ao atualizar questão'));
         }
     })
     .catch(error => {
-        alert('Erro de conexão: ' + error.message);
+        EducaDialogo.avisar('Erro de conexão: ' + error.message);
         console.error(error);
     });
 });
 
 // Função para salvar informações da prova (removida - não há mais campos editáveis nesta seção)
 function salvarInformacoesProva() {
-    alert('As informações da prova são definidas pelo administrador no bloco de provas e não podem ser alteradas aqui.');
+    EducaDialogo.avisar('As informações da prova são definidas pelo administrador no bloco de provas e não podem ser alteradas aqui.');
 }
 
 // Função para finalizar prova para aprovação
-function finalizarProva() {
+async function finalizarProva() {
     var obrigatorio = parseInt('<?= (int)($numero_questoes_obrigatorio ?? 0) ?>', 10);
     if (obrigatorio > 0) {
         var atual = document.querySelectorAll('#lista-questoes .questao-item, .questao-item').length;
@@ -3854,15 +3854,15 @@ function finalizarProva() {
             atual = parseInt(document.getElementById('numero-questoes-atual').textContent, 10) || 0;
         }
         if (atual < obrigatorio) {
-            alert('Faltam ' + (obrigatorio - atual) + ' questão(ões). O total deve ser ' + obrigatorio + ' para enviar para aprovação.');
+            EducaDialogo.avisar('Faltam ' + (obrigatorio - atual) + ' questão(ões). O total deve ser ' + obrigatorio + ' para enviar para aprovação.');
             return;
         }
         if (atual > obrigatorio) {
-            alert('Há ' + (atual - obrigatorio) + ' questão(ões) a mais. Remova para que o total seja exatamente ' + obrigatorio + '.');
+            EducaDialogo.avisar('Há ' + (atual - obrigatorio) + ' questão(ões) a mais. Remova para que o total seja exatamente ' + obrigatorio + '.');
             return;
         }
     }
-    if (!confirm('Deseja finalizar esta prova e enviar para aprovação da coordenação? Após finalizar, você não poderá mais editar a prova até que seja aprovada ou rejeitada.')) {
+    if (!(await EducaDialogo.confirmar('Deseja finalizar esta prova e enviar para aprovação da coordenação? Após finalizar, você não poderá mais editar a prova até que seja aprovada ou rejeitada.'))) {
         return;
     }
     
@@ -3886,14 +3886,14 @@ function finalizarProva() {
         
         const data = await response.json();
         if (data.success) {
-            alert('Prova finalizada com sucesso! Aguardando aprovação da coordenação.');
+            EducaDialogo.avisar('Prova finalizada com sucesso! Aguardando aprovação da coordenação.');
             location.reload();
         } else {
-            alert('Erro: ' + (data.error || 'Erro ao finalizar prova'));
+            EducaDialogo.avisar('Erro: ' + (data.error || 'Erro ao finalizar prova'));
         }
     })
     .catch(error => {
-        alert('Erro de conexão: ' + error.message);
+        EducaDialogo.avisar('Erro de conexão: ' + error.message);
         console.error(error);
     });
 }
