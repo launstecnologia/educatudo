@@ -971,6 +971,24 @@ $podeGravarBoletimOficialAluno = $regraIdBoletim > 0 && $selectedAlunoId > 0 && 
                             </label>
                         </div>
                     </div>
+                    <?php
+                    // Decisão 26: o status do período no boletim, pelo ano letivo do boletim.
+                    $stpEscolhido = \App\Modulos\Boletins\Services\StatusPeriodoBoletim::escolhido((int) $anoRegra);
+                    $stpPadrao = \App\Modulos\Boletins\Services\StatusPeriodoBoletim::textoDoPadrao((int) $anoRegra);
+                    $stpDesde = \App\Modulos\Boletins\Services\StatusPeriodoBoletim::desde();
+                    ?>
+                    <div class="sm:col-span-2 rounded-lg border border-indigo-100 bg-indigo-50/40 p-3">
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Status do período no boletim de <?= (int) $anoRegra ?></label>
+                        <select name="status_periodo_boletim" class="w-full sm:w-72 h-10 px-3 border border-gray-300 rounded-lg">
+                            <option value="" <?= $stpEscolhido === null ? 'selected' : '' ?>>Padrão do ano (<?= htmlspecialchars(mb_strtolower($stpPadrao)) ?>)</option>
+                            <?php foreach (\App\Modulos\Boletins\Services\StatusPeriodoBoletim::MODOS as $stpValor => $stpNome): ?>
+                            <option value="<?= $stpValor ?>" <?= $stpEscolhido === $stpValor ? 'selected' : '' ?>><?= htmlspecialchars($stpNome) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                        <?php if ($stpDesde !== ''): ?>
+                        <p class="text-xs text-gray-600 mt-1">A partir de <?= (int) $stpDesde ?> o boletim do período não mostra status por padrão; você pode ligar aqui. Boletins de anos anteriores ficam como estão, mesmo reimpressos, e o layout personalizado não muda. O nome de cada status vem da Regra de Aprovação; a coluna do resultado do ano não muda. "Mostrar aprovado/reprovado" também segue esta opção nas colunas de período.</p>
+                        <?php endif; ?>
+                    </div>
                     <div data-herda-boletim>
                         <label class="block text-sm font-medium text-gray-700 mb-1">Nota mínima para passar</label>
                         <input type="number" name="nota_minima_aprovacao" min="0" max="10" step="0.01" value="<?= htmlspecialchars(number_format((float) (($regra['nota_minima_aprovacao'] ?? 6)), 2, '.', '')) ?>" class="w-full sm:w-32 h-10 px-3 border border-gray-300 rounded-lg box-border">

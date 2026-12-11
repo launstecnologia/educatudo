@@ -256,6 +256,12 @@ class PresencaAplicacaoService
         if ($fechamento && (string) ($fechamento['status'] ?? '') === 'fechado') {
             return false;
         }
+        // Decisão 24: depois do corte do período, a presença automática não grava.
+        try {
+            $this->diary->assertDentroDoPrazo((int) $grade['turma_id'], (int) $grade['materia_id'], $data);
+        } catch (\RuntimeException $e) {
+            return false;
+        }
 
         $aula = $this->db->fetch(
             'SELECT id FROM diario_aulas WHERE grade_horaria_id = :gid AND data_aula = :data LIMIT 1',

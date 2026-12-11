@@ -66,6 +66,12 @@ class ResultadoHomologacaoService
         return $this->motor;
     }
 
+    /** A frequência oficial usada no cálculo (com as contagens do diário já feitas nesta requisição). */
+    public function frequencia(): FrequencyService
+    {
+        return $this->frequencia;
+    }
+
     /**
      * @return array{
      *   turma:array<string,mixed>,
@@ -119,6 +125,7 @@ class ResultadoHomologacaoService
             'aprovados' => 0,
             'reprovados' => 0,
             'recuperacao' => 0,
+            'frequencia_periodo' => 0,
             'outros' => 0,
         ];
 
@@ -156,7 +163,7 @@ class ResultadoHomologacaoService
                 && FechamentoGates::situacaoPermiteHomologar((string) ($linha['situacao'] ?? ''))) {
                 $resumo['elegiveis']++;
             }
-            $resumo[self::grupoDoResumo((string) ($linha['situacao'] ?? ''))]++;
+            $resumo[self::grupoDoResumo((string) ($linha['situacao'] ?? ''), (string) ($periodo['tipo'] ?? 'ano'), (int) ($periodo['numero'] ?? 0))]++;
         }
 
 
@@ -602,39 +609,55 @@ class ResultadoHomologacaoService
         return self::rotuloDoPeriodo($tipo, $numero);
     }
 
-    /** Nomes do resultado no período (ajuste 1 da volta do Item 2); a regra pode dar outro nome. */
+    /**
+     * Nomes do resultado no período (decisão 23): o resultado do aluno só existe no ano; no período
+     * as telas internas mostram se ele atingiu a média. A regra pode dar outro nome a cada um.
+     */
     public const ROTULOS_NO_PERIODO = [
+        'atingiu_media_periodo' => 'Atingiu a média no período',
+        'atingiu_media_apos_recuperacao' => 'Atingiu a média após recuperação',
         'abaixo_media_periodo' => 'Abaixo da média no período',
         'frequencia_abaixo_periodo' => 'Frequência abaixo do mínimo no período',
     ];
 
     /**
-     * Ajuste 1: a reprovação só existe no ano. No fechamento de um período, "Reprovado" e
-     * "Retido" viram "Abaixo da média no período" ou "Frequência abaixo do mínimo no período".
-     * A situação (o código) não muda; só o nome mostrado. No ano, o nome fica como está.
+     * Fonte única do resultado no período (decisão 23 e defeito 1): a que grupo do período uma
+     * situação calculada pertence. O nome (rotuloDoResultado), o cartão do fechamento
+     * (grupoDoResumo) e a lista de quem entra na recuperação do período leem daqui.
+     * Devolve null no ano ou para situação que não é resultado (pendência, sem cálculo).
+     */
+    public static function chaveNoPeriodo(string $codigo, string $tipo, int $numero): ?string
+    {
+        if ($tipo === 'ano' || $numero <= 0) {
+            return null;
+        }
+        return match ($codigo) {
+            'aprovado' => 'atingiu_media_periodo',
+            'aprovado_recuperacao' => 'atingiu_media_apos_recuperacao',
+            // "segue_periodo": a recuperação do período foi feita e a nota continua abaixo.
+            'reprovado_rendimento', 'retido', 'reprovado', 'sem_rf', 'segue_periodo' => 'abaixo_media_periodo',
+            'reprovado_frequencia', 'reprovado_freq', 'retido_freq' => 'frequencia_abaixo_periodo',
+            default => null,
+        };
+    }
+
+    /**
+     * Ajuste 1 e decisão 23: no fechamento de um período não existe "Aprovado" nem "Reprovado";
+     * o nome vem de chaveNoPeriodo(). A situação (o código) não muda; só o nome mostrado.
+     * No ano, o nome fica como está.
      *
      * @param array<string,mixed>|null $regra
      */
     public static function rotuloDoResultado(string $codigo, string $rotulo, string $tipo, int $numero, ?array $regra = null): string
     {
-        if ($tipo === 'ano' || $numero <= 0) {
-            return $rotulo;
-        }
-        $chave = null;
-        if ($codigo === 'segue_periodo') {
-            // Recuperação do período feita e a nota ainda abaixo: é o "abaixo da média" do período.
-            // Se a escola deu nome próprio a essa situação na regra, o nome dela fica.
-            if (ResultadoAcademicoService::rotuloDoCodigo('segue_periodo', $regra) !== ResultadoAcademicoService::SITUACOES['segue_periodo']) {
-                return $rotulo;
-            }
-            $chave = 'abaixo_media_periodo';
-        } elseif (in_array($codigo, ['reprovado_rendimento', 'retido', 'reprovado', 'sem_rf'], true)) {
-            $chave = 'abaixo_media_periodo';
-        } elseif (in_array($codigo, ['reprovado_frequencia', 'reprovado_freq', 'retido_freq'], true)) {
-            $chave = 'frequencia_abaixo_periodo';
-        }
+        $chave = self::chaveNoPeriodo($codigo, $tipo, $numero);
         if ($chave === null) {
             return $rotulo;
+        }
+        // "segue_periodo" já é um nome de período: se a escola deu nome próprio a ela, o nome fica.
+        if ($codigo === 'segue_periodo'
+            && ResultadoAcademicoService::rotuloDoCodigo('segue_periodo', $regra) !== ResultadoAcademicoService::SITUACOES['segue_periodo']) {
+            return ResultadoAcademicoService::rotuloDoCodigo('segue_periodo', $regra);
         }
         $proprio = ResultadoAcademicoService::rotuloDoCodigo($chave, $regra);
 
@@ -988,13 +1011,18 @@ class ResultadoHomologacaoService
             $mediaAntesItem = is_array($cel) && isset($cel['media_antes_rec']) && is_numeric($cel['media_antes_rec'])
                 ? (float) $cel['media_antes_rec']
                 : null;
+            $freqComponente = $freqSeparada['por_chave'][$mid] ?? null;
+            // A matéria mostra o status dela: a frequência geral decide só a linha do aluno, como no
+            // ano. Com a regra que reprova por matéria, vale a frequência da matéria. (Colag como estava.)
+            $freqNaLinha = !Boletim26ColagService::ativo() && $modoFreq !== 'componente';
             $entradaItem = [
                 'media' => $media,
                 'media_antes_rec' => $mediaAntesItem,
                 'recuperacao' => $recItem,
                 'tem_nota' => $media !== null,
                 'periodo_intermediario' => $this->periodoNumerado((string) ($periodo['tipo'] ?? ''), (int) ($periodo['numero'] ?? 0)),
-                'frequencia_percentual' => $freq['percentual'],
+                'frequencia_percentual' => Boletim26ColagService::ativo() ? $freq['percentual'] : ($freqNaLinha ? null : ($freqComponente ?? $freq['percentual'])),
+                'frequencia_na_linha' => $freqNaLinha,
                 'situacao_matricula' => $situacaoSaida,
                 'situacao_especial' => $esp,
                 'conselho' => $conselhoResultado === 'aprovado_conselho' && Boletim26ColagService::ativo(),
@@ -1039,7 +1067,6 @@ class ResultadoHomologacaoService
                     }
                 }
             }
-            $freqComponente = $freqSeparada['por_chave'][$mid] ?? null;
             $ordem++;
             $componentes[] = [
                 'materia_id' => $mid > 0 ? $mid : null,
@@ -1242,7 +1269,17 @@ class ResultadoHomologacaoService
                 $status = 'reaberto';
                 $versaoProxima++;
             }
-            if ($status !== 'homologado' && FechamentoGates::situacaoPermiteHomologar($sitGravada)) {
+            // Defeito 2 (decisão 19): no período, "Aprovado pelo Conselho" gravado por um conselho de
+            // período não é resultado. O reaberto mostra o calculado; a decisão antiga fica como registro.
+            $conselhoGravadoNoPeriodo = $sitGravada === 'aprovado_conselho'
+                && $this->periodoNumerado((string) ($periodo['tipo'] ?? ''), (int) ($periodo['numero'] ?? 0))
+                && !Boletim26ColagService::ativo();
+            if ($conselhoGravadoNoPeriodo && $status !== 'homologado') {
+                $avisosLinha[] = 'Registro anterior: sem efeito no resultado (' . $this->motor->rotuloSituacao('aprovado_conselho', is_array($regra) ? $regra : null) . ')';
+            }
+            // Defeito 5 (decisão 10): a matrícula que saiu tem a situação da saída em qualquer
+            // período; ela vem antes da situação gravada no período reaberto.
+            if ($status !== 'homologado' && !$conselhoGravadoNoPeriodo && $situacaoSaida === null && FechamentoGates::situacaoPermiteHomologar($sitGravada)) {
                 // Reaberto para re-homologar: mantém aprovado/reprovado já gravado.
                 $avaliado['situacao'] = $sitGravada;
                 $avaliado['rotulo'] = (string) ($homolog['rotulo'] !== null && $homolog['rotulo'] !== ''
@@ -2014,8 +2051,17 @@ class ResultadoHomologacaoService
         );
     }
 
-    public static function grupoDoResumo(string $situacao): string
+    public static function grupoDoResumo(string $situacao, string $tipo = 'ano', int $numero = 0): string
     {
+        // Defeito 1: no período o cartão conta pelo mesmo grupo que dá o nome da linha.
+        $chave = self::chaveNoPeriodo($situacao, $tipo, $numero);
+        if ($chave !== null) {
+            return match ($chave) {
+                'atingiu_media_periodo', 'atingiu_media_apos_recuperacao' => 'aprovados',
+                'abaixo_media_periodo' => 'reprovados',
+                default => 'frequencia_periodo',
+            };
+        }
         return match ($situacao) {
             'aprovado', 'aprovado_recuperacao', 'aprovado_conselho' => 'aprovados',
             'reprovado_rendimento', 'reprovado_frequencia' => 'reprovados',

@@ -670,6 +670,17 @@ class ClassDiaryService
         if ((string) $fechamento['status'] !== 'fechado') {
             throw new RuntimeException('Este diário já está aberto.');
         }
+        // Decisão 24: depois do corte, reabrir o diário pede uma exceção com motivo
+        // (Fechamento › Prazos de lançamento) para a turma e a matéria.
+        $prazo = (new \App\Modulos\Fechamento\Services\PrazoLancamentoService())->situacao(
+            (int) $fechamento['turma_id'],
+            (int) $fechamento['materia_id'],
+            (int) $fechamento['ano_letivo'],
+            (int) $fechamento['bimestre']
+        );
+        if (!$prazo['aberto']) {
+            throw new RuntimeException($prazo['mensagem']);
+        }
         $this->diary->reabrir($fechamentoId, $usuarioId);
     }
 

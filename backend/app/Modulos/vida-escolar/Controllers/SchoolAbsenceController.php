@@ -996,6 +996,24 @@ class SchoolAbsenceController extends BaseController
         ));
         [$faltas, $observacoes] = self::somenteEditaveis($faltas, $observacoes, $editaveis);
 
+        $materiasLanc = [];
+        foreach ($faltas as $porMateria) {
+            foreach (is_array($porMateria) ? array_keys($porMateria) : [0] as $mid) {
+                $materiasLanc[(int) $mid] = true;
+            }
+        }
+        $bloqueio = SchoolAbsence::bloqueioDoLancamento($eventoSalvar, array_keys($materiasLanc));
+        if ($bloqueio !== null) {
+            if ($viaJson) {
+                $this->responderLancamentoFaltas(false, $bloqueio);
+                return;
+            }
+            $_SESSION['faltas_flash'] = $bloqueio;
+            $_SESSION['faltas_flash_type'] = 'error';
+            $this->redirect('/admin/faltas');
+            return;
+        }
+
         $this->absence->upsertLancamentos($eventoId, $faltas, $observacoes, $createdBy);
         $_SESSION['faltas_flash'] = 'Faltas lançadas com sucesso.';
         $_SESSION['faltas_flash_type'] = 'success';

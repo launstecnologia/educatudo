@@ -36,6 +36,14 @@ class PeriodoLetivo
 
     private static ?bool $tabelaPeriodosExiste = null;
 
+    /** @var array<int, array<int, string>> prazo gravado por ano e período */
+    private static array $prazosPorAno = [];
+
+    private static ?bool $colunaPrazoExiste = null;
+
+    /** Decisão 24: sem prazo gravado, o corte é o fim do período mais estes dias. */
+    public const DIAS_APOS_O_FIM = 7;
+
     public static function tipoPadrao(): string
     {
         return 'bimestre';
@@ -64,9 +72,11 @@ class PeriodoLetivo
             self::$intervalosPorAno = [];
             self::$colunaExiste = null;
             self::$tabelaPeriodosExiste = null;
+            self::$prazosPorAno = [];
+            self::$colunaPrazoExiste = null;
             return;
         }
-        unset(self::$cachePorAno[$ano], self::$intervalosPorAno[$ano]);
+        unset(self::$cachePorAno[$ano], self::$intervalosPorAno[$ano], self::$prazosPorAno[$ano]);
     }
 
     public static function quantidade(string $tipo): int
@@ -292,6 +302,92 @@ class PeriodoLetivo
             'inicio' => sprintf('%04d-%02d-01', $ano, $mesInicio),
             'fim' => date('Y-m-t', strtotime(sprintf('%04d-%02d-01', $ano, $mesInicio + $alcance))),
         ];
+    }
+
+    /**
+     * Decisões 24 e 28: o prazo de lançamento (corte) do período. Fonte única de quem trava o
+     * lançamento, mostra o prazo, manda o lembrete e decide "período encerrado" no aviso de risco.
+     *
+     * @return array{data:?string,origem:string,padrao:string,fim:string}
+     *   origem: 'escola' (gravado no ano letivo), 'padrao' (fim + 7) ou 'sem_corte' (decisão 28)
+     */
+    public static function prazo(int $ano, int $numero): array
+    {
+        $fim = (string) (self::intervalo($ano, $numero)['fim'] ?? '');
+        $desde = '';
+        try {
+            $desde = (string) LayoutHelper::get('prazo_lancamento_desde', '');
+        } catch (\Throwable $e) {
+            $desde = '';
+        }
+
+        return self::prazoPelasDatas(self::prazosSalvos($ano)[$numero] ?? null, $fim, $desde);
+    }
+
+    /**
+     * A regra do prazo, sem banco:
+     * - prazo gravado pela escola vale sempre;
+     * - sem prazo, o corte é o fim + 7 dias;
+     * - decisão 28: se esse fim + 7 caiu antes do deploy ($desde), o período fica "sem corte".
+     *   Sem $desde (migração não aplicada), nada tem corte.
+     *
+     * @return array{data:?string,origem:string,padrao:string,fim:string}
+     */
+    public static function prazoPelasDatas(?string $gravado, string $fim, string $desde): array
+    {
+        $padrao = $fim !== '' ? date('Y-m-d', strtotime($fim . ' +' . self::DIAS_APOS_O_FIM . ' days')) : '';
+        if ($gravado !== null && $gravado !== '') {
+            return ['data' => substr($gravado, 0, 10), 'origem' => 'escola', 'padrao' => $padrao, 'fim' => $fim];
+        }
+        if ($padrao === '' || $desde === '' || $padrao < $desde) {
+            return ['data' => null, 'origem' => 'sem_corte', 'padrao' => $padrao, 'fim' => $fim];
+        }
+
+        return ['data' => $padrao, 'origem' => 'padrao', 'padrao' => $padrao, 'fim' => $fim];
+    }
+
+    /** @return array<int,string> */
+    private static function prazosSalvos(int $ano): array
+    {
+        if ($ano <= 0) {
+            return [];
+        }
+        if (isset(self::$prazosPorAno[$ano])) {
+            return self::$prazosPorAno[$ano];
+        }
+        self::$prazosPorAno[$ano] = [];
+        if (!self::temTabelaPeriodos() || !self::temColunaPrazo()) {
+            return [];
+        }
+        try {
+            $rows = Database::getInstance()->fetchAll(
+                'SELECT p.numero, p.prazo_lancamento FROM ano_letivo_periodos p
+                 INNER JOIN ano_letivo a ON a.id = p.ano_letivo_id
+                 WHERE a.ano = :ano AND p.prazo_lancamento IS NOT NULL',
+                ['ano' => $ano]
+            ) ?: [];
+            foreach ($rows as $row) {
+                self::$prazosPorAno[$ano][(int) $row['numero']] = substr((string) $row['prazo_lancamento'], 0, 10);
+            }
+        } catch (\Throwable $e) {
+            self::$prazosPorAno[$ano] = [];
+        }
+
+        return self::$prazosPorAno[$ano];
+    }
+
+    public static function temColunaPrazo(): bool
+    {
+        if (self::$colunaPrazoExiste !== null) {
+            return self::$colunaPrazoExiste;
+        }
+        try {
+            self::$colunaPrazoExiste = (bool) Database::getInstance()->fetch("SHOW COLUMNS FROM ano_letivo_periodos LIKE 'prazo_lancamento'");
+        } catch (\Throwable $e) {
+            self::$colunaPrazoExiste = false;
+        }
+
+        return self::$colunaPrazoExiste;
     }
 
     public static function numeroDaData(int $ano, string $data): int

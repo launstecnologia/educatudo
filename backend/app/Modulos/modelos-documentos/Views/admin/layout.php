@@ -12,6 +12,11 @@ include __DIR__ . '/../../../../Views/admin/_partials/page_header_form.php';
 include __DIR__ . '/../../../../Views/admin/_partials/flash_message.php';
 ?>
 
+<div class="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-700 mb-6">
+    O status do período no boletim (não mostrar, no rodapé ou em coluna) fica na
+    <a href="<?= URL ?>/admin/boletim-configuracao" class="text-indigo-700 underline">Configuração do boletim</a>.
+</div>
+
 <?php if (empty($layout_pronto)): ?>
 <div class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 mb-6">
     Execute a migration <code>2026_08_22_secretaria_layout_documentos.sql</code> no painel Master para criar a tabela do papel timbrado.

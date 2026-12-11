@@ -146,6 +146,19 @@ class ModificarNotaProvaOnlineService
         foreach ($pedidos as $pedido) {
             $porAluno[$pedido['aluno_id']][] = $pedido;
         }
+        // Decisão 24: corrigir a nota depois do corte do período só com exceção da turma e matéria.
+        $alunosIds = array_map('intval', array_keys($porAluno));
+        if ($alunosIds !== []) {
+            $linhasPrazo = [];
+            foreach ($this->db->fetchAll(
+                'SELECT id, turma_id FROM alunos WHERE id IN (' . implode(',', $alunosIds) . ')'
+            ) ?: [] as $al) {
+                $linhasPrazo[] = ['turma_id' => (int) $al['turma_id'], 'materia_id' => (int) ($prova['materia_id'] ?? 0)];
+            }
+            foreach ((new \App\Modulos\Provas\Models\ExamBlockManualGrade())->bloqueiosPorTurma($blocoId, $linhasPrazo) as $motivo) {
+                throw new \InvalidArgumentException($motivo);
+            }
+        }
 
         $this->db->beginTransaction();
         try {

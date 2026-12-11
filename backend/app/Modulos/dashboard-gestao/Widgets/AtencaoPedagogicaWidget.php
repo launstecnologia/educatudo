@@ -3,48 +3,107 @@
 namespace App\Modulos\DashboardGestao\Widgets;
 
 use App\Modulos\DashboardGestao\Services\DashboardFiltro;
-use App\Services\FrequencyService;
+use App\Modulos\Fechamento\Services\RiscoAcademicoService;
+
+/**
+ * Atenção pedagógica do painel. Decisão 25: a frequência e a média parcial vêm do aviso de risco
+ * (RiscoAcademicoService, a mesma fonte da lista "Alunos em risco") e só aparecem para quem tem a
+ * permissão "Ver alunos em risco". O resto (recuperação e acompanhamento) continua.
+ */
 class AtencaoPedagogicaWidget implements WidgetDashboard
 {
+    private bool $veRisco = true;
+    /** @var null|callable(DashboardFiltro):list<array<string,mixed>> */
+    private $fonteRisco;
+    /** @var null|callable(DashboardFiltro,int):list<array<string,string>> */
+    private $fonteResto;
+
+    public function __construct(?callable $fonteRisco = null, ?callable $fonteResto = null)
+    {
+        $this->fonteRisco = $fonteRisco;
+        $this->fonteResto = $fonteResto;
+    }
+
     public function chave(): string
     {
         return 'atencao_pedagogica';
     }
 
+    public function comPermissaoDeRisco(bool $veRisco): self
+    {
+        $this->veRisco = $veRisco;
+
+        return $this;
+    }
+
     public function montar(DashboardFiltro $filtro): array
     {
         $linhas = [];
-        if (!$filtro->semTurmas) {
-            $freq = new FrequencyService();
-            foreach ($freq->abaixoDoMinimoGeral($filtro->inicio, $filtro->fim, $filtro->turmaIds, FrequencyService::MINIMO_LEGAL, 12) as $aluno) {
-                $pct = (float) ($aluno['percentual'] ?? 0);
+        $risco = null;
+        if ($this->veRisco && !$filtro->semTurmas) {
+            $turmas = $filtro->turmaId > 0 ? [$filtro->turmaId] : $filtro->turmaIds;
+            $alunos = $this->fonteRisco !== null
+                ? ($this->fonteRisco)($filtro)
+                : (new RiscoAcademicoService())->doAno((int) $filtro->anoCivil, $turmas);
+            $risco = ['perigo' => 0, 'atencao' => 0];
+            foreach ($alunos as $aluno) {
+                $risco[$aluno['nivel']] = ($risco[$aluno['nivel']] ?? 0) + 1;
+                if (count($linhas) >= 12) {
+                    continue;
+                }
+                $motivo = $aluno['motivos'][0] ?? ['tipo' => '', 'texto' => ''];
                 $linhas[] = [
                     'aluno' => (string) $aluno['nome'],
                     'turma' => (string) $aluno['turma_nome'],
-                    'indicador' => 'Frequência',
-                    'valor' => number_format($pct, 0, ',', '.') . '%',
-                    'situacao' => 'Em risco',
-                    'badge' => $pct < 50 ? 'critico' : 'atencao',
+                    'indicador' => (string) (RiscoAcademicoService::MOTIVOS[$motivo['tipo']] ?? 'Aviso de risco'),
+                    'valor' => (string) $motivo['texto'] . (count($aluno['motivos']) > 1 ? ' (+' . (count($aluno['motivos']) - 1) . ')' : ''),
+                    'situacao' => (string) (RiscoAcademicoService::NIVEIS[$aluno['nivel']] ?? ''),
+                    'badge' => $aluno['nivel'] === 'perigo' ? 'critico' : 'atencao',
                 ];
             }
         }
 
-        $model = new \App\Models\Education\ResultadoAcademico();
-        if ($model->schemaPronto() && count($linhas) < 12) {
-            $linhas = array_merge($linhas, $this->componentesAbaixo($filtro, 12 - count($linhas)));
+        if (count($linhas) < 12) {
+            $linhas = array_merge($linhas, $this->fonteResto !== null
+                ? ($this->fonteResto)($filtro, 12 - count($linhas))
+                : $this->recuperacaoEAcompanhamento($filtro, 12 - count($linhas)));
         }
-        if (count($linhas) < 5) {
-            $consulta = new \App\Modulos\DashboardGestao\Services\DashboardConsulta(\App\Core\Database::getInstance());
-            $linhas = array_merge($linhas, $consulta->atencaoNotasFicha($filtro, 5 - count($linhas)));
+
+        $nota = 'Componente em recuperação ou em acompanhamento.';
+        if ($risco !== null) {
+            $nota = 'Alunos em risco: ' . ($risco['perigo'] + $risco['atencao']) . ' ('
+                . RiscoAcademicoService::NIVEIS['perigo'] . ' ' . $risco['perigo'] . ' · '
+                . RiscoAcademicoService::NIVEIS['atencao'] . ' ' . $risco['atencao'] . '), como na lista "Alunos em risco". ' . $nota;
         }
 
         return [
             'ok' => true,
             'disponivel' => true,
             'linhas' => $linhas,
-            'href' => '/admin/students',
-            'nota' => 'Frequência abaixo de 75% ou componente em recuperação/reprovação.',
+            'risco' => $risco,
+            'href' => $risco !== null ? '/admin/fechamento/risco?ano_letivo=' . (int) $filtro->anoCivil : '/admin/students',
+            'nota' => $nota,
         ];
+    }
+
+    /**
+     * Recuperação e acompanhamento (o resto do bloco, como antes).
+     *
+     * @return list<array<string,string>>
+     */
+    private function recuperacaoEAcompanhamento(DashboardFiltro $filtro, int $limite): array
+    {
+        $linhas = [];
+        $model = new \App\Models\Education\ResultadoAcademico();
+        if ($model->schemaPronto()) {
+            $linhas = $this->componentesAbaixo($filtro, $limite);
+        }
+        if (count($linhas) < min(5, $limite)) {
+            $consulta = new \App\Modulos\DashboardGestao\Services\DashboardConsulta(\App\Core\Database::getInstance());
+            $linhas = array_merge($linhas, $consulta->atencaoNotasFicha($filtro, min(5, $limite) - count($linhas)));
+        }
+
+        return $linhas;
     }
 
     /**

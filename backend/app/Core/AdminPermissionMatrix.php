@@ -58,6 +58,9 @@ class AdminPermissionMatrix
                 '/admin/documentos-periodo',
                 '/admin/diagnostico-menu',
             ]],
+            // Decisão 25: o aviso de risco tem permissão própria; padrão coordenação e direção.
+            'alunos_em_risco' => ['label' => 'Ver alunos em risco', 'prefixes' => ['/admin/fechamento/risco']],
+            'liberar_lancamento' => ['label' => 'Liberar lançamento depois do prazo', 'prefixes' => ['/admin/fechamento/prazos']],
             'salas' => ['label' => 'Salas / Ambientes', 'prefixes' => ['/admin/salas']],
             'turmas' => ['label' => 'Turmas', 'prefixes' => ['/admin/turmas']],
 
@@ -271,7 +274,7 @@ class AdminPermissionMatrix
             ]],
             'fechamento' => ['label' => 'Fechamento', 'items' => [
                 'configuracao_boletim', 'grupos_regras_notas', 'regras_academicas',
-                'resultados_finais', 'conselho_classe', 'vida_escolar',
+                'resultados_finais', 'alunos_em_risco', 'liberar_lancamento', 'conselho_classe', 'vida_escolar',
             ]],
             'educaconnect' => ['label' => 'EducaConnect', 'items' => [
                 'educaconnect_visualizar', 'educaconnect_configurar', 'educaconnect_assumir', 'educaconnect_enviar',
@@ -352,7 +355,7 @@ class AdminPermissionMatrix
                 return self::denyModules($all, ['dev_settings', 'tickets_dev', 'configuracao_prompt']);
             case 'coordenador':
                 return self::onlyModules($all, [
-                    'dashboard', 'alunos', 'assistente', 'ano_letivo', 'curso', 'series', 'matriz_curricular', 'regras_academicas', 'resultados_finais', 'vida_escolar', 'salas', 'turmas',
+                    'dashboard', 'alunos', 'assistente', 'ano_letivo', 'curso', 'series', 'matriz_curricular', 'regras_academicas', 'resultados_finais', 'alunos_em_risco', 'liberar_lancamento', 'vida_escolar', 'salas', 'turmas',
                     'exercicios', 'jornadas_aluno', 'provas_online', 'redacao_professor', 'inclusao', 'listagem_avaliacoes', 'relatorio_avaliacoes',
                     'denuncias_forum', 'forum', 'mural_recados', 'educaclub', 'reunioes', 'comunicacao_escolar', 'calendario_escolar', 'notificacoes', 'notificacoes_push',
                     'configuracao_boletim', 'grupos_regras_notas', 'avatares_alunos',

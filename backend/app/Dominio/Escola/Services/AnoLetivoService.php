@@ -289,8 +289,9 @@ class AnoLetivoService
             return [];
         }
         $comDias = $this->colunaExiste('ano_letivo_periodos', 'dias_letivos');
+        $comPrazo = $comDias && $this->colunaExiste('ano_letivo_periodos', 'prazo_lancamento');
         $sql = $comDias
-            ? 'SELECT numero, data_inicio, data_fim, dias_letivos
+            ? 'SELECT numero, data_inicio, data_fim, dias_letivos' . ($comPrazo ? ', prazo_lancamento' : '') . '
                FROM ano_letivo_periodos
                WHERE ano_letivo_id = :id
                ORDER BY numero'
@@ -303,17 +304,30 @@ class AnoLetivoService
             return [];
         }
         $lista = [];
+        $desde = '';
+        try {
+            $desde = (string) \App\Core\LayoutHelper::get('prazo_lancamento_desde', '');
+        } catch (\Throwable $e) {
+            $desde = '';
+        }
         foreach ($rows as $row) {
             $numero = (int) ($row['numero'] ?? 0);
             if ($numero < 1) {
                 continue;
             }
             $dias = $row['dias_letivos'] ?? null;
+            $gravado = substr((string) ($row['prazo_lancamento'] ?? ''), 0, 10);
+            $fim = substr((string) ($row['data_fim'] ?? ''), 0, 10);
+            // Decisões 24 e 28: a tela mostra o corte que vale (o da escola, fim + 7 ou "sem corte").
+            $prazo = PeriodoLetivo::prazoPelasDatas($gravado !== '' ? $gravado : null, $fim, $desde);
             $lista[] = [
                 'numero' => $numero,
                 'data_inicio' => substr((string) ($row['data_inicio'] ?? ''), 0, 10),
-                'data_fim' => substr((string) ($row['data_fim'] ?? ''), 0, 10),
+                'data_fim' => $fim,
                 'dias_letivos' => $dias === null || $dias === '' ? null : (int) $dias,
+                'prazo_lancamento' => $gravado !== '' ? $gravado : null,
+                'prazo_origem' => $comPrazo ? $prazo['origem'] : null,
+                'prazo_padrao' => $prazo['padrao'],
             ];
         }
         return $lista;
@@ -375,10 +389,16 @@ class AnoLetivoService
                     'Os dias letivos de ' . $rotulo . ' precisam ficar entre 1 e ' . $diasCalendario . '.'
                 );
             }
+            // Decisão 24: prazo de lançamento opcional; vazio = fim + 7 dias.
+            $prazo = trim((string) ($item['prazo_lancamento'] ?? ''));
+            if ($prazo !== '' && (!$this->dataIsoValida($prazo) || $prazo < $fim)) {
+                throw new \InvalidArgumentException('O prazo de lançamento de ' . $rotulo . ' não pode ser anterior ao término.');
+            }
             $periodos[$n] = [
                 'data_inicio' => $inicio,
                 'data_fim' => $fim,
                 'dias_letivos' => $dias,
+                'prazo_lancamento' => $prazo !== '' ? $prazo : null,
             ];
             $fimAnterior = $fim;
         }
@@ -431,19 +451,26 @@ class AnoLetivoService
             'DELETE FROM ano_letivo_periodos WHERE ano_letivo_id = :id',
             ['id' => $anoLetivoId]
         );
+        $comPrazo = $this->colunaExiste('ano_letivo_periodos', 'prazo_lancamento');
         foreach ($periodos as $numero => $periodo) {
+            $params = [
+                'ano_letivo_id' => $anoLetivoId,
+                'numero' => (int) $numero,
+                'data_inicio' => $periodo['data_inicio'],
+                'data_fim' => $periodo['data_fim'],
+                'dias_letivos' => (int) $periodo['dias_letivos'],
+            ];
+            if ($comPrazo) {
+                // O prazo é chave do período (ano, número): a regravação dos períodos o carrega.
+                $params['prazo_lancamento'] = $periodo['prazo_lancamento'] ?? null;
+            }
             $this->db->insert(
-                'INSERT INTO ano_letivo_periodos (ano_letivo_id, numero, data_inicio, data_fim, dias_letivos)
-                 VALUES (:ano_letivo_id, :numero, :data_inicio, :data_fim, :dias_letivos)',
-                [
-                    'ano_letivo_id' => $anoLetivoId,
-                    'numero' => (int) $numero,
-                    'data_inicio' => $periodo['data_inicio'],
-                    'data_fim' => $periodo['data_fim'],
-                    'dias_letivos' => (int) $periodo['dias_letivos'],
-                ]
+                'INSERT INTO ano_letivo_periodos (ano_letivo_id, numero, data_inicio, data_fim, dias_letivos' . ($comPrazo ? ', prazo_lancamento' : '') . ')
+                 VALUES (:ano_letivo_id, :numero, :data_inicio, :data_fim, :dias_letivos' . ($comPrazo ? ', :prazo_lancamento' : '') . ')',
+                $params
             );
         }
+        PeriodoLetivo::invalidarCache();
     }
 
     private function diasEntre(string $inicio, string $fim): int

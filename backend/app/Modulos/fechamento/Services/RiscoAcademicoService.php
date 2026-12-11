@@ -39,12 +39,19 @@ class RiscoAcademicoService
 
     private const CACHE_TTL = 600;
 
+    /** Decisão 25: permissão própria do aviso (matriz de perfis); padrão coordenação e direção. */
+    public const PERMISSAO = 'alunos_em_risco';
+    /** Decisão 25: a escola libera o aviso ao professor (só as turmas e matérias dele). Padrão: desligado. */
+    public const CHAVE_PROFESSOR = 'module_professor_alunos_risco';
+
     private ?ResultadoHomologacaoService $homologacao;
     private ?FrequenciaOficialService $frequencia;
     /** @var null|callable(int,string,string):array<int,int> */
     private $previstas;
     /** @var null|callable(int,string):list<int> */
     private $encerrados;
+    /** Quantidade de períodos do ano (injetada nos testes). */
+    private ?int $totalPeriodos;
     /** Com fonte injetada (testes), não usa o cache. */
     private bool $semCache;
 
@@ -52,13 +59,15 @@ class RiscoAcademicoService
         ?ResultadoHomologacaoService $homologacao = null,
         ?FrequenciaOficialService $frequencia = null,
         ?callable $previstas = null,
-        ?callable $encerrados = null
+        ?callable $encerrados = null,
+        ?int $totalPeriodos = null
     ) {
         $this->encerrados = $encerrados;
+        $this->totalPeriodos = $totalPeriodos;
         $this->homologacao = $homologacao;
         $this->frequencia = $frequencia;
         $this->previstas = $previstas;
-        $this->semCache = $homologacao !== null || $frequencia !== null || $previstas !== null;
+        $this->semCache = $homologacao !== null || $frequencia !== null || $previstas !== null || $totalPeriodos !== null;
     }
 
     /**
@@ -118,6 +127,8 @@ class RiscoAcademicoService
     public static function classificar(array $aluno, array $limites): array
     {
         $motivos = [];
+        // Decisão 25: cada motivo de matéria leva o id dela, para o professor ver só as matérias dele.
+        $ids = is_array($aluno['materia_ids'] ?? null) ? $aluno['materia_ids'] : [];
         $freq = $aluno['frequencia'] ?? null;
         if (is_array($freq)) {
             $m = self::motivoDeFrequencia('frequencia', 'Frequência geral', $freq, $limites);
@@ -132,12 +143,15 @@ class RiscoAcademicoService
                 }
                 $m = self::motivoDeFrequencia('frequencia_materia', 'Frequência em ' . $nome, $f, $limites);
                 if ($m !== null) {
+                    $m['materia_id'] = (int) ($ids[$nome] ?? 0);
                     $motivos[] = $m;
                 }
             }
         }
 
         $minima = $aluno['nota_minima'] ?? null;
+        // O texto mostra as casas da regra: o valor comparado é o mesmo que aparece.
+        $casas = isset($aluno['casas']) && is_numeric($aluno['casas']) ? (int) $aluno['casas'] : 1;
         if (is_numeric($minima)) {
             $abaixo = [];
             foreach ((array) ($aluno['medias'] ?? []) as $nome => $media) {
@@ -150,9 +164,10 @@ class RiscoAcademicoService
                 foreach ($abaixo as $nome => $media) {
                     $motivos[] = [
                         'tipo' => 'nota',
+                        'materia_id' => (int) ($ids[$nome] ?? 0),
                         'nivel' => $nivel,
-                        'texto' => 'Média parcial ' . self::fmt($media) . ' em ' . $nome
-                            . ' (mínima ' . self::fmt((float) $minima) . ')',
+                        'texto' => 'Média parcial ' . self::fmt($media, $casas) . ' em ' . $nome
+                            . ' (mínima ' . self::fmt((float) $minima, $casas) . ')',
                     ];
                 }
             }
@@ -253,7 +268,8 @@ class RiscoAcademicoService
             }
             $regraParcial = $regraCalc;
             $regraParcial['periodos'] = max(array_keys($periodos));
-            $ma = CalculoResultadoService::fecharMedias($regraParcial, $periodos, null)['ma'];
+            // Defeito 4: arredonda como a regra manda antes de comparar (D1), pela mesma função do cálculo.
+            $ma = CalculoResultadoService::arredondarMedia(CalculoResultadoService::fecharMedias($regraParcial, $periodos, null)['ma'], $regraCalc);
             if ($ma !== null) {
                 $out[(string) ($c['materia_nome'] ?? 'Componente')] = (float) $ma;
             }
@@ -263,22 +279,58 @@ class RiscoAcademicoService
     }
 
     /**
-     * Períodos do ano encerrados até a data (o fim do período já passou).
+     * Decisão 24: o período conta como encerrado quando passa o corte (inclusive o dia) ou quando
+     * é homologado para a turma, o que vier primeiro. Período "sem corte" (decisão 28) conta pelo fim.
      *
      * @return list<int>
      */
-    public static function periodosEncerrados(int $ano, string $data): array
+    public static function periodosEncerrados(int $ano, string $data, int $turmaId = 0): array
     {
         $tipo = (string) (\App\Core\PeriodoLetivo::doAno($ano)['tipo'] ?? \App\Core\PeriodoLetivo::tipoPadrao());
-        $out = [];
+        $limites = [];
+        $homologados = [];
+        $fechamento = $turmaId > 0 ? new \App\Modulos\Fechamento\Models\FechamentoPeriodo() : null;
         for ($n = 1, $q = \App\Core\PeriodoLetivo::quantidade($tipo); $n <= $q; $n++) {
-            $p = \App\Core\PeriodoLetivo::intervalo($ano, $n, $tipo);
-            if ((string) ($p['fim'] ?? '') !== '' && (string) $p['fim'] < $data) {
-                $out[] = $n;
+            $prazo = \App\Core\PeriodoLetivo::prazo($ano, $n);
+            $limites[$n] = (string) ($prazo['data'] ?? $prazo['fim']);
+            try {
+                if ($fechamento !== null && $fechamento->estaTravado($turmaId, $ano, $tipo, $n)) {
+                    $homologados[] = $n;
+                }
+            } catch (\Throwable $e) {
+                // Sem a tabela do fechamento, vale só a data.
+            }
+        }
+
+        return self::encerradosPeloCorte($limites, $homologados, $data);
+    }
+
+    /**
+     * @param array<int,string> $limitePorPeriodo corte (ou fim, quando sem corte) de cada período
+     * @param list<int> $homologados períodos homologados para a turma
+     * @return list<int>
+     */
+    public static function encerradosPeloCorte(array $limitePorPeriodo, array $homologados, string $data): array
+    {
+        $out = [];
+        foreach ($limitePorPeriodo as $n => $limite) {
+            if (in_array((int) $n, $homologados, true) || ((string) $limite !== '' && (string) $limite <= $data)) {
+                $out[] = (int) $n;
             }
         }
 
         return $out;
+    }
+
+    /**
+     * Defeito 3: o período conta como encerrado a partir do próprio dia da data-limite.
+     *
+     * @param array<int,string> $fimPorPeriodo
+     * @return list<int>
+     */
+    public static function encerradosPelasDatas(array $fimPorPeriodo, string $data): array
+    {
+        return self::encerradosPeloCorte($fimPorPeriodo, [], $data);
     }
 
     /**
@@ -294,8 +346,14 @@ class RiscoAcademicoService
         }
         $hom = $this->homologacao ??= new ResultadoHomologacaoService();
         $intervalo = $hom->intervaloAnual($ano);
-        $data = $data ?? date('Y-m-d');
-        $data = max((string) $intervalo['inicio'], min((string) $intervalo['fim'], $data));
+        $referencia = $data ?? date('Y-m-d');
+        $data = max((string) $intervalo['inicio'], min((string) $intervalo['fim'], $referencia));
+        // Decisão 29: o ano encerrado da turma não aparece no aviso (o resultado está no Fechamento).
+        // O encerramento usa a data real (o corte do último período cai depois do fim do ano).
+        $encerrados = $this->encerradosDaTurma($turmaId, $ano, max($data, $referencia));
+        if ($this->todosEncerrados($ano, $encerrados)) {
+            return [];
+        }
 
         $chave = sprintf('risco:%s:%d:%d:%s', defined('TENANT_SLUG') ? (string) TENANT_SLUG : 'default', $turmaId, $ano, $data);
         if (!$this->semCache) {
@@ -307,13 +365,15 @@ class RiscoAcademicoService
 
         $preview = $hom->previewTurma($turmaId, $ano, 'ano', 0, false);
         $turmaNome = (string) ($preview['turma']['nome'] ?? '');
-        $freq = ($this->frequencia ??= new FrequenciaOficialService())
+        // A mesma instância do cálculo da turma: a contagem do diário do ano já feita no previewTurma é
+        // reaproveitada (cache da própria FrequenciaOficialService), em vez de contar tudo de novo.
+        $doCalculo = $hom->frequencia();
+        $freq = ($this->frequencia ??= ($doCalculo instanceof FrequenciaOficialService ? $doCalculo : new FrequenciaOficialService()))
             ->oficialPorAlunoEComponente($turmaId, (string) $intervalo['inicio'], $data);
         $amanha = date('Y-m-d', strtotime($data . ' +1 day'));
         $restantes = $amanha <= (string) $intervalo['fim']
             ? $this->aulasPrevistas($turmaId, $amanha, (string) $intervalo['fim'])
             : [];
-        $encerrados = $this->encerrados !== null ? ($this->encerrados)($ano, $data) : self::periodosEncerrados($ano, $data);
 
         $out = [];
         foreach ((array) ($preview['linhas'] ?? []) as $linha) {
@@ -353,6 +413,8 @@ class RiscoAcademicoService
                 'reprova_por_materia' => !empty($regraLinha['usar_frequencia']) && (string) ($calc['frequencia_modo'] ?? 'total') === 'componente',
                 'medias' => self::mediasParciais((array) ($linha['componentes'] ?? []), $encerrados, $calc),
                 'nota_minima' => is_numeric($minima) ? (float) $minima : null,
+                'casas' => (int) ($calc['casas'] ?? 1),
+                'materia_ids' => array_flip(array_filter($nomes, static fn ($n): bool => $n !== '')),
             ], self::limites(is_array($regraLinha['risco'] ?? null) ? $regraLinha['risco'] : []));
             if ($r['nivel'] === null) {
                 continue;
@@ -421,6 +483,72 @@ class RiscoAcademicoService
         return $aluno;
     }
 
+    /**
+     * Decisão 25: o professor com a permissão vê só os alunos das turmas e matérias dele.
+     * Fica o motivo de frequência geral (é do aluno na turma) e os motivos das matérias dele;
+     * o nível é o do aluno, que não depende de quem olha.
+     *
+     * @param list<array<string,mixed>> $alunos saída de doAno/daTurma
+     * @param list<array{turma_id:int,materia_id:int}> $pares turma e matéria do professor (grade horária)
+     * @return list<array<string,mixed>>
+     */
+    public static function doProfessor(array $alunos, array $pares): array
+    {
+        $materias = [];
+        foreach ($pares as $p) {
+            $materias[(int) $p['turma_id']][(int) $p['materia_id']] = true;
+        }
+        $out = [];
+        foreach ($alunos as $aluno) {
+            $daTurma = $materias[(int) ($aluno['turma_id'] ?? 0)] ?? null;
+            if ($daTurma === null) {
+                continue;
+            }
+            $motivos = array_values(array_filter((array) ($aluno['motivos'] ?? []), static function (array $m) use ($daTurma): bool {
+                return ($m['tipo'] ?? '') === 'frequencia' || isset($daTurma[(int) ($m['materia_id'] ?? 0)]);
+            }));
+            if ($motivos === []) {
+                continue;
+            }
+            $aluno['motivos'] = $motivos;
+            $out[] = $aluno;
+        }
+
+        return $out;
+    }
+
+    /**
+     * Decisão 29: o ano da turma está encerrado para o aviso quando o último período encerrou
+     * (o corte, decisão 24; ou a homologação). Lista, selo, painel e Atenção pedagógica leem daqui.
+     */
+    public function anoEncerrado(int $turmaId, int $ano, ?string $data = null): bool
+    {
+        $hom = $this->homologacao ??= new ResultadoHomologacaoService();
+        $intervalo = $hom->intervaloAnual($ano);
+        $referencia = $data ?? date('Y-m-d');
+        $data = max((string) $intervalo['inicio'], min((string) $intervalo['fim'], $referencia));
+
+        return $this->todosEncerrados($ano, $this->encerradosDaTurma($turmaId, $ano, max($data, $referencia)));
+    }
+
+    /** @return list<int> */
+    private function encerradosDaTurma(int $turmaId, int $ano, string $data): array
+    {
+        return $this->encerrados !== null
+            ? ($this->encerrados)($ano, $data, $turmaId)
+            : self::periodosEncerrados($ano, $data, $turmaId);
+    }
+
+    /** @param list<int> $encerrados */
+    private function todosEncerrados(int $ano, array $encerrados): bool
+    {
+        $total = $this->totalPeriodos ?? \App\Core\PeriodoLetivo::quantidade(
+            (string) (\App\Core\PeriodoLetivo::doAno($ano)['tipo'] ?? \App\Core\PeriodoLetivo::tipoPadrao())
+        );
+
+        return $total > 0 && count(array_unique($encerrados)) >= $total;
+    }
+
     /** Selo do perfil do aluno: o aviso do aluno na turma da matrícula do ano. */
     public function doAluno(int $alunoId, int $turmaId, int $ano, ?string $data = null): ?array
     {
@@ -469,9 +597,9 @@ class RiscoAcademicoService
         }
     }
 
-    private static function fmt(float $v): string
+    private static function fmt(float $v, int $casas = 1): string
     {
-        return number_format($v, 1, ',', '.');
+        return number_format($v, max(0, $casas), ',', '.');
     }
 
     private static function fmtPct(float $v): string

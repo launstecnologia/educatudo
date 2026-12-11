@@ -1049,7 +1049,7 @@ class StudentAdminController extends AdminBaseController
     {
         try {
             $permissoes = AdminPermissionMatrix::effectivePermissionsForUser($this->db, $user);
-            if (!AdminPermissionMatrix::can($permissoes, 'resultados_finais', 'visualizar')) {
+            if (!AdminPermissionMatrix::can($permissoes, \App\Modulos\Fechamento\Services\RiscoAcademicoService::PERMISSAO, 'visualizar')) {
                 return null;
             }
             foreach ($matriculas as $m) {

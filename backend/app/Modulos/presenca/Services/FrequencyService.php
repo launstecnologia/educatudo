@@ -35,10 +35,92 @@ class FrequencyService
 
     private ?bool $temMatricula = null;
 
-    private function vigenciaSql(): string
+    /** @var array<string,string> vigência já resolvida por turmas+intervalo nesta instância */
+    private array $vigenciaPorEscopo = [];
+
+    /** Acima disto, a lista de alunos a conferir vira a cláusula antiga inteira (mesmo resultado). */
+    private const VIGENCIA_MAX_ALUNOS = 1000;
+
+    /**
+     * Cláusula de vigência da matrícula para as aulas de $turmaIds (vazio = todas) entre $inicio e $fim.
+     *
+     * Regra (a mesma de VIGENCIA): a chamada conta se o aluno não tem matrícula na turma, ou se alguma
+     * matrícula dele na turma cobre a data da aula. Quem tem matrícula cobrindo o intervalo inteiro passa
+     * em todas as aulas do intervalo, então só os demais (entrou ou saiu no meio) precisam da conferência
+     * aula por aula. Antes, as duas subconsultas rodavam para cada presença (32 mil por turma no ano).
+     *
+     * Só vale para consultas que já filtram da.turma_id nas $turmaIds e da.data_aula entre $inicio e $fim.
+     *
+     * @param list<int> $turmaIds
+     */
+    private function vigenciaSql(array $turmaIds = [], ?string $inicio = null, ?string $fim = null): string
     {
         $this->temMatricula ??= $this->db->tableExists('matricula');
-        return $this->temMatricula ? self::VIGENCIA : '';
+        if (!$this->temMatricula) {
+            return '';
+        }
+        $ids = array_values(array_unique(array_filter(array_map('intval', $turmaIds), static fn (int $id): bool => $id > 0)));
+        sort($ids);
+        $data = '/^\d{4}-\d{2}-\d{2}$/';
+        if ($inicio === null || $fim === null || !preg_match($data, $inicio) || !preg_match($data, $fim)) {
+            return self::VIGENCIA;
+        }
+        $chave = implode(',', $ids) . '|' . $inicio . '|' . $fim;
+        if (isset($this->vigenciaPorEscopo[$chave])) {
+            return $this->vigenciaPorEscopo[$chave];
+        }
+        try {
+            $rows = $this->db->fetchAll(
+                'SELECT aluno_id, turma_id, data_entrada, data_saida FROM matricula'
+                . ($ids === [] ? '' : ' WHERE turma_id IN (' . implode(',', $ids) . ')')
+            );
+        } catch (\Throwable $e) {
+            return self::VIGENCIA;
+        }
+        if (!is_array($rows)) {
+            return self::VIGENCIA;
+        }
+        $aConferir = self::alunosAConferir($rows, $inicio, $fim);
+        if ($aConferir === []) {
+            $sql = '';
+        } elseif (count($aConferir) > self::VIGENCIA_MAX_ALUNOS) {
+            $sql = self::VIGENCIA;
+        } else {
+            $sql = ' AND (df.aluno_id NOT IN (' . implode(',', $aConferir) . ')' . preg_replace('/^ AND \(/', ' OR (', self::VIGENCIA) . ')';
+        }
+
+        return $this->vigenciaPorEscopo[$chave] = $sql;
+    }
+
+    /**
+     * Alunos que precisam da conferência aula por aula: têm matrícula na turma e nenhuma delas cobre
+     * $inicio..$fim inteiro. Datas DATE ('Y-m-d'); qualquer outro formato cai na conferência (seguro).
+     *
+     * @param list<array<string,mixed>> $matriculas aluno_id, turma_id, data_entrada, data_saida
+     * @return list<int>
+     */
+    public static function alunosAConferir(array $matriculas, string $inicio, string $fim): array
+    {
+        $cobre = [];
+        foreach ($matriculas as $m) {
+            $par = (int) $m['aluno_id'] . '|' . (int) $m['turma_id'];
+            $entrada = $m['data_entrada'] ?? null;
+            $saida = $m['data_saida'] ?? null;
+            $data = '/^\d{4}-\d{2}-\d{2}$/';
+            $entradaOk = $entrada === null || (preg_match($data, (string) $entrada) && (string) $entrada <= $inicio);
+            $saidaOk = $saida === null || (preg_match($data, (string) $saida) && (string) $saida >= $fim);
+            $cobre[$par] = ($cobre[$par] ?? false) || ($entradaOk && $saidaOk);
+        }
+        $out = [];
+        foreach ($cobre as $par => $ok) {
+            if (!$ok) {
+                $out[(int) explode('|', $par)[0]] = true;
+            }
+        }
+        $ids = array_keys($out);
+        sort($ids);
+
+        return $ids;
     }
 
     private function schemaPronto(): bool
@@ -85,7 +167,7 @@ class FrequencyService
              FROM diario_frequencias df
              INNER JOIN diario_aulas da ON da.id = df.diario_aula_id
              WHERE da.turma_id = :turma_id AND da.status = 'finalizada'
-               " . $this->vigenciaSql() . "
+               " . $this->vigenciaSql([$turmaId], $inicio, $fim) . "
                AND da.data_aula BETWEEN :inicio AND :fim{$materiaSql}",
             $params
         );
@@ -121,7 +203,7 @@ class FrequencyService
              FROM diario_frequencias df
              INNER JOIN diario_aulas da ON da.id = df.diario_aula_id
              WHERE df.aluno_id = :aluno_id AND da.turma_id = :turma_id AND da.status = 'finalizada'
-               " . $this->vigenciaSql() . "
+               " . $this->vigenciaSql([$turmaId], $inicio, $fim) . "
                AND da.data_aula BETWEEN :inicio AND :fim{$materiaSql}",
             $params
         );
@@ -163,7 +245,7 @@ class FrequencyService
              INNER JOIN diario_frequencias df ON df.diario_aula_id = da.id
              INNER JOIN alunos a ON a.id = df.aluno_id
              WHERE da.turma_id = :turma_id AND da.status = 'finalizada'
-               " . $this->vigenciaSql() . "
+               " . $this->vigenciaSql([$turmaId], $inicio, $fim) . "
                AND da.data_aula BETWEEN :inicio AND :fim{$materiaSql}
              GROUP BY a.id, a.nome
              ORDER BY a.nome ASC",
@@ -206,7 +288,7 @@ class FrequencyService
              FROM diario_aulas da
              INNER JOIN diario_frequencias df ON df.diario_aula_id = da.id AND df.aluno_id = :aluno_id
              WHERE da.turma_id = :turma_id AND da.status = 'finalizada'
-               " . $this->vigenciaSql() . "
+               " . $this->vigenciaSql([$turmaId], $inicio, $fim) . "
                AND da.data_aula BETWEEN :inicio AND :fim
              GROUP BY da.materia_id",
             [
@@ -255,7 +337,7 @@ class FrequencyService
              FROM diario_frequencias df
              INNER JOIN diario_aulas da ON da.id = df.diario_aula_id
              WHERE da.turma_id = :turma_id AND da.status = 'finalizada'
-               " . $this->vigenciaSql() . "
+               " . $this->vigenciaSql([$turmaId], $inicio, $fim) . "
                AND da.data_aula BETWEEN :inicio AND :fim
              GROUP BY df.aluno_id, da.materia_id",
             ['turma_id' => $turmaId, 'inicio' => $inicio, 'fim' => $fim]
@@ -317,7 +399,7 @@ class FrequencyService
              INNER JOIN alunos a ON a.id = df.aluno_id
              INNER JOIN turmas t ON t.id = da.turma_id
              WHERE da.status = 'finalizada'
-               " . $this->vigenciaSql() . "
+               " . $this->vigenciaSql($turmaIds, $inicio, $fim) . "
                AND da.data_aula BETWEEN :inicio AND :fim{$turmaSql}
              GROUP BY a.id, a.nome, da.turma_id, t.nome
              HAVING total_aulas > 0
@@ -357,7 +439,7 @@ class FrequencyService
                 FROM diario_aulas da
                 INNER JOIN diario_frequencias df ON df.diario_aula_id = da.id
                 WHERE da.status = 'finalizada'
-                  " . $this->vigenciaSql() . "
+                  " . $this->vigenciaSql($turmaIds, $inicio, $fim) . "
                AND da.data_aula BETWEEN :inicio AND :fim{$turmaSql}
                 GROUP BY df.aluno_id
                 HAVING COUNT(df.id) > 0
@@ -386,7 +468,7 @@ class FrequencyService
              INNER JOIN diario_frequencias df ON df.diario_aula_id = da.id
              INNER JOIN materias m ON m.id = da.materia_id
              WHERE da.turma_id = :turma_id AND da.status = 'finalizada'
-               " . $this->vigenciaSql() . "
+               " . $this->vigenciaSql([$turmaId], $inicio, $fim) . "
                AND da.data_aula BETWEEN :inicio AND :fim
              GROUP BY da.materia_id, m.nome
              ORDER BY m.nome ASC",
@@ -424,7 +506,7 @@ class FrequencyService
              FROM diario_frequencias df
              INNER JOIN diario_aulas da ON da.id = df.diario_aula_id
              WHERE da.status = 'finalizada'
-               " . $this->vigenciaSql() . "
+               " . $this->vigenciaSql($turmaIds, $inicio, $fim) . "
                AND da.data_aula BETWEEN :inicio AND :fim{$turmaSql}",
             array_merge(['inicio' => $inicio, 'fim' => $fim], $turmaParams)
         );
@@ -472,7 +554,7 @@ class FrequencyService
                     SUM(CASE WHEN df.situacao = 'falta_justificada' THEN 1 ELSE 0 END) AS justificadas
              FROM diario_frequencias df
              INNER JOIN diario_aulas da ON da.id = df.diario_aula_id
-             WHERE da.status = 'finalizada' AND da.data_aula = :data_aula{$turmaSql}" . $this->vigenciaSql(),
+             WHERE da.status = 'finalizada' AND da.data_aula = :data_aula{$turmaSql}" . $this->vigenciaSql($turmaIds, $data, $data),
             $params
         );
         $total = (int) ($row['total'] ?? 0);
@@ -603,7 +685,7 @@ class FrequencyService
              INNER JOIN diario_aulas da ON da.id = df.diario_aula_id
              INNER JOIN turmas t ON t.id = da.turma_id
              WHERE da.status = 'finalizada'
-               " . $this->vigenciaSql() . "
+               " . $this->vigenciaSql($turmaIds, $inicio, $fim) . "
                AND da.data_aula BETWEEN :inicio AND :fim{$turmaSql}
              GROUP BY t.id, t.nome",
             array_merge(['inicio' => $inicio, 'fim' => $fim], $turmaParams)

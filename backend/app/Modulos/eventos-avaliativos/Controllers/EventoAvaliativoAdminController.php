@@ -302,7 +302,12 @@ class EventoAvaliativoAdminController extends AdminBaseController
                 $turmas[$id] = $id;
             }
         }
-        $res = $this->service->candidatosRecuperacao($ano, $periodo, array_values($turmas), $regraId);
+        $eventoId = (int) ($_GET['evento'] ?? 0);
+        if ($eventoId > 0) {
+            // Decisão 27: lista automática refeita pela média do período antes de mostrar.
+            $this->service->sincronizarListaAutomatica($eventoId, (int) ($this->auth->getUser()['id'] ?? 0));
+        }
+        $res = $this->service->candidatosRecuperacao($ano, $periodo, array_values($turmas), $regraId, $eventoId);
         if (isset($res['error'])) {
             $this->json(['ok' => false, 'erro' => $res['error']], 422);
             return;
@@ -316,6 +321,8 @@ class EventoAvaliativoAdminController extends AdminBaseController
             'media_ciclo_codigo' => $res['media_ciclo_codigo'] ?? null,
             'media_ciclo_motivo' => (string) ($res['media_ciclo_motivo'] ?? ''),
             'tabela' => $this->service->model()->colunaMateriaPronta(),
+            'criterio' => (string) ($res['criterio'] ?? 'media_ciclo'),
+            'lista_automatica' => !empty($res['lista_automatica']),
             'alunos' => $res['alunos'],
         ]);
     }

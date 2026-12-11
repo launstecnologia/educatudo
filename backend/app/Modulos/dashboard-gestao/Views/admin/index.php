@@ -220,7 +220,7 @@ foreach ($anos as $anoRow) {
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
-<script src="<?= URL ?>/public/static/js/dashboard-gestao.js?v=14"></script>
+<script src="<?= URL ?>/public/static/js/dashboard-gestao.js?v=15"></script>
 <script>
 (() => {
     const countEl = document.getElementById('alunos-online-count');

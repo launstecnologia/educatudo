@@ -722,6 +722,21 @@ class CalculoResultadoService
     }
 
     /**
+     * Arredonda uma média como a regra manda para a média final (D1): casas e modo da regra,
+     * qualquer que seja o escopo. É a mesma conta do fechamento; quem compara média com a
+     * mínima fora do cálculo (aviso de risco) usa esta função antes de comparar.
+     *
+     * @param array<string,mixed> $regraCalc regraDoCadastro()
+     */
+    public static function arredondarMedia(?float $valor, array $regraCalc): ?float
+    {
+        $regraCalc['casas'] = (int) ($regraCalc['casas'] ?? 1);
+        $regraCalc['arredondamento'] = (string) ($regraCalc['arredondamento'] ?? 'half_up');
+
+        return self::arredondar($valor, $regraCalc, 'final');
+    }
+
+    /**
      * @param array<string,mixed> $regra
      */
     private static function arredondar(?float $valor, array $regra, string $modo): ?float
@@ -847,9 +862,13 @@ class CalculoResultadoService
         if ($aprovado === null) {
             return ['aprovado' => null, 'texto' => ''];
         }
-        $texto = $aprovado
-            ? ResultadoAcademicoService::rotuloDoCodigo('aprovado')
-            : ResultadoHomologacaoService::rotuloDoResultado('reprovado', 'Reprovado', $periodo > 0 ? 'periodo' : 'ano', $periodo);
+        // Decisão 23: no período o nome diz se atingiu a média; no ano, "Aprovado"/"Reprovado".
+        $texto = ResultadoHomologacaoService::rotuloDoResultado(
+            $aprovado ? 'aprovado' : 'reprovado',
+            $aprovado ? ResultadoAcademicoService::rotuloDoCodigo('aprovado') : 'Reprovado',
+            $periodo > 0 ? 'periodo' : 'ano',
+            $periodo
+        );
 
         return ['aprovado' => $aprovado, 'texto' => $texto];
     }
