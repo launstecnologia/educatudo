@@ -233,7 +233,7 @@ $fechHomologarQs = http_build_query([
                             <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800">Incompletas</span>
                         <?php endif; ?>
                     </td>
-                    <td class="px-4 py-3 text-sm text-gray-700"><?= htmlspecialchars($freqTxt) ?></td>
+                    <td class="px-4 py-3 text-sm text-gray-700"><?= htmlspecialchars($freqTxt) ?><?php if (is_numeric($freq)): ?><div class="text-[11px] text-gray-400"><?= htmlspecialchars(\App\Modulos\Presenca\Services\FrequenciaOficialService::rotuloOrigem((string) ($linha['frequencia']['origem'] ?? 'diario'))) ?></div><?php endif; ?></td>
                     <td class="px-4 py-3 text-sm text-gray-700"><?= htmlspecialchars((string) ($conselhoLinha['resultado'] ?? '—')) ?></td>
                     <td class="px-4 py-3">
                         <div class="text-sm font-medium text-gray-900"><?= htmlspecialchars((string) ($linha['rotulo'] ?? '—')) ?></div>

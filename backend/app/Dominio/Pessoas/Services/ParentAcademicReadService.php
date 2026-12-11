@@ -106,6 +106,15 @@ class ParentAcademicReadService
         ];
     }
 
+    private function colunaExiste(string $tabela, string $coluna): bool
+    {
+        try {
+            return (bool) $this->db->fetch("SHOW COLUMNS FROM {$tabela} LIKE '{$coluna}'");
+        } catch (\Throwable $e) {
+            return false;
+        }
+    }
+
     /**
      * Faltas lançadas do aluno, agrupadas pela disciplina.
      *
@@ -124,6 +133,7 @@ class ParentAcademicReadService
             ? 'LEFT JOIN materias m ON m.id = fl.materia_id AND fl.materia_id > 0'
             : '';
         $nome = $temMateria ? 'm.nome' : 'NULL';
+        $origem = $this->colunaExiste('faltas_eventos', 'origem') ? 'fe.origem' : "'manual'";
         $sigla = $temMateria ? $this->sqlSiglaMateria() : 'NULL';
         $rows = $this->db->fetchAll(
             'SELECT fl.materia_id,
@@ -133,6 +143,7 @@ class ParentAcademicReadService
                     fe.nome AS evento_nome,
                     fe.bimestre,
                     fe.ano_letivo,
+                    ' . $origem . ' AS origem,
                     ' . $nome . ' AS materia_nome,
                     ' . $sigla . ' AS materia_sigla
                FROM faltas_lancamentos fl
@@ -146,6 +157,8 @@ class ParentAcademicReadService
         if (!is_array($rows) || $rows === []) {
             return [];
         }
+        // Item 6 (D7): o lançamento do período vale no lugar da cópia do diário.
+        $rows = \App\Modulos\Presenca\Services\FrequenciaOficialService::lancamentosQueValem($rows);
 
         $diasPorChave = $this->absenceDaysFromDiary($studentId);
         $series = [];

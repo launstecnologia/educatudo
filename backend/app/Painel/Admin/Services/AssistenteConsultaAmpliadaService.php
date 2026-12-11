@@ -3192,7 +3192,8 @@ class AssistenteConsultaAmpliadaService
             }
         }
 
-        $freq = new FrequencyService($this->db);
+        // Item 6: a frequência do aluno é a oficial (lançamento do período ou diário).
+        $freq = new \App\Modulos\Presenca\Services\FrequenciaOficialService($this->db);
         $lista = $freq->alunosPercentual($turmaId, $inicio, $fim);
         $meu = null;
         foreach ($lista as $item) {

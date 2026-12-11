@@ -48,7 +48,7 @@ class ResultadoAcademicoService
     public function __construct(?RegraAcademica $model = null, ?FrequencyService $frequencia = null)
     {
         $this->model = $model ?? new RegraAcademica();
-        $this->frequencia = $frequencia ?? new FrequencyService();
+        $this->frequencia = $frequencia ?? new \App\Modulos\Presenca\Services\FrequenciaOficialService();
     }
 
     /**

@@ -523,7 +523,7 @@ class ApoioDigitacaoFechamentoService
         $blocosTxt = [];
         $ordem = 0;
         $periodoLabel = (string) ($periodo['label'] ?? '');
-        $frequencia = new \App\Services\FrequencyService();
+        $frequencia = new \App\Modulos\Presenca\Services\FrequenciaOficialService();
 
         foreach ($linhasPreview as $linha) {
             if (!is_array($linha)) {
@@ -1023,7 +1023,7 @@ class ApoioDigitacaoFechamentoService
     /**
      * @return array<int, int>
      */
-    private function faltasPorComponente(\App\Services\FrequencyService $frequencia, int $alunoId, int $turmaId, string $inicio, string $fim): array
+    private function faltasPorComponente(\App\Modulos\Presenca\Services\FrequencyService $frequencia, int $alunoId, int $turmaId, string $inicio, string $fim): array
     {
         if ($alunoId <= 0 || $turmaId <= 0 || $inicio === '' || $fim === '') {
             return [];

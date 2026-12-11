@@ -8,7 +8,7 @@ use App\Modulos\Diario\Models\ClassDiary;
 use App\Modulos\Fechamento\Services\ResultadoAcademicoService;
 use App\Modulos\Fechamento\Services\ResultadoHomologacaoService;
 use App\Core\Database;
-use App\Services\FrequencyService;
+use App\Modulos\Presenca\Services\FrequencyService;
 use App\Core\PeriodoLetivo;
 use App\Modulos\Ocorrencias\Models\Ocorrencia;
 use App\Modulos\Ocorrencias\Services\OcorrenciaService;
@@ -32,7 +32,7 @@ class ConselhoService
     public function __construct(?ConselhoSessao $model = null, ?FrequencyService $frequencia = null, ?ClassDiary $diario = null)
     {
         $this->model = $model ?? new ConselhoSessao();
-        $this->frequencia = $frequencia ?? new FrequencyService();
+        $this->frequencia = $frequencia ?? new \App\Modulos\Presenca\Services\FrequenciaOficialService();
         $this->diario = $diario ?? new ClassDiary();
         $this->db = Database::getInstance();
     }

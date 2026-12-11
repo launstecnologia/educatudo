@@ -196,7 +196,8 @@ class PendencyService
         if (!$this->tableExists('diario_frequencias') || !$this->tableExists('diario_aulas')) {
             return [];
         }
-        $freq = new \App\Services\FrequencyService($this->db);
+        // Item 6: a mesma frequência oficial do fechamento (lançamento do período ou diário).
+        $freq = new \App\Modulos\Presenca\Services\FrequenciaOficialService($this->db);
         $turmas = $this->db->fetchAll("SELECT id, nome FROM turmas ORDER BY nome") ?: [];
         $inicio = date('Y-01-01');
         $fim = date('Y-m-d');

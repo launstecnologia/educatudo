@@ -164,6 +164,66 @@ class DeclarationService
      */
     public function getFrequencia(int $alunoId, string $inicio, string $fim): array
     {
+        $diario = $this->frequenciaDoDiario($alunoId, $inicio, $fim);
+        $oficial = $this->frequenciaComLancamento($alunoId, $inicio, $fim);
+
+        return $oficial ?? $diario;
+    }
+
+    /**
+     * Item 6 (D7): se alguma turma do aluno no período tem lançamento consolidado de faltas,
+     * a declaração usa a frequência oficial (a mesma do fechamento e da ficha). Sem lançamento,
+     * devolve null e fica a conta do diário.
+     */
+    private function frequenciaComLancamento(int $alunoId, string $inicio, string $fim): ?array
+    {
+        try {
+            $turmas = [];
+            if ($this->tabelaExiste('diario_aulas') && $this->tabelaExiste('diario_frequencias')) {
+                foreach ($this->db->fetchAll(
+                    "SELECT DISTINCT a.turma_id FROM diario_frequencias f
+                     INNER JOIN diario_aulas a ON a.id = f.diario_aula_id
+                     WHERE f.aluno_id = ? AND a.data_aula BETWEEN ? AND ?",
+                    [$alunoId, $inicio, $fim]
+                ) ?: [] as $r) {
+                    $turmas[(int) $r['turma_id']] = true;
+                }
+            }
+            $atual = $this->db->fetch('SELECT turma_id FROM alunos WHERE id = ?', [$alunoId]);
+            if ((int) ($atual['turma_id'] ?? 0) > 0) {
+                $turmas[(int) $atual['turma_id']] = true;
+            }
+            $svc = new \App\Modulos\Presenca\Services\FrequenciaOficialService($this->db);
+            $aulas = 0.0;
+            $faltas = 0.0;
+            $temLancamento = false;
+            foreach (array_keys($turmas) as $turmaId) {
+                foreach ($svc->alunoPorComponente($alunoId, (int) $turmaId, $inicio, $fim) as $c) {
+                    $aulas += (float) $c['total_aulas'];
+                    $faltas += (float) $c['faltas'];
+                    $temLancamento = $temLancamento || str_contains((string) ($c['origem'] ?? ''), 'lancamento');
+                }
+            }
+        } catch (\Throwable $e) {
+            error_log('DeclarationService::frequenciaComLancamento: ' . $e->getMessage());
+            return null;
+        }
+        if (!$temLancamento || $aulas <= 0) {
+            return null;
+        }
+
+        return [
+            'total_aulas' => (int) round($aulas),
+            'presencas' => (int) round($aulas - $faltas),
+            'faltas' => (int) round($faltas),
+            'faltas_justificadas' => 0,
+            'percentual' => \App\Modulos\Presenca\Services\FrequenciaOficialService::percentual($aulas, $faltas),
+            'sem_registros' => false,
+        ];
+    }
+
+    private function frequenciaDoDiario(int $alunoId, string $inicio, string $fim): array
+    {
         $vazio = [
             'total_aulas' => 0,
             'presencas' => 0,

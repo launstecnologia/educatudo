@@ -997,6 +997,14 @@ class DocumentoOficialService
         return $saida;
     }
 
+    private ?FrequencyService $frequenciaOficial = null;
+
+    /** Item 6: a ficha lê a frequência oficial, a mesma do fechamento. */
+    private function frequencia(): FrequencyService
+    {
+        return $this->frequenciaOficial ??= new \App\Modulos\Presenca\Services\FrequenciaOficialService();
+    }
+
     private function montarComponentesFicha(int $alunoId, int $turmaId, int $anoLetivo, array $payload): array
     {
         $periodo = is_array($payload['periodo'] ?? null) ? $payload['periodo'] : [];
@@ -1009,7 +1017,7 @@ class DocumentoOficialService
         }
 
         $notas = $this->notasBimestraisAluno($alunoId, $turmaId, $anoLetivo);
-        $freqs = (new FrequencyService())->alunoPorComponente($alunoId, $turmaId, $inicio, $fim);
+        $freqs = $this->frequencia()->alunoPorComponente($alunoId, $turmaId, $inicio, $fim);
         foreach ($freqs as $midFreq => $freqItem) {
             $totalAulas = (int) ($freqItem['total_aulas'] ?? 0);
             $presencas = (int) ($freqItem['presencas'] ?? 0);

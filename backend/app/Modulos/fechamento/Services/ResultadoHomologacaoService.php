@@ -50,7 +50,8 @@ class ResultadoHomologacaoService
     ) {
         $this->model = $model ?? new ResultadoAcademico();
         $this->motor = $motor ?? new ResultadoAcademicoService();
-        $this->frequencia = $frequencia ?? new FrequencyService();
+        // Item 6: frequência oficial (lançamento do período ou diário, D7).
+        $this->frequencia = $frequencia ?? new \App\Modulos\Presenca\Services\FrequenciaOficialService();
         $this->diario = $diario ?? new ClassDiary();
         $this->db = Database::getInstance();
     }
@@ -1533,6 +1534,13 @@ class ResultadoHomologacaoService
             return null;
         }
         try {
+            if ($this->frequencia instanceof \App\Modulos\Presenca\Services\FrequenciaOficialService) {
+                // Item 6: horário de componente com lançamento do período não é chamada pendente.
+                return count(\App\Modulos\Presenca\Services\FrequenciaOficialService::semCobertura(
+                    $this->diario->slotsSemDiario($turmaId, $inicio, $fim, true, true),
+                    $this->frequencia->coberturas($turmaId, $inicio, $fim)
+                ));
+            }
             return $this->diario->contarChamadasVencidas($turmaId, $inicio, $fim);
         } catch (\Throwable $e) {
             error_log('Não foi possível conferir as chamadas do período: ' . $e->getMessage());
@@ -2905,6 +2913,8 @@ class ResultadoHomologacaoService
                 'percentual' => $item['percentual'],
                 'faltas' => (int) ($item['faltas'] ?? 0),
                 'total_aulas' => (int) ($item['total_aulas'] ?? 0),
+                // Item 6: de onde veio o número (diário, lançamento do período ou os dois).
+                'origem' => (string) ($item['origem'] ?? 'diario'),
             ];
         }
         return $out;

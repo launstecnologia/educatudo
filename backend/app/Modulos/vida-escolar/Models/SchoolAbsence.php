@@ -493,17 +493,33 @@ class SchoolAbsence
         if ($anoLetivo < 2000 || $bimestre < 1 || $bimestre > 4) {
             return 0;
         }
-        foreach ($this->listEventos(300) as $ev) {
+        return self::escolherEvento($this->listEventos(300), $anoLetivo, $bimestre);
+    }
+
+    /**
+     * Item 6 (D7): o lançamento da escola vale no lugar da cópia do diário (origem "diario").
+     * Entre os eventos do ano e período, o mais recente que não é cópia do diário; sem ele, a cópia.
+     *
+     * @param list<array<string,mixed>> $eventos em ordem do mais recente
+     */
+    public static function escolherEvento(array $eventos, int $anoLetivo, int $bimestre): int
+    {
+        $copia = 0;
+        foreach ($eventos as $ev) {
             if ((int) ($ev['ano_letivo'] ?? 0) !== $anoLetivo) {
                 continue;
             }
             $rotulo = (string) ($ev['bimestre'] ?? '');
-            if (preg_match('/([1-4])/', $rotulo, $m) && (int) $m[1] === $bimestre) {
+            if (!preg_match('/([1-4])/', $rotulo, $m) || (int) $m[1] !== $bimestre) {
+                continue;
+            }
+            if ((string) ($ev['origem'] ?? 'manual') !== 'diario') {
                 return (int) ($ev['id'] ?? 0);
             }
+            $copia = $copia ?: (int) ($ev['id'] ?? 0);
         }
 
-        return 0;
+        return $copia;
     }
 
     public function deleteEvento(int $eventoId): void

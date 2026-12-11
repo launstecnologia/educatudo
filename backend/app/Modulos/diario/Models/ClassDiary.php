@@ -640,7 +640,7 @@ class ClassDiary
      *
      * @return list<array<string,mixed>>
      */
-    public function slotsSemDiario(int $turmaId, string $inicio, string $fim, bool $somenteVencidas = true, bool $paraFechamento = false): array
+    public function slotsSemDiario(int $turmaId, string $inicio, string $fim, bool $somenteVencidas = true, bool $paraFechamento = false, bool $incluirComDiario = false): array
     {
         if ($turmaId <= 0 || $inicio === '' || $fim === '') {
             return [];
@@ -709,7 +709,7 @@ class ClassDiary
                 if ($paraFechamento && $data . ' ' . $grade['horario_ate'] > $agora) {
                     continue;
                 }
-                if (isset($tem[$chave])) {
+                if (!$incluirComDiario && isset($tem[$chave])) {
                     continue;
                 }
                 $slot = $grade;
@@ -717,6 +717,26 @@ class ClassDiary
                 $out[] = $slot;
             }
         }
+        return $out;
+    }
+
+    /**
+     * Aulas previstas por componente: os horários da grade da turma nos dias letivos do
+     * intervalo (até hoje), com ou sem chamada. É o total de aulas quando a frequência do
+     * período vem do lançamento consolidado de faltas (Item 6).
+     *
+     * @return array<int,int> matéria → aulas
+     */
+    public function aulasPrevistas(int $turmaId, string $inicio, string $fim): array
+    {
+        $out = [];
+        foreach ($this->slotsSemDiario($turmaId, $inicio, $fim, true, false, true) as $slot) {
+            $mid = (int) ($slot['materia_id'] ?? 0);
+            if ($mid > 0) {
+                $out[$mid] = ($out[$mid] ?? 0) + 1;
+            }
+        }
+
         return $out;
     }
 
