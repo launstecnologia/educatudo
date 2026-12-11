@@ -227,13 +227,61 @@ class MediaServeController extends BaseController
                 $contentType = 'audio/ogg';
             }
         }
+        $cache = self::cabecalhosDeCache($type, (int) @filemtime($path), (int) @filesize($path), $_SERVER);
+        // A sessão do PHP manda "Expires: 1981" e "Pragma: no-cache" em toda resposta: sem isso o navegador
+        // baixava de novo o logo e o avatar (2,6 MB) a cada página.
+        foreach ($cache['remover'] as $nome) {
+            header_remove($nome);
+        }
+        foreach ($cache['headers'] as $nome => $valor) {
+            header($nome . ': ' . $valor);
+        }
+        if ($cache['status'] === 304) {
+            http_response_code(304);
+            exit;
+        }
         header('Content-Type: ' . $contentType);
         header('Accept-Ranges: bytes');
         header('Content-Disposition: ' . $disposition . '; filename="' . addslashes(basename($path)) . '"');
-        header('Cache-Control: ' . (in_array($type, self::PUBLIC_TYPES, true) ? 'public, max-age=86400' : 'private, max-age=3600'));
         header('X-Content-Type-Options: nosniff');
         readfile($path);
         exit;
+    }
+
+    /**
+     * Cache de arquivo servido do disco: Cache-Control pelo tipo, ETag e Last-Modified pelo arquivo, e 304
+     * quando o navegador já tem a mesma versão (If-None-Match ou If-Modified-Since).
+     *
+     * @param array<string,mixed> $server
+     * @return array{status:int,headers:array<string,string>,remover:list<string>}
+     */
+    public static function cabecalhosDeCache(string $type, int $mtime, int $tamanho, array $server): array
+    {
+        $etag = '"' . dechex(max(0, $mtime)) . '-' . dechex(max(0, $tamanho)) . '"';
+        $headers = [
+            'Cache-Control' => in_array($type, self::PUBLIC_TYPES, true) ? 'public, max-age=86400' : 'private, max-age=3600',
+            'ETag' => $etag,
+        ];
+        if ($mtime > 0) {
+            $headers['Last-Modified'] = gmdate('D, d M Y H:i:s', $mtime) . ' GMT';
+        }
+
+        $naoMudou = false;
+        $ifNoneMatch = trim((string) ($server['HTTP_IF_NONE_MATCH'] ?? ''));
+        if ($ifNoneMatch !== '') {
+            foreach (explode(',', $ifNoneMatch) as $candidato) {
+                $candidato = trim($candidato);
+                if ($candidato === '*' || $candidato === $etag || $candidato === 'W/' . $etag) {
+                    $naoMudou = true;
+                    break;
+                }
+            }
+        } elseif ($mtime > 0 && ($ifModifiedSince = trim((string) ($server['HTTP_IF_MODIFIED_SINCE'] ?? ''))) !== '') {
+            $desde = strtotime($ifModifiedSince);
+            $naoMudou = $desde !== false && $desde >= $mtime;
+        }
+
+        return ['status' => $naoMudou ? 304 : 200, 'headers' => $headers, 'remover' => ['Pragma', 'Expires']];
     }
 
     private function mimeForExtension(string $ext): string
