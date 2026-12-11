@@ -533,7 +533,6 @@
     </div>
 
     <script <?= $csp_nonce_attr ?? \App\Core\CspPolitica::attrNonce() ?>>
-    let alunosOnlineSource = null;
     let ultimoSnapshot = null;
 
     // Funções para modal de alunos online
@@ -607,31 +606,6 @@
                 }
     }
 
-    function iniciarStreamAlunosOnline() {
-        if (!window.EventSource) {
-            carregarAlunosOnline();
-            setInterval(carregarAlunosOnline, 30000);
-            return;
-        }
-
-        const streamUrl = '<?= URL ?>/professor/api/alunos-online/stream';
-        alunosOnlineSource = new EventSource(streamUrl);
-
-        alunosOnlineSource.addEventListener('online', function(event) {
-            try {
-                const data = JSON.parse(event.data || '{}');
-                atualizarAlunosOnlineUI(data);
-            } catch (e) {
-                console.error('Erro SSE alunos online:', e);
-            }
-        });
-
-        alunosOnlineSource.addEventListener('error', function() {
-            alunosOnlineSource.close();
-            setTimeout(iniciarStreamAlunosOnline, 5000);
-            });
-    }
-    
     // Desativado por performance: não iniciar alunos online automaticamente
     document.addEventListener('DOMContentLoaded', function() {
         // carregarAlunosOnline(); // manual apenas
