@@ -102,9 +102,7 @@ class SchoolCommunicationService
         $allowed = ['image/jpeg','image/png','image/webp','application/pdf','text/plain','application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document'];
         $tenant = defined('TENANT_SLUG') ? preg_replace('/[^a-z0-9_-]/i', '', (string)TENANT_SLUG) : 'default';
         $relativeDir = 'storage/uploads/school-communications/' . $tenant . '/' . $communicationId;
-        // app/Modulos/comunicacao/Services → backend/
-        $absoluteDir = dirname(__DIR__, 4) . '/' . $relativeDir;
-        if (!is_dir($absoluteDir)) @mkdir($absoluteDir, 0775, true);
+        $midia = MediaStorageService::doApp();
         $saved = 0;
         foreach ($files['name'] as $index => $original) {
             if (($files['error'][$index] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) continue;
@@ -115,7 +113,7 @@ class SchoolCommunicationService
             if (!in_array($mime, $allowed, true)) continue;
             $extension = strtolower(pathinfo((string)$original, PATHINFO_EXTENSION));
             $filename = bin2hex(random_bytes(16)) . ($extension !== '' ? '.' . preg_replace('/[^a-z0-9]/', '', $extension) : '');
-            if (!move_uploaded_file($tmp, $absoluteDir . '/' . $filename)) continue;
+            if (!$midia->putCaminho($relativeDir . '/' . $filename, $tmp, $mime)) continue;
             $path = '/' . $relativeDir . '/' . $filename;
             $this->db->insert(
                 'INSERT INTO school_communication_attachments (communication_id, arquivo, arquivo_nome, tipo_arquivo, tamanho) VALUES (:id, :path, :name, :mime, :size)',
@@ -243,12 +241,8 @@ class SchoolCommunicationService
         } else {
             $tenant = $this->tenantSlug();
             $relative = 'storage/uploads/' . $pastaNormalizada . '/' . $tenant;
-            $root = defined('BASE_PATH') ? (string) BASE_PATH : dirname(__DIR__, 4);
-            $absolute = rtrim($root, '/') . '/' . $relative;
-            if (!is_dir($absolute) && !@mkdir($absolute, 0775, true) && !is_dir($absolute)) {
-                return null;
-            }
-            if (!move_uploaded_file($tmp, $absolute . '/' . $filename)) {
+            // Bucket (pasta da escola) ou disco; entregue pelo bootstrap em /storage/uploads/...
+            if (!MediaStorageService::doApp()->putCaminho($relative . '/' . $filename, $tmp, $mimeCanonico)) {
                 return null;
             }
             $path = '/' . $relative . '/' . $filename;

@@ -77,12 +77,12 @@ include \App\Core\ViewPaths::adminPartial('page_header_list.php');
                         <?php endif; ?>
                         <?php
                         $nomesAnexos = !empty($r['anexo_nomes']) ? explode('|', (string) $r['anexo_nomes']) : [];
-                        $caminhosAnexos = !empty($r['anexo_caminhos']) ? explode('|', (string) $r['anexo_caminhos']) : [];
+                        $idsAnexos = !empty($r['anexo_ids']) ? explode('|', (string) $r['anexo_ids']) : [];
                         if (!empty($nomesAnexos)):
                         ?>
                         <div class="flex flex-wrap gap-1 mt-1.5">
                             <?php foreach ($nomesAnexos as $idx => $nomeAnexo): ?>
-                            <a href="<?= URL ?>/<?= htmlspecialchars((string) ($caminhosAnexos[$idx] ?? '#')) ?>" target="_blank" rel="noopener" class="text-xs text-blue-600 hover:underline">
+                            <a href="<?= URL ?>/admin/reunioes/anexo/<?= (int) ($idsAnexos[$idx] ?? 0) ?>" target="_blank" rel="noopener" class="text-xs text-blue-600 hover:underline">
                                 <i class="fa-solid fa-paperclip"></i> <?= htmlspecialchars($nomeAnexo) ?>
                             </a>
                             <?php endforeach; ?>

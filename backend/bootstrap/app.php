@@ -862,10 +862,11 @@ if (strpos($caminhoStorage, 'storage/chat/') === 0) {
     exit;
 }
 
-// Anexos do Fale com a Escola / comunicação escolar (storage/uploads/…)
+// Anexos do Fale com a Escola / comunicação escolar / Fique sabendo (storage/uploads/…)
 if (
     strpos($caminhoStorage, 'storage/uploads/fale-com-a-escola/') === 0
     || strpos($caminhoStorage, 'storage/uploads/school-communications/') === 0
+    || strpos($caminhoStorage, 'storage/uploads/fique-sabendo/') === 0
 ) {
     $logado = !empty($_SESSION['user_id']) || !empty($_SESSION['parent_id']) || !empty($_SESSION['aluno_id']) || !empty($_SESSION['master_user_id']);
     if (!$logado) {
@@ -888,7 +889,7 @@ if (
     if ($tenantSlug === '') {
         $tenantSlug = 'default';
     }
-    if (!preg_match('#^storage/uploads/(?:fale-com-a-escola|school-communications)/' . preg_quote($tenantSlug, '#') . '(?:/|$)#', $caminhoStorage)) {
+    if (!preg_match('#^storage/uploads/(?:fale-com-a-escola|school-communications|fique-sabendo)/' . preg_quote($tenantSlug, '#') . '(?:/|$)#', $caminhoStorage)) {
         http_response_code(403);
         header('X-Content-Type-Options: nosniff');
         exit;
@@ -926,12 +927,11 @@ if (
             exit;
         }
     }
-    $storageComFile = BASE_PATH . '/' . $caminhoStorage;
-    if (is_file($storageComFile)) {
-        $realPath = realpath($storageComFile);
-        $realDir = realpath(BASE_PATH . '/storage/uploads');
-        if ($realDir !== false && $realPath !== false && strpos($realPath, $realDir . DIRECTORY_SEPARATOR) === 0) {
-            $ext = strtolower(pathinfo($storageComFile, PATHINFO_EXTENSION));
+    // Bucket (pasta da escola) ou disco antigo.
+    $conteudoCom = \App\Infra\Services\MediaStorageService::doApp()->getContentsCaminho($caminhoStorage);
+    if ($conteudoCom !== null) {
+        {
+            $ext = strtolower(pathinfo($caminhoStorage, PATHINFO_EXTENSION));
             $mimes = [
                 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png',
                 'gif' => 'image/gif', 'webp' => 'image/webp',
@@ -949,10 +949,10 @@ if (
             $contentType = $mimes[$ext];
             // Se for vídeo webm de verdade, respeita o finfo
             if ($ext === 'webm' && class_exists('finfo')) {
-                $detectado = (new \finfo(FILEINFO_MIME_TYPE))->file($storageComFile) ?: '';
+                $detectado = (new \finfo(FILEINFO_MIME_TYPE))->buffer($conteudoCom) ?: '';
                 if ($detectado === 'video/webm') {
                     // Heurística: vídeos do chat tendem a ser bem maiores; voz fica como audio/webm
-                    if (filesize($storageComFile) > 3 * 1024 * 1024) {
+                    if (strlen($conteudoCom) > 3 * 1024 * 1024) {
                         $contentType = 'video/webm';
                     }
                 }
@@ -961,7 +961,8 @@ if (
             header('Accept-Ranges: bytes');
             header('X-Content-Type-Options: nosniff');
             header('Cache-Control: private, max-age=3600');
-            readfile($storageComFile);
+            header('Content-Length: ' . strlen($conteudoCom));
+            echo $conteudoCom;
             exit;
         }
     }

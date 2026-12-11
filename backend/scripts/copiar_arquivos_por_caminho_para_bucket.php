@@ -5,7 +5,8 @@ declare(strict_types=1);
 /**
  * Copia para o bucket os arquivos antigos guardados por caminho que ainda estão no disco:
  * matrícula, documentos da família, vida escolar, imagens de modelos de documento, Censo,
- * ZIPs de boletins em lote e apoio à digitação do fechamento.
+ * ZIPs de boletins em lote, apoio à digitação do fechamento e comunicação (mural,
+ * ocorrências, reuniões, comunicados, Fique sabendo e Fale com a escola).
  * Usa o mesmo serviço da tela (MediaStorageService::putCaminho), na pasta da escola.
  * Não apaga nada do disco e pode rodar quantas vezes quiser: pula o que já está no bucket.
  *
@@ -34,6 +35,14 @@ $raizes = [
     'storage/files/*/censo',
     'storage/exports/*',
     'storage/fechamento-apoio/*',
+    // Comunicação (grupo 3). Reuniões antigas (storage/uploads/reunioes/{id}) não têm escola
+    // no caminho: continuam lidas do disco e não entram aqui.
+    'storage/uploads/*/mural',
+    'storage/uploads/*/ocorrencias',
+    'storage/uploads/*/reunioes',
+    'storage/uploads/school-communications/*',
+    'storage/uploads/fique-sabendo/*',
+    'storage/uploads/fale-com-a-escola/*',
 ];
 
 $tot = ['ja_no_bucket' => 0, 'copiados' => 0, 'a_copiar' => 0, 'falhas' => 0];
@@ -46,7 +55,8 @@ foreach ($raizes as $padrao) {
                 continue;
             }
             $caminho = substr(str_replace('\\', '/', $f->getPathname()), strlen(BASE_PATH) + 1);
-            $area = explode('/', $caminho)[1] ?? '?';
+            $partes = explode('/', $caminho);
+            $area = ($partes[1] ?? '?') === 'uploads' ? 'uploads/' . ($partes[2] ?? '?') : ($partes[1] ?? '?');
             $porArea[$area] = ($porArea[$area] ?? 0) + 1;
             if ($media->existeCaminhoNoBucket($caminho)) {
                 $tot['ja_no_bucket']++;

@@ -42,3 +42,4 @@ $router->post('/admin/reunioes/geral/atualizar', 'Modulos/comunicacao/MeetingCon
 $router->post('/admin/reunioes/geral/excluir', 'Modulos/comunicacao/MeetingController@geralExcluir');
 $router->get('/admin/reunioes/geral/{id}/dados', 'Modulos/comunicacao/MeetingController@geralDados');
 $router->get('/admin/reunioes/geral/{id}/pdf', 'Modulos/comunicacao/MeetingController@geralPdf');
+$router->get('/admin/reunioes/anexo/{id}', 'Modulos/comunicacao/MeetingController@anexo');

@@ -400,19 +400,18 @@ class OccurrenceAdminController extends AdminBaseController
             $this->json(['success' => false, 'error' => 'Formato de áudio não suportado'], 400);
         }
 
-        $tempDir = __DIR__ . '/../../storage/ocorrencias/audio/';
-        if (!is_dir($tempDir)) {
-            mkdir($tempDir, 0777, true);
-        }
-
-        $filename = 'ocorrencia_' . time() . '_' . uniqid() . '.' . $extension;
-        $filepath = $tempDir . $filename;
+        // O áudio só serve para a transcrição deste pedido: temporário, apagado logo depois.
+        $filepath = rtrim(sys_get_temp_dir(), '/') . '/ocorrencia_' . bin2hex(random_bytes(8)) . '.' . preg_replace('/[^a-z0-9]/', '', $extension);
         if (!move_uploaded_file($audio['tmp_name'], $filepath)) {
             $this->json(['success' => false, 'error' => 'Erro ao salvar áudio'], 400);
         }
 
-        $elevenLabsService = new \App\Services\ElevenLabsService();
-        $texto = $elevenLabsService->vozParaTexto($filepath);
+        try {
+            $elevenLabsService = new \App\Services\ElevenLabsService();
+            $texto = $elevenLabsService->vozParaTexto($filepath);
+        } finally {
+            @unlink($filepath);
+        }
 
         $this->json(['success' => true, 'texto' => $texto]);
     }
@@ -652,19 +651,18 @@ class OccurrenceAdminController extends AdminBaseController
             $this->json(['success' => false, 'error' => 'Formato de áudio não suportado'], 400);
         }
 
-        $tempDir = __DIR__ . '/../../storage/ocorrencias/audio/';
-        if (!is_dir($tempDir)) {
-            mkdir($tempDir, 0777, true);
-        }
-
-        $filename = 'ocorrencia_' . time() . '_' . uniqid() . '.' . $extension;
-        $filepath = $tempDir . $filename;
+        // O áudio só serve para a transcrição deste pedido: temporário, apagado logo depois.
+        $filepath = rtrim(sys_get_temp_dir(), '/') . '/ocorrencia_' . bin2hex(random_bytes(8)) . '.' . preg_replace('/[^a-z0-9]/', '', $extension);
         if (!move_uploaded_file($audio['tmp_name'], $filepath)) {
             $this->json(['success' => false, 'error' => 'Erro ao salvar áudio'], 400);
         }
 
-        $elevenLabsService = new \App\Services\ElevenLabsService();
-        $texto = $elevenLabsService->vozParaTexto($filepath);
+        try {
+            $elevenLabsService = new \App\Services\ElevenLabsService();
+            $texto = $elevenLabsService->vozParaTexto($filepath);
+        } finally {
+            @unlink($filepath);
+        }
 
         $this->json(['success' => true, 'texto' => $texto]);
     }

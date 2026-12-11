@@ -140,7 +140,8 @@ class MediaStorageService
     private const REGRAS_CAMINHO = [
         '#^enrollments/([a-z0-9_-]+)/(.+)$#i' => '$1/enrollments/$2',
         '#^uploads/documentos-familia/([a-z0-9_-]+)/(.+)$#i' => '$1/documentos-familia/$2',
-        '#^uploads/([a-z0-9_-]+)/vida-escolar/(.+)$#i' => '$1/vida-escolar/$2',
+        '#^uploads/([a-z0-9_-]+)/(vida-escolar|mural|ocorrencias|reunioes)/(.+)$#i' => '$1/$2/$3',
+        '#^uploads/(school-communications|fique-sabendo|fale-com-a-escola)/([a-z0-9_-]+)/(.+)$#i' => '$2/$1/$3',
         '#^modelos_documentos/([a-z0-9_-]+)/(.+)$#i' => '$1/modelos_documentos/$2',
         '#^files/([a-z0-9_-]+)/(.+)$#i' => '$1/$2',
         '#^exports/([a-z0-9_-]+)/(.+)$#i' => '$1/exports/$2',

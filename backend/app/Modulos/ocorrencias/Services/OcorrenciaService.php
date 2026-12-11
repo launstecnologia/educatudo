@@ -314,13 +314,8 @@ class OcorrenciaService
         if ($slug === '') {
             return null;
         }
-        $dir = dirname(__DIR__, 4) . '/storage/uploads/' . $slug . '/ocorrencias/' . $ocorrenciaId;
-        if (!is_dir($dir) && !mkdir($dir, 0755, true) && !is_dir($dir)) {
-            return null;
-        }
         $filename = $slug . '_' . uniqid('', true) . '.' . $allowed[$mime];
-        $dest = $dir . '/' . $filename;
-        if (!move_uploaded_file($tmp, $dest)) {
+        if (!\App\Infra\Services\MediaStorageService::doApp()->putCaminho('storage/uploads/' . $slug . '/ocorrencias/' . $ocorrenciaId . '/' . $filename, $tmp, $mime)) {
             return null;
         }
         return [
@@ -341,13 +336,8 @@ class OcorrenciaService
         if (strpos($caminho, $slug . '/') !== 0) {
             return null;
         }
-        $base = realpath(dirname(__DIR__, 4) . '/storage/uploads');
-        $full = realpath(dirname(__DIR__, 4) . '/storage/uploads/' . $caminho);
-        $prefix = $base !== false ? rtrim($base, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR : '';
-        if ($base === false || $full === false || $prefix === '' || strpos($full, $prefix) !== 0) {
-            return null;
-        }
-        return is_file($full) ? $full : null;
+        // Bucket ou disco antigo (cópia temporária quando vem do bucket).
+        return \App\Infra\Services\MediaStorageService::doApp()->arquivoLocalCaminho('storage/uploads/' . $caminho);
     }
 
     public function aulaDoProfessor(int $aulaId, int $professorId): ?array
