@@ -13,6 +13,19 @@ use PHPUnit\Framework\TestCase;
  */
 class RecuperacaoDoPeriodoTest extends TestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // Escopo do Item 2: o comportamento testado aqui é o do padrão Educa.
+        \App\Core\PadraoEduca::definir(true);
+    }
+
+    protected function tearDown(): void
+    {
+        \App\Core\PadraoEduca::definir(null);
+        parent::tearDown();
+    }
+
     private const CALC_2019 = ['casas' => 1, 'arredondamento' => 'half_up'];
 
     /** @param array<int,array<int,float>> $mts matéria => [período => MT sem arredondar] */

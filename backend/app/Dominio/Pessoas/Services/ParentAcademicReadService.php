@@ -1418,8 +1418,7 @@ class ParentAcademicReadService
             'updated_at' => $this->isoDate($ficha['updated_at'] ?? null),
             'columns' => $publicColumns,
             'subjects' => $subjects,
-            'notes' => $notes,
-        ];
+        ] + (\App\Core\PadraoEduca::ativo() ? ['notes' => $notes] : []);
     }
 
     /**

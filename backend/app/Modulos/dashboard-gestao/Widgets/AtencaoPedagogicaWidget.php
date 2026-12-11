@@ -38,6 +38,9 @@ class AtencaoPedagogicaWidget implements WidgetDashboard
 
     public function montar(DashboardFiltro $filtro): array
     {
+        if (!\App\Core\PadraoEduca::ativo()) {
+            return $this->montarSemPadraoEduca($filtro);
+        }
         $linhas = [];
         $risco = null;
         if ($this->veRisco && !$filtro->semTurmas) {
@@ -83,6 +86,45 @@ class AtencaoPedagogicaWidget implements WidgetDashboard
             'risco' => $risco,
             'href' => $risco !== null ? '/admin/fechamento/risco?ano_letivo=' . (int) $filtro->anoCivil : '/admin/students',
             'nota' => $nota,
+        ];
+    }
+
+    /**
+     * Escola sem o padrão Educa (escopo do Item 2): o bloco como era antes da decisão 25.
+     */
+    private function montarSemPadraoEduca(DashboardFiltro $filtro): array
+    {
+        $linhas = [];
+        if (!$filtro->semTurmas) {
+            $freq = new \App\Services\FrequencyService();
+            foreach ($freq->abaixoDoMinimoGeral($filtro->inicio, $filtro->fim, $filtro->turmaIds, \App\Services\FrequencyService::MINIMO_LEGAL, 12) as $aluno) {
+                $pct = (float) ($aluno['percentual'] ?? 0);
+                $linhas[] = [
+                    'aluno' => (string) $aluno['nome'],
+                    'turma' => (string) $aluno['turma_nome'],
+                    'indicador' => 'Frequência',
+                    'valor' => number_format($pct, 0, ',', '.') . '%',
+                    'situacao' => 'Em risco',
+                    'badge' => $pct < 50 ? 'critico' : 'atencao',
+                ];
+            }
+        }
+
+        $model = new \App\Models\Education\ResultadoAcademico();
+        if ($model->schemaPronto() && count($linhas) < 12) {
+            $linhas = array_merge($linhas, $this->componentesAbaixo($filtro, 12 - count($linhas)));
+        }
+        if (count($linhas) < 5) {
+            $consulta = new \App\Modulos\DashboardGestao\Services\DashboardConsulta(\App\Core\Database::getInstance());
+            $linhas = array_merge($linhas, $consulta->atencaoNotasFicha($filtro, 5 - count($linhas)));
+        }
+
+        return [
+            'ok' => true,
+            'disponivel' => true,
+            'linhas' => $linhas,
+            'href' => '/admin/students',
+            'nota' => 'Frequência abaixo de 75% ou componente em recuperação/reprovação.',
         ];
     }
 

@@ -206,8 +206,26 @@ class MysqlProvisioningService
         if (function_exists('set_time_limit')) {
             @set_time_limit(180);
         }
-        self::aplicarSchemaBaseTenant($tenantPdo);
+        $bancoNovo = self::aplicarSchemaBaseTenant($tenantPdo);
         self::runTenantMigrations($masterPdo, $tenantPdo, $escolaId, true);
+        if ($bancoNovo) {
+            self::ligarPadraoEduca($tenantPdo);
+        }
+    }
+
+    /**
+     * Escopo do Item 2 (Matheus, 11/12/2026): a escola criada do zero nasce com o padrão Educa
+     * (decisões 23 a 29). Só aqui, no banco novo: conectar um banco que já existe, clonar ou
+     * "Executar todas" as migrações nunca liga a chave numa escola antiga. A Escola Educa recebe
+     * a chave pelo script database/padrao_educa/2026_12_18_ligar_escola_educa.sql.
+     */
+    public static function ligarPadraoEduca(\PDO $tenantPdo): void
+    {
+        $stmt = $tenantPdo->prepare(
+            'INSERT INTO config_layout (config_key, config_value) VALUES (:k, :v)
+             ON DUPLICATE KEY UPDATE config_value = VALUES(config_value)'
+        );
+        $stmt->execute(['k' => \App\Core\PadraoEduca::CHAVE, 'v' => '1']);
     }
 
     /**

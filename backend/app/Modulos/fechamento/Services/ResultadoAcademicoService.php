@@ -370,7 +370,10 @@ class ResultadoAcademicoService
 
         // Defeito 6: a MT que decide "precisou da recuperação" é a arredondada pela regra (D1),
         // como a mostrada: 5,95 vira 6,0 e atingiu a média no período.
-        $mediaOrig = $this->arredondarMediaDaRegra($mediaAntes ?? $media, $regra) ?? ($mediaAntes ?? $media);
+        // Escola sem o padrão Educa (escopo do Item 2): compara a média como estava.
+        $mediaOrig = \App\Core\PadraoEduca::ativo()
+            ? ($this->arredondarMediaDaRegra($mediaAntes ?? $media, $regra) ?? ($mediaAntes ?? $media))
+            : ($mediaAntes ?? $media);
         if ($rec !== null) {
             $aplic = $this->aplicarRecuperacao($mediaOrig, $rec, $regra);
             if ($aplic['media_final'] !== null) {

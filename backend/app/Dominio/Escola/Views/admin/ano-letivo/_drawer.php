@@ -287,17 +287,22 @@ function renderPeriodos(tipo, salvos) {
         nome.className = 'text-sm font-medium text-gray-800 mb-2';
         nome.textContent = rotulo;
         var campos = document.createElement('div');
-        campos.className = 'grid grid-cols-1 sm:grid-cols-4 gap-3';
+        campos.className = 'grid grid-cols-1 ' + (AL_COM_PRAZO ? 'sm:grid-cols-4' : 'sm:grid-cols-3') + ' gap-3';
         campos.appendChild(campoDataPeriodo('Início', 'periodos[' + n + '][data_inicio]', 'al_periodo_' + n + '_inicio', ini));
         campos.appendChild(campoDataPeriodo('Término', 'periodos[' + n + '][data_fim]', 'al_periodo_' + n + '_fim', fim));
         campos.appendChild(campoNumeroPeriodo('Dias Letivos', 'periodos[' + n + '][dias_letivos]', 'al_periodo_' + n + '_dias', dias));
-        campos.appendChild(campoPrazoPeriodo(n, salvo));
+        if (AL_COM_PRAZO) {
+            campos.appendChild(campoPrazoPeriodo(n, salvo));
+        }
         row.appendChild(nome);
         row.appendChild(campos);
         box.appendChild(row);
     });
     atualizarLimitesPeriodos();
 }
+
+// Escopo do Item 2: o campo só existe na escola com o padrão Educa.
+var AL_COM_PRAZO = <?= \App\Core\PadraoEduca::ativo() ? 'true' : 'false' ?>;
 
 // Decisões 24 e 28: prazo de lançamento (corte). Vazio = término + 7 dias; os períodos que
 // terminaram antes da data de corte existir ficam "sem corte" até a escola gravar um prazo.

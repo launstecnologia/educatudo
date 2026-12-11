@@ -14,7 +14,8 @@ CronMultiTenantHelper::run(function (?int $escolaId) {
     $coluna = $db->fetch(
         "SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'ano_letivo_periodos' AND COLUMN_NAME = 'prazo_lancamento'"
     );
-    if (!$coluna) {
+    // Escopo do Item 2: só a escola com o padrão Educa tem data de corte e lembrete.
+    if (!$coluna || !\App\Core\PadraoEduca::ativo()) {
         return;
     }
     $svc = new \App\Modulos\Fechamento\Services\LembretePrazoService();

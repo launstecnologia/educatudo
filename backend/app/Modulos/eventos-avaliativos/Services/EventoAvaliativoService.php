@@ -2524,6 +2524,9 @@ class EventoAvaliativoService
     /** Decisão 27: número do período da recuperação do período (ciclo), ou 0. */
     private function codigoDoPeriodoDaRecuperacao(int $codigo): int
     {
+        if (!\App\Core\PadraoEduca::ativo()) {
+            return 0; // escopo do Item 2: sem o padrão Educa, a recuperação segue a Média do Ciclo, como era
+        }
         if ($codigo >= RecuperacaoConfig::CODIGO_CICLO_BASE + 1 && $codigo < RecuperacaoConfig::CODIGO_PAR_BASE) {
             return $codigo - RecuperacaoConfig::CODIGO_CICLO_BASE;
         }
@@ -2533,6 +2536,9 @@ class EventoAvaliativoService
 
     private function recuperacaoAutomaticaPronta(): bool
     {
+        if (!\App\Core\PadraoEduca::ativo()) {
+            return false;
+        }
         try {
             return (bool) $this->db->fetch("SHOW COLUMNS FROM eventos_avaliativos LIKE 'lista_automatica'")
                 && $this->model->colunaMateriaPronta();

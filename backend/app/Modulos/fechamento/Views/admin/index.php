@@ -28,7 +28,9 @@ ob_start();
 ?>
 <a href="<?= URL ?>/admin/resultados-finais/relatorios" class="inline-flex items-center px-4 py-2.5 rounded-lg text-sm font-medium border border-gray-300 bg-white text-gray-700 hover:bg-gray-50">Relatórios</a>
 <a href="<?= URL ?>/admin/fechamento/risco?ano_letivo=<?= (int) ($ano_letivo ?? 0) ?>" class="inline-flex items-center px-4 py-2.5 rounded-lg text-sm font-medium border border-gray-300 bg-white text-gray-700 hover:bg-gray-50">Alunos em risco</a>
+<?php if (\App\Core\PadraoEduca::ativo()): ?>
 <a href="<?= URL ?>/admin/fechamento/prazos?ano_letivo=<?= (int) ($ano_letivo ?? 0) ?>" class="inline-flex items-center px-4 py-2.5 rounded-lg text-sm font-medium border border-gray-300 bg-white text-gray-700 hover:bg-gray-50">Prazos de lançamento</a>
+<?php endif; ?>
 <span id="fech-lote-slot" class="inline-flex items-center px-4 py-2.5 border border-gray-200 rounded-lg text-sm font-medium text-gray-400 bg-gray-50 cursor-wait"
       title="<?= htmlspecialchars($loteTitulo, ENT_QUOTES, 'UTF-8') ?>">
     <i class="fa-solid fa-spinner fa-spin mr-2"></i> Consolidação Final

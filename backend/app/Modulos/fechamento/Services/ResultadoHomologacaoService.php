@@ -2,6 +2,7 @@
 
 namespace App\Modulos\Fechamento\Services;
 
+use App\Core\PadraoEduca;
 use App\Modulos\Boletim26Colag\Services\Boletim26ColagService;
 use App\Modulos\VidaEscolar\Services\VidaEscolarService;
 use App\Modulos\Diario\Models\ClassDiary;
@@ -650,6 +651,9 @@ class ResultadoHomologacaoService
      */
     public static function rotuloDoResultado(string $codigo, string $rotulo, string $tipo, int $numero, ?array $regra = null): string
     {
+        if (!PadraoEduca::ativo()) {
+            return self::rotuloDoResultadoSemPadraoEduca($codigo, $rotulo, $tipo, $numero, $regra);
+        }
         $chave = self::chaveNoPeriodo($codigo, $tipo, $numero);
         if ($chave === null) {
             return $rotulo;
@@ -1014,14 +1018,14 @@ class ResultadoHomologacaoService
             $freqComponente = $freqSeparada['por_chave'][$mid] ?? null;
             // A matéria mostra o status dela: a frequência geral decide só a linha do aluno, como no
             // ano. Com a regra que reprova por matéria, vale a frequência da matéria. (Colag como estava.)
-            $freqNaLinha = !Boletim26ColagService::ativo() && $modoFreq !== 'componente';
+            $freqNaLinha = PadraoEduca::ativo() && !Boletim26ColagService::ativo() && $modoFreq !== 'componente';
             $entradaItem = [
                 'media' => $media,
                 'media_antes_rec' => $mediaAntesItem,
                 'recuperacao' => $recItem,
                 'tem_nota' => $media !== null,
                 'periodo_intermediario' => $this->periodoNumerado((string) ($periodo['tipo'] ?? ''), (int) ($periodo['numero'] ?? 0)),
-                'frequencia_percentual' => Boletim26ColagService::ativo() ? $freq['percentual'] : ($freqNaLinha ? null : ($freqComponente ?? $freq['percentual'])),
+                'frequencia_percentual' => (Boletim26ColagService::ativo() || !PadraoEduca::ativo()) ? $freq['percentual'] : ($freqNaLinha ? null : ($freqComponente ?? $freq['percentual'])),
                 'frequencia_na_linha' => $freqNaLinha,
                 'situacao_matricula' => $situacaoSaida,
                 'situacao_especial' => $esp,
@@ -1068,7 +1072,7 @@ class ResultadoHomologacaoService
                 }
             }
             $ordem++;
-            if ($periodosCel === [] && $media !== null && is_array($regra) && !Boletim26ColagService::ativo()) {
+            if ($periodosCel === [] && $media !== null && is_array($regra) && !Boletim26ColagService::ativo() && PadraoEduca::ativo()) {
                 // Defeito 6: no período, a coluna "Média" é a MT arredondada pela regra; "Final" é a MF.
                 $media = $this->motor->arredondarPelaRegra($media, $regra) ?? $media;
             }
@@ -1277,13 +1281,14 @@ class ResultadoHomologacaoService
             // período não é resultado. O reaberto mostra o calculado; a decisão antiga fica como registro.
             $conselhoGravadoNoPeriodo = $sitGravada === 'aprovado_conselho'
                 && $this->periodoNumerado((string) ($periodo['tipo'] ?? ''), (int) ($periodo['numero'] ?? 0))
-                && !Boletim26ColagService::ativo();
+                && !Boletim26ColagService::ativo()
+                && PadraoEduca::ativo();
             if ($conselhoGravadoNoPeriodo && $status !== 'homologado') {
                 $avisosLinha[] = 'Registro anterior: sem efeito no resultado (' . $this->motor->rotuloSituacao('aprovado_conselho', is_array($regra) ? $regra : null) . ')';
             }
             // Defeito 5 (decisão 10): a matrícula que saiu tem a situação da saída em qualquer
             // período; ela vem antes da situação gravada no período reaberto.
-            if ($status !== 'homologado' && !$conselhoGravadoNoPeriodo && $situacaoSaida === null && FechamentoGates::situacaoPermiteHomologar($sitGravada)) {
+            if ($status !== 'homologado' && !$conselhoGravadoNoPeriodo && ($situacaoSaida === null || !PadraoEduca::ativo()) && FechamentoGates::situacaoPermiteHomologar($sitGravada)) {
                 // Reaberto para re-homologar: mantém aprovado/reprovado já gravado.
                 $avaliado['situacao'] = $sitGravada;
                 $avaliado['rotulo'] = (string) ($homolog['rotulo'] !== null && $homolog['rotulo'] !== ''
@@ -1356,7 +1361,7 @@ class ResultadoHomologacaoService
             'homologado_em' => is_array($homolog) ? ($homolog['homologado_em'] ?? null) : null,
             'notas_completas' => $temNota,
             // Defeito 7 (decisão 10): quem saiu não tem "Notas incompletas"; a coluna mostra a saída.
-            'notas_saida' => self::notasDaSaida($situacaoSaida),
+            'notas_saida' => PadraoEduca::ativo() ? self::notasDaSaida($situacaoSaida) : null,
             'componentes' => $componentes,
             'frequencia' => $freq,
             'avisos' => $avisosLinha,
@@ -2072,10 +2077,48 @@ class ResultadoHomologacaoService
         );
     }
 
+    /**
+     * Escola sem o padrão Educa (escopo do Item 2): o nome no período como era antes da decisão 23
+     * (ajuste 1 da volta 1): só "Reprovado"/"Retido" viram "Abaixo da média no período" e a
+     * reprovação por frequência vira "Frequência abaixo do mínimo no período".
+     *
+     * @param array<string,mixed>|null $regra
+     */
+    private static function rotuloDoResultadoSemPadraoEduca(string $codigo, string $rotulo, string $tipo, int $numero, ?array $regra): string
+    {
+        if ($tipo === 'ano' || $numero <= 0) {
+            return $rotulo;
+        }
+        $chave = null;
+        if ($codigo === 'segue_periodo') {
+            if (ResultadoAcademicoService::rotuloDoCodigo('segue_periodo', $regra) !== ResultadoAcademicoService::SITUACOES['segue_periodo']) {
+                return $rotulo;
+            }
+            $chave = 'abaixo_media_periodo';
+        } elseif (in_array($codigo, ['reprovado_rendimento', 'retido', 'reprovado', 'sem_rf'], true)) {
+            $chave = 'abaixo_media_periodo';
+        } elseif (in_array($codigo, ['reprovado_frequencia', 'reprovado_freq', 'retido_freq'], true)) {
+            $chave = 'frequencia_abaixo_periodo';
+        }
+        if ($chave === null) {
+            return $rotulo;
+        }
+        $proprio = ResultadoAcademicoService::rotuloDoCodigo($chave, $regra);
+
+        return $proprio !== $chave ? $proprio : self::ROTULOS_NO_PERIODO[$chave];
+    }
+
+    /** Cartão "Frequência abaixo do mínimo no período": só no período e só com o padrão Educa. */
+    public static function temCartaoDeFrequenciaNoPeriodo(string $tipo, int $numero): bool
+    {
+        return PadraoEduca::ativo() && self::chaveNoPeriodo('reprovado_frequencia', $tipo, $numero) !== null;
+    }
+
     public static function grupoDoResumo(string $situacao, string $tipo = 'ano', int $numero = 0): string
     {
         // Defeito 1: no período o cartão conta pelo mesmo grupo que dá o nome da linha.
-        $chave = self::chaveNoPeriodo($situacao, $tipo, $numero);
+        // Escola sem o padrão Educa: os cartões como eram (só pela situação).
+        $chave = PadraoEduca::ativo() ? self::chaveNoPeriodo($situacao, $tipo, $numero) : null;
         if ($chave !== null) {
             return match ($chave) {
                 'atingiu_media_periodo', 'atingiu_media_apos_recuperacao' => 'aprovados',

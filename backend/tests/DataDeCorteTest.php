@@ -15,6 +15,19 @@ use PHPUnit\Framework\TestCase;
  */
 class DataDeCorteTest extends TestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // Escopo do Item 2: o comportamento testado aqui é o do padrão Educa.
+        \App\Core\PadraoEduca::definir(true);
+    }
+
+    protected function tearDown(): void
+    {
+        \App\Core\PadraoEduca::definir(null);
+        parent::tearDown();
+    }
+
     private const DEPLOY = '2026-12-11';
 
     /** Decisão 28: o período em curso no deploy (3º tri de 2026, fim 18/12) ganha o corte em 25/12. */

@@ -641,7 +641,8 @@ class SchoolAbsence
     {
         $ano = (int) ($evento['ano_letivo'] ?? 0);
         $periodo = (int) ($evento['bimestre'] ?? 0);
-        if ($ano <= 0 || $periodo <= 0) {
+        if ($ano <= 0 || $periodo <= 0 || !\App\Core\PadraoEduca::ativo()) {
+            // Escola sem o padrão Educa: as faltas por evento gravam como antes (sem trava nova).
             return null;
         }
         $homologado = $homologado ?? static function (int $turmaId, int $ano, int $periodo): ?string {

@@ -578,7 +578,7 @@ if (isset($user['avatar_url']) && is_string($user['avatar_url'])) {
                     </a>
                     <?php endif; ?>
 
-                    <?php if (\App\Core\LayoutHelper::get(\App\Modulos\Fechamento\Services\RiscoAcademicoService::CHAVE_PROFESSOR, '0') === '1'): ?>
+                    <?php if (\App\Modulos\Fechamento\Services\RiscoAcademicoService::professorLiberado()): ?>
                     <a href="<?= URL ?>/professor/alunos-em-risco"
                        class="flex items-center px-4 py-2 <?= ($current_page ?? '') === 'alunos-em-risco' ? 'text-white bg-white/20' : 'text-purple-100 hover:bg-white/20 hover:text-white' ?> rounded-lg transition-all duration-200">
                         <svg class="w-4 h-4 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">

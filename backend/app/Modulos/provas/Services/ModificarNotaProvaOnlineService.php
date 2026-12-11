@@ -148,7 +148,7 @@ class ModificarNotaProvaOnlineService
         }
         // Decisão 24: corrigir a nota depois do corte do período só com exceção da turma e matéria.
         $alunosIds = array_map('intval', array_keys($porAluno));
-        if ($alunosIds !== []) {
+        if ($alunosIds !== [] && \App\Core\PadraoEduca::ativo()) {
             $linhasPrazo = [];
             foreach ($this->db->fetchAll(
                 'SELECT id, turma_id FROM alunos WHERE id IN (' . implode(',', $alunosIds) . ')'

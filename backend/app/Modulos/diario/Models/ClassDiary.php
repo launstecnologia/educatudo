@@ -514,7 +514,7 @@ class ClassDiary
      */
     public function assertDentroDoPrazo(int $turmaId, int $materiaId, string $data): void
     {
-        if ($turmaId <= 0 || $data === '') {
+        if ($turmaId <= 0 || $data === '' || !\App\Core\PadraoEduca::ativo()) {
             return;
         }
         $anoRow = $this->db->fetch('SELECT ano_letivo FROM turmas WHERE id = :id LIMIT 1', ['id' => $turmaId]);

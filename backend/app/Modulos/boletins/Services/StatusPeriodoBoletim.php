@@ -75,6 +75,9 @@ class StatusPeriodoBoletim
 
     public static function modo(int $ano): string
     {
+        if (!\App\Core\PadraoEduca::ativo()) {
+            return 'coluna'; // escola sem o padrão Educa: o boletim como era
+        }
         return self::modoPelosDados(self::escolhido($ano), $ano, self::desde());
     }
 

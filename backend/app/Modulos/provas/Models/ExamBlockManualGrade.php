@@ -217,10 +217,11 @@ class ExamBlockManualGrade
             return 0;
         }
         // Item 2: a cópia respeita a homologação e o corte do bloco de destino (decisão 24).
-        $paresOrigem = $this->db->fetchAll(
+        // Escola sem o padrão Educa: copia como antes.
+        $paresOrigem = !\App\Core\PadraoEduca::ativo() ? [] : ($this->db->fetchAll(
             'SELECT DISTINCT turma_id, materia_id FROM provas_blocos_notas_lancadas WHERE bloco_id = :id',
             ['id' => $origemBlocoId]
-        ) ?: [];
+        ) ?: []);
         foreach ($this->bloqueiosPorTurma($destinoBlocoId, $paresOrigem) as $motivo) {
             throw new \RuntimeException($motivo);
         }

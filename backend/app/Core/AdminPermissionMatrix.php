@@ -41,7 +41,7 @@ class AdminPermissionMatrix
      */
     public static function moduleCatalog(): array
     {
-        return [
+        return self::semPermissoesDoPadraoEduca([
             'dashboard' => ['label' => 'Dashboard', 'prefixes' => ['/admin/dashboard']],
 
             'alunos' => ['label' => 'Alunos', 'prefixes' => ['/admin/students']],
@@ -254,7 +254,7 @@ class AdminPermissionMatrix
             'tab_notas' => ['label' => 'Aba Notas', 'prefixes' => []],
             'tab_boletim' => ['label' => 'Aba Boletim', 'prefixes' => []],
             'tab_acessos' => ['label' => 'Aba Acessos', 'prefixes' => []],
-        ];
+        ], \App\Core\PadraoEduca::ativo());
     }
 
     /**
@@ -262,7 +262,7 @@ class AdminPermissionMatrix
      */
     public static function permissionSections(): array
     {
-        return [
+        return self::semPermissoesDoPadraoEduca([
             'dashboard' => ['label' => 'Dashboard', 'items' => ['dashboard', 'assistente']],
             'rotina_academica' => ['label' => 'Rotina Acadêmica', 'items' => [
                 'alunos', 'ano_letivo', 'calendario_letivo', 'materias',
@@ -325,7 +325,7 @@ class AdminPermissionMatrix
             'acoes_rapidas_aluno' => ['label' => 'Aluno • Ações Rápidas', 'items' => ['acao_rapida_editar_aluno', 'acao_rapida_acessar_aluno', 'acao_rapida_acessar_pai', 'acao_rapida_ativar_desativar', 'acao_rapida_resetar_senha', 'acao_rapida_cadastrar_responsavel', 'acao_rapida_analise_tudinha', 'acao_rapida_excluir_aluno']],
             'aluno_complementares' => ['label' => 'Aluno • Responsáveis e Matrículas', 'items' => ['responsaveis_vinculados', 'matriculas_aluno', 'declaracoes_aluno', 'documentos_aluno']],
             'aluno_tabs' => ['label' => 'Aluno • Abas Internas', 'items' => ['tab_relatorio', 'tab_exercicios_bd', 'tab_exercicios_ia', 'tab_redacao', 'tab_ocorrencias', 'tab_jornadas', 'tab_provas', 'tab_notas', 'tab_boletim', 'tab_acessos']],
-        ];
+        ], \App\Core\PadraoEduca::ativo());
     }
 
     /**
@@ -720,6 +720,33 @@ class AdminPermissionMatrix
     /**
      * @return array<string, array<string, bool>>
      */
+    /** Permissões que só existem com o padrão Educa (decisões 24, 25 e 28 do Item 2). */
+    public const PERMISSOES_DO_PADRAO_EDUCA = ['alunos_em_risco', 'liberar_lancamento'];
+
+    /**
+     * Escola sem o padrão Educa (escopo do Item 2): o catálogo e as seções como eram, sem as
+     * permissões novas. Serve para o catálogo (chave => módulo) e para as seções (chave => items).
+     *
+     * @param array<string,mixed> $lista
+     * @return array<string,mixed>
+     */
+    private static function semPermissoesDoPadraoEduca(array $lista, bool $padraoEduca): array
+    {
+        if ($padraoEduca) {
+            return $lista;
+        }
+        foreach (self::PERMISSOES_DO_PADRAO_EDUCA as $chave) {
+            unset($lista[$chave]);
+        }
+        foreach ($lista as $k => $item) {
+            if (is_array($item) && isset($item['items']) && is_array($item['items'])) {
+                $lista[$k]['items'] = array_values(array_diff($item['items'], self::PERMISSOES_DO_PADRAO_EDUCA));
+            }
+        }
+
+        return $lista;
+    }
+
     private static function allowAll(): array
     {
         $result = [];

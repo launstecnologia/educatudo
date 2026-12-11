@@ -13225,7 +13225,10 @@ $boletimWizardSteps = [
                     + (marcadoCiclo ? ' checked' : '') + '>';
                 html += '<span class="min-w-0">';
                 html += '<span class="block text-sm font-semibold text-amber-950">Média do Ciclo</span>';
-                html += '<span class="block text-xs text-amber-900/80 mt-0.5">Só informação: aparece ao lado do aluno na lista da recuperação do período. Quem entra na recuperação do período é decidido pela média do período da Regra de Aprovação. Escolha <strong>para qual REC</strong> ela aparece.</span>';
+                // Escopo do Item 2: o texto da decisão 27 só na escola com o padrão Educa.
+                html += <?= json_encode(\App\Core\PadraoEduca::ativo()
+                    ? '<span class="block text-xs text-amber-900/80 mt-0.5">Só informação: aparece ao lado do aluno na lista da recuperação do período. Quem entra na recuperação do período é decidido pela média do período da Regra de Aprovação. Escolha <strong>para qual REC</strong> ela aparece.</span>'
+                    : '<span class="block text-xs text-amber-900/80 mt-0.5">Marque se esta coluna define quem entra na recuperação. Em seguida escolha <strong>para qual REC</strong> ela vale.</span>', JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
                 html += '</span></label>';
                 html += '<div id="bw-formula-media-ciclo-destino-wrap" class="mt-3 pl-7' + (marcadoCiclo ? '' : ' hidden') + '">';
                 html += '<label class="block text-xs font-medium text-amber-950 mb-1" for="bw-formula-media-ciclo-destino">Esta média vale para qual recuperação?</label>';

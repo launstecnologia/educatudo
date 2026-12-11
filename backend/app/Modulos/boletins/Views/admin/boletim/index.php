@@ -971,6 +971,7 @@ $podeGravarBoletimOficialAluno = $regraIdBoletim > 0 && $selectedAlunoId > 0 && 
                             </label>
                         </div>
                     </div>
+                    <?php if (\App\Core\PadraoEduca::ativo()): ?>
                     <?php
                     // Decisão 26: o status do período no boletim, pelo ano letivo do boletim.
                     $stpEscolhido = \App\Modulos\Boletins\Services\StatusPeriodoBoletim::escolhido((int) $anoRegra);
@@ -989,6 +990,7 @@ $podeGravarBoletimOficialAluno = $regraIdBoletim > 0 && $selectedAlunoId > 0 && 
                         <p class="text-xs text-gray-600 mt-1">A partir de <?= (int) $stpDesde ?> o boletim do período não mostra status por padrão; você pode ligar aqui. Boletins de anos anteriores ficam como estão, mesmo reimpressos, e o layout personalizado não muda. O nome de cada status vem da Regra de Aprovação; a coluna do resultado do ano não muda. "Mostrar aprovado/reprovado" também segue esta opção nas colunas de período.</p>
                         <?php endif; ?>
                     </div>
+                    <?php endif; ?>
                     <div data-herda-boletim>
                         <label class="block text-sm font-medium text-gray-700 mb-1">Nota mínima para passar</label>
                         <input type="number" name="nota_minima_aprovacao" min="0" max="10" step="0.01" value="<?= htmlspecialchars(number_format((float) (($regra['nota_minima_aprovacao'] ?? 6)), 2, '.', '')) ?>" class="w-full sm:w-32 h-10 px-3 border border-gray-300 rounded-lg box-border">

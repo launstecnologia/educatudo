@@ -2050,7 +2050,7 @@ class BoletimConfigController extends BaseController
         $notaMinimaAprovacaoRaw = trim((string) ($_POST['nota_minima_aprovacao'] ?? ''));
         $notaMinimaAprovacao = $notaMinimaAprovacaoRaw === '' ? null : (float) str_replace(',', '.', $notaMinimaAprovacaoRaw);
         $usarResultadoAprovacao = !empty($_POST['usar_resultado_aprovacao']) ? 1 : 0;
-        if ($anoLetivo > 0 && array_key_exists('status_periodo_boletim', $_POST)) {
+        if ($anoLetivo > 0 && array_key_exists('status_periodo_boletim', $_POST) && \App\Core\PadraoEduca::ativo()) {
             // Decisão 26: a opção é do ano letivo do boletim.
             // Ajuste 1: o boletim gerado não desenha o rodapé; "No rodapé" só fica se o ano já tinha.
             $stp = \App\Modulos\Boletins\Services\StatusPeriodoBoletim::class;
@@ -8782,7 +8782,7 @@ class BoletimConfigController extends BaseController
                     // período não existe "Reprovado" (fonte única: ResultadoHomologacaoService::rotuloDoResultado).
                     $doPeriodo = ($grupoDoResultado[$codRes] ?? '') !== 'final';
                     // Decisão 26: a coluna de status do período lê a opção do ano do boletim.
-                    if ($doPeriodo && !\App\Modulos\Boletins\Services\StatusPeriodoBoletim::colunaDoPeriodoNoGerado($usarResultadoAprovacao, (int) ($regra['ano_letivo'] ?? 0))) {
+                    if ($doPeriodo && \App\Core\PadraoEduca::ativo() && !\App\Modulos\Boletins\Services\StatusPeriodoBoletim::colunaDoPeriodoNoGerado($usarResultadoAprovacao, (int) ($regra['ano_letivo'] ?? 0))) {
                         $notasLinha[$codRes] = '';
                         continue;
                     }

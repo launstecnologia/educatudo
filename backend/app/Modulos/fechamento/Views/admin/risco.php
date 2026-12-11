@@ -14,7 +14,9 @@ foreach ($alunos as $a) {
 }
 
 $page_header_title = 'Alunos em risco';
-$page_header_subtitle = 'Aviso durante o ano para quem tem a permissão "Ver alunos em risco" (padrão: coordenação e direção). Não muda nota, situação nem documento, e não vai à família. A média parcial usa só os períodos já encerrados; a frequência vem da chamada até hoje. Os limites estão na Regra de Aprovação.';
+$page_header_subtitle = \App\Core\PadraoEduca::ativo()
+    ? 'Aviso durante o ano para quem tem a permissão "Ver alunos em risco" (padrão: coordenação e direção). Não muda nota, situação nem documento, e não vai à família. A média parcial usa só os períodos já encerrados; a frequência vem da chamada até hoje. Os limites estão na Regra de Aprovação.'
+    : 'Aviso durante o ano para a coordenação e a direção. Não muda nota, situação nem documento, e não vai à família. A média parcial usa só os períodos já encerrados; a frequência vem da chamada até hoje. Os limites estão na Regra de Aprovação.';
 ob_start();
 ?>
 <a href="<?= URL ?>/admin/fechamento?ano_letivo=<?= $anoLetivo ?>" class="text-gray-600 hover:text-gray-900 text-sm">← Fechamento</a>
@@ -112,6 +114,7 @@ if ($encerradas !== []):
     <?php endif; ?>
 </div>
 
+<?php if (\App\Core\PadraoEduca::ativo()): // decisão 25: só com o padrão Educa ?>
 <?php if (!empty($flash['message'] ?? null)): ?>
 <p class="mt-4 text-sm <?= ($flash['type'] ?? '') === 'error' ? 'text-red-700' : 'text-green-700' ?>"><?= $e($flash['message']) ?></p>
 <?php endif; ?>
@@ -127,3 +130,4 @@ if ($encerradas !== []):
     <p class="mt-1"><?= !empty($professor_liberado) ? 'Os professores veem os alunos em risco das turmas e matérias deles.' : 'Os professores não veem o aviso.' ?></p>
     <?php endif; ?>
 </div>
+<?php endif; ?>

@@ -151,7 +151,8 @@ final class LeituraCicloAnual
         $mediaFinal = is_array($info) && isset($info['valor']) && is_numeric($info['valor'])
             ? (float) $info['valor']
             : null;
-        $calc = self::periodosParaCalculo($notas, $colunas, $externas)[$numero] ?? null;
+        // Escola sem o padrão Educa (escopo do Item 2): a média do período como estava (a última calculada).
+        $calc = \App\Core\PadraoEduca::ativo() ? (self::periodosParaCalculo($notas, $colunas, $externas)[$numero] ?? null) : null;
         $media = is_array($calc) && isset($calc['mt']) && is_numeric($calc['mt']) ? (float) $calc['mt'] : $mediaFinal;
         $rotulo = is_array($info) ? (string) ($info['rotulo'] ?? ('P' . $numero)) : ('P' . $numero);
         $recuperacao = self::recuperacaoDoPeriodo($notas, $colunas, $numero);

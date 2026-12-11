@@ -4059,6 +4059,9 @@ class BoletimConfig
      */
     private function bloqueioDePrazo(int $componenteId, int $alunoId, int $materiaId): ?string
     {
+        if (!\App\Core\PadraoEduca::ativo()) {
+            return null; // escola sem o padrão Educa: sem data de corte
+        }
         try {
             $row = $this->db->fetch(
                 'SELECT r.ano_letivo, r.bimestre, a.turma_id

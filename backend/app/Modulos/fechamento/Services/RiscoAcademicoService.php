@@ -41,6 +41,22 @@ class RiscoAcademicoService
 
     /** Decisão 25: permissão própria do aviso (matriz de perfis); padrão coordenação e direção. */
     public const PERMISSAO = 'alunos_em_risco';
+
+    /**
+     * Decisão 25 só com o padrão Educa (escopo do Item 2). Na escola sem ele, o aviso segue a permissão
+     * de Resultados Finais, como era (decisão 21).
+     */
+    /** Decisão 25: o aviso liberado aos professores (só com o padrão Educa). */
+    public static function professorLiberado(): bool
+    {
+        return \App\Core\PadraoEduca::ativo()
+            && (string) \App\Core\LayoutHelper::get(self::CHAVE_PROFESSOR, '0') === '1';
+    }
+
+    public static function permissao(): string
+    {
+        return \App\Core\PadraoEduca::ativo() ? self::PERMISSAO : 'resultados_finais';
+    }
     /** Decisão 25: a escola libera o aviso ao professor (só as turmas e matérias dele). Padrão: desligado. */
     public const CHAVE_PROFESSOR = 'module_professor_alunos_risco';
 
@@ -151,7 +167,7 @@ class RiscoAcademicoService
 
         $minima = $aluno['nota_minima'] ?? null;
         // O texto mostra as casas da regra: o valor comparado é o mesmo que aparece.
-        $casas = isset($aluno['casas']) && is_numeric($aluno['casas']) ? (int) $aluno['casas'] : 1;
+        $casas = isset($aluno['casas']) && is_numeric($aluno['casas']) && \App\Core\PadraoEduca::ativo() ? (int) $aluno['casas'] : 1;
         if (is_numeric($minima)) {
             $abaixo = [];
             foreach ((array) ($aluno['medias'] ?? []) as $nome => $media) {
@@ -269,7 +285,10 @@ class RiscoAcademicoService
             $regraParcial = $regraCalc;
             $regraParcial['periodos'] = max(array_keys($periodos));
             // Defeito 4: arredonda como a regra manda antes de comparar (D1), pela mesma função do cálculo.
-            $ma = CalculoResultadoService::arredondarMedia(CalculoResultadoService::fecharMedias($regraParcial, $periodos, null)['ma'], $regraCalc);
+            $ma = CalculoResultadoService::fecharMedias($regraParcial, $periodos, null)['ma'];
+            if (\App\Core\PadraoEduca::ativo()) {
+                $ma = CalculoResultadoService::arredondarMedia($ma, $regraCalc);
+            }
             if ($ma !== null) {
                 $out[(string) ($c['materia_nome'] ?? 'Componente')] = (float) $ma;
             }
@@ -287,6 +306,18 @@ class RiscoAcademicoService
     public static function periodosEncerrados(int $ano, string $data, int $turmaId = 0): array
     {
         $tipo = (string) (\App\Core\PeriodoLetivo::doAno($ano)['tipo'] ?? \App\Core\PeriodoLetivo::tipoPadrao());
+        if (!\App\Core\PadraoEduca::ativo()) {
+            // Escola sem o padrão Educa (escopo do Item 2): encerrado quando o fim do período já passou, como era.
+            $out = [];
+            for ($n = 1, $q = \App\Core\PeriodoLetivo::quantidade($tipo); $n <= $q; $n++) {
+                $p = \App\Core\PeriodoLetivo::intervalo($ano, $n, $tipo);
+                if ((string) ($p['fim'] ?? '') !== '' && (string) $p['fim'] < $data) {
+                    $out[] = $n;
+                }
+            }
+
+            return $out;
+        }
         $limites = [];
         $homologados = [];
         $fechamento = $turmaId > 0 ? new \App\Modulos\Fechamento\Models\FechamentoPeriodo() : null;
@@ -350,8 +381,10 @@ class RiscoAcademicoService
         $data = max((string) $intervalo['inicio'], min((string) $intervalo['fim'], $referencia));
         // Decisão 29: o ano encerrado da turma não aparece no aviso (o resultado está no Fechamento).
         // O encerramento usa a data real (o corte do último período cai depois do fim do ano).
-        $encerrados = $this->encerradosDaTurma($turmaId, $ano, max($data, $referencia));
-        if ($this->todosEncerrados($ano, $encerrados)) {
+        $encerrados = \App\Core\PadraoEduca::ativo()
+            ? $this->encerradosDaTurma($turmaId, $ano, max($data, $referencia))
+            : $this->encerradosDaTurma($turmaId, $ano, $data);
+        if (\App\Core\PadraoEduca::ativo() && $this->todosEncerrados($ano, $encerrados)) {
             return [];
         }
 
@@ -523,6 +556,9 @@ class RiscoAcademicoService
      */
     public function anoEncerrado(int $turmaId, int $ano, ?string $data = null): bool
     {
+        if (!\App\Core\PadraoEduca::ativo()) {
+            return false; // decisão 29 só com o padrão Educa
+        }
         $hom = $this->homologacao ??= new ResultadoHomologacaoService();
         $intervalo = $hom->intervaloAnual($ano);
         $referencia = $data ?? date('Y-m-d');

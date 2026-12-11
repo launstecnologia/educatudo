@@ -22,6 +22,19 @@ use PHPUnit\Framework\TestCase;
  */
 class RiscoAcademicoTest extends TestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // Escopo do Item 2: o comportamento testado aqui é o do padrão Educa.
+        \App\Core\PadraoEduca::definir(true);
+    }
+
+    protected function tearDown(): void
+    {
+        \App\Core\PadraoEduca::definir(null);
+        parent::tearDown();
+    }
+
     private function padrao(): array
     {
         return RiscoAcademicoService::limites([]);

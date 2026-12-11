@@ -26,11 +26,19 @@ use PHPUnit\Framework\TestCase;
  */
 class ConselhoAnualTest extends TestCase
 {
+    protected function tearDown(): void
+    {
+        \App\Core\PadraoEduca::definir(null);
+        parent::tearDown();
+    }
+
     private string $oraculo;
     private string $fixtures;
 
     protected function setUp(): void
     {
+        // Escopo do Item 2: o comportamento testado aqui é o do padrão Educa.
+        \App\Core\PadraoEduca::definir(true);
         $this->fixtures = __DIR__ . '/fixtures';
         $dir = Oraculo::dir();
         if ($dir === null) {
@@ -598,6 +606,25 @@ class ConselhoAnualTest extends TestCase
 
         $quemFica = $this->fechamentoDoPeriodo([$regraA, $recs], 8.0, 90.0, '', '', false, ['tipo' => 'bimestre', 'numero' => 3]);
         self::assertNull($quemFica['notas_saida']);
+    }
+
+    /**
+     * Escopo do Item 2: escola sem o padrão Educa. A coluna "Notas" de quem saiu fica como era
+     * (sem o nome da saída), a matéria herda a frequência da linha e "aprovado" mantém o nome.
+     */
+    public function testEscolaAntigaFechamentoDoPeriodoComoEra(): void
+    {
+        \App\Core\PadraoEduca::definir(false);
+        [$regraA, $recs] = $this->regraA();
+        $fa = $this->fechamentoDoPeriodo([$regraA, $recs], 0.0, 80.0, '', '', false, ['tipo' => 'trimestre', 'numero' => 3], 'falecimento');
+        self::assertNull($fa['notas_saida']);
+
+        $aprovado = $this->fechamentoDoPeriodo([$regraA, $recs], 8.0, 90.0, '', '', false, ['tipo' => 'bimestre', 'numero' => 3]);
+        self::assertSame('Aprovado', $aprovado['componentes'][0]['rotulo']);
+
+        $regraA['usar_frequencia'] = 1;
+        $fabio = $this->fechamentoDoPeriodo([$regraA, $recs], 7.45, 65.4, '', '', false);
+        self::assertSame('Frequência abaixo do mínimo no período', $fabio['componentes'][0]['rotulo'], 'sem o padrão: a matéria herda a frequência da linha');
     }
 
     /**

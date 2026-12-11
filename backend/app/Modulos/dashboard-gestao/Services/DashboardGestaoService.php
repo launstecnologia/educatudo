@@ -148,7 +148,7 @@ class DashboardGestaoService
         $cacheKey = $this->cacheKey($chave, $filtro);
         // Decisão 25: as linhas de risco da "Atenção pedagógica" seguem a permissão "Ver alunos em risco".
         $veRisco = $chave === 'atencao_pedagogica' && $this->podeVer('alunos_em_risco', $user);
-        if ($chave === 'atencao_pedagogica') {
+        if ($chave === 'atencao_pedagogica' && \App\Core\PadraoEduca::ativo()) {
             $cacheKey .= $veRisco ? ':risco' : ':sem_risco';
         }
         $cached = self::pedeRecalculo($input) ? null : RedisCache::get($cacheKey);
@@ -205,6 +205,10 @@ class DashboardGestaoService
     private function podeVer(string $chave, array $user): bool
     {
         $perm = self::PERMISSOES[$chave] ?? 'dashboard';
+        if ($chave === 'alunos_em_risco') {
+            // Decisão 25 só com o padrão Educa; sem ele, Resultados Finais como era.
+            $perm = \App\Modulos\Fechamento\Services\RiscoAcademicoService::permissao();
+        }
         if ($perm === null || $perm === 'dashboard') {
             return true;
         }

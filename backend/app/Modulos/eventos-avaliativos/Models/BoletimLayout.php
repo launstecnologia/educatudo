@@ -574,7 +574,7 @@ class BoletimLayout
         }
         // Decisão 26: no layout sem personalização, o status do período segue o modo do ano do
         // boletim (nenhum, rodapé ou coluna). Layout personalizado fica como está.
-        $statusPeriodo = $this->personalizado($ano, (array) $item['linhas'])
+        $statusPeriodo = !\App\Core\PadraoEduca::ativo() || $this->personalizado($ano, (array) $item['linhas'])
             ? 'coluna'
             : \App\Modulos\Boletins\Services\StatusPeriodoBoletim::modo($ano);
         $faixas = [];

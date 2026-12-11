@@ -314,6 +314,10 @@ class PeriodoLetivo
     public static function prazo(int $ano, int $numero): array
     {
         $fim = (string) (self::intervalo($ano, $numero)['fim'] ?? '');
+        if (!PadraoEduca::ativo()) {
+            // Escopo do Item 2: escola sem o padrão Educa não tem data de corte (nem gravada).
+            return self::prazoPelasDatas(null, $fim, '');
+        }
         $desde = '';
         try {
             $desde = (string) LayoutHelper::get('prazo_lancamento_desde', '');

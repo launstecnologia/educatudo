@@ -16,6 +16,19 @@ use ReflectionClass;
  */
 class MediaDoPeriodoAntesDaRecTest extends TestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // Escopo do Item 2: o comportamento testado aqui é o do padrão Educa.
+        \App\Core\PadraoEduca::definir(true);
+    }
+
+    protected function tearDown(): void
+    {
+        \App\Core\PadraoEduca::definir(null);
+        parent::tearDown();
+    }
+
     /** Regra 18 (2019) como está no cadastro. */
     private const REGRA_2019 = [
         'id' => 18, 'media_minima' => 6.0, 'decimal_places' => 1, 'round_mode' => 'places',
@@ -146,5 +159,28 @@ class MediaDoPeriodoAntesDaRecTest extends TestCase
 
         $semRec = $this->noPeriodo($cols, ['mt2' => 6.95, 'mf2' => 6.95], 2, 'bimestre', $regra, true);
         self::assertSame(self::NO_PERIODO, $semRec['nome'], '6,95 arredonda para 7,0');
+    }
+
+    /**
+     * Escopo do Item 2 (Matheus, 11/12/2026): escola sem o padrão Educa fica como era. A média do
+     * período é a última calculada (MF), o motor compara sem arredondar e "aprovado" mantém o nome.
+     */
+    public function testEscolaAntigaPeriodoComoEra(): void
+    {
+        \App\Core\PadraoEduca::definir(false);
+        $historia = ['ap3' => 5.5, 'mt3' => 5.9, 'rec3' => 8.0, 'mf3' => 8.0];
+        self::assertSame(8.0, LeituraCicloAnual::doPeriodo($historia, $this->colunas('t', 3), 3)['media'], 'sem o padrão: a MF, como antes');
+
+        $regra = ['id' => 2, 'media_minima' => 7.0, 'decimal_places' => 1, 'round_mode' => 'places',
+            'escopo_arredondamento' => 'medias', 'recuperacao_tipo' => 'periodo',
+            'recuperacao_composicao' => 'substituir', 'usar_frequencia' => 0];
+        $semRec = $this->noPeriodo($this->colunas('b', 2), ['mt2' => 6.95, 'mf2' => 6.95], 2, 'bimestre', $regra, true);
+        self::assertNotSame(self::NO_PERIODO, $semRec['nome'], 'sem o padrão: 6,95 não arredonda antes de comparar');
+
+        self::assertSame('Aprovado', ResultadoHomologacaoService::rotuloDoResultado('aprovado', 'Aprovado', 'trimestre', 3));
+        self::assertSame('Aprovado após recuperação', ResultadoHomologacaoService::rotuloDoResultado('aprovado_recuperacao', 'Aprovado após recuperação', 'trimestre', 3));
+        self::assertSame('outros', ResultadoHomologacaoService::grupoDoResumo('segue_periodo', 'trimestre', 3));
+        self::assertSame('reprovados', ResultadoHomologacaoService::grupoDoResumo('reprovado_frequencia', 'trimestre', 3));
+        self::assertFalse(ResultadoHomologacaoService::temCartaoDeFrequenciaNoPeriodo('trimestre', 3));
     }
 }

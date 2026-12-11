@@ -57,6 +57,7 @@ class PrazoLancamentoService
     public function situacao(int $turmaId, int $materiaId, int $ano, int $periodo, ?string $hoje = null): array
     {
         $hoje = $hoje ?? date('Y-m-d');
+        // Escola sem o padrão Educa: PeriodoLetivo::prazo devolve "sem corte" e tudo fica aberto.
         $prazo = $this->prazo !== null ? ($this->prazo)($ano, $periodo) : PeriodoLetivo::prazo($ano, $periodo);
         $excecao = null;
         if ($prazo['data'] !== null && $hoje > (string) $prazo['data']) {
@@ -106,7 +107,8 @@ class PrazoLancamentoService
      */
     public static function avisoDoPrazo(int $ano, int $periodo, ?string $data = null, ?string $hoje = null): ?array
     {
-        if ($ano <= 0) {
+        if ($ano <= 0 || !\App\Core\PadraoEduca::ativo()) {
+            // Escola sem o padrão Educa: as telas de lançamento ficam como eram, sem a faixa do prazo.
             return null;
         }
         if ($periodo <= 0 && $data !== null && $data !== '') {

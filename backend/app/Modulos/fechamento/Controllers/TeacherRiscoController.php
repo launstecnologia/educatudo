@@ -4,7 +4,6 @@ namespace App\Modulos\Fechamento\Controllers;
 
 use App\Core\AuthManager;
 use App\Core\BaseController;
-use App\Core\LayoutHelper;
 use App\Modulos\Diario\Models\ClassDiary;
 use App\Modulos\Fechamento\Services\RiscoAcademicoService;
 
@@ -27,7 +26,7 @@ class TeacherRiscoController extends BaseController
         if (($user['tipo'] ?? '') !== 'professor') {
             $this->redirectToCorrectDashboard($user['tipo'] ?? '');
         }
-        if (LayoutHelper::get(RiscoAcademicoService::CHAVE_PROFESSOR, '0') !== '1') {
+        if (!RiscoAcademicoService::professorLiberado()) {
             $this->setFlashMessage('A escola não liberou o aviso de risco para os professores.', 'error');
             $this->redirect(URL . '/professor/dashboard');
         }

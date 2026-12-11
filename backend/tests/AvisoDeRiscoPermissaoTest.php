@@ -16,6 +16,19 @@ use PHPUnit\Framework\TestCase;
  */
 class AvisoDeRiscoPermissaoTest extends TestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // Escopo do Item 2: o comportamento testado aqui é o do padrão Educa.
+        \App\Core\PadraoEduca::definir(true);
+    }
+
+    protected function tearDown(): void
+    {
+        \App\Core\PadraoEduca::definir(null);
+        parent::tearDown();
+    }
+
     public function testPermissaoPropriaComPadraoCoordenacaoEDirecao(): void
     {
         $rota = AdminPermissionMatrix::resolveModuleAndAction('/admin/fechamento/risco', 'GET');
@@ -85,9 +98,16 @@ class AvisoDeRiscoPermissaoTest extends TestCase
 
     public function testAtencaoPedagogicaNaoTemContaPropriaDeFrequencia(): void
     {
+        // Com o padrão Educa, o bloco não tem conta própria de frequência. A conta antiga fica só no
+        // caminho da escola sem o padrão (montarSemPadraoEduca), como era antes do Item 2.
         $codigo = (string) file_get_contents(__DIR__ . '/../app/Modulos/dashboard-gestao/Widgets/AtencaoPedagogicaWidget.php');
-        self::assertStringNotContainsString('abaixoDoMinimoGeral', $codigo);
-        self::assertStringContainsString('RiscoAcademicoService', $codigo);
+        $inicio = strpos($codigo, 'public function montar(');
+        $fim = strpos($codigo, 'private function montarSemPadraoEduca(');
+        self::assertNotFalse($inicio);
+        self::assertNotFalse($fim);
+        $doPadrao = substr($codigo, (int) $inicio, (int) $fim - (int) $inicio);
+        self::assertStringNotContainsString('abaixoDoMinimoGeral', $doPadrao);
+        self::assertStringContainsString('RiscoAcademicoService', $doPadrao);
     }
 
     private function aluno(int $id, string $nome, int $turma, string $nivel, array $motivos): array

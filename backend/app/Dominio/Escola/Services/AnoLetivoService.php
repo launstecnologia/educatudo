@@ -289,7 +289,8 @@ class AnoLetivoService
             return [];
         }
         $comDias = $this->colunaExiste('ano_letivo_periodos', 'dias_letivos');
-        $comPrazo = $comDias && $this->colunaExiste('ano_letivo_periodos', 'prazo_lancamento');
+        // Escopo do Item 2: o prazo de lançamento só existe na escola com o padrão Educa.
+        $comPrazo = $comDias && \App\Core\PadraoEduca::ativo() && $this->colunaExiste('ano_letivo_periodos', 'prazo_lancamento');
         $sql = $comDias
             ? 'SELECT numero, data_inicio, data_fim, dias_letivos' . ($comPrazo ? ', prazo_lancamento' : '') . '
                FROM ano_letivo_periodos
@@ -327,7 +328,7 @@ class AnoLetivoService
                 'dias_letivos' => $dias === null || $dias === '' ? null : (int) $dias,
                 'prazo_lancamento' => $gravado !== '' ? $gravado : null,
                 'prazo_origem' => $comPrazo ? $prazo['origem'] : null,
-                'prazo_padrao' => $prazo['padrao'],
+                'prazo_padrao' => $comPrazo ? $prazo['padrao'] : null,
             ];
         }
         return $lista;
@@ -390,7 +391,7 @@ class AnoLetivoService
                 );
             }
             // Decisão 24: prazo de lançamento opcional; vazio = fim + 7 dias.
-            $prazo = trim((string) ($item['prazo_lancamento'] ?? ''));
+            $prazo = \App\Core\PadraoEduca::ativo() ? trim((string) ($item['prazo_lancamento'] ?? '')) : '';
             if ($prazo !== '' && (!$this->dataIsoValida($prazo) || $prazo < $fim)) {
                 throw new \InvalidArgumentException('O prazo de lançamento de ' . $rotulo . ' não pode ser anterior ao término.');
             }
@@ -451,7 +452,7 @@ class AnoLetivoService
             'DELETE FROM ano_letivo_periodos WHERE ano_letivo_id = :id',
             ['id' => $anoLetivoId]
         );
-        $comPrazo = $this->colunaExiste('ano_letivo_periodos', 'prazo_lancamento');
+        $comPrazo = \App\Core\PadraoEduca::ativo() && $this->colunaExiste('ano_letivo_periodos', 'prazo_lancamento');
         foreach ($periodos as $numero => $periodo) {
             $params = [
                 'ano_letivo_id' => $anoLetivoId,

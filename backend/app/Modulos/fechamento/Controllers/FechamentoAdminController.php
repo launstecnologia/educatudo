@@ -85,7 +85,7 @@ class FechamentoAdminController extends \App\Controllers\Admin\AdminBaseControll
     /** Decisões 21 e 25: alunos em risco no ano (permissão "Ver alunos em risco"). */
     public function alunosEmRisco(): void
     {
-        if (!$this->enforceAdminPermissionKey(\App\Modulos\Fechamento\Services\RiscoAcademicoService::PERMISSAO, 'visualizar', false)) {
+        if (!$this->enforceAdminPermissionKey(\App\Modulos\Fechamento\Services\RiscoAcademicoService::permissao(), 'visualizar', false)) {
             return;
         }
         $permissoes = \App\Core\AdminPermissionMatrix::effectivePermissionsForUser(\App\Core\Database::getInstance(), (array) $this->auth->getUser());
@@ -113,7 +113,7 @@ class FechamentoAdminController extends \App\Controllers\Admin\AdminBaseControll
                 static fn (int $id): bool => $id > 0 && $risco->anoEncerrado($id, $anoLetivo)
             )),
             'professor_liberado' => \App\Core\LayoutHelper::get(\App\Modulos\Fechamento\Services\RiscoAcademicoService::CHAVE_PROFESSOR, '0') === '1',
-            'pode_alterar' => \App\Core\AdminPermissionMatrix::can($permissoes, \App\Modulos\Fechamento\Services\RiscoAcademicoService::PERMISSAO, 'alterar'),
+            'pode_alterar' => \App\Core\AdminPermissionMatrix::can($permissoes, \App\Modulos\Fechamento\Services\RiscoAcademicoService::permissao(), 'alterar'),
             'csrf_token' => $this->generateCsrfToken(),
             'flash' => $this->getFlashMessage(),
         ]);
@@ -122,7 +122,10 @@ class FechamentoAdminController extends \App\Controllers\Admin\AdminBaseControll
     /** Decisão 25: a escola liga ou desliga o aviso para os professores (só as turmas e matérias de cada um). */
     public function liberarRiscoProfessor(): void
     {
-        if (!$this->enforceAdminPermissionKey(\App\Modulos\Fechamento\Services\RiscoAcademicoService::PERMISSAO, 'alterar', false)) {
+        if (!$this->exigePadraoEduca()) {
+            return;
+        }
+        if (!$this->enforceAdminPermissionKey(\App\Modulos\Fechamento\Services\RiscoAcademicoService::permissao(), 'alterar', false)) {
             return;
         }
         if (!$this->validateCsrf((string) ($_POST['csrf_token'] ?? ''))) {
@@ -149,6 +152,9 @@ class FechamentoAdminController extends \App\Controllers\Admin\AdminBaseControll
      */
     public function prazos(): void
     {
+        if (!$this->exigePadraoEduca()) {
+            return;
+        }
         $chave = \App\Modulos\Fechamento\Services\PrazoLancamentoService::PERMISSAO_EXCECAO;
         if (!$this->enforceAdminPermissionKey($chave, 'visualizar', false)) {
             return;
@@ -183,6 +189,20 @@ class FechamentoAdminController extends \App\Controllers\Admin\AdminBaseControll
     }
 
     /**
+     * Escopo do Item 2: prazos de lançamento e aviso aos professores só existem na escola com o padrão
+     * Educa. Na escola sem ele, a rota volta ao Fechamento, como se não existisse.
+     */
+    private function exigePadraoEduca(): bool
+    {
+        if (\App\Core\PadraoEduca::ativo()) {
+            return true;
+        }
+        $this->redirect(URL . '/admin/fechamento');
+
+        return false;
+    }
+
+    /**
      * @param list<array<string,mixed>> $turmas
      * @return array<int, list<array{id:int,nome:string}>>
      */
@@ -198,6 +218,9 @@ class FechamentoAdminController extends \App\Controllers\Admin\AdminBaseControll
 
     public function criarExcecaoPrazo(): void
     {
+        if (!$this->exigePadraoEduca()) {
+            return;
+        }
         $chave = \App\Modulos\Fechamento\Services\PrazoLancamentoService::PERMISSAO_EXCECAO;
         if (!$this->enforceAdminPermissionKey($chave, 'alterar', false)) {
             return;
@@ -229,6 +252,9 @@ class FechamentoAdminController extends \App\Controllers\Admin\AdminBaseControll
 
     public function revogarExcecaoPrazo(): void
     {
+        if (!$this->exigePadraoEduca()) {
+            return;
+        }
         $chave = \App\Modulos\Fechamento\Services\PrazoLancamentoService::PERMISSAO_EXCECAO;
         if (!$this->enforceAdminPermissionKey($chave, 'alterar', false)) {
             return;
