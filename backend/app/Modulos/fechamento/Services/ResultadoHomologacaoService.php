@@ -1355,6 +1355,8 @@ class ResultadoHomologacaoService
             'versao_proxima' => $versaoProxima,
             'homologado_em' => is_array($homolog) ? ($homolog['homologado_em'] ?? null) : null,
             'notas_completas' => $temNota,
+            // Defeito 7 (decisão 10): quem saiu não tem "Notas incompletas"; a coluna mostra a saída.
+            'notas_saida' => self::notasDaSaida($situacaoSaida),
             'componentes' => $componentes,
             'frequencia' => $freq,
             'avisos' => $avisosLinha,
@@ -2040,6 +2042,21 @@ class ResultadoHomologacaoService
      * AB/DS/CA: desistente; FA: falecido; NC: não compareceu). Sem motivo em lugar nenhum:
      * "Saída sem motivo informado" (decisão 18), com pendência.
      */
+    /**
+     * Defeito 7 (decisão 10): o que a coluna "Notas" mostra para a matrícula que saiu.
+     * Transferência → "Transferido"; desistência, abandono e cancelamento → "Deixou de frequentar".
+     */
+    public static function notasDaSaida(?string $situacaoSaida): ?string
+    {
+        if ($situacaoSaida === null || $situacaoSaida === '') {
+            return null;
+        }
+
+        return $situacaoSaida === 'transferido'
+            ? ResultadoAcademicoService::SITUACOES['transferido'] ?? 'Transferido'
+            : ResultadoAcademicoService::SITUACOES['deixou_de_frequentar'];
+    }
+
     private function situacaoDaSaida(int $turmaId, int $alunoId): string
     {
         if (!isset($this->saidasPorTurma[$turmaId])) {

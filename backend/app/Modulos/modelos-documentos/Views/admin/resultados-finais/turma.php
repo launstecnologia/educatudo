@@ -114,7 +114,9 @@ include __DIR__ . '/_filtros.php';
                         </div>
                     </td>
                     <td class="px-4 py-3 text-sm">
-                        <?php if (!empty($linha['notas_completas'])): ?>
+                        <?php if (!empty($linha['notas_saida'])): ?>
+                            <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-600"><?= htmlspecialchars((string) $linha['notas_saida']) ?></span>
+                        <?php elseif (!empty($linha['notas_completas'])): ?>
                             <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-700">OK</span>
                         <?php else: ?>
                             <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800">Incompletas</span>

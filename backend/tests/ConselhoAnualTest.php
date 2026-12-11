@@ -576,6 +576,25 @@ class ConselhoAnualTest extends TestCase
     }
 
     /**
+     * Defeito 7 (decisão 10): na 121, 2º trimestre, a Mariana (DS) aparecia "Incompletas" na coluna Notas.
+     * A matrícula que saiu mostra a saída e não tem pendência de notas. (b) TR num bimestre reaberto.
+     */
+    public function testColunaNotasDeQuemSaiuMostraASaida(): void
+    {
+        [$regraA, $recs] = $this->regraA();
+        $mariana = $this->fechamentoDoPeriodo([$regraA, $recs], 4.0, 95.5, 'reprovado_rendimento', 'Reprovado por rendimento', false, ['tipo' => 'trimestre', 'numero' => 2], 'desistencia');
+        self::assertSame('Deixou de frequentar', $mariana['notas_saida']);
+        self::assertNotContains('notas', $mariana['pendencias_criticas'] ?? []);
+
+        $tr = $this->fechamentoDoPeriodo([$regraA, $recs], 8.0, 90.0, 'aprovado', 'Aprovado', false, ['tipo' => 'bimestre', 'numero' => 3], 'transferencia');
+        self::assertSame('Transferido', $tr['notas_saida']);
+        self::assertNotContains('notas', $tr['pendencias_criticas'] ?? []);
+
+        $quemFica = $this->fechamentoDoPeriodo([$regraA, $recs], 8.0, 90.0, '', '', false, ['tipo' => 'bimestre', 'numero' => 3]);
+        self::assertNull($quemFica['notas_saida']);
+    }
+
+    /**
      * Na mesma tela (145, 3º trimestre): todas as matérias do Fábio apareciam "Frequência abaixo do
      * mínimo no período", inclusive Matemática com 7,45. A matéria mostra o status dela; a frequência
      * geral fica na linha, como no ano. Com a regra que reprova por matéria, vale a frequência da matéria.
