@@ -333,70 +333,45 @@ if (!class_exists(__NAMESPACE__ . '\\TeacherController', false)) {
             }
         }
         
-        // Total de itens para corrigir (redações + exercícios)
-        $total_para_corrigir = $this->db->fetch(
-            "SELECT 
-                COALESCE((
-                    SELECT COUNT(*) 
-                    FROM jornadas_redacoes_alunos jra
-                    JOIN jornadas_redacoes jr ON jra.jornada_redacao_id = jr.id
-                    JOIN jornadas j ON jr.jornada_id = j.id
-                    WHERE j.professor_id = :prof_id_1
-                    AND jra.status IN ('entregue', 'corrigida_ia')
-                    AND jra.correcao_professor_feita = 0
-                ), 0) +
-                COALESCE((
-                    SELECT COUNT(DISTINCT jpa.id)
-                    FROM jornadas_progresso_alunos jpa
-                    LEFT JOIN jornadas_modulos_exercicios jme ON jpa.exercicio_modulo_id = jme.id
-                    LEFT JOIN jornadas_modulos jm ON jme.modulo_id = jm.id
-                    LEFT JOIN jornadas_exercicios je ON jpa.exercicio_id = je.id
-                    LEFT JOIN jornadas j ON (jm.jornada_id = j.id OR je.jornada_id = j.id)
-                    WHERE j.professor_id = :prof_id_2
-                    AND jpa.resposta IS NOT NULL
-                    AND jpa.resposta != ''
-                    AND jpa.pontuacao IS NULL
-                ), 0) as total",
-            [
-                'prof_id_1' => $professor['id'],
-                'prof_id_2' => $professor['id']
-            ]
-        )['total'] ?? 0;
-        
-        // Total de itens corrigidos hoje
-        $total_corrigidos = $this->db->fetch(
-            "SELECT 
-                COALESCE((
-                    SELECT COUNT(*) 
-                    FROM jornadas_redacoes_alunos jra
-                    JOIN jornadas_redacoes jr ON jra.jornada_redacao_id = jr.id
-                    JOIN jornadas j ON jr.jornada_id = j.id
-                    WHERE j.professor_id = :prof_id_1
-                    AND jra.correcao_professor_feita = 1
-                    AND DATE(jra.updated_at) = CURDATE()
-                ), 0) +
-                COALESCE((
-                    SELECT COUNT(DISTINCT jpa.id)
-                    FROM jornadas_progresso_alunos jpa
-                    LEFT JOIN jornadas_modulos_exercicios jme ON jpa.exercicio_modulo_id = jme.id
-                    LEFT JOIN jornadas_modulos jm ON jme.modulo_id = jm.id
-                    LEFT JOIN jornadas_exercicios je ON jpa.exercicio_id = je.id
-                    LEFT JOIN jornadas j ON (jm.jornada_id = j.id OR je.jornada_id = j.id)
-                    WHERE j.professor_id = :prof_id_2
-                    AND jpa.pontuacao IS NOT NULL
-                    AND DATE(jpa.updated_at) = CURDATE()
-                ), 0) as total",
-            [
-                'prof_id_1' => $professor['id'],
-                'prof_id_2' => $professor['id']
-            ]
-        )['total'] ?? 0;
+        // Total de itens para corrigir (redações + exercícios).
+        // Exercícios: CorrecoesProfessorService parte das jornadas do professor e usa
+        // índice (antes lia a tabela inteira de progresso a cada abertura do painel).
+        $correcoesProfessor = new \App\Modulos\Jornadas\Services\CorrecoesProfessorService($this->db);
+        $redacoesParaCorrigir = (int) ($this->db->fetch(
+            "SELECT COUNT(*) AS total
+             FROM jornadas_redacoes_alunos jra
+             JOIN jornadas_redacoes jr ON jra.jornada_redacao_id = jr.id
+             JOIN jornadas j ON jr.jornada_id = j.id
+             WHERE j.professor_id = :prof_id
+               AND jra.status IN ('entregue', 'corrigida_ia')
+               AND jra.correcao_professor_feita = 0",
+            ['prof_id' => $professor['id']]
+        )['total'] ?? 0);
+        $total_para_corrigir = $redacoesParaCorrigir
+            + $correcoesProfessor->contarExerciciosParaCorrigir((int) $professor['id']);
+
+        // Total de itens corrigidos hoje (filtro por faixa do dia, sem DATE() na coluna)
+        [$hojeInicio, $hojeFim] = \App\Modulos\Jornadas\Services\CorrecoesProfessorService::faixaDoDia(date('Y-m-d'));
+        $redacoesCorrigidasHoje = (int) ($this->db->fetch(
+            "SELECT COUNT(*) AS total
+             FROM jornadas_redacoes_alunos jra
+             JOIN jornadas_redacoes jr ON jra.jornada_redacao_id = jr.id
+             JOIN jornadas j ON jr.jornada_id = j.id
+             WHERE j.professor_id = :prof_id
+               AND jra.correcao_professor_feita = 1
+               AND jra.updated_at >= :inicio
+               AND jra.updated_at < :fim",
+            ['prof_id' => $professor['id'], 'inicio' => $hojeInicio, 'fim' => $hojeFim]
+        )['total'] ?? 0);
+        $total_corrigidos = $redacoesCorrigidasHoje
+            + $correcoesProfessor->contarExerciciosCorrigidosNoDia((int) $professor['id'], date('Y-m-d'));
         
         // Pontos de atenção (alunos com muitas pendências, turmas sem atividade recente, etc)
         $pontos_atencao = [];
         
         // Alunos com muitas atividades pendentes
         $nomeExibicaoSql = $this->sqlNomeExibicaoAluno();
+        $sqlPendente = \App\Modulos\Jornadas\Services\CorrecoesProfessorService::SQL_PENDENTE;
         $alunos_pendentes = $this->db->fetchAll(
             "WITH professor_turmas AS (
                 SELECT DISTINCT j.turma_id
@@ -429,9 +404,7 @@ if (!class_exists(__NAMESPACE__ . '\\TeacherController', false)) {
                     JOIN jornadas_modulos jm ON jm.id = jme.modulo_id
                     JOIN jornadas j ON j.id = jm.jornada_id
                     WHERE j.professor_id = :prof_id_3
-                      AND jpa.resposta IS NOT NULL
-                      AND jpa.resposta <> ''
-                      AND jpa.pontuacao IS NULL
+                      AND {$sqlPendente}
 
                     UNION
 
@@ -440,9 +413,7 @@ if (!class_exists(__NAMESPACE__ . '\\TeacherController', false)) {
                     JOIN jornadas_exercicios je ON je.id = jpa.exercicio_id
                     JOIN jornadas j ON j.id = je.jornada_id
                     WHERE j.professor_id = :prof_id_4
-                      AND jpa.resposta IS NOT NULL
-                      AND jpa.resposta <> ''
-                      AND jpa.pontuacao IS NULL
+                      AND {$sqlPendente}
                 ) x
                 GROUP BY x.aluno_id
             )
