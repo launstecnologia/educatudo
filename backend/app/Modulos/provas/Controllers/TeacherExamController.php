@@ -146,11 +146,15 @@ class TeacherExamController extends BaseController
             'retornada' => 0,
             'nao_avaliada' => 0,
             'aprovado' => 0,
-            'concluido' => 0
+            'concluido' => 0,
+            'com_professor' => 0,
         ];
         
         // Conta provas por status usando status_original
         foreach ($provas as $prova) {
+            if (self::provaEstaComProfessor($prova)) {
+                $contagem['com_professor']++;
+            }
             $statusOriginal = $prova['status_original'] ?? '';
             $liberada = isset($prova['liberada']) ? (int)$prova['liberada'] : 0;
             $observacao = trim($prova['observacao_coordenacao'] ?? '');
@@ -224,6 +228,7 @@ class TeacherExamController extends BaseController
             $key = (int) ($profBloco['professor_id'] ?? 0) . '_' . (int) ($profBloco['materia_id'] ?? 0);
             if (!isset($provasCriadas[$key])) {
                 $contagem['nao_enviada']++;
+                $contagem['com_professor']++;
             }
         }
         
@@ -382,8 +387,8 @@ class TeacherExamController extends BaseController
             }
         }
         
-        // Todas as provas foram enviadas (não há "nao_enviada" ou "em_andamento")
-        $todasProvasEnviadas = ($contagem['nao_enviada'] == 0 && $contagem['em_andamento'] == 0);
+        // Todas enviadas = nenhuma prova com o professor (nem criada, rascunho, reprovada, retornada).
+        $todasProvasEnviadas = ($contagem['com_professor'] === 0);
         
         // Todas as provas do bloco estão aprovadas (pela coordenação)
         $todasProvasAprovadas = false;
@@ -6174,8 +6179,23 @@ class TeacherExamController extends BaseController
             return $max;
         }
     }
+
+    /**
+     * A prova está nas mãos do professor: criada e não enviada (rascunho, pendente,
+     * agendada), reprovada ou retornada com observação. Enviada e aprovada não.
+     * Card "Aguardando professor" do bloco = estas + professor que nem criou a prova.
+     */
+    public static function provaEstaComProfessor(array $prova): bool
+    {
+        $status = (string) ($prova['status_original'] ?? $prova['status'] ?? '');
+        if ($status === 'aprovada' || in_array($status, Exam::STATUS_ENVIADA, true)) {
+            return false;
+        }
+        return true;
+    }
 }
 
 if (!class_exists('TeacherExamController', false) && class_exists(__NAMESPACE__ . '\\TeacherExamController', false)) {
     class_alias(__NAMESPACE__ . '\\TeacherExamController', 'TeacherExamController');
+
 }

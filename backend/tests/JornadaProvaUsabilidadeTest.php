@@ -442,10 +442,28 @@ class JornadaProvaUsabilidadeTest extends TestCase
         }
     }
 
-    public function testProvaReprovadaContaComoAguardandoProfessor(): void
+    /** @dataProvider situacoesDaProvaNoBloco */
+    public function testAguardandoProfessorContaTudoQueEstaComEle(string $status, bool $comProfessor): void
     {
+        require_once dirname(__DIR__) . '/app/Modulos/provas/Controllers/TeacherExamController.php';
+        $this->assertSame($comProfessor, \App\Modulos\Provas\Controllers\TeacherExamController::provaEstaComProfessor(['status_original' => $status]), $status);
         $manage = $this->arquivo('app/Modulos/provas/Views/admin/blocks/manage.php');
-        $this->assertStringContainsString("(int) (\$contagem['nao_enviada'] ?? 0) + (int) (\$contagem['reprovada'] ?? 0)", $manage);
+        $this->assertStringContainsString("\$contagem['com_professor']", $manage);
+        $controller = $this->arquivo('app/Modulos/provas/Controllers/TeacherExamController.php');
+        $this->assertStringContainsString("\$todasProvasEnviadas = (\$contagem['com_professor'] === 0);", $controller);
+    }
+
+    public function situacoesDaProvaNoBloco(): array
+    {
+        return [
+            'criada e não enviada' => ['rascunho', true],
+            'pendente' => ['pendente', true],
+            'agendada' => ['agendada', true],
+            'reprovada' => ['reprovada', true],
+            'enviada' => ['enviada', false],
+            'aguardando aprovação' => ['aguardando_aprovacao', false],
+            'aprovada' => ['aprovada', false],
+        ];
     }
 
     public function testFontesDosCssEstaticosExistem(): void
