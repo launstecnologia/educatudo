@@ -3,7 +3,7 @@
 namespace App\API\Controllers;
 /**
  * EducaTudo - API de geração de imagens educacionais (OpenAI Images API)
- * POST /api/generate-image - Gera imagem a partir de prompt e salva em storage/images/
+ * POST /api/generate-image - Gera imagem a partir de prompt e salva em uploads/imagens-ia/ (bucket)
  */
 
 
@@ -11,6 +11,9 @@ use App\Core\BaseController;
 
 class GenerateImageController extends BaseController
 {
+    /** Imagens geradas (antes em storage/images, servidas do disco pelo nginx). */
+    public const PASTA_IMAGENS = 'public/uploads/imagens-ia/';
+
     /**
      * POST /api/generate-image
      * Body JSON: { "prompt": "Educational diagram of ..." }
@@ -41,18 +44,6 @@ class GenerateImageController extends BaseController
         $apiKey = $this->getOpenAiApiKey();
         if ($apiKey === '') {
             $this->json(['success' => false, 'error' => 'OPENAI_API_KEY não configurada'], 500);
-            return;
-        }
-
-        $storageDir = $this->getStorageImagesPath();
-        if (!is_dir($storageDir)) {
-            if (!@mkdir($storageDir, 0755, true)) {
-                $this->json(['success' => false, 'error' => 'Não foi possível criar o diretório de imagens'], 500);
-                return;
-            }
-        }
-        if (!is_writable($storageDir)) {
-            $this->json(['success' => false, 'error' => 'Diretório de imagens não é gravável'], 500);
             return;
         }
 
@@ -118,16 +109,16 @@ class GenerateImageController extends BaseController
             return;
         }
 
+        // Pelo serviço único: com bucket vai para lá; entregue por /uploads/imagens-ia/ (pasta pública).
         $filename = 'img_' . time() . '_' . bin2hex(random_bytes(4)) . '.png';
-        $filepath = $storageDir . '/' . $filename;
-
-        if (file_put_contents($filepath, $imageBinary) === false) {
-            $this->json(['success' => false, 'error' => 'Falha ao salvar imagem no disco'], 500);
+        $caminho = self::PASTA_IMAGENS . $filename;
+        if (!\App\Infra\Services\MediaStorageService::doApp()->putConteudoCaminho($caminho, $imageBinary, 'image/png')) {
+            $this->json(['success' => false, 'error' => 'Falha ao salvar imagem'], 500);
             return;
         }
 
         $baseUrl = defined('URL') ? rtrim(URL, '/') : '';
-        $imageUrl = $baseUrl . '/storage/images/' . $filename;
+        $imageUrl = $baseUrl . '/' . substr($caminho, strlen('public/'));
 
         $this->json([
             'success' => true,
@@ -177,10 +168,6 @@ class GenerateImageController extends BaseController
         return '';
     }
 
-    private function getStorageImagesPath(): string
-    {
-        return __DIR__ . '/../../../storage/images';
-    }
 }
 
 if (!class_exists('GenerateImageController', false) && class_exists(__NAMESPACE__ . '\\GenerateImageController', false)) {

@@ -112,7 +112,8 @@ class AcessoArquivoPrivado
         }
         if (strpos($relativo, 'uploads/layout/') === 0
             || strpos($relativo, 'uploads/essays/proposals/') === 0
-            || strpos($relativo, 'uploads/redacoes_temas/') === 0) {
+            || strpos($relativo, 'uploads/redacoes_temas/') === 0
+            || strpos($relativo, 'uploads/imagens-ia/') === 0) {
             return 'publico';
         }
         if (strpos($relativo, 'uploads/documentos/') === 0) {

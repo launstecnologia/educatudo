@@ -180,6 +180,22 @@ final class ArquivoPorCaminhoNoBucketTest extends TestCase
         }
     }
 
+    /** Grupo 5: imagem gerada por IA vai para o bucket e é pública em /uploads/imagens-ia/ em qualquer escola. */
+    public function testImagemGeradaPorIaVaiParaOBucketEPublica(): void
+    {
+        $pasta = \App\API\Controllers\GenerateImageController::PASTA_IMAGENS;
+        $this->assertSame('public/uploads/imagens-ia/', $pasta);
+        foreach (['colag', 'escola-modelo'] as $e) {
+            $m = $this->comBucket($e);
+            $c = $pasta . 'img_1_ab.png';
+            $this->assertSame('public-uploads/imagens-ia/img_1_ab.png', $m->chaveDoCaminho($c));
+            $this->assertTrue($m->putConteudoCaminho($c, 'PNG', 'image/png'));
+            $this->assertFileDoesNotExist($m->caminhoNoDisco($c));
+            $this->assertSame('PNG', $m->abrirCaminho($c)['stream']->getContents());
+        }
+        $this->assertSame('publico', \App\Infra\Services\AcessoArquivoPrivado::pastaDireta('uploads/imagens-ia/img_1_ab.png'));
+    }
+
     /** Arquivo de trabalho da fila: grava aqui com cópia no bucket; outra VM recebe no mesmo caminho. */
     public function testArquivoDaFilaChegaNaOutraVm(): void
     {
