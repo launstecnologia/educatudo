@@ -1,0 +1,230 @@
+<?php
+
+namespace App\Modulos\Fechamento\Services;
+
+use App\Core\Database;
+use App\Core\Logger;
+use App\Core\PeriodoLetivo;
+
+/**
+ * Data de corte do lançamento (decisões 24 e 28 do Item 2, 11/12/2026).
+ *
+ * - O prazo do período vem de PeriodoLetivo::prazo() (gravado pela escola, ou fim + 7 dias;
+ *   "sem corte" para os períodos anteriores ao deploy).
+ * - Até o corte (inclusive o dia), o lançamento de nota, chamada e falta do período é aceito.
+ * - Depois do corte, o lançamento é BLOQUEADO (o que já foi lançado conta). Só uma exceção por
+ *   turma e matéria, com prazo e motivo, libera; o "Desbloquear edição" não fura o corte.
+ * - A homologação continua congelando o período pela trava própria (FechamentoService).
+ *
+ * Todo caminho que grava nota, chamada ou falta do período chama assertDentroDoPrazo().
+ */
+class PrazoLancamentoService
+{
+    public const PERMISSAO_EXCECAO = 'liberar_lancamento';
+
+    private ?Database $db;
+    /** @var null|callable(int,int):array{data:?string,origem:string,padrao:string,fim:string} */
+    private $prazo;
+    /** @var null|callable(int,int,int,int,string):?array<string,mixed> */
+    private $excecao;
+    private static ?bool $tabelaExiste = null;
+
+    public function __construct(?Database $db = null, ?callable $prazo = null, ?callable $excecao = null)
+    {
+        $this->db = $db;
+        $this->prazo = $prazo;
+        $this->excecao = $excecao;
+    }
+
+    /**
+     * A regra, sem banco: aberto se o período não tem corte, se hoje é até o corte (inclusive), ou
+     * se há exceção vigente até hoje (inclusive).
+     *
+     * @param array{data:?string} $prazo
+     */
+    public static function aberto(array $prazo, ?string $excecaoAte, string $hoje): bool
+    {
+        if (($prazo['data'] ?? null) === null || $hoje <= (string) $prazo['data']) {
+            return true;
+        }
+
+        return $excecaoAte !== null && $excecaoAte !== '' && $hoje <= $excecaoAte;
+    }
+
+    /**
+     * @return array{aberto:bool,prazo:?string,origem:string,excecao:?array<string,mixed>,periodo:int,mensagem:string}
+     */
+    public function situacao(int $turmaId, int $materiaId, int $ano, int $periodo, ?string $hoje = null): array
+    {
+        $hoje = $hoje ?? date('Y-m-d');
+        $prazo = $this->prazo !== null ? ($this->prazo)($ano, $periodo) : PeriodoLetivo::prazo($ano, $periodo);
+        $excecao = null;
+        if ($prazo['data'] !== null && $hoje > (string) $prazo['data']) {
+            $excecao = $this->excecaoVigente($turmaId, $materiaId, $ano, $periodo, $hoje);
+        }
+        $aberto = self::aberto($prazo, $excecao['ate'] ?? null, $hoje);
+
+        return [
+            'aberto' => $aberto,
+            'prazo' => $prazo['data'],
+            'origem' => $prazo['origem'],
+            'excecao' => $excecao,
+            'periodo' => $periodo,
+            'mensagem' => $aberto ? '' : self::mensagemBloqueio($ano, $periodo, (string) $prazo['data']),
+        ];
+    }
+
+    /**
+     * Trava única de prazo. Lança \RuntimeException com a mensagem para a tela.
+     * $periodo <= 0: o período é o da data informada ($dataDoLancamento, ex.: a data da aula).
+     */
+    public function assertDentroDoPrazo(int $turmaId, int $materiaId, int $ano, int $periodo, ?string $dataDoLancamento = null, ?string $hoje = null): void
+    {
+        if ($ano <= 0) {
+            return;
+        }
+        if ($periodo <= 0) {
+            if ($dataDoLancamento === null || $dataDoLancamento === '') {
+                return;
+            }
+            $periodo = PeriodoLetivo::numeroDaData($ano, substr($dataDoLancamento, 0, 10));
+        }
+        if ($periodo <= 0) {
+            return;
+        }
+        $s = $this->situacao($turmaId, $materiaId, $ano, $periodo, $hoje);
+        if (!$s['aberto']) {
+            throw new \RuntimeException($s['mensagem']);
+        }
+    }
+
+    public static function mensagemBloqueio(int $ano, int $periodo, string $prazo): string
+    {
+        $tipo = (string) (PeriodoLetivo::doAno($ano)['tipo'] ?? PeriodoLetivo::tipoPadrao());
+
+        return 'O prazo de lançamento do ' . ResultadoHomologacaoService::rotuloDoPeriodo($tipo, $periodo) . ' de ' . $ano
+            . ' terminou em ' . date('d/m/Y', strtotime($prazo)) . '. O que já foi lançado conta; para lançar agora, '
+            . 'peça à coordenação uma exceção para esta turma e matéria.';
+    }
+
+    /** @return array<string,mixed>|null */
+    public function excecaoVigente(int $turmaId, int $materiaId, int $ano, int $periodo, string $hoje): ?array
+    {
+        if ($this->excecao !== null) {
+            return ($this->excecao)($turmaId, $materiaId, $ano, $periodo, $hoje);
+        }
+        if (!$this->temTabela()) {
+            return null;
+        }
+        $row = $this->db()->fetch(
+            'SELECT * FROM lancamento_excecoes
+             WHERE turma_id = :t AND materia_id = :m AND ano_letivo = :a AND periodo_numero = :p
+               AND revogado_em IS NULL AND ate >= :hoje
+             ORDER BY ate DESC, id DESC LIMIT 1',
+            ['t' => $turmaId, 'm' => $materiaId, 'a' => $ano, 'p' => $periodo, 'hoje' => $hoje]
+        );
+
+        return is_array($row) && $row !== [] ? $row : null;
+    }
+
+    /**
+     * Valida a exceção antes de gravar. Motivo obrigatório; prazo de hoje em diante.
+     *
+     * @param array<string,mixed> $dados
+     */
+    public static function validarExcecao(array $dados, string $hoje): ?string
+    {
+        foreach (['turma_id' => 'a turma', 'materia_id' => 'a matéria', 'ano_letivo' => 'o ano', 'periodo_numero' => 'o período'] as $campo => $nome) {
+            if ((int) ($dados[$campo] ?? 0) <= 0) {
+                return 'Informe ' . $nome . '.';
+            }
+        }
+        $ate = (string) ($dados['ate'] ?? '');
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $ate)) {
+            return 'Informe até quando a exceção vale.';
+        }
+        if ($ate < $hoje) {
+            return 'A exceção precisa valer de hoje em diante.';
+        }
+        if (trim((string) ($dados['motivo'] ?? '')) === '') {
+            return 'O motivo é obrigatório.';
+        }
+
+        return null;
+    }
+
+    /** @param array<string,mixed> $dados */
+    public function criarExcecao(array $dados, int $usuarioId, ?string $hoje = null): array
+    {
+        $erro = self::validarExcecao($dados, $hoje ?? date('Y-m-d'));
+        if ($erro !== null) {
+            return ['success' => false, 'message' => $erro];
+        }
+        if (!$this->temTabela()) {
+            return ['success' => false, 'message' => 'Aplique a migração 2026_12_17_data_de_corte.sql.'];
+        }
+        $this->db()->query(
+            'INSERT INTO lancamento_excecoes (turma_id, materia_id, ano_letivo, periodo_numero, ate, motivo, criado_por)
+             VALUES (:t, :m, :a, :p, :ate, :motivo, :u)',
+            [
+                't' => (int) $dados['turma_id'], 'm' => (int) $dados['materia_id'], 'a' => (int) $dados['ano_letivo'],
+                'p' => (int) $dados['periodo_numero'], 'ate' => (string) $dados['ate'], 'motivo' => trim((string) $dados['motivo']), 'u' => $usuarioId,
+            ]
+        );
+        Logger::info(sprintf(
+            'Exceção de lançamento: turma %d, matéria %d, %d/%d, até %s, por %d. Motivo: %s',
+            (int) $dados['turma_id'], (int) $dados['materia_id'], (int) $dados['periodo_numero'], (int) $dados['ano_letivo'],
+            (string) $dados['ate'], $usuarioId, trim((string) $dados['motivo'])
+        ));
+
+        return ['success' => true, 'message' => 'Exceção gravada.'];
+    }
+
+    public function revogarExcecao(int $id, int $usuarioId): void
+    {
+        if (!$this->temTabela()) {
+            return;
+        }
+        $this->db()->query(
+            'UPDATE lancamento_excecoes SET revogado_por = :u, revogado_em = NOW() WHERE id = :id AND revogado_em IS NULL',
+            ['u' => $usuarioId, 'id' => $id]
+        );
+        Logger::info('Exceção de lançamento ' . $id . ' revogada por ' . $usuarioId);
+    }
+
+    /** @return list<array<string,mixed>> */
+    public function excecoesDoAno(int $ano): array
+    {
+        if (!$this->temTabela()) {
+            return [];
+        }
+
+        return $this->db()->fetchAll(
+            'SELECT e.*, t.nome AS turma_nome, m.nome AS materia_nome
+             FROM lancamento_excecoes e
+             LEFT JOIN turmas t ON t.id = e.turma_id
+             LEFT JOIN materias m ON m.id = e.materia_id
+             WHERE e.ano_letivo = :a
+             ORDER BY e.criado_em DESC, e.id DESC',
+            ['a' => $ano]
+        ) ?: [];
+    }
+
+    private function db(): Database
+    {
+        return $this->db ??= Database::getInstance();
+    }
+
+    private function temTabela(): bool
+    {
+        if (self::$tabelaExiste === null) {
+            try {
+                self::$tabelaExiste = (bool) $this->db()->fetch("SHOW TABLES LIKE 'lancamento_excecoes'");
+            } catch (\Throwable $e) {
+                self::$tabelaExiste = false;
+            }
+        }
+
+        return self::$tabelaExiste;
+    }
+}

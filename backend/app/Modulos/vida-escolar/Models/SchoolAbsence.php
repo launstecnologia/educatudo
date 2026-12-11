@@ -629,6 +629,61 @@ class SchoolAbsence
         );
     }
 
+    /**
+     * Item 2 (decisão 24 e ajuste 1 da seção 4): o lançamento de faltas por evento respeita a
+     * homologação do período e o corte do lançamento, como notas e chamada.
+     * Devolve a mensagem do bloqueio, ou null quando pode gravar.
+     *
+     * @param array<string,mixed> $evento linha de getEventoById
+     * @param list<int> $materiaIds matérias do lançamento (0 = falta geral)
+     */
+    public static function bloqueioDoLancamento(array $evento, array $materiaIds, ?callable $homologado = null, ?\App\Modulos\Fechamento\Services\PrazoLancamentoService $prazo = null): ?string
+    {
+        $ano = (int) ($evento['ano_letivo'] ?? 0);
+        $periodo = (int) ($evento['bimestre'] ?? 0);
+        if ($ano <= 0 || $periodo <= 0) {
+            return null;
+        }
+        $homologado = $homologado ?? static function (int $turmaId, int $ano, int $periodo): ?string {
+            try {
+                $model = new \App\Modulos\Fechamento\Models\FechamentoPeriodo();
+                if (!$model->schemaPronto()) {
+                    return null;
+                }
+                $tipo = (string) (\App\Core\PeriodoLetivo::doAno($ano)['tipo'] ?? \App\Core\PeriodoLetivo::tipoPadrao());
+                foreach ([[$tipo, $periodo], ['ano', 0]] as [$t, $n]) {
+                    if ($model->estaTravado($turmaId, $ano, $t, $n)) {
+                        return $model->mensagemBloqueioOficial();
+                    }
+                }
+            } catch (\Throwable $e) {
+                return null;
+            }
+
+            return null;
+        };
+        $prazo = $prazo ?? new \App\Modulos\Fechamento\Services\PrazoLancamentoService();
+        $materiaIds = array_values(array_unique(array_map('intval', $materiaIds ?: [0])));
+        foreach ((array) ($evento['turmas_ids'] ?? []) as $turmaId) {
+            $turmaId = (int) $turmaId;
+            if ($turmaId <= 0) {
+                continue;
+            }
+            $msg = $homologado($turmaId, $ano, $periodo);
+            if ($msg !== null) {
+                return $msg;
+            }
+            foreach ($materiaIds as $mid) {
+                $s = $prazo->situacao($turmaId, $mid, $ano, $periodo);
+                if (!$s['aberto']) {
+                    return $s['mensagem'];
+                }
+            }
+        }
+
+        return null;
+    }
+
     public function upsertLancamentos(int $eventoId, array $faltasPorAluno, array $obsPorAluno = [], ?int $createdBy = null): void
     {
         if ($eventoId <= 0) {

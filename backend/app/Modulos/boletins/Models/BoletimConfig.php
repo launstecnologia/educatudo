@@ -4053,8 +4053,41 @@ class BoletimConfig
         return $out;
     }
 
+    /**
+     * Decisão 24: nota manual do boletim depois do corte do período só com exceção da turma e
+     * matéria. O período vem da regra do componente (bimestre = número do período).
+     */
+    private function bloqueioDePrazo(int $componenteId, int $alunoId, int $materiaId): ?string
+    {
+        try {
+            $row = $this->db->fetch(
+                'SELECT r.ano_letivo, r.bimestre, a.turma_id
+                 FROM boletim_componentes c
+                 INNER JOIN boletim_regras r ON r.id = c.regra_id
+                 INNER JOIN alunos a ON a.id = :aluno
+                 WHERE c.id = :c LIMIT 1',
+                ['c' => $componenteId, 'aluno' => $alunoId]
+            );
+        } catch (\Throwable $e) {
+            return null;
+        }
+        $ano = (int) ($row['ano_letivo'] ?? 0);
+        $periodo = (int) ($row['bimestre'] ?? 0);
+        $turmaId = (int) ($row['turma_id'] ?? 0);
+        if ($ano <= 0 || $periodo <= 0 || $turmaId <= 0) {
+            return null;
+        }
+        $s = (new \App\Modulos\Fechamento\Services\PrazoLancamentoService($this->db))->situacao($turmaId, $materiaId, $ano, $periodo);
+
+        return $s['aberto'] ? null : $s['mensagem'];
+    }
+
     public function removerNotaManual(int $componenteId, int $alunoId, string $periodoRef, int $materiaId = 0): array
     {
+        $prazo = $this->bloqueioDePrazo($componenteId, $alunoId, $materiaId);
+        if ($prazo !== null) {
+            return ['success' => false, 'locked' => true, 'message' => $prazo];
+        }
         $existente = $this->getManualNote($componenteId, $alunoId, $periodoRef, $materiaId);
         if (!$existente) {
             return ['success' => true, 'removed' => false];
@@ -4069,6 +4102,10 @@ class BoletimConfig
     public function saveManualNote(array $payload): array
     {
         $materiaId = (int) ($payload['materia_id'] ?? 0);
+        $prazo = $this->bloqueioDePrazo((int) ($payload['componente_id'] ?? 0), (int) ($payload['aluno_id'] ?? 0), $materiaId);
+        if ($prazo !== null) {
+            return ['success' => false, 'locked' => true, 'message' => $prazo];
+        }
         $existente = $this->getManualNote((int) $payload['componente_id'], (int) $payload['aluno_id'], (string) $payload['periodo_ref'], $materiaId);
         if ($existente && (int) ($existente['bloqueado'] ?? 0) === 1) {
             return [

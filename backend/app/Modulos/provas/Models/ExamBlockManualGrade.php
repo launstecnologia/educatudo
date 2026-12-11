@@ -216,6 +216,14 @@ class ExamBlockManualGrade
         if (!$this->tableExists() || $origemBlocoId <= 0 || $destinoBlocoId <= 0 || $origemBlocoId === $destinoBlocoId) {
             return 0;
         }
+        // Item 2: a cópia respeita a homologação e o corte do bloco de destino (decisão 24).
+        $paresOrigem = $this->db->fetchAll(
+            'SELECT DISTINCT turma_id, materia_id FROM provas_blocos_notas_lancadas WHERE bloco_id = :id',
+            ['id' => $origemBlocoId]
+        ) ?: [];
+        foreach ($this->bloqueiosPorTurma($destinoBlocoId, $paresOrigem) as $motivo) {
+            throw new \RuntimeException($motivo);
+        }
         $antes = (int) ($this->db->fetch(
             'SELECT COUNT(*) AS total FROM provas_blocos_notas_lancadas WHERE bloco_id = :id',
             ['id' => $destinoBlocoId]
@@ -716,10 +724,12 @@ class ExamBlockManualGrade
     /** @return array<int,string> */
     public function bloqueiosPorTurma(int $blocoId, array $linhas): array
     {
-        if (!$linhas || !$this->db->tableExists('fechamento_periodo')) {
+        if (!$linhas) {
             return [];
         }
-        $model = new FechamentoPeriodo();
+        $temFechamento = $this->db->tableExists('fechamento_periodo');
+        $model = $temFechamento ? new FechamentoPeriodo() : null;
+        $prazo = new \App\Modulos\Fechamento\Services\PrazoLancamentoService($this->db);
         $bloco = $this->db->fetch(
             'SELECT ano_letivo, bimestre FROM provas_blocos WHERE id = :id LIMIT 1',
             ['id' => $blocoId]
@@ -738,17 +748,40 @@ class ExamBlockManualGrade
             $periodos = range(2 * $par - 1, min(2 * $par, $quantidade));
         }
         $vistos = [];
+        $paresVistos = [];
         foreach ($linhas as $linha) {
             $tid = (int) ($linha['turma_id'] ?? 0);
-            if ($tid <= 0 || isset($vistos[$tid])) {
+            if ($tid <= 0 || isset($bloqueios[$tid])) {
                 continue;
             }
-            $vistos[$tid] = true;
+            if ($model !== null && !isset($vistos[$tid])) {
+                $vistos[$tid] = true;
+                foreach ($periodos as $numero) {
+                    $tipo = $numero >= 1 && $numero <= $quantidade ? $info['tipo'] : 'ano';
+                    $res = $model->assertEditavel($tid, $ano, $tipo, $tipo === 'ano' ? 0 : $numero);
+                    if (empty($res['ok'])) {
+                        $bloqueios[$tid] = (string) ($res['error'] ?? 'Período homologado.');
+                        break;
+                    }
+                }
+                if (isset($bloqueios[$tid])) {
+                    continue;
+                }
+            }
+            // Decisão 24: depois do corte do período, só com exceção da turma e matéria.
+            // O "Desbloquear edição" da coordenação não fura o corte.
+            $mid = (int) ($linha['materia_id'] ?? 0);
+            if (isset($paresVistos[$tid . ':' . $mid])) {
+                continue;
+            }
+            $paresVistos[$tid . ':' . $mid] = true;
             foreach ($periodos as $numero) {
-                $tipo = $numero >= 1 && $numero <= $quantidade ? $info['tipo'] : 'ano';
-                $res = $model->assertEditavel($tid, $ano, $tipo, $tipo === 'ano' ? 0 : $numero);
-                if (empty($res['ok'])) {
-                    $bloqueios[$tid] = (string) ($res['error'] ?? 'Período homologado.');
+                if ($numero < 1 || $numero > $quantidade) {
+                    continue;
+                }
+                $s = $prazo->situacao($tid, $mid, $ano, $numero);
+                if (!$s['aberto']) {
+                    $bloqueios[$tid] = $s['mensagem'];
                     break;
                 }
             }

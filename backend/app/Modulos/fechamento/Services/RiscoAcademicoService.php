@@ -279,39 +279,58 @@ class RiscoAcademicoService
     }
 
     /**
-     * Períodos do ano encerrados até a data (o fim do período já passou).
+     * Decisão 24: o período conta como encerrado quando passa o corte (inclusive o dia) ou quando
+     * é homologado para a turma, o que vier primeiro. Período "sem corte" (decisão 28) conta pelo fim.
      *
      * @return list<int>
      */
     public static function periodosEncerrados(int $ano, string $data, int $turmaId = 0): array
     {
         $tipo = (string) (\App\Core\PeriodoLetivo::doAno($ano)['tipo'] ?? \App\Core\PeriodoLetivo::tipoPadrao());
-        $fins = [];
+        $limites = [];
+        $homologados = [];
+        $fechamento = $turmaId > 0 ? new \App\Modulos\Fechamento\Models\FechamentoPeriodo() : null;
         for ($n = 1, $q = \App\Core\PeriodoLetivo::quantidade($tipo); $n <= $q; $n++) {
-            $fins[$n] = (string) (\App\Core\PeriodoLetivo::intervalo($ano, $n, $tipo)['fim'] ?? '');
+            $prazo = \App\Core\PeriodoLetivo::prazo($ano, $n);
+            $limites[$n] = (string) ($prazo['data'] ?? $prazo['fim']);
+            try {
+                if ($fechamento !== null && $fechamento->estaTravado($turmaId, $ano, $tipo, $n)) {
+                    $homologados[] = $n;
+                }
+            } catch (\Throwable $e) {
+                // Sem a tabela do fechamento, vale só a data.
+            }
         }
 
-        return self::encerradosPelasDatas($fins, $data);
+        return self::encerradosPeloCorte($limites, $homologados, $data);
     }
 
     /**
-     * Defeito 3: o período conta como encerrado a partir do próprio dia do fim. Num ano já
-     * encerrado a data de referência é o último dia do ano, e o último período entra.
-     * (A decisão 24 troca o fim pelo corte ou pela homologação; até lá, vale o fim.)
+     * @param array<int,string> $limitePorPeriodo corte (ou fim, quando sem corte) de cada período
+     * @param list<int> $homologados períodos homologados para a turma
+     * @return list<int>
+     */
+    public static function encerradosPeloCorte(array $limitePorPeriodo, array $homologados, string $data): array
+    {
+        $out = [];
+        foreach ($limitePorPeriodo as $n => $limite) {
+            if (in_array((int) $n, $homologados, true) || ((string) $limite !== '' && (string) $limite <= $data)) {
+                $out[] = (int) $n;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Defeito 3: o período conta como encerrado a partir do próprio dia da data-limite.
      *
      * @param array<int,string> $fimPorPeriodo
      * @return list<int>
      */
     public static function encerradosPelasDatas(array $fimPorPeriodo, string $data): array
     {
-        $out = [];
-        foreach ($fimPorPeriodo as $n => $fim) {
-            if ((string) $fim !== '' && (string) $fim <= $data) {
-                $out[] = (int) $n;
-            }
-        }
-
-        return $out;
+        return self::encerradosPeloCorte($fimPorPeriodo, [], $data);
     }
 
     /**
@@ -327,10 +346,11 @@ class RiscoAcademicoService
         }
         $hom = $this->homologacao ??= new ResultadoHomologacaoService();
         $intervalo = $hom->intervaloAnual($ano);
-        $data = $data ?? date('Y-m-d');
-        $data = max((string) $intervalo['inicio'], min((string) $intervalo['fim'], $data));
+        $referencia = $data ?? date('Y-m-d');
+        $data = max((string) $intervalo['inicio'], min((string) $intervalo['fim'], $referencia));
         // Decisão 29: o ano encerrado da turma não aparece no aviso (o resultado está no Fechamento).
-        $encerrados = $this->encerradosDaTurma($turmaId, $ano, $data);
+        // O encerramento usa a data real (o corte do último período cai depois do fim do ano).
+        $encerrados = $this->encerradosDaTurma($turmaId, $ano, max($data, $referencia));
         if ($this->todosEncerrados($ano, $encerrados)) {
             return [];
         }
@@ -502,9 +522,10 @@ class RiscoAcademicoService
     {
         $hom = $this->homologacao ??= new ResultadoHomologacaoService();
         $intervalo = $hom->intervaloAnual($ano);
-        $data = max((string) $intervalo['inicio'], min((string) $intervalo['fim'], $data ?? date('Y-m-d')));
+        $referencia = $data ?? date('Y-m-d');
+        $data = max((string) $intervalo['inicio'], min((string) $intervalo['fim'], $referencia));
 
-        return $this->todosEncerrados($ano, $this->encerradosDaTurma($turmaId, $ano, $data));
+        return $this->todosEncerrados($ano, $this->encerradosDaTurma($turmaId, $ano, max($data, $referencia)));
     }
 
     /** @return list<int> */

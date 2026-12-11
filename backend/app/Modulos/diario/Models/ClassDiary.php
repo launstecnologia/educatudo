@@ -487,6 +487,7 @@ class ClassDiary
             throw new RuntimeException('Este período já foi fechado pela coordenação. Peça a reabertura antes de editar.');
         }
         $this->assertFechamentoOficialAberto((int) $aula['turma_id'], (string) $aula['data_aula']);
+        $this->assertDentroDoPrazo((int) $aula['turma_id'], (int) $aula['materia_id'], (string) $aula['data_aula']);
     }
 
     /**
@@ -504,6 +505,22 @@ class ClassDiary
             throw new RuntimeException('Este período já foi fechado pela coordenação. Peça a reabertura antes de editar.');
         }
         $this->assertFechamentoOficialAberto((int) ($grade['turma_id'] ?? 0), $data);
+        $this->assertDentroDoPrazo((int) ($grade['turma_id'] ?? 0), (int) ($grade['materia_id'] ?? 0), $data);
+    }
+
+    /**
+     * Decisão 24: chamada do período depois do corte só com exceção da turma e matéria.
+     * Público para quem grava presença direto (catraca, reconhecimento facial).
+     */
+    public function assertDentroDoPrazo(int $turmaId, int $materiaId, string $data): void
+    {
+        if ($turmaId <= 0 || $data === '') {
+            return;
+        }
+        $anoRow = $this->db->fetch('SELECT ano_letivo FROM turmas WHERE id = :id LIMIT 1', ['id' => $turmaId]);
+        $ano = (int) ($anoRow['ano_letivo'] ?? date('Y', strtotime($data)));
+        (new \App\Modulos\Fechamento\Services\PrazoLancamentoService())
+            ->assertDentroDoPrazo($turmaId, $materiaId, $ano, 0, substr($data, 0, 10));
     }
 
     private function assertFechamentoOficialAberto(int $turmaId, string $data): void
