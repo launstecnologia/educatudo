@@ -107,14 +107,9 @@ class AdminMinicursoController extends BaseController
         if (!in_array($ext, self::$EXTENSOES_CAPA)) {
             return null;
         }
-        $baseDir = defined('ROOT_PATH') ? (ROOT_PATH . '/' . self::$UPLOAD_CAPA_DIR) : (__DIR__ . '/../../../' . self::$UPLOAD_CAPA_DIR);
-        if (!is_dir($baseDir)) {
-            mkdir($baseDir, 0755, true);
-        }
         $nome = 'capa_' . ($minicursoId ?? time()) . '_' . time() . '.' . $ext;
         $caminhoRel = self::$UPLOAD_CAPA_DIR . $nome;
-        $caminhoAbs = $baseDir . $nome;
-        if (move_uploaded_file($_FILES['imagem_capa']['tmp_name'], $caminhoAbs)) {
+        if (\App\Infra\Services\MediaStorageService::doApp()->putCaminho($caminhoRel, (string) $_FILES['imagem_capa']['tmp_name'])) {
             return $caminhoRel;
         }
         return null;
@@ -127,10 +122,6 @@ class AdminMinicursoController extends BaseController
         $urls = $_POST['arquivos_url'] ?? [];
         if (!is_array($labels)) {
             return;
-        }
-        $baseDir = defined('ROOT_PATH') ? (ROOT_PATH . '/' . self::$UPLOAD_ARQUIVOS_DIR) : (__DIR__ . '/../../../' . self::$UPLOAD_ARQUIVOS_DIR);
-        if (!is_dir($baseDir)) {
-            mkdir($baseDir, 0755, true);
         }
         $ordem = 0;
         foreach ($labels as $i => $label) {
@@ -160,8 +151,7 @@ class AdminMinicursoController extends BaseController
                 }
                 $nome = 'arq_' . $minicursoId . '_' . time() . '_' . $i . '.' . $ext;
                 $caminhoRel = self::$UPLOAD_ARQUIVOS_DIR . $nome;
-                $caminhoAbs = $baseDir . $nome;
-                if (move_uploaded_file($_FILES[$key]['tmp_name'], $caminhoAbs)) {
+                if (\App\Infra\Services\MediaStorageService::doApp()->putCaminho($caminhoRel, (string) $_FILES[$key]['tmp_name'])) {
                     $this->db->insert(
                         "INSERT INTO minicursos_arquivos (minicurso_id, tipo, caminho, label, ordem) VALUES (:mid, 'upload', :caminho, :label, :ordem)",
                         ['mid' => $minicursoId, 'caminho' => $caminhoRel, 'label' => $label, 'ordem' => $ordem]
@@ -176,13 +166,9 @@ class AdminMinicursoController extends BaseController
     {
         $manter = array_map('intval', array_filter($_POST['arquivos_manter'] ?? [], 'strlen'));
         $atuais = $this->db->fetchAll("SELECT id, caminho FROM minicursos_arquivos WHERE minicurso_id = :id", ['id' => $minicursoId]);
-        $basePath = defined('ROOT_PATH') ? ROOT_PATH . '/' : (__DIR__ . '/../../../');
         foreach ($atuais as $a) {
             if (!in_array((int)$a['id'], $manter, true) && !empty($a['caminho'])) {
-                $full = $basePath . $a['caminho'];
-                if (file_exists($full)) {
-                    @unlink($full);
-                }
+                \App\Infra\Services\MediaStorageService::doApp()->deleteCaminho((string) $a['caminho']);
             }
             if (!in_array((int)$a['id'], $manter, true)) {
                 $this->db->query("DELETE FROM minicursos_arquivos WHERE id = :aid", ['aid' => $a['id']]);
@@ -267,9 +253,8 @@ class AdminMinicursoController extends BaseController
         $imagem_caminho = $minicurso['imagem_caminho'] ?? null;
         $novoUpload = $this->processarUploadCapa($id);
         if ($novoUpload !== null) {
-            $basePath = defined('ROOT_PATH') ? ROOT_PATH . '/' : (__DIR__ . '/../../../');
-            if ($imagem_caminho && file_exists($basePath . $imagem_caminho)) {
-                @unlink($basePath . $imagem_caminho);
+            if ($imagem_caminho) {
+                \App\Infra\Services\MediaStorageService::doApp()->deleteCaminho((string) $imagem_caminho);
             }
             $imagem_caminho = $novoUpload;
             $imagem_url = '';
@@ -430,14 +415,9 @@ class AdminMinicursoController extends BaseController
         if (!in_array($ext, self::$EXTENSOES_AULA)) {
             return null;
         }
-        $baseDir = defined('ROOT_PATH') ? (ROOT_PATH . '/' . self::$UPLOAD_AULAS_DIR) : (__DIR__ . '/../../../' . self::$UPLOAD_AULAS_DIR);
-        if (!is_dir($baseDir)) {
-            mkdir($baseDir, 0755, true);
-        }
         $nome = 'aula_' . ($aulaId ?? time()) . '_' . time() . '.' . $ext;
         $caminhoRel = self::$UPLOAD_AULAS_DIR . $nome;
-        $caminhoAbs = $baseDir . $nome;
-        if (move_uploaded_file($_FILES['arquivo_aula']['tmp_name'], $caminhoAbs)) {
+        if (\App\Infra\Services\MediaStorageService::doApp()->putCaminho($caminhoRel, (string) $_FILES['arquivo_aula']['tmp_name'])) {
             return $caminhoRel;
         }
         return null;
@@ -469,11 +449,7 @@ class AdminMinicursoController extends BaseController
             if ($uploadPath !== null) {
                 $aulaAtual = $this->db->fetch("SELECT url_ou_caminho FROM minicursos_aulas WHERE id = :id", ['id' => $id]);
                 if ($aulaAtual && !empty($aulaAtual['url_ou_caminho']) && !preg_match('#^https?://#i', $aulaAtual['url_ou_caminho'])) {
-                    $basePath = defined('ROOT_PATH') ? ROOT_PATH . '/' : (__DIR__ . '/../../../');
-                    $oldFull = $basePath . $aulaAtual['url_ou_caminho'];
-                    if (file_exists($oldFull)) {
-                        @unlink($oldFull);
-                    }
+                    \App\Infra\Services\MediaStorageService::doApp()->deleteCaminho((string) $aulaAtual['url_ou_caminho']);
                 }
                 $url_ou_caminho = $uploadPath;
             }

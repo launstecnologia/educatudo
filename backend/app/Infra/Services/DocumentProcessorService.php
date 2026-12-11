@@ -63,6 +63,11 @@ class DocumentProcessorService
         if (!move_uploaded_file($arquivo['tmp_name'], $caminhoCompleto)) {
             throw new \Exception('Erro ao salvar arquivo');
         }
+        // Cópia no bucket: reprocessar ou apagar em outra VM continua funcionando.
+        if (!\App\Infra\Services\MediaStorageService::doApp()->guardarCopiaDoLocal($caminhoCompleto)) {
+            @unlink($caminhoCompleto);
+            throw new \Exception('Erro ao salvar arquivo');
+        }
         
         return [
             'nome_arquivo' => $nomeArquivo,
@@ -80,6 +85,10 @@ class DocumentProcessorService
      */
     public function extrairTexto($caminhoArquivo, $tipoMime = null)
     {
+        if (!file_exists($caminhoArquivo)) {
+            // Enviado em outra VM: traz do bucket para o mesmo caminho.
+            \App\Infra\Services\MediaStorageService::doApp()->garantirLocalCaminho((string) $caminhoArquivo);
+        }
         if (!file_exists($caminhoArquivo)) {
             throw new \Exception('Arquivo não encontrado');
         }

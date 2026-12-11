@@ -437,6 +437,8 @@ class TeacherQuestionController extends BaseController
             @chmod($path, 0600);
             $arquivo = $path;
             $referencia = $this->reservarCreditoIa($user, 'transcrever_banco');
+            // A fila pode rodar em outra VM: os arquivos de trabalho também vão para o bucket.
+            (new \App\Modulos\Provas\Services\TranscricaoQuestaoArquivoService())->guardarCopiaNoBucket($path, null);
             $jobId = \App\Services\AIJobService::enqueue('transcrever_questao_arquivo', [
                 'destino' => 'banco_professor',
                 'professor_id' => $professorId,

@@ -186,7 +186,10 @@ class StudentOnlineClassController extends BaseController
             exit;
         }
 
-        $path = __DIR__ . '/../../../storage/' . trim(str_replace('\\', '/', $relativePath), '/');
+        // Cópia neste disco (baixada uma vez do bucket se veio de outra VM); antes ficava em app/storage.
+        $relativo = trim(str_replace('\\', '/', $relativePath), '/');
+        $path = \App\Infra\Services\MediaStorageService::doApp()->garantirLocalCaminho('storage/' . $relativo)
+            ?? (__DIR__ . '/../../../storage/' . $relativo);
         if (!is_file($path)) {
             http_response_code(404);
             exit;

@@ -563,6 +563,11 @@ class GradeHorariaController extends BaseController
             @chmod($path, 0600);
 
             $user = $this->auth->getUser();
+            // A fila pode rodar em outra VM: a imagem também vai para o bucket.
+            if (!\App\Infra\Services\MediaStorageService::doApp()->guardarCopiaDoLocal($path)) {
+                @unlink($path);
+                throw new \RuntimeException('Não foi possível guardar a imagem.');
+            }
             $jobId = \App\Services\AIJobService::enqueue('grade_horaria_importar_imagem', [
                 'turma_id' => (int) ($_POST['turma_id'] ?? 0),
                 'arquivo' => [

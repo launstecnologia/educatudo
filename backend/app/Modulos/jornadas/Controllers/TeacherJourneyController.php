@@ -2795,9 +2795,6 @@ class TeacherJourneyController extends BaseController
             $imagemTema = null;
             if (isset($_FILES['imagem_tema']) && $_FILES['imagem_tema']['error'] === UPLOAD_ERR_OK) {
                 $uploadDir = 'public/uploads/redacoes_temas/';
-                if (!is_dir($uploadDir)) {
-                    mkdir($uploadDir, 0777, true);
-                }
                 
                 $file = $_FILES['imagem_tema'];
                 $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
@@ -2817,7 +2814,7 @@ class TeacherJourneyController extends BaseController
                 $fileName = uniqid() . '_' . time() . '.' . $ext;
                 $filePath = $uploadDir . $fileName;
                 
-                if (move_uploaded_file($file['tmp_name'], $filePath)) {
+                if (\App\Infra\Services\MediaStorageService::doApp()->putCaminho($filePath, (string) $file['tmp_name'])) {
                     $imagemTema = $filePath;
                 } else {
                     $this->json(['error' => 'Erro ao fazer upload da imagem'], 500);
@@ -3994,8 +3991,8 @@ class TeacherJourneyController extends BaseController
         foreach ($videos as $v) {
             if (!empty($v['arquivo_video'])) {
                 $this->removerArquivoJornadaStorage('jornadas_videos', $v['arquivo_video']);
-                if (is_file($v['arquivo_video'])) {
-                    @unlink($v['arquivo_video']);
+                if ($v['arquivo_video']) {
+                    \App\Infra\Services\MediaStorageService::doApp()->deleteCaminho((string) $v['arquivo_video']);
                 }
             }
             $this->db->delete("DELETE FROM jornadas_modulos_videos WHERE id = :id", ['id' => $v['id']]);
@@ -4004,8 +4001,8 @@ class TeacherJourneyController extends BaseController
         foreach ($docs as $d) {
             if (!empty($d['arquivo'])) {
                 $this->removerArquivoJornadaStorage('jornadas_documentos', $d['arquivo']);
-                if (is_file($d['arquivo'])) {
-                    @unlink($d['arquivo']);
+                if ($d['arquivo']) {
+                    \App\Infra\Services\MediaStorageService::doApp()->deleteCaminho((string) $d['arquivo']);
                 }
             }
             $this->db->delete("DELETE FROM jornadas_modulos_documentos WHERE id = :id", ['id' => $d['id']]);
@@ -4055,8 +4052,8 @@ class TeacherJourneyController extends BaseController
             
             if (!empty($video['arquivo_video'])) {
                 $this->removerArquivoJornadaStorage('jornadas_videos', $video['arquivo_video']);
-                if (is_file($video['arquivo_video'])) {
-                    @unlink($video['arquivo_video']);
+                if ($video['arquivo_video']) {
+                    \App\Infra\Services\MediaStorageService::doApp()->deleteCaminho((string) $video['arquivo_video']);
                 }
             }
             
@@ -4199,8 +4196,8 @@ class TeacherJourneyController extends BaseController
             
             if (!empty($documento['arquivo'])) {
                 $this->removerArquivoJornadaStorage('jornadas_documentos', $documento['arquivo']);
-                if (is_file($documento['arquivo'])) {
-                    @unlink($documento['arquivo']);
+                if ($documento['arquivo']) {
+                    \App\Infra\Services\MediaStorageService::doApp()->deleteCaminho((string) $documento['arquivo']);
                 }
             }
             
@@ -7489,9 +7486,6 @@ Retorne APENAS um JSON válido no seguinte formato:
             $imagemTema = null;
             if (isset($_FILES['imagem_tema']) && $_FILES['imagem_tema']['error'] === UPLOAD_ERR_OK) {
                 $uploadDir = 'public/uploads/redacoes_temas/';
-                if (!is_dir($uploadDir)) {
-                    mkdir($uploadDir, 0777, true);
-                }
                 
                 $file = $_FILES['imagem_tema'];
                 $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
@@ -7508,7 +7502,7 @@ Retorne APENAS um JSON válido no seguinte formato:
                 $fileName = uniqid() . '_' . time() . '.' . $ext;
                 $filePath = $uploadDir . $fileName;
                 
-                if (!move_uploaded_file($file['tmp_name'], $filePath)) {
+                if (!\App\Infra\Services\MediaStorageService::doApp()->putCaminho($filePath, (string) $file['tmp_name'])) {
                     throw new \Exception('Erro ao fazer upload da imagem');
                 }
                 
@@ -7544,10 +7538,6 @@ Retorne APENAS um JSON válido no seguinte formato:
             
             if (isset($_FILES['documento_tema']) && $_FILES['documento_tema']['error'] === UPLOAD_ERR_OK) {
                 $uploadDir = 'public/uploads/redacoes_temas/documentos/';
-                if (!is_dir($uploadDir)) {
-                    mkdir($uploadDir, 0777, true);
-                    $log("DEBUG - Diretório criado: " . $uploadDir);
-                }
                 
                 $file = $_FILES['documento_tema'];
                 $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
@@ -7573,7 +7563,7 @@ Retorne APENAS um JSON válido no seguinte formato:
                 $log("DEBUG - Diretório destino existe? " . (is_dir($uploadDir) ? 'sim' : 'não'));
                 $log("DEBUG - Diretório destino é gravável? " . (is_writable($uploadDir) ? 'sim' : 'não'));
                 
-                if (!move_uploaded_file($file['tmp_name'], $filePath)) {
+                if (!\App\Infra\Services\MediaStorageService::doApp()->putCaminho($filePath, (string) $file['tmp_name'])) {
                     $log("DEBUG - ERRO ao mover arquivo! Erro PHP: " . error_get_last()['message'] ?? 'N/A');
                     throw new \Exception('Erro ao fazer upload do documento');
                 }
@@ -7626,8 +7616,8 @@ Retorne APENAS um JSON válido no seguinte formato:
                 
                 if ($imagemTema) {
                     // Remove imagem antiga se existir
-                    if ($redacaoExistente['imagem_tema'] && file_exists($redacaoExistente['imagem_tema'])) {
-                        unlink($redacaoExistente['imagem_tema']);
+                    if ($redacaoExistente['imagem_tema']) {
+                        \App\Infra\Services\MediaStorageService::doApp()->deleteCaminho((string) $redacaoExistente['imagem_tema']);
                     }
                     $updateFields['imagem_tema'] = $imagemTema;
                 }
@@ -7638,8 +7628,8 @@ Retorne APENAS um JSON válido no seguinte formato:
                     if ($documentoTema) {
                         $log("DEBUG - Documento será atualizado: " . $documentoTema);
                         // Remove documento antigo se existir
-                        if ($redacaoExistente['documento_tema'] && file_exists($redacaoExistente['documento_tema'])) {
-                            unlink($redacaoExistente['documento_tema']);
+                        if ($redacaoExistente['documento_tema']) {
+                            \App\Infra\Services\MediaStorageService::doApp()->deleteCaminho((string) $redacaoExistente['documento_tema']);
                             $log("DEBUG - Documento antigo removido");
                         }
                         $updateFields['documento_tema'] = $documentoTema;
@@ -9328,11 +9318,8 @@ Formato: \Texto corrido, sem títulos ou subtítulos, em parágrafos bem estrutu
     private function processarAnexosMensagem($mensagemId, $arquivos)
     {
         $anexosIds = [];
-        $uploadDir = __DIR__ . '/../../../../public/uploads/mensagens/';
-        
-        if (!is_dir($uploadDir)) {
-            mkdir($uploadDir, 0755, true);
-        }
+        // Bucket (pasta da escola) ou disco; entregue por /public/uploads/... (bootstrap).
+$uploadDir = 'public/uploads/mensagens/';
         
         // Permite múltiplos arquivos
         $files = [];
@@ -9374,7 +9361,7 @@ Formato: \Texto corrido, sem títulos ou subtítulos, em parágrafos bem estrutu
             $filepath = $uploadDir . $filename;
             
             // Mover arquivo
-            if (move_uploaded_file($file['tmp_name'], $filepath)) {
+            if (\App\Infra\Services\MediaStorageService::doApp()->putCaminho($filepath, (string) $file['tmp_name'])) {
                 // Salvar anexo no banco
                 $anexoId = $this->db->insert(
                     "INSERT INTO jornadas_mensagens_anexos 

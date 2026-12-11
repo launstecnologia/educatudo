@@ -352,9 +352,8 @@ class EducaLabsController extends BaseController
             'last_generated_at' => null
         ];
 
-        $this->writeProject($projectId, $project);
+        // O projeto fica só no banco (vale para qualquer VM); não grava mais cópia em disco.
         $this->saveMessage($projectDbId, 'assistant', 'Olá! Descreva o app que você quer criar e clique em "Gerar".');
-        $this->ensurePublicFiles($projectId);
 
         $this->redirect('/educalabs/projetos/' . $projectId);
     }
@@ -437,7 +436,6 @@ class EducaLabsController extends BaseController
         $prompt = $this->buildPrompt($project, $messages);
         $result = $this->generateFrontEnd($prompt);
 
-        $this->writeFrontEndFiles($project['id'], $result['html'], $result['css'], $result['js']);
         $this->db->update(
             "UPDATE educalabs_projects
              SET html = ?, css = ?, js = ?, updated_at = NOW()
@@ -475,7 +473,7 @@ class EducaLabsController extends BaseController
         }
 
         $file = basename($_SERVER['REQUEST_URI'] ?? '');
-        $this->renderAsset($project['id'], $file);
+        $this->renderAsset($this->ensureProjectCode($project), $file);
     }
 
     public function preview($id)
@@ -504,7 +502,7 @@ class EducaLabsController extends BaseController
             return;
         }
 
-        $this->renderAsset($project['id'], $file);
+        $this->renderAsset($project, $file);
     }
 
     private function ensureAluno($user)
@@ -589,15 +587,6 @@ class EducaLabsController extends BaseController
         return null;
     }
 
-    private function writeProject($id, array $project)
-    {
-        $dir = $this->storageDir . '/' . basename($id);
-        if (!is_dir($dir)) {
-            mkdir($dir, 0755, true);
-        }
-        file_put_contents($dir . '/project.json', json_encode($project, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
-    }
-
     private function saveMessage($projectId, $role, $content)
     {
         $this->db->insert(
@@ -615,51 +604,12 @@ class EducaLabsController extends BaseController
         );
     }
 
-    private function ensurePublicFiles($id)
-    {
-        $dir = $this->publicDir . '/' . basename($id);
-        if (!is_dir($dir)) {
-            mkdir($dir, 0755, true);
-        }
-
-        $index = $dir . '/index.html';
-        $css = $dir . '/styles.css';
-        $js = $dir . '/script.js';
-
-        if (!file_exists($index)) {
-            file_put_contents($index, $this->wrapHtml('<h1>Seu app vai aparecer aqui</h1><p>Descreva o que você quer criar no EducaLabs.</p>'));
-        }
-        if (!file_exists($css)) {
-            file_put_contents($css, "body { font-family: \Arial, sans-serif; padding: 24px; color: #111827; }\n");
-        }
-        if (!file_exists($js)) {
-            file_put_contents($js, "// Scripts do seu app\n");
-        }
-    }
-
-    private function writeFrontEndFiles($id, $html, $css, $js)
-    {
-        $dir = $this->publicDir . '/' . basename($id);
-        if (!is_dir($dir)) {
-            mkdir($dir, 0755, true);
-        }
-
-        file_put_contents($dir . '/index.html', $this->wrapHtml($html));
-        file_put_contents($dir . '/styles.css', $css);
-        file_put_contents($dir . '/script.js', $js);
-    }
-
     private function renderHtmlFromProject(array $project, $shareId)
     {
-        $file = $this->publicDir . '/' . basename($project['id']) . '/index.html';
-        if (!file_exists($file)) {
-            $this->ensurePublicFiles($project['id']);
-        }
-
-        $html = file_exists($file) ? file_get_contents($file) : '';
-        if ($html === '') {
-            $html = $this->wrapHtml('<h1>Seu app vai aparecer aqui</h1>');
-        }
+        // Fonte única: o código do projeto no banco (projetos antigos são trazidos do disco por ensureProjectCode).
+        $project = $this->ensureProjectCode($project);
+        $corpo = trim((string) ($project['html'] ?? ''));
+        $html = $this->wrapHtml($corpo !== '' ? $corpo : '<h1>Seu app vai aparecer aqui</h1><p>Descreva o que você quer criar no EducaLabs.</p>');
 
         $basePath = $shareId
             ? URL . '/educalabs/public/' . $shareId
@@ -694,7 +644,7 @@ class EducaLabsController extends BaseController
         return str_replace(array_keys($patterns), array_values($patterns), $html);
     }
 
-    private function renderAsset($projectId, $file)
+    private function renderAsset(array $project, $file)
     {
         $file = basename($file);
         if (!in_array($file, ['styles.css', 'script.js'], true)) {
@@ -702,19 +652,14 @@ class EducaLabsController extends BaseController
             return;
         }
 
-        $path = $this->publicDir . '/' . basename($projectId) . '/' . $file;
-        if (!file_exists($path)) {
-            $this->ensurePublicFiles($projectId);
-        }
-
-        if (!file_exists($path)) {
-            http_response_code(404);
-            return;
-        }
+        $padrao = $file === 'styles.css'
+            ? "body { font-family: Arial, sans-serif; padding: 24px; color: #111827; }\n"
+            : "// Scripts do seu app\n";
+        $conteudo = (string) ($file === 'styles.css' ? ($project['css'] ?? '') : ($project['js'] ?? ''));
 
         $contentType = $file === 'styles.css' ? 'text/css' : 'application/javascript';
         header('Content-Type: ' . $contentType . '; charset=utf-8');
-        echo file_get_contents($path);
+        echo $conteudo !== '' ? $conteudo : $padrao;
     }
 
     private function wrapHtml($html)

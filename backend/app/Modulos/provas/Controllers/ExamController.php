@@ -7491,6 +7491,8 @@ class ExamController extends BaseController
                 $creditos->consumir($papel, (int) $user['id'], $modulo, $referencia);
             }
 
+            // A fila pode rodar em outra VM: os arquivos de trabalho também vão para o bucket.
+            (new \App\Modulos\Provas\Services\TranscricaoQuestaoArquivoService())->guardarCopiaNoBucket($path, $paginasJson);
             $jobId = \App\Services\AIJobService::enqueue('transcrever_questao_arquivo', [
                 'arquivo' => [
                     'path' => $path,

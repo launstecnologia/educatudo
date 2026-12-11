@@ -812,13 +812,12 @@ if ($uploadRel !== null && strpos($uploadRel, '..') === false) {
         exit;
     }
     if ($decisaoUpload !== 'rota') {
-        $uploadsFile = BASE_PATH . '/public/' . $uploadRel;
-        $ext = strtolower(pathinfo($uploadsFile, PATHINFO_EXTENSION));
+        $ext = strtolower(pathinfo($uploadRel, PATHINFO_EXTENSION));
         $extBloqueada = in_array($ext, ['php', 'phtml', 'phar', 'html', 'htm', 'xhtml', 'js', 'shtml', 'svg'], true);
-        if (!$extBloqueada && is_file($uploadsFile)) {
-            $realPath = realpath($uploadsFile);
-            $realDir = realpath(BASE_PATH . '/public/uploads');
-            if ($realDir !== false && $realPath !== false && strpos($realPath, $realDir . DIRECTORY_SEPARATOR) === 0) {
+        // Bucket (pasta da escola do pedido) ou disco antigo em public/uploads.
+        $arquivoUpload = $extBloqueada ? null : \App\Infra\Services\MediaStorageService::doApp()->abrirCaminho('public/' . $uploadRel);
+        if ($arquivoUpload !== null) {
+            {
                 $mimes = [
                     'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png',
                     'gif' => 'image/gif', 'webp' => 'image/webp', 'ico' => 'image/x-icon',
@@ -828,7 +827,13 @@ if ($uploadRel !== null && strpos($uploadRel, '..') === false) {
                 header('Content-Type: ' . ($mimes[$ext] ?? 'application/octet-stream'));
                 header('X-Content-Type-Options: nosniff');
                 header('Cache-Control: ' . ($decisaoUpload === 'privado' ? 'private, max-age=3600' : 'public, max-age=86400'));
-                readfile($uploadsFile);
+                if ($arquivoUpload['tamanho'] !== null) {
+                    header('Content-Length: ' . $arquivoUpload['tamanho']);
+                }
+                while (!$arquivoUpload['stream']->eof()) {
+                    echo $arquivoUpload['stream']->read(1048576);
+                    flush();
+                }
                 exit;
             }
         }

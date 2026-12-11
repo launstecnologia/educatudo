@@ -278,6 +278,59 @@ class TranscricaoQuestaoArquivoService
         return $json;
     }
 
+    /** Guarda no bucket o arquivo da questão e as páginas renderizadas (a fila pode rodar em outra VM). */
+    public function guardarCopiaNoBucket(string $arquivo, ?string $paginasJson): void
+    {
+        $midia = \App\Infra\Services\MediaStorageService::doApp();
+        foreach (array_merge([$arquivo], $this->arquivosDoLote($paginasJson)) as $abs) {
+            if (!$midia->guardarCopiaDoLocal($abs)) {
+                throw new \RuntimeException('Não foi possível guardar o arquivo para a transcrição.');
+            }
+        }
+    }
+
+    /** Na fila: traz para este disco (mesmo caminho) o arquivo e as páginas que vieram de outra VM. */
+    public function trazerDoBucket(string $arquivo, string $paginasJson): void
+    {
+        $midia = \App\Infra\Services\MediaStorageService::doApp();
+        $midia->garantirLocalCaminho($arquivo);
+        if ($paginasJson !== '' && $midia->garantirLocalCaminho($paginasJson) !== null) {
+            foreach ($this->arquivosDoLote($paginasJson) as $abs) {
+                $midia->garantirLocalCaminho($abs);
+            }
+        }
+    }
+
+    /** Apaga do bucket o arquivo e as páginas (o disco é limpo pelo apagarPaginasRenderizadas). */
+    public function apagarCopiaDoBucket(string $arquivo, string $paginasJson): void
+    {
+        $midia = \App\Infra\Services\MediaStorageService::doApp();
+        foreach (array_merge([$arquivo], $this->arquivosDoLote($paginasJson)) as $abs) {
+            $rel = $midia->relativoDoAbsoluto($abs);
+            if ($rel !== '') {
+                $midia->deleteCaminho($rel);
+            }
+        }
+    }
+
+    /** @return list<string> o JSON das páginas e os PNGs listados nele, todos na pasta de transcrição */
+    private function arquivosDoLote(?string $paginasJson): array
+    {
+        if ($paginasJson === null || $paginasJson === '' || !is_file($paginasJson)) {
+            return [];
+        }
+        $raiz = rtrim(str_replace('\\', '/', dirname(__DIR__, 4)), '/') . '/storage/tmp/questao_transcricao/';
+        $saida = [$paginasJson];
+        $lista = json_decode((string) file_get_contents($paginasJson), true);
+        foreach (is_array($lista) ? $lista : [] as $item) {
+            $png = str_replace('\\', '/', (string) ($item['png'] ?? ''));
+            if ($png !== '' && !str_contains($png, '..') && str_starts_with($png, $raiz)) {
+                $saida[] = $png;
+            }
+        }
+        return $saida;
+    }
+
     public function apagarPaginasRenderizadas(?string $jsonPath): void
     {
         if ($jsonPath === null || $jsonPath === '' || !is_file($jsonPath)) {

@@ -2529,9 +2529,6 @@ class AdminJourneyController extends BaseController
             $imagemTema = null;
             if (isset($_FILES['imagem_tema']) && $_FILES['imagem_tema']['error'] === UPLOAD_ERR_OK) {
                 $uploadDir = 'public/uploads/redacoes_temas/';
-                if (!is_dir($uploadDir)) {
-                    mkdir($uploadDir, 0777, true);
-                }
                 
                 $file = $_FILES['imagem_tema'];
                 $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
@@ -2548,7 +2545,7 @@ class AdminJourneyController extends BaseController
                 $fileName = uniqid() . '_' . time() . '.' . $ext;
                 $filePath = $uploadDir . $fileName;
                 
-                if (!move_uploaded_file($file['tmp_name'], $filePath)) {
+                if (!\App\Infra\Services\MediaStorageService::doApp()->putCaminho($filePath, (string) $file['tmp_name'])) {
                     throw new \Exception('Erro ao fazer upload da imagem');
                 }
                 
@@ -2575,8 +2572,8 @@ class AdminJourneyController extends BaseController
                 
                 if ($imagemTema) {
                     // Remove imagem antiga se existir
-                    if ($redacaoExistente['imagem_tema'] && file_exists($redacaoExistente['imagem_tema'])) {
-                        unlink($redacaoExistente['imagem_tema']);
+                    if ($redacaoExistente['imagem_tema']) {
+                        \App\Infra\Services\MediaStorageService::doApp()->deleteCaminho((string) $redacaoExistente['imagem_tema']);
                     }
                     $updateFields['imagem_tema'] = $imagemTema;
                 }
@@ -3151,16 +3148,13 @@ class AdminJourneyController extends BaseController
                     );
                 }
                 $uploadDir = 'public/uploads/videos/';
-                if (!is_dir($uploadDir)) {
-                    mkdir($uploadDir, 0777, true);
-                }
                 
                 $file = $_FILES['arquivo_video'];
                 $ext = pathinfo($file['name'], PATHINFO_EXTENSION);
                 $fileName = uniqid() . '.' . $ext;
                 $filePath = $uploadDir . $fileName;
                 
-                if (move_uploaded_file($file['tmp_name'], $filePath)) {
+                if (\App\Infra\Services\MediaStorageService::doApp()->putCaminho($filePath, (string) $file['tmp_name'])) {
                     $arquivo_video = $filePath;
                     $arquivo_nome = $file['name'];
                     $arquivo_tamanho = $file['size'];
@@ -3260,16 +3254,13 @@ class AdminJourneyController extends BaseController
             
             // Processa upload
             $uploadDir = 'public/uploads/documentos/';
-            if (!is_dir($uploadDir)) {
-                mkdir($uploadDir, 0777, true);
-            }
             
             $file = $_FILES['arquivo'];
             $ext = pathinfo($file['name'], PATHINFO_EXTENSION);
             $fileName = uniqid() . '.' . $ext;
             $filePath = $uploadDir . $fileName;
             
-            if (!move_uploaded_file($file['tmp_name'], $filePath)) {
+            if (!\App\Infra\Services\MediaStorageService::doApp()->putCaminho($filePath, (string) $file['tmp_name'])) {
                 throw new \Exception('Erro ao fazer upload do documento');
             }
             

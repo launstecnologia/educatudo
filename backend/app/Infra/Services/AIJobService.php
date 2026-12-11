@@ -766,6 +766,11 @@ class AIJobService
         if (!preg_match('/^[a-z0-9_-]+$/', $slug)) {
             throw new \RuntimeException('Arquivo da questão não encontrado.');
         }
+        // Enviado em outra VM: traz do bucket para o mesmo caminho neste disco.
+        $servicoArquivos = new \App\Modulos\Provas\Services\TranscricaoQuestaoArquivoService();
+        if ($path !== '' && !str_contains($path, '..') && str_contains($path, '/storage/tmp/questao_transcricao/' . $slug . '/')) {
+            $servicoArquivos->trazerDoBucket($path, (string) ($payload['arquivo']['paginas_json'] ?? ''));
+        }
         $base = realpath(dirname(__DIR__, 3) . '/storage/tmp/questao_transcricao/' . $slug);
         $real = $path !== '' ? realpath($path) : false;
         if ($base === false || $real === false || !is_file($real) || !str_starts_with($real, $base . DIRECTORY_SEPARATOR)) {
@@ -784,6 +789,7 @@ class AIJobService
             $servico = new \App\Modulos\Provas\Services\TranscricaoQuestaoArquivoService();
             $questoes = $servico->transcrever($real, $mime, (int) ($payload['usuario_id'] ?? 0), $slug, $paginasJson);
         } finally {
+            $servicoArquivos->apagarCopiaDoBucket($real, $paginasJson);
             @unlink($real);
             if ($paginasJson !== '') {
                 (new \App\Modulos\Provas\Services\TranscricaoQuestaoArquivoService())->apagarPaginasRenderizadas($paginasJson);
@@ -806,6 +812,10 @@ class AIJobService
         if (!preg_match('/^[a-z0-9_-]+$/', $slug)) {
             throw new \RuntimeException('Arquivo da grade horária não encontrado.');
         }
+        $midia = \App\Infra\Services\MediaStorageService::doApp();
+        if ($path !== '' && !str_contains($path, '..') && str_contains($path, '/storage/tmp/grade_horaria_ia/' . $slug . '/')) {
+            $midia->garantirLocalCaminho($path); // enviada em outra VM: traz do bucket
+        }
         $base = realpath(dirname(__DIR__, 3) . '/storage/tmp/grade_horaria_ia/' . $slug);
         $real = $path !== '' ? realpath($path) : false;
         if ($base === false || $real === false || !is_file($real) || !str_starts_with($real, $base . DIRECTORY_SEPARATOR)) {
@@ -821,7 +831,7 @@ class AIJobService
         try {
             $resposta = trim((string) $openai->extrairGradeHorariaImagemOpenAI(base64_encode($bytes), $mime));
         } finally {
-            @unlink($real);
+            $midia->deleteCaminho($midia->relativoDoAbsoluto($real));
         }
 
         $itens = self::extrairItensGradeDaResposta($resposta);
@@ -953,16 +963,17 @@ class AIJobService
         $arquivosProcessados = [];
         $ocrPrompt = 'Transcreva literalmente o material pedagógico desta imagem para apoiar a criação de um plano de aula. Preserve pistas de estrutura como Apostila, Módulo, Capítulo, Aula Nº, Aulas, Páginas, títulos, subtítulos, listas e tópicos. Em sumários, mantenha cada linha com o número da aula, o título e a página final. Não resuma.';
 
+        $midia = \App\Infra\Services\MediaStorageService::doApp();
         foreach (($payload['arquivos'] ?? []) as $arquivo) {
-            $path = (string) ($arquivo['path'] ?? '');
-            if ($path === '' || !is_file($path)) {
+            $path = self::caminhoArquivoDaFila((string) ($arquivo['path'] ?? ''), 'storage/tmp/planos_aula_copiloto/');
+            if ($path === '') {
                 continue;
             }
 
             $mime = (string) ($arquivo['mime'] ?? '');
             $nome = (string) ($arquivo['nome'] ?? basename($path));
-            $bytes = file_get_contents($path);
-            if ($bytes === false) {
+            $bytes = $midia->getContentsCaminho($path);
+            if ($bytes === null) {
                 continue;
             }
 
@@ -1004,7 +1015,7 @@ class AIJobService
         ]);
 
         foreach ($arquivosProcessados as $path) {
-            @unlink($path);
+            $midia->deleteCaminho($path);
         }
 
         return $resultado;
