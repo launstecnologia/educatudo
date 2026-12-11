@@ -191,7 +191,39 @@ final class ProvedorCobrancaBancoDoBrasil implements ProvedorBancarioInterface, 
         if ($valor === null && $estado === null) {
             return new DetalheBoletoConsultado(false, null, null, 'resposta_invalida');
         }
-        return new DetalheBoletoConsultado(true, $valor, $estado, null, self::dataDoBanco($resposta['corpo']));
+        return new DetalheBoletoConsultado(true, $valor, $estado, null, self::dataDoBanco($resposta['corpo']), self::registradoNoBanco($resposta['corpo']));
+    }
+
+    /**
+     * Valores que o BB gravou no registro (RespostaDetalhamentoBoleto), para conferir com o que mandamos.
+     * Campo ausente ou fora do padrão fica de fora: não há o que comparar.
+     *
+     * @return array<string,string>
+     */
+    public static function registradoNoBanco(string $corpo): array
+    {
+        $saida = [];
+        foreach ([
+            'valor_original' => 'valorOriginalTituloCobranca',
+            'valor_desconto' => 'valorDescontoTitulo',
+            'valor_multa' => 'valorMultaTituloCobranca',
+            'valor_juros' => 'valorJuroMoraTitulo',
+        ] as $nosso => $campo) {
+            try {
+                $valor = LeitorDecimalJson::decimal($corpo, $campo);
+            } catch (BancarioException) {
+                $valor = null;
+            }
+            if ($valor !== null) {
+                $saida[$nosso] = $valor;
+            }
+        }
+        $dados = json_decode($corpo, true);
+        $venc = is_array($dados) ? (string) ($dados['dataVencimentoTituloCobranca'] ?? '') : '';
+        if (preg_match('/^(\d{2})\.(\d{2})\.(\d{4})$/', $venc, $m)) {
+            $saida['data_vencimento'] = $m[3] . '-' . $m[2] . '-' . $m[1];
+        }
+        return $saida;
     }
 
     /** Data de crédito da liquidação ou, na falta dela, a do recebimento; o BB manda dd.mm.aaaa. */

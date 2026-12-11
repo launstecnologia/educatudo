@@ -278,6 +278,9 @@ final class EmissaoParcelaBancaria
         $final['situacao_atualizacao'] = $resultado->situacao;
         $final['quitou_parcela'] = $resultado->quitouRecebivel;
         $final['motivo'] = $resultado->situacao === 'sem_resposta' ? ($provedor->ultimoErro() ?? $resultado->codigoErro) : null;
+        $final['divergencias'] = str_starts_with((string) $resultado->codigoErro, 'valores_divergentes: ')
+            ? substr((string) $resultado->codigoErro, strlen('valores_divergentes: '))
+            : null;
         return $final;
     }
 
@@ -447,6 +450,9 @@ final class EmissaoParcelaBancaria
         };
         if (!empty($titulo['motivo'])) {
             $texto .= ' Motivo: ' . $titulo['motivo'];
+        }
+        if (!empty($titulo['divergencias'])) {
+            $texto .= ' Atenção: o banco gravou diferente do que enviamos (' . $titulo['divergencias'] . '). Ficou pendência para conferir.';
         }
         return $texto . ($teste ? ' Teste: nenhuma mensalidade foi quitada.' : '');
     }

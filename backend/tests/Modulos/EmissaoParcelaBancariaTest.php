@@ -82,7 +82,7 @@ final class EmissaoParcelaBancariaTest extends TestCase
                 status_provedor TEXT, emitido_em TEXT, pago_em TEXT, cancelado_em TEXT, snapshot_regras TEXT)',
             'CREATE TABLE bancario_logs (id INTEGER PRIMARY KEY, integracao_id INT, ambiente TEXT, ator TEXT, acao TEXT, resultado TEXT, detalhe TEXT)',
             'CREATE TABLE bancario_titulo_eventos (id INTEGER PRIMARY KEY, titulo_id INT, evento TEXT, status_anterior TEXT, status_novo TEXT)',
-            'CREATE TABLE bancario_conciliacoes (id INTEGER PRIMARY KEY, titulo_id INT, origem_tipo TEXT, origem_id INT, tipo_divergencia TEXT, evidencia TEXT)',
+            'CREATE TABLE bancario_conciliacoes (id INTEGER PRIMARY KEY, titulo_id INT, origem_tipo TEXT, origem_id INT, tipo_divergencia TEXT, resolucao TEXT, evidencia TEXT)',
             'CREATE TABLE cnab_carteiras (id INTEGER PRIMARY KEY, convenio TEXT)',
             'CREATE TABLE cnab_titulos (id INTEGER PRIMARY KEY, carteira_id INT, origem_tipo TEXT, origem_id INT, status_bancario TEXT, nosso_numero TEXT)',
             'CREATE TABLE finance_installments (id INTEGER PRIMARY KEY, contract_id INT, status TEXT, valor_cobrado REAL, valor_pago REAL, data_pagamento TEXT, updated_at TEXT)',
@@ -332,6 +332,28 @@ final class EmissaoParcelaBancariaTest extends TestCase
         $this->servico()->baixar((int) $r['titulo_id']);
         $this->expectException(BancarioException::class);
         $this->servico()->paginaBoleto((int) $r['titulo_id']);
+    }
+
+    public function testAtualizarConfereOQueOBancoGravouEAvisaDiferencaUmaVez(): void
+    {
+        $this->rota('sandbox', 1, 'bolepix');
+        $r = $this->servico()->emitir(15);
+        $igual = '{"codigoEstadoTituloCobranca":1,"valorPagoSacado":0,"dataVencimentoTituloCobranca":"10.01.2027",'
+            . '"valorOriginalTituloCobranca":812.45,"valorDescontoTitulo":40.62,"valorMultaTituloCobranca":16.25,"valorJuroMoraTitulo":0.54}';
+        $this->banco->consulta = $igual;
+        $t = $this->servico()->atualizar((int) $r['titulo_id']);
+        $this->assertNull($t['divergencias']);
+        $this->assertStringNotContainsString('Atenção', EmissaoParcelaBancaria::mensagemAtualizacao($t));
+
+        $this->banco->consulta = str_replace(['16.25', '10.01.2027'], ['0.00', '11.01.2027'], $igual);
+        foreach ([1, 2] as $vez) {
+            $t = $this->servico()->atualizar((int) $r['titulo_id']);
+            $this->assertSame('multa enviado R$ 16.25, no banco R$ 0.00; vencimento enviado 2027-01-10, no banco 2027-01-11', $t['divergencias']);
+        }
+        $this->assertStringContainsString('Atenção: o banco gravou diferente do que enviamos (multa enviado R$ 16.25',
+            EmissaoParcelaBancaria::mensagemAtualizacao($t));
+        $this->assertSame(1, (int) $this->linha("SELECT COUNT(*) AS n FROM bancario_conciliacoes WHERE tipo_divergencia = 'valores_divergentes'")['n'],
+            'A mesma diferença não vira pendência nova a cada clique.');
     }
 
     private function servico(array $unidades = []): EmissaoParcelaBancaria

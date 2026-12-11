@@ -112,7 +112,44 @@ final class AtualizadorTituloBancario
         if (in_array($proximo, ['processando', 'desconhecido'], true)) {
             $proximo = $this->transicionar(['status' => $proximo] + $titulo, 'emitido', 'consulta');
         }
+        // O banco gravou o que mandamos? Diferença vira pendência (uma só por diferença) e aviso para a escola.
+        $diferencas = self::divergencias($titulo, $detalhe->registrado);
+        if ($diferencas !== []) {
+            $this->conciliacao($titulo, 'valores_divergentes', implode('; ', $diferencas));
+            return new ResultadoOperacao('em_aberto', $id, $proximo, false, false, 'valores_divergentes: ' . implode('; ', $diferencas));
+        }
         return new ResultadoOperacao('em_aberto', $id, $proximo, false, false);
+    }
+
+    /**
+     * Diferenças entre o título (o que mandamos) e o que o banco gravou. Só compara o que o banco devolveu.
+     *
+     * @param array<string,mixed> $titulo
+     * @param array<string,string> $registrado
+     * @return list<string>
+     */
+    public static function divergencias(array $titulo, array $registrado): array
+    {
+        $nomes = ['valor_original' => 'valor', 'valor_desconto' => 'desconto', 'valor_multa' => 'multa', 'valor_juros' => 'juros ao dia'];
+        $saida = [];
+        foreach ($nomes as $campo => $nome) {
+            if (!array_key_exists($campo, $registrado)) {
+                continue;
+            }
+            // Coluna DECIMAL(…,2) ou vazia (sem desconto): sempre duas casas antes de comparar.
+            $nosso = DinheiroBancario::normalizar(number_format((float) ($titulo[$campo] ?? 0), 2, '.', ''));
+            $banco = DinheiroBancario::normalizar($registrado[$campo]);
+            if (DinheiroBancario::centavos($nosso) !== DinheiroBancario::centavos($banco)) {
+                $saida[] = $nome . ' enviado R$ ' . $nosso . ', no banco R$ ' . $banco;
+            }
+        }
+        if (isset($registrado['data_vencimento'])) {
+            $nosso = substr((string) ($titulo['data_vencimento'] ?? ''), 0, 10);
+            if ($nosso !== $registrado['data_vencimento']) {
+                $saida[] = 'vencimento enviado ' . $nosso . ', no banco ' . $registrado['data_vencimento'];
+            }
+        }
+        return $saida;
     }
 
     /** @param array<string,mixed> $titulo */

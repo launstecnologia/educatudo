@@ -80,7 +80,7 @@ final class NucleoWebhookPdo implements NucleoBancarioInterface
     {
         $st = $this->pdo->prepare(
             'SELECT id, integracao_id, ambiente, origem_tipo, origem_id, status, nosso_numero, valor_original,
-                    valor_pago, pago_em, status_provedor
+                    valor_desconto, valor_multa, valor_juros, data_vencimento, valor_pago, pago_em, status_provedor
              FROM bancario_titulos WHERE id = :id'
         );
         $st->bindValue(':id', $id, \PDO::PARAM_INT);
@@ -132,6 +132,21 @@ final class NucleoWebhookPdo implements NucleoBancarioInterface
 
     public function registrarConciliacao(array $dados): int
     {
+        // A mesma pendência, ainda sem resolução, não se repete a cada consulta.
+        $igual = $this->pdo->prepare(
+            'SELECT id FROM bancario_conciliacoes
+             WHERE titulo_id = :titulo AND tipo_divergencia = :tipo AND evidencia = :evidencia AND resolucao IS NULL
+             LIMIT 1'
+        );
+        $igual->execute([
+            'titulo' => (int) $dados['titulo_id'],
+            'tipo' => (string) $dados['tipo_divergencia'],
+            'evidencia' => substr((string) $dados['evidencia'], 0, 500),
+        ]);
+        $existente = $igual->fetchColumn();
+        if ($existente !== false) {
+            return (int) $existente;
+        }
         $st = $this->pdo->prepare(
             'INSERT INTO bancario_conciliacoes
                 (titulo_id, origem_tipo, origem_id, tipo_divergencia, evidencia)
