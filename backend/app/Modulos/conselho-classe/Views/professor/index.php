@@ -33,7 +33,7 @@ $bimestre = (int) ($bimestre ?? 1);
                 <?php
                 if (!class_exists('PeriodoLetivo')) {
                 }
-                echo \App\Core\PeriodoLetivo::optionsHtml($anoLetivo, $bimestre);
+                echo \App\Modulos\ConselhoClasse\Services\ConselhoService::periodosOptionsHtml($anoLetivo, (int) $bimestre);
                 ?>
             </select>
         </div>

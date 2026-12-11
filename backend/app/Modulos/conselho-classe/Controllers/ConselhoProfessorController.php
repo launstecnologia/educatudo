@@ -38,9 +38,7 @@ class ConselhoProfessorController extends \App\Core\BaseController
             if (!in_array($anoLetivo, $anos, true)) {
                 $anoLetivo = $svc->model()->anoPadrao($anos);
             }
-            $quantidade = max(1, (int) \App\Core\PeriodoLetivo::doAno($anoLetivo)['quantidade']);
-            $bimestre = (int) ($_GET['bimestre'] ?? \App\Core\PeriodoLetivo::numeroPadrao($anoLetivo));
-            $bimestre = max(1, min($quantidade, $bimestre));
+            $bimestre = ConselhoService::periodoDaRequisicao($anoLetivo, $_GET['bimestre'] ?? null);
             $turmaIds = $svc->model()->turmaIdsDoProfessor((int) $professor['id']);
             $linhas = [];
             foreach ($turmaIds as $tid) {

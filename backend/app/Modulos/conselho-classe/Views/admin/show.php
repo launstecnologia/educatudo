@@ -19,8 +19,7 @@ foreach ($linhas as $linhaFila) {
     if (!is_array($linhaFila)) {
         continue;
     }
-    $codigoFila = (string) ($linhaFila['resultado_preliminar']['codigo'] ?? '');
-    if ($codigoFila === 'recuperacao' || $codigoFila === 'baixa_frequencia') {
+    if (ConselhoService::naFila($linhaFila)) {
         $fila[] = $linhaFila;
     }
 }
@@ -43,9 +42,7 @@ if ($alunoInicial > 0) {
 $csrf_token = $csrf_token ?? '';
 $status = (string) ($sessao['status'] ?? '');
 $sid = (int) ($sessao['id'] ?? 0);
-$periodo = class_exists('PeriodoLetivo')
-    ? \App\Core\PeriodoLetivo::rotulo((int) ($sessao['ano_letivo'] ?? 0), (int) ($sessao['bimestre'] ?? 0))
-    : '';
+$periodo = ConselhoService::rotuloPeriodo((int) ($sessao['ano_letivo'] ?? 0), (int) ($sessao['bimestre'] ?? 0));
 if ($periodo === '') {
     $periodo = (int) ($sessao['bimestre'] ?? 0) . 'º período';
 }
@@ -140,7 +137,7 @@ if ($periodo === '') {
         $prelim = is_array($linha['resultado_preliminar'] ?? null) ? $linha['resultado_preliminar'] : [];
         $freq = is_array($linha['frequencia'] ?? null) ? $linha['frequencia'] : [];
         $pct = $freq['percentual'] ?? null;
-        $baixaFreq = $pct !== null && (float) $pct < \App\Services\FrequencyService::MINIMO_LEGAL;
+        $baixaFreq = ConselhoService::frequenciaAbaixo($freq);
         $alunoIdCard = (int) ($aluno['id'] ?? 0);
         $proximoId = (int) ($fila[$iFila + 1]['aluno']['id'] ?? 0);
         $homolog = $linha['resultado_homologado'] ?? null;
@@ -210,16 +207,9 @@ if ($periodo === '') {
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <?php foreach ($componentes as $comp):
                     $chave = mb_strtolower((string) $comp['nome']);
-                    $cel = $linha['componentes'][$chave] ?? null;
-                    $media = is_array($cel) && is_numeric($cel['media'] ?? null) ? (float) $cel['media'] : null;
-                    $recChip = is_array($cel) && is_numeric($cel['recuperacao'] ?? null) ? (float) $cel['recuperacao'] : null;
-                    $notaChip = $media;
-                    $textoChip = $media !== null ? number_format($media, 1, ',', '.') : '—';
-                    if ($media !== null && $recChip !== null && abs($recChip - $media) >= 0.05) {
-                        $notaChip = $recChip;
-                        $textoChip = number_format($media, 1, ',', '.') . ' → ' . number_format($recChip, 1, ',', '.');
-                    }
-                    $isAbaixo = $notaChip !== null && $notaChip < $notaMinima;
+                    $chip = ConselhoService::notaDoCartao($linha['componentes'][$chave] ?? null, $notaMinima);
+                    $textoChip = $chip['texto'];
+                    $isAbaixo = $chip['abaixo'];
                 ?>
                 <div class="rounded-lg border <?= $isAbaixo ? 'border-red-200 bg-red-50' : 'border-gray-200 bg-gray-50' ?> px-3 py-2" title="<?= htmlspecialchars((string) ($comp['nome'] ?? '')) ?>">
                     <div class="text-xs text-gray-500"><?= htmlspecialchars((string) ($comp['sigla'] ?? $comp['nome'])) ?></div>

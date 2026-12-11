@@ -2600,7 +2600,7 @@ class VidaEscolarService
                  FROM conselho_deliberacoes d
                  INNER JOIN conselho_sessoes s ON s.id = d.sessao_id
                  WHERE s.turma_id = :turma AND s.ano_letivo = :ano AND d.aluno_id = :aluno
-                 ORDER BY s.bimestre DESC, d.id DESC
+                 ORDER BY " . \App\Modulos\ConselhoClasse\Services\ConselhoService::ordemDaSessaoDoAno('s') . ", d.id DESC
                  LIMIT 1",
                 ['turma' => $turmaId, 'ano' => $ano, 'aluno' => $alunoId]
             );

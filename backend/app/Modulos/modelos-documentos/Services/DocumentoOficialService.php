@@ -1793,7 +1793,7 @@ class DocumentoOficialService
                  FROM conselho_deliberacoes d
                  INNER JOIN conselho_sessoes s ON s.id = d.sessao_id
                  WHERE s.turma_id = :turma AND s.ano_letivo = :ano AND d.aluno_id = :aluno
-                 ORDER BY s.id DESC, d.id DESC LIMIT 1",
+                 ORDER BY " . \App\Modulos\ConselhoClasse\Services\ConselhoService::ordemDaSessaoDoAno('s') . ", s.id DESC, d.id DESC LIMIT 1",
                 ['turma' => $turmaId, 'ano' => $anoLetivo, 'aluno' => $alunoId]
             );
             $texto = self::textoDoConselhoParaDocumento(is_array($del) ? $del : null);

@@ -181,6 +181,26 @@ class ResultadoHomologacaoService
     }
 
     /**
+     * Item 2: o fechamento anual da turma (depois da Recuperação Final), por aluno, para o
+     * conselho do ano. É o mesmo cálculo da tela de fechamento; o conselho não recalcula.
+     * A fila sai de CalculoResultadoService::entradaNoConselhoDoAno() sobre estas linhas.
+     *
+     * @return array<int,array<string,mixed>>
+     */
+    public function fechamentoDoAnoPorAluno(int $turmaId, int $anoLetivo): array
+    {
+        $out = [];
+        foreach ((array) ($this->previewTurma($turmaId, $anoLetivo, 'ano', 0)['linhas'] ?? []) as $linha) {
+            $id = (int) ($linha['aluno']['id'] ?? 0);
+            if ($id > 0) {
+                $out[$id] = $linha;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
      * Se a Média do Ciclo do boletim aponta para a REC do período e o boletim
      * vigente não inclui essa recuperação, o Fechamento avisa (P1-6 / B8).
      */
@@ -578,6 +598,12 @@ class ResultadoHomologacaoService
     }
 
     public function periodoLabel(string $tipo, int $numero): string
+    {
+        return self::rotuloDoPeriodo($tipo, $numero);
+    }
+
+    /** Nome do período do fechamento; o período "ano" (número 0) é o "Ano letivo". */
+    public static function rotuloDoPeriodo(string $tipo, int $numero): string
     {
         if ($tipo === 'ano' || $numero <= 0) {
             return 'Ano letivo';
@@ -1041,6 +1067,11 @@ class ResultadoHomologacaoService
             foreach (array_keys($componentes) as $i) {
                 $componentes[$i]['ordem'] = $i + 1;
             }
+        }
+
+        // Item 2: a situação de antes do conselho fica guardada; a fila do conselho do ano lê dela.
+        foreach (array_keys($componentes) as $i) {
+            $componentes[$i]['situacao_antes_conselho'] = (string) ($componentes[$i]['situacao'] ?? '');
         }
 
         // A decisão do conselho muda só a situação, pela fonte única (D6). A nota final já está acima.
@@ -2956,14 +2987,15 @@ class ResultadoHomologacaoService
         if (!$this->model->tabelaExiste('conselho_sessoes') || !$this->model->tabelaExiste('conselho_deliberacoes')) {
             return $vazio;
         }
-        $params = ['turma' => $turmaId, 'ano' => $anoLetivo];
-        $sql = 'SELECT * FROM conselho_sessoes WHERE turma_id = :turma AND ano_letivo = :ano';
-        if ($periodoTipo === 'bimestre' && $periodoNumero >= 1 && $periodoNumero <= 4) {
-            $sql .= ' AND bimestre = :bim';
-            $params['bim'] = $periodoNumero;
-        }
-        $sql .= ' ORDER BY bimestre DESC, id DESC';
-        $sessao = $this->db->fetch($sql, $params);
+        // Item 2: cada fechamento lê só o conselho do próprio período. O do ano é o período 0
+        // (ConselhoService::PERIODO_ANO); o conselho de um período não decide o ano.
+        $numero = $periodoTipo === 'ano' || $periodoNumero <= 0 ? 0 : $periodoNumero;
+        $sessao = $this->db->fetch(
+            'SELECT * FROM conselho_sessoes
+             WHERE turma_id = :turma AND ano_letivo = :ano AND bimestre = :bim
+             ORDER BY id DESC LIMIT 1',
+            ['turma' => $turmaId, 'ano' => $anoLetivo, 'bim' => $numero]
+        );
         if (!$sessao) {
             return $vazio;
         }

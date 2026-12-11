@@ -764,6 +764,49 @@ class CalculoResultadoService
     }
 
     /**
+     * Item 2: quem entra no conselho do ano, a fonte única da fila do conselho anual.
+     *
+     * Lê a linha do fechamento anual (depois da Recuperação Final) pela situação de cada
+     * matéria ANTES da decisão do conselho, para que a decisão registrada não tire o aluno da
+     * fila. Entra quem reprovou em alguma matéria no ano ou ficou abaixo da frequência mínima
+     * da regra. Quem saiu da turma (situação sem cálculo) fica fora.
+     *
+     * Quem entra (ex.: só até 2 matérias) é a C6 do Bloco 5; até lá, entram todos os reprovados.
+     *
+     * @param array<string,mixed> $linha linha de ResultadoHomologacaoService::montarLinhaPreview
+     * @return array{entra:bool,reprovadas:list<string>,frequencia_baixa:bool,percentual:?float,minimo:float}
+     */
+    public static function entradaNoConselhoDoAno(array $linha): array
+    {
+        $minimo = is_numeric($linha['regra']['frequencia_minima'] ?? null) ? (float) $linha['regra']['frequencia_minima'] : 75.0;
+        $pct = is_numeric($linha['frequencia']['percentual'] ?? null) ? (float) $linha['frequencia']['percentual'] : null;
+        $fora = ['entra' => false, 'reprovadas' => [], 'frequencia_baixa' => false, 'percentual' => $pct, 'minimo' => $minimo];
+        if (!empty($linha['aluno']['transferido']) || self::situacaoSemCalculo((string) ($linha['situacao'] ?? ''))) {
+            return $fora;
+        }
+        $reprovadas = [];
+        foreach ((array) ($linha['componentes'] ?? []) as $comp) {
+            if (!is_array($comp)) {
+                continue;
+            }
+            // Snapshot homologado antigo não tem a situação de antes: "aprovado_conselho" veio de reprovado.
+            $codigo = (string) ($comp['situacao_antes_conselho'] ?? $comp['situacao'] ?? '');
+            if (in_array($codigo, ['reprovado_rendimento', 'reprovado_frequencia', 'aprovado_conselho'], true)) {
+                $reprovadas[] = (string) ($comp['materia_nome'] ?? $comp['nome'] ?? '');
+            }
+        }
+        $baixa = $pct !== null && $pct < $minimo;
+
+        return [
+            'entra' => $reprovadas !== [] || $baixa,
+            'reprovadas' => $reprovadas,
+            'frequencia_baixa' => $baixa,
+            'percentual' => $pct,
+            'minimo' => $minimo,
+        ];
+    }
+
+    /**
      * Efeito da decisão do conselho (D6), a fonte única para o fechamento e o cálculo.
      * Entra e sai só o código da situação de cada componente: a nota nunca passa por aqui.
      *

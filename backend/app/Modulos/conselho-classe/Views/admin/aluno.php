@@ -51,7 +51,7 @@ $urlNovaOc = URL . '/admin/ocorrencias/nova?aluno_id=' . $alunoId;
                 <h2 class="text-2xl font-bold text-gray-900 mb-2"><?= htmlspecialchars($nomeAluno) ?></h2>
                 <p class="text-gray-600">
                     Ficha no Conselho · <?= htmlspecialchars((string) ($sessao['turma_nome'] ?? '')) ?>
-                    · <?= htmlspecialchars(class_exists('PeriodoLetivo') ? (\App\Core\PeriodoLetivo::rotulo((int) ($sessao['ano_letivo'] ?? 0), (int) ($sessao['bimestre'] ?? 0)) ?: ((int) ($sessao['bimestre'] ?? 0) . 'º período')) : ((int) ($sessao['bimestre'] ?? 0) . 'º período')) ?> / <?= (int) ($sessao['ano_letivo'] ?? 0) ?>
+                    · <?= htmlspecialchars(\App\Modulos\ConselhoClasse\Services\ConselhoService::rotuloPeriodo((int) ($sessao['ano_letivo'] ?? 0), (int) ($sessao['bimestre'] ?? 0))) ?> / <?= (int) ($sessao['ano_letivo'] ?? 0) ?>
                 </p>
             </div>
         </div>
@@ -113,15 +113,9 @@ $urlNovaOc = URL . '/admin/ocorrencias/nova?aluno_id=' . $alunoId;
                 <tr><td colspan="2" class="px-6 py-8 text-center text-gray-500 text-sm">Sem boletim gerado neste período.</td></tr>
                 <?php else: ?>
                 <?php foreach ($componentesAluno as $comp):
-                    $mediaComp = isset($comp['media']) && is_numeric($comp['media']) ? (float) $comp['media'] : null;
-                    $recComp = isset($comp['recuperacao']) && is_numeric($comp['recuperacao']) ? (float) $comp['recuperacao'] : null;
-                    $notaEfetiva = $mediaComp;
-                    $textoNota = $mediaComp !== null ? number_format($mediaComp, 1, ',', '.') : '—';
-                    if ($mediaComp !== null && $recComp !== null && abs($recComp - $mediaComp) >= 0.05) {
-                        $notaEfetiva = $recComp;
-                        $textoNota = number_format($mediaComp, 1, ',', '.') . ' → ' . number_format($recComp, 1, ',', '.');
-                    }
-                    $abaixo = $notaEfetiva !== null && $notaEfetiva < $notaMinima;
+                    $notaCartao = \App\Modulos\ConselhoClasse\Services\ConselhoService::notaDoCartao(is_array($comp) ? $comp : null, $notaMinima);
+                    $textoNota = $notaCartao['texto'];
+                    $abaixo = $notaCartao['abaixo'];
                 ?>
                 <tr>
                     <td class="px-6 py-3 text-sm text-gray-900"><?= htmlspecialchars((string) $comp['nome']) ?></td>
