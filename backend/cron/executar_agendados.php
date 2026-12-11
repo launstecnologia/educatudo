@@ -28,6 +28,12 @@ if (!is_file($autoload)) {
 }
 require_once $autoload;
 
+// VM do site (PAPEL_VM=site) não roda crons: eles rodam na VM worker.
+if (!\App\Core\PapelDaVm::rodaCronsEFila()) {
+    fwrite(STDOUT, date('Y-m-d H:i:s') . " VM do site (PAPEL_VM=site): crons rodam na VM worker; nada feito.\n");
+    exit(0);
+}
+
 use App\Infra\Services\CronExpressao;
 use App\Infra\Services\CronJobService;
 
@@ -92,6 +98,7 @@ function cronAgendadosExecutarJob(int $id, string $motivo = 'agendado'): int
         // processo encerrado (depois disso o PHP já o recolheu), então capturamos ali mesmo.
         $limite = time() + $timeoutSeg;
         $proximoPing = time() + 60;
+        $proximaRenovacao = time() + CronJobService::TRAVA_RENOVAR_SEG;
         $morteEnviadaEm = null;
         $estourou = false;
         $codigo = null;
@@ -101,6 +108,13 @@ function cronAgendadosExecutarJob(int $id, string $motivo = 'agendado'): int
             if (!$st['running']) {
                 $codigo = (int) $st['exitcode'];
                 break;
+            }
+            // Mantém a trava compartilhada (Redis) enquanto o job roda, para outra VM não disparar o mesmo cron.
+            if (time() >= $proximaRenovacao) {
+                if (!CronJobService::renovarTrava($id)) {
+                    cronAgendadosLog("{$script}: não consegui renovar a trava compartilhada (Redis).");
+                }
+                $proximaRenovacao = time() + CronJobService::TRAVA_RENOVAR_SEG;
             }
             // Mantém a conexão com o master viva durante jobs longos.
             if (time() >= $proximoPing) {

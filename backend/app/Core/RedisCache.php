@@ -182,6 +182,46 @@ class RedisCache
         }
     }
 
+    /** Renova o prazo da chave só se o valor ainda for o deste dono (trava compartilhada). */
+    public static function renovarSeDono(string $key, string $dono, int $ttl): bool
+    {
+        $redis = self::connect();
+        if ($redis === null || $ttl < 1) {
+            return false;
+        }
+        try {
+            $lua = "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('EXPIRE', KEYS[1], ARGV[2]) else return 0 end";
+            return (int) $redis->rawCommand('EVAL', $lua, '1', self::PREFIX . $key, $dono, (string) $ttl) === 1;
+        } catch (\Throwable $e) {
+            self::$failed = true;
+            self::$redis = null;
+            return false;
+        }
+    }
+
+    /** Apaga a chave só se o valor ainda for o deste dono (não solta a trava de outra máquina). */
+    public static function apagarSeDono(string $key, string $dono): bool
+    {
+        $redis = self::connect();
+        if ($redis === null) {
+            return false;
+        }
+        try {
+            $lua = "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) else return 0 end";
+            return (int) $redis->rawCommand('EVAL', $lua, '1', self::PREFIX . $key, $dono) === 1;
+        } catch (\Throwable $e) {
+            self::$failed = true;
+            self::$redis = null;
+            return false;
+        }
+    }
+
+    /** True se o Redis respondeu agora. */
+    public static function disponivel(): bool
+    {
+        return self::connect() !== null;
+    }
+
     /**
      * INFO do servidor Redis (somente leitura), usado pelo mapa de infraestrutura do Master.
      * Null se o Redis não respondeu.

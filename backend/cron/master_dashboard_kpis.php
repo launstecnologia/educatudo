@@ -11,6 +11,12 @@ $basePath = dirname(__DIR__);
 date_default_timezone_set('America/Sao_Paulo');
 
 require_once $basePath . '/vendor/autoload.php';
+
+// VM do site (PAPEL_VM=site) não roda crons: eles rodam na VM worker.
+if (!\App\Core\PapelDaVm::rodaCronsEFila()) {
+    fwrite(STDOUT, date('Y-m-d H:i:s') . " VM do site (PAPEL_VM=site): crons rodam na VM worker; nada feito.\n");
+    exit(0);
+}
 require_once $basePath . '/config/app.php';
 require_once $basePath . '/app/Core/Database.php';
 
