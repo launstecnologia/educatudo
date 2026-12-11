@@ -105,6 +105,16 @@ class DashboardAlunoService
 
     private function contarJornadasAbertas(int $alunoId, int $turmaId): int
     {
+        // Turma filtrada antes do LIMIT (fonte única: JornadasDaTurmaService).
+        [$inTurma, $paramsTurma] = \App\Modulos\Jornadas\Services\JornadasDaTurmaService::sqlIdIn(
+            (new \App\Modulos\Jornadas\Services\JornadasDaTurmaService($this->db))->idsQueCobremTurma(
+                $turmaId,
+                "(j.status = 'ativa' OR j.status = 'em_andamento' OR j.status IS NULL OR j.status = '')
+                 AND (j.status != 'pausada' OR j.status IS NULL)
+                 AND (j.ativo = 1 OR j.ativo IS NULL)
+                 AND " . JornadaLiberacaoService::sqlWhereLiberada('j')
+            )
+        );
         $jornadas = $this->db->fetchAll(
             "SELECT j.id, j.turma_id, j.estrutura, j.created_at,
                     (SELECT COUNT(*) FROM jornadas_modulos jm WHERE jm.jornada_id = j.id) AS total_modulos,
@@ -112,14 +122,10 @@ class DashboardAlunoService
                      WHERE jpa.jornada_id = j.id AND jpa.aluno_id = :aluno_id
                        AND jpa.atividade_tipo = 'modulo' AND jpa.status = 'concluido') AS modulos_concluidos
              FROM jornadas j
-             WHERE (j.turma_id = :turma_id OR (j.estrutura IS NOT NULL AND j.estrutura != ''))
-               AND (j.status = 'ativa' OR j.status = 'em_andamento' OR j.status IS NULL OR j.status = '')
-               AND (j.status != 'pausada' OR j.status IS NULL)
-               AND (j.ativo = 1 OR j.ativo IS NULL)
-               AND " . JornadaLiberacaoService::sqlWhereLiberada('j') . "
-             ORDER BY j.created_at DESC
+             WHERE {$inTurma}
+             ORDER BY j.created_at DESC, j.id DESC
              LIMIT 50",
-            ['turma_id' => $turmaId, 'aluno_id' => $alunoId]
+            ['aluno_id' => $alunoId] + $paramsTurma
         ) ?: [];
 
         $dataAtual = date('Y-m-d');

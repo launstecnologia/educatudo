@@ -2557,7 +2557,19 @@ if (!class_exists(__NAMESPACE__ . '\\StudentController', false)) {
             $subModulos = ", (SELECT COUNT(*) FROM jornadas_modulos jm WHERE jm.jornada_id = j.id) as total_modulos";
             $subConcluidos = ", (SELECT COUNT(*) FROM jornadas_progresso_alunos jpa2 WHERE jpa2.jornada_id = j.id AND jpa2.aluno_id = :aluno_id AND jpa2.atividade_tipo = 'modulo' AND jpa2.status = 'concluido') as modulos_concluidos";
         }
-        // Busca jornadas da turma principal OU com estrutura (turmas_selecionadas checado em PHP por compatibilidade MariaDB)
+        // Primeiro as jornadas que cobrem a turma (principal ou turmas_selecionadas), depois o LIMIT.
+        // Antes o LIMIT 30 vinha antes do filtro de turma e podia esconder jornadas da turma.
+        [$inTurma, $paramsTurma] = \App\Modulos\Jornadas\Services\JornadasDaTurmaService::sqlIdIn(
+            (new \App\Modulos\Jornadas\Services\JornadasDaTurmaService($this->db))->idsQueCobremTurma(
+                (int) $turma_id,
+                "(j.status = 'ativa' OR j.status = 'em_andamento' OR j.status IS NULL OR j.status = '')
+                 AND (j.status != 'pausada' OR j.status IS NULL)
+                 AND (j.ativo = 1 OR j.ativo IS NULL)
+                 AND " . JornadaLiberacaoService::sqlWhereLiberada('j')
+            )
+        );
+        unset($params['turma_id']);
+        $params += $paramsTurma;
         $jornadas = $this->db->fetchAll(
             "SELECT j.*, 
                     p.nome as professor_nome,
@@ -2567,12 +2579,8 @@ if (!class_exists(__NAMESPACE__ . '\\StudentController', false)) {
              FROM jornadas j
              JOIN professores p ON j.professor_id = p.id
              LEFT JOIN materias m ON j.materia_id = m.id
-             WHERE (j.turma_id = :turma_id OR (j.estrutura IS NOT NULL AND j.estrutura != ''))
-                 AND (j.status = 'ativa' OR j.status = 'em_andamento' OR j.status IS NULL OR j.status = '')
-                 AND (j.status != 'pausada' OR j.status IS NULL)
-                 AND (j.ativo = 1 OR j.ativo IS NULL)
-                 AND " . JornadaLiberacaoService::sqlWhereLiberada('j') . "
-             ORDER BY j.created_at DESC
+             WHERE {$inTurma}
+             ORDER BY j.created_at DESC, j.id DESC
              LIMIT 30",
             $params
         );
@@ -2640,22 +2648,25 @@ if (!class_exists(__NAMESPACE__ . '\\StudentController', false)) {
         $periodoInicio = date('Y-m-d', strtotime('-15 days'));
         $periodoFim = date('Y-m-d', strtotime('+15 days'));
 
+        // Turma filtrada antes do LIMIT (fonte única: JornadasDaTurmaService).
+        [$inTurma, $paramsTurma] = \App\Modulos\Jornadas\Services\JornadasDaTurmaService::sqlIdIn(
+            (new \App\Modulos\Jornadas\Services\JornadasDaTurmaService($this->db))->idsQueCobremTurma(
+                $turmaId,
+                "(j.status = 'ativa' OR j.status = 'em_andamento' OR j.status IS NULL OR j.status = '')
+                 AND (j.status != 'pausada' OR j.status IS NULL)
+                 AND (j.ativo = 1 OR j.ativo IS NULL)
+                 AND " . JornadaLiberacaoService::sqlWhereLiberada('j')
+            )
+        );
         $jornadas = $this->db->fetchAll(
             "SELECT j.id, j.turma_id, j.estrutura, j.created_at,
                     (SELECT COUNT(*) FROM jornadas_modulos jm WHERE jm.jornada_id = j.id) as total_modulos,
                     (SELECT COUNT(*) FROM jornadas_progresso_alunos jpa2 WHERE jpa2.jornada_id = j.id AND jpa2.aluno_id = :aluno_id AND jpa2.atividade_tipo = 'modulo' AND jpa2.status = 'concluido') as modulos_concluidos
              FROM jornadas j
-             WHERE (j.turma_id = :turma_id OR (j.estrutura IS NOT NULL AND j.estrutura != ''))
-               AND (j.status = 'ativa' OR j.status = 'em_andamento' OR j.status IS NULL OR j.status = '')
-               AND (j.status != 'pausada' OR j.status IS NULL)
-               AND (j.ativo = 1 OR j.ativo IS NULL)
-               AND " . JornadaLiberacaoService::sqlWhereLiberada('j') . "
-             ORDER BY j.created_at DESC
+             WHERE {$inTurma}
+             ORDER BY j.created_at DESC, j.id DESC
              LIMIT 200",
-            [
-                'turma_id' => $turmaId,
-                'aluno_id' => $alunoId,
-            ]
+            ['aluno_id' => $alunoId] + $paramsTurma
         );
 
         $total = 0;
