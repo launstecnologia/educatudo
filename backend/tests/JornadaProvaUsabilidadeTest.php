@@ -273,6 +273,106 @@ class JornadaProvaUsabilidadeTest extends TestCase
         $this->assertStringNotContainsString('.barra-questao { opacity: 0; pointer-events: none; }', $layout, 'botões visíveis sem hover');
     }
 
+    // ── Coordenação: chave de correção, novo evento ─────────────────────────
+
+    /** Serviço do leitor com o banco trocado por SQLite só com as alternativas. */
+    private function leitorComAlternativas(array $corretas): \App\Modulos\LeitorGabarito\Services\LeitorGabaritoService
+    {
+        $pdo = new \PDO('sqlite::memory:');
+        $pdo->setAttribute(\PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION);
+        $pdo->exec('CREATE TABLE provas_alternativas (id INTEGER PRIMARY KEY AUTOINCREMENT, questao_id INT, correta INT, ordem INT)');
+        foreach ($corretas as $questaoId => [$total, $correta]) {
+            for ($a = 0; $a < $total; $a++) {
+                $c = $correta === $a ? 1 : 0;
+                $pdo->exec("INSERT INTO provas_alternativas (questao_id, correta, ordem) VALUES ($questaoId, $c, $a)");
+            }
+        }
+        $db = $this->createMock(\App\Core\Database::class);
+        $db->method('fetchAll')->willReturnCallback(static function (string $sql, array $p = []) use ($pdo) {
+            $st = $pdo->prepare($sql);
+            $st->execute($p);
+
+            return $st->fetchAll(\PDO::FETCH_ASSOC);
+        });
+        $servico = (new \ReflectionClass(\App\Modulos\LeitorGabarito\Services\LeitorGabaritoService::class))->newInstanceWithoutConstructor();
+        (new \ReflectionProperty($servico, 'db'))->setValue($servico, $db);
+
+        return $servico;
+    }
+
+    private function item(int $id, ?int $numero, bool $objetiva = true, bool $incluida = true, int $alternativas = 4): array
+    {
+        $alts = [];
+        for ($i = 0; $i < $alternativas; $i++) {
+            $alts[] = ['id' => $id * 10 + $i, 'letra' => chr(65 + $i), 'html' => ''];
+        }
+
+        return ['id' => $id, 'numero' => $numero, 'objetiva' => $objetiva, 'incluida' => $incluida, 'valor' => 1.0, 'alternativas' => $objetiva ? $alts : []];
+    }
+
+    public function testChaveDeCorrecaoTemOsMesmosNumerosDoCartaoEAsLetrasCertas(): void
+    {
+        // Layout reordenado: a questão 30 vem antes da 10; discursiva e questão tirada não contam.
+        $pacote = ['bloco' => ['id' => 1, 'titulo' => 'Simulado'], 'materias' => [
+            ['prova_id' => 9, 'materia_nome' => 'Biologia', 'questoes' => [
+                $this->item(30, 1), $this->item(20, null, false), $this->item(10, 2), $this->item(40, null, true, false),
+            ]],
+            ['prova_id' => 8, 'materia_nome' => 'Química', 'questoes' => [$this->item(50, 1, true, true, 5), $this->item(60, 2)]],
+        ]];
+        $servico = $this->leitorComAlternativas([30 => [4, 2], 10 => [4, 0], 40 => [4, 1], 50 => [5, 4], 60 => [4, null]]);
+        $chave = (new \ReflectionMethod($servico, 'montarChave'))->invoke($servico, $pacote);
+
+        $this->assertSame([
+            ['nome' => 'Biologia', 'itens' => [['numero' => 1, 'letra' => 'C'], ['numero' => 2, 'letra' => 'A']]],
+            ['nome' => 'Química', 'itens' => [['numero' => 1, 'letra' => 'E'], ['numero' => 2, 'letra' => '']]],
+        ], $chave['materias']);
+        $this->assertSame(1, $chave['sem_gabarito']);
+        $this->assertSame(4, $chave['total']);
+
+        // Mesma numeração que vai impressa no cartão-resposta.
+        $cartao = (new \ReflectionMethod($servico, 'questoesDoBloco'))->invoke($servico, $pacote['materias']);
+        $doCartao = array_map(static fn($q) => $q['numero'], $cartao);
+        $daChave = [];
+        foreach ($chave['materias'] as $m) {
+            foreach ($m['itens'] as $i) {
+                $daChave[] = $i['numero'];
+            }
+        }
+        $this->assertSame($doCartao, $daChave);
+    }
+
+    public function testChaveDeCorrecaoTemRotaEBotaoNoLeitor(): void
+    {
+        $this->assertStringContainsString("/admin/leitor-gabarito/blocos/{id}/chave'", $this->arquivo('app/Modulos/leitor-gabarito/routes.php'));
+        $this->assertStringContainsString("'/chave'", $this->arquivo('app/Modulos/leitor-gabarito/Views/_paginas/bloco.php'));
+        $this->assertFileExists(dirname(__DIR__) . '/app/Modulos/leitor-gabarito/Views/admin/chave.php');
+    }
+
+    public function testPaginaAvulsaComBotaoRecebeADelegacaoUmaVez(): void
+    {
+        $csp = \App\Core\CspPolitica::class;
+        $avulsa = '<html><body><button data-csp-click="print">Imprimir</button></body></html>';
+        $saida = $csp::garantirDelegacaoEventos($avulsa);
+        $this->assertSame(1, substr_count($saida, 'csp-event-delegation.js'), 'o botão Imprimir precisa do script');
+        $this->assertLessThan(strpos($saida, '</body>'), strpos($saida, 'csp-event-delegation.js'));
+        $this->assertSame($saida, $csp::garantirDelegacaoEventos($saida), 'não duplica');
+        $semBotao = '<html><body><p>texto</p></body></html>';
+        $this->assertSame($semBotao, $csp::garantirDelegacaoEventos($semBotao));
+        $parcial = '<div><button data-csp-click="x">x</button></div>';
+        $this->assertSame($parcial, $csp::garantirDelegacaoEventos($parcial), 'trecho sem </body> é do layout');
+    }
+
+    public function testNovoEventoPermiteLimparDisciplinasEMostraQuestoesNaRevisao(): void
+    {
+        $form = $this->arquivo('app/Modulos/eventos-avaliativos/Views/admin/form.php');
+        $this->assertStringContainsString('id="btn-limpar-pares-padrao"', $form);
+        $this->assertStringContainsString('if (!box || disciplinasEscolhaManual) return;', $form, 'a matriz não preenche de novo');
+        $this->assertStringContainsString('function escolherSeUnica(', $form);
+        $this->assertStringContainsString('<optgroup label="Outros professores">', $form, 'trocar professor sem limpar a disciplina');
+        $this->assertStringContainsString("Questões</th>", $form);
+        $this->assertStringContainsString("tituloPainel.textContent = titulo.textContent", $form);
+    }
+
     // ── Diálogo único ───────────────────────────────────────────────────────
 
     public function testDialogoUnicoOfereceConfirmarAvisarEPedirTextoComEsc(): void

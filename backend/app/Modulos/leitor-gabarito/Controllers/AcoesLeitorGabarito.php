@@ -198,6 +198,18 @@ trait AcoesLeitorGabarito
         $this->redirect($volta . $this->sufixoFiltroLeituras());
     }
 
+    public function chaveBloco($id): void
+    {
+        $this->exigirAcesso();
+        $chave = $this->servico()->chaveDoBloco((int) $id);
+        if ($chave === null) {
+            $this->setFlashMessage('Bloco de prova impressa não encontrado.', 'error');
+            $this->redirect($this->contexto()['base']);
+            return;
+        }
+        $this->view($this->contexto()['view_perfil'] . '/leitor-gabarito/chave', ['chave' => $chave]);
+    }
+
     public function imprimir($id): void
     {
         $this->exigirAcesso();

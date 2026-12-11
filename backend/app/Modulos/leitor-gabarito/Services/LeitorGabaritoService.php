@@ -782,6 +782,53 @@ class LeitorGabaritoService
     /**
      * @return list<array<string, mixed>>
      */
+    /**
+     * Chave de correção oficial do bloco: a mesma numeração e as mesmas letras (A–E) do cartão,
+     * vindas do layout salvo e das alternativas corretas. Versão adaptada de aluno não entra aqui.
+     *
+     * @return array{bloco:array<string,mixed>,materias:list<array{nome:string,itens:list<array{numero:int,letra:string}>}>,sem_gabarito:int,total:int}|null
+     */
+    public function chaveDoBloco(int $blocoId): ?array
+    {
+        $pacote = (new LayoutProvaImpressaService())->carregar($blocoId);
+        return $pacote ? $this->montarChave($pacote) : null;
+    }
+
+    /** @param array{bloco:array<string,mixed>,materias:list<array<string,mixed>>} $pacote */
+    private function montarChave(array $pacote): array
+    {
+        $ids = [];
+        foreach ($pacote['materias'] as $materia) {
+            foreach ($materia['questoes'] as $item) {
+                if ($item['incluida'] && $item['objetiva']) {
+                    $ids[] = (int) $item['id'];
+                }
+            }
+        }
+        $letras = $this->letrasDoGabarito($ids);
+        $materias = [];
+        $semGabarito = 0;
+        $total = 0;
+        foreach ($pacote['materias'] as $materia) {
+            $itens = [];
+            foreach ($materia['questoes'] as $item) {
+                if (!$item['incluida'] || !$item['objetiva']) {
+                    continue;
+                }
+                $letra = $letras[(int) $item['id']] ?? '';
+                if ($letra === '') {
+                    $semGabarito++;
+                }
+                $total++;
+                $itens[] = ['numero' => (int) $item['numero'], 'letra' => $letra];
+            }
+            if ($itens !== []) {
+                $materias[] = ['nome' => (string) $materia['materia_nome'], 'itens' => $itens];
+            }
+        }
+        return ['bloco' => $pacote['bloco'], 'materias' => $materias, 'sem_gabarito' => $semGabarito, 'total' => $total];
+    }
+
     private function provasDoBloco(int $blocoId): array
     {
         return $this->db->fetchAll(

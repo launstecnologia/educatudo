@@ -280,7 +280,23 @@ final class CspPolitica
     public static function prepararHtmlCsp(string $html): string
     {
         $html = self::migrarAtributosOnParaScriptNonce($html);
+        $html = self::garantirDelegacaoEventos($html);
         return self::aplicarNonceEmHtml($html);
+    }
+
+    /**
+     * Página inteira (impressão, PDF, telas avulsas) que usa data-csp-* sem carregar a delegação
+     * ficava com os botões mortos. O script entra uma vez, antes do último </body>.
+     */
+    public static function garantirDelegacaoEventos(string $html): string
+    {
+        $fim = strripos($html, '</body>');
+        if ($fim === false
+            || strpos($html, 'csp-event-delegation.js') !== false
+            || !preg_match('/\sdata-csp-[a-z-]+\s*=/i', $html)) {
+            return $html;
+        }
+        return substr($html, 0, $fim) . self::tagDelegacaoEventos() . "\n" . substr($html, $fim);
     }
 
     public static function politicaEnforcementBaseline(): string
