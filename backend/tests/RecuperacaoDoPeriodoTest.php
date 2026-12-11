@@ -107,6 +107,32 @@ class RecuperacaoDoPeriodoTest extends TestCase
         self::assertSame(['2|9'], $r['sairam']);
     }
 
+    /**
+     * Ajuste 3 (regra 3): evento com duas turmas, a 145 homologada (alunos 1 e 2) e a 146 aberta (3 e 4).
+     * A lista da 145 fica como está; a da 146 segue a conta. Mudança à mão na 145 é recusada.
+     */
+    public function testListaCongelaPorTurma(): void
+    {
+        $auto = RecuperacaoDoPeriodoService::PREFIXO_AUTOMATICO . 'média do período 5,0 abaixo da mínima 6,0';
+        $congelados = [1 => true, 2 => true];
+        $atuais = ['1|9' => $auto, '3|9' => $auto];
+        // A conta de agora: o 1 subiu (sairia), o 2 caiu (entraria), o 3 subiu, o 4 caiu.
+        $abaixo = [
+            '2|9' => ['media' => 5.0, 'minima' => 6.0, 'casas' => 1],
+            '4|9' => ['media' => 5.0, 'minima' => 6.0, 'casas' => 1],
+        ];
+        $r = RecuperacaoDoPeriodoService::sincronizarPorTurma($abaixo, $atuais, [], [], $congelados);
+        self::assertArrayHasKey('1|9', $r['lista'], '145 homologada: o 1 não sai');
+        self::assertArrayNotHasKey('2|9', $r['lista'], '145 homologada: o 2 não entra');
+        self::assertArrayNotHasKey('3|9', $r['lista'], '146 aberta: o 3 sai pela conta');
+        self::assertArrayHasKey('4|9', $r['lista'], '146 aberta: o 4 entra pela conta');
+        self::assertSame(['4|9'], $r['entraram']);
+        self::assertSame(['3|9'], $r['sairam']);
+
+        self::assertSame(['1|9'], RecuperacaoDoPeriodoService::mudancasEmTurmaCongelada(['1|9', '3|9'], ['3|9', '4|9'], $congelados));
+        self::assertSame([], RecuperacaoDoPeriodoService::mudancasEmTurmaCongelada(['1|9', '3|9'], ['1|9', '4|9'], $congelados));
+    }
+
     /** Regra 2: pôr ou tirar à mão pede motivo. */
     public function testMudancaAMaoPedeMotivo(): void
     {

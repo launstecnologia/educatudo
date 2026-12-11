@@ -2552,7 +2552,7 @@ class EventoAvaliativoService
     }
 
     /**
-     * @return array{ano:int,periodo:int,turmas:list<int>,materias:array<int,bool>,congelada:bool}|null
+     * @return array{ano:int,periodo:int,turmas:list<int>,materias:array<int,bool>,congelada:bool,congeladas:array<int,bool>,alunos_congelados:array<int,bool>}|null
      */
     private function contextoDaListaAutomatica(int $eventoId): ?array
     {
@@ -2572,22 +2572,36 @@ class EventoAvaliativoService
         ) ?: [] as $r) {
             $materias[(int) $r['materia_id']] = true;
         }
-        // Regra 3: período homologado congela a lista.
-        $congelada = false;
+        // Regra 3 e ajuste 3: o período homologado congela a lista daquela turma; as outras seguem.
+        $congeladas = [];
+        $alunosCongelados = [];
         try {
             $fp = new \App\Modulos\Fechamento\Models\FechamentoPeriodo();
             $tipo = (string) (\App\Core\PeriodoLetivo::doAno($ano)['tipo'] ?? \App\Core\PeriodoLetivo::tipoPadrao());
+            $resultado = null;
             foreach ($turmas as $t) {
-                if ($fp->estaTravado((int) $t, $ano, $tipo, $periodo)) {
-                    $congelada = true;
-                    break;
+                if (!$fp->estaTravado((int) $t, $ano, $tipo, $periodo)) {
+                    continue;
+                }
+                $congeladas[(int) $t] = true;
+                $resultado ??= new \App\Modulos\Fechamento\Models\ResultadoAcademico();
+                foreach ($resultado->alunosDaTurma((int) $t, $ano) as $aluno) {
+                    $alunosCongelados[(int) ($aluno['id'] ?? $aluno['aluno_id'] ?? 0)] = true;
                 }
             }
         } catch (Throwable $e) {
-            $congelada = false;
+            $congeladas = [];
+            $alunosCongelados = [];
         }
+        unset($alunosCongelados[0]);
+        $turmasInt = array_map('intval', $turmas);
 
-        return ['ano' => $ano, 'periodo' => $periodo, 'turmas' => array_map('intval', $turmas), 'materias' => $materias, 'congelada' => $congelada];
+        return [
+            'ano' => $ano, 'periodo' => $periodo, 'turmas' => $turmasInt, 'materias' => $materias,
+            'congelada' => $turmasInt !== [] && count($congeladas) === count($turmasInt),
+            'congeladas' => $congeladas,
+            'alunos_congelados' => $alunosCongelados,
+        ];
     }
 
     /**
@@ -2612,6 +2626,9 @@ class EventoAvaliativoService
         $rec = new \App\Modulos\Fechamento\Services\RecuperacaoDoPeriodoService($this->db);
         $abaixo = [];
         foreach ($ctx['turmas'] as $turmaId) {
+            if (isset($ctx['congeladas'][$turmaId])) {
+                continue;
+            }
             foreach ($rec->abaixoDaMediaNoPeriodo($turmaId, $ctx['ano'], $ctx['periodo']) as $chave => $m) {
                 if ($ctx['materias'] === [] || isset($ctx['materias'][(int) $m['materia_id']])) {
                     $abaixo[$chave] = $m;
@@ -2622,7 +2639,7 @@ class EventoAvaliativoService
         foreach ($this->model->alunosDoEvento($eventoId) as $par) {
             $atuais[$par['aluno_id'] . '|' . $par['materia_id']] = (string) $par['motivo'];
         }
-        $r = \App\Modulos\Fechamento\Services\RecuperacaoDoPeriodoService::sincronizar($abaixo, $atuais, $rec->comNotaNoEvento($eventoId), $rec->tiradosAMao($eventoId));
+        $r = \App\Modulos\Fechamento\Services\RecuperacaoDoPeriodoService::sincronizarPorTurma($abaixo, $atuais, $rec->comNotaNoEvento($eventoId), $rec->tiradosAMao($eventoId), $ctx['alunos_congelados']);
         if ($r['entraram'] === [] && $r['sairam'] === []) {
             return ['ok' => true, 'entraram' => 0, 'sairam' => 0];
         }
@@ -2676,8 +2693,8 @@ class EventoAvaliativoService
             return ['ok' => true];
         }
         $ctx = $this->contextoDaListaAutomatica($eventoId);
-        if ($ctx !== null && $ctx['congelada']) {
-            return ['error' => 'O período desta recuperação está homologado: a lista não muda mais.'];
+        if ($ctx !== null && \App\Modulos\Fechamento\Services\RecuperacaoDoPeriodoService::mudancasEmTurmaCongelada(array_keys($atuais), array_keys($pedidos), $ctx['alunos_congelados']) !== []) {
+            return ['error' => 'O período desta recuperação está homologado numa das turmas: a lista dessa turma não muda mais.'];
         }
         $usuarioId = (int) ($_SESSION['user_id'] ?? 0);
         $pares = [];

@@ -139,6 +139,57 @@ class RecuperacaoDoPeriodoService
     }
 
     /**
+     * Ajuste 3 (regra 3 da decisão 27): a lista congela por turma. Os pares dos alunos de turma
+     * homologada ficam como estão; os das outras turmas seguem a conta (sincronizar).
+     *
+     * @param array<string,array<string,mixed>> $abaixo só das turmas abertas
+     * @param array<string,string> $atuais
+     * @param array<string,bool> $comNota
+     * @param array<string,bool> $tiradosAMao
+     * @param array<int,bool> $alunosCongelados alunos das turmas homologadas
+     * @return array{lista:array<string,array{motivo:string,marca:?string}>,entraram:list<string>,sairam:list<string>}
+     */
+    public static function sincronizarPorTurma(array $abaixo, array $atuais, array $comNota, array $tiradosAMao, array $alunosCongelados): array
+    {
+        $congelados = [];
+        $abertos = [];
+        foreach ($atuais as $chave => $motivo) {
+            if (isset($alunosCongelados[(int) explode('|', (string) $chave, 2)[0]])) {
+                $congelados[$chave] = ['motivo' => (string) $motivo, 'marca' => null];
+            } else {
+                $abertos[$chave] = $motivo;
+            }
+        }
+        $abaixoAbertos = array_filter(
+            $abaixo,
+            static fn ($k): bool => !isset($alunosCongelados[(int) explode('|', (string) $k, 2)[0]]),
+            ARRAY_FILTER_USE_KEY
+        );
+        $r = self::sincronizar($abaixoAbertos, $abertos, $comNota, $tiradosAMao);
+        $r['lista'] = $congelados + $r['lista'];
+
+        return $r;
+    }
+
+    /**
+     * Pares que mudaram (entraram ou saíram) e são de aluno de turma homologada: a mudança à mão é recusada.
+     *
+     * @param list<string> $antes
+     * @param list<string> $depois
+     * @param array<int,bool> $alunosCongelados
+     * @return list<string>
+     */
+    public static function mudancasEmTurmaCongelada(array $antes, array $depois, array $alunosCongelados): array
+    {
+        $mudou = array_merge(array_diff($antes, $depois), array_diff($depois, $antes));
+
+        return array_values(array_filter(
+            $mudou,
+            static fn (string $k): bool => isset($alunosCongelados[(int) explode('|', $k, 2)[0]])
+        ));
+    }
+
+    /**
      * Mudança feita à mão (regra 2): o que entra e o que sai precisa de motivo. Devolve o erro, ou null.
      *
      * @param list<string> $antes chaves gravadas
