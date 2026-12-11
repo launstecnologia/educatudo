@@ -23,7 +23,37 @@ class StatusPeriodoBoletim
         'rodape' => 'No rodapé',
         'coluna' => 'Em coluna',
     ];
+    /**
+     * Ajuste 1 (parecer da volta 3): o boletim gerado pela regra (motor de colunas, PDF que a família
+     * recebe) ainda não desenha o rodapé. Até desenhar, a Configuração do boletim não oferece "No rodapé".
+     */
+    public const MODOS_NO_GERADO = [
+        'nenhum' => 'Não mostrar',
+        'coluna' => 'Em coluna',
+    ];
     public const CHAVE_DESDE = 'boletim_status_periodo_sem_desde';
+
+    /**
+     * Opções da Configuração do boletim: as do boletim gerado e, se o ano já tem "No rodapé"
+     * gravado, essa também, com o aviso de que o PDF gerado não mostra o rodapé.
+     *
+     * @return array<string,string>
+     */
+    public static function opcoesDoGerado(?string $escolhido): array
+    {
+        $opcoes = self::MODOS_NO_GERADO;
+        if ($escolhido === 'rodape') {
+            $opcoes['rodape'] = 'No rodapé (só na ficha e no portal; o PDF gerado não mostra)';
+        }
+
+        return $opcoes;
+    }
+
+    /** Valor que a Configuração do boletim aceita gravar: "No rodapé" só se o ano já tinha. */
+    public static function aceitoNoGerado(string $modo, ?string $escolhido): string
+    {
+        return isset(self::opcoesDoGerado($escolhido)[$modo]) ? $modo : '';
+    }
 
     public static function chave(int $ano): string
     {

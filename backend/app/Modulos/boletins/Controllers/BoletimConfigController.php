@@ -2052,7 +2052,9 @@ class BoletimConfigController extends BaseController
         $usarResultadoAprovacao = !empty($_POST['usar_resultado_aprovacao']) ? 1 : 0;
         if ($anoLetivo > 0 && array_key_exists('status_periodo_boletim', $_POST)) {
             // Decisão 26: a opção é do ano letivo do boletim.
-            \App\Modulos\Boletins\Services\StatusPeriodoBoletim::salvar($anoLetivo, (string) $_POST['status_periodo_boletim']);
+            // Ajuste 1: o boletim gerado não desenha o rodapé; "No rodapé" só fica se o ano já tinha.
+            $stp = \App\Modulos\Boletins\Services\StatusPeriodoBoletim::class;
+            $stp::salvar($anoLetivo, $stp::aceitoNoGerado((string) $_POST['status_periodo_boletim'], $stp::escolhido($anoLetivo)));
         }
         $roundMode = $this->normalizeRoundMode((string) ($_POST['round_mode'] ?? 'none'));
         $decimalPlaces = \App\Modulos\RegrasAcademicas\Services\EscalaNota::casasDecimais(

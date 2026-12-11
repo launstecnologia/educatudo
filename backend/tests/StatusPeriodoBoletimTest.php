@@ -106,4 +106,15 @@ class StatusPeriodoBoletimTest extends TestCase
     {
         self::assertFalse(StatusPeriodoBoletim::colunaDoPeriodoNoGerado(false, 2026), 'usar_resultado_aprovacao desligado');
     }
+
+    /** Ajuste 1: o boletim gerado não desenha o rodapé, então a configuração não oferece "No rodapé". */
+    public function testBoletimGeradoNaoOfereceRodape(): void
+    {
+        self::assertSame(['nenhum', 'coluna'], array_keys(StatusPeriodoBoletim::opcoesDoGerado(null)));
+        self::assertSame('', StatusPeriodoBoletim::aceitoNoGerado('rodape', null), 'escolher rodapé agora não grava');
+        self::assertSame('coluna', StatusPeriodoBoletim::aceitoNoGerado('coluna', null));
+        // O ano que já tinha "No rodapé" continua com ele, avisado.
+        self::assertArrayHasKey('rodape', StatusPeriodoBoletim::opcoesDoGerado('rodape'));
+        self::assertSame('rodape', StatusPeriodoBoletim::aceitoNoGerado('rodape', 'rodape'));
+    }
 }

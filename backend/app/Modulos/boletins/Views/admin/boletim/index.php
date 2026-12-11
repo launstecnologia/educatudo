@@ -981,7 +981,7 @@ $podeGravarBoletimOficialAluno = $regraIdBoletim > 0 && $selectedAlunoId > 0 && 
                         <label class="block text-sm font-medium text-gray-700 mb-1">Status do período no boletim de <?= (int) $anoRegra ?></label>
                         <select name="status_periodo_boletim" class="w-full sm:w-72 h-10 px-3 border border-gray-300 rounded-lg">
                             <option value="" <?= $stpEscolhido === null ? 'selected' : '' ?>>Padrão do ano (<?= htmlspecialchars(mb_strtolower($stpPadrao)) ?>)</option>
-                            <?php foreach (\App\Modulos\Boletins\Services\StatusPeriodoBoletim::MODOS as $stpValor => $stpNome): ?>
+                            <?php foreach (\App\Modulos\Boletins\Services\StatusPeriodoBoletim::opcoesDoGerado($stpEscolhido) as $stpValor => $stpNome): ?>
                             <option value="<?= $stpValor ?>" <?= $stpEscolhido === $stpValor ? 'selected' : '' ?>><?= htmlspecialchars($stpNome) ?></option>
                             <?php endforeach; ?>
                         </select>
