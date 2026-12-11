@@ -1,0 +1,25 @@
+name: Deploy homologação
+
+# Só a homologação: push no branch homologacao atualiza a hml-educatudo (Oracle).
+# O runner "hml-educatudo" tem só os rótulos "homologacao" e "hml-educatudo" (sem self-hosted/Linux/X64),
+# então nunca pega o deploy da produção, e a produção nunca pega este.
+on:
+  push:
+    branches:
+      - homologacao
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-homologacao
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: [homologacao]
+    timeout-minutes: 15
+    steps:
+      - name: Atualizar a hml-educatudo
+        run: |
+          cd /opt/educatudo
+          sudo git fetch -q origin homologacao
+          sudo git show origin/homologacao:scripts/deploy-homologacao.sh | sudo bash
