@@ -74,8 +74,11 @@ include \App\Core\ViewPaths::adminPartial('cabecalho_prova.php');
     .folha-prova:not(.modo-editor) .barra-questao,
     .folha-prova:not(.modo-editor) .folha-fora,
     .folha-prova:not(.modo-editor) .texto-extra:empty { display: none; }
-    /* Os botões ficam sempre à vista (mais claros fora do hover) para quem não sabe que existem. */
-    .modo-editor .questao:not(:hover):not(:focus-within) .barra-questao { opacity: .55; }
+    /* Fora do hover a barra vira uma etiqueta pequena na linha do "Questão N": avisa que dá para
+       mover sem cobrir o enunciado. Com o mouse em cima (ou foco) aparecem os botões. */
+    .modo-editor .questao:not(:hover):not(:focus-within) .barra-questao { padding: 0 6px; border-color: #e5e7eb; background: #fff; pointer-events: none; }
+    .modo-editor .questao:not(:hover):not(:focus-within) .barra-questao > * { display: none; }
+    .modo-editor .questao:not(:hover):not(:focus-within) .barra-questao::before { content: "⇅ mover"; font-size: 10px; line-height: 16px; color: #6b7280; }
     @media (hover: none) { .modo-editor .questao .barra-questao { position: static; opacity: 1 !important; pointer-events: auto !important; max-width: 100%; } }
     @media (max-width: 760px) { .ferramentas-prova { position: static; } .papel-editor { padding: 8px; } }
     @media (max-width: 1100px) {

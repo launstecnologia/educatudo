@@ -270,7 +270,8 @@ class JornadaProvaUsabilidadeTest extends TestCase
         $layout = $this->arquivo('app/Modulos/provas/Views/admin/blocks/layout.php');
         $this->assertStringContainsString('js-rotulo', $layout);
         $this->assertStringContainsString('papel.scrollTop += depois - antes', $layout, 'mover não pula para o topo');
-        $this->assertStringNotContainsString('.barra-questao { opacity: 0; pointer-events: none; }', $layout, 'botões visíveis sem hover');
+        $this->assertStringNotContainsString('.barra-questao { opacity: 0; pointer-events: none; }', $layout, 'algo visível sem hover');
+        $this->assertStringContainsString('content: "⇅ mover"', $layout, 'sem hover: etiqueta pequena que não cobre o enunciado');
     }
 
     // ── Coordenação: chave de correção, novo evento ─────────────────────────
