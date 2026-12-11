@@ -126,6 +126,16 @@ class HtmlSanitizer
      * Sanitize HTML de enunciado de exercício permitindo imagens (ex.: jornadas – professor coloca img no enunciado).
      * Mantém tags img com src seguro (https, http, caminhos relativos como /media/serve).
      */
+    /**
+     * data URI de imagem raster em base64 (png, jpg, webp, gif): é como o banco de questões e o
+     * editor embutem figuras no enunciado. SVG e outros tipos ficam de fora (podem ter script).
+     * Valida só o prefixo: o corpo pode ter centenas de KB.
+     */
+    public static function dataUriImagemRaster(string $src): bool
+    {
+        return (bool) preg_match('#^data:image/(png|jpe?g|webp|gif);base64,#i', $src);
+    }
+
     public static function cleanEnunciadoWithImages(?string $html): string
     {
         if ($html === null || $html === '') {
@@ -163,7 +173,7 @@ class HtmlSanitizer
             $src = html_entity_decode((string)($m[1] ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8');
             if (stripos($src, 'data:') === 0) {
                 // Evita regex catastrófica em data URI gigante: valida só o prefixo/mime.
-                if (!preg_match('#^data:image/(png|jpe?g|webp|gif);base64,#i', $src)) {
+                if (!self::dataUriImagemRaster($src)) {
                     return '';
                 }
             }

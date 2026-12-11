@@ -68,6 +68,41 @@ class JornadaProvaUsabilidadeTest extends TestCase
         $this->assertStringContainsString("htmlspecialchars(\$prova['motivo_reprovacao'])", $view);
     }
 
+    // ── Imagem embutida na questão do banco ─────────────────────────────────
+
+    private const PNG_1PX = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+    public function testFiguraEmbutidaDaQuestaoDoBancoApareceNaProva(): void
+    {
+        // (a) Questão 95108 (FUVEST 2018, heredogramas): figuras em data URI no meio do texto.
+        $enunciado = '<p>Os heredogramas representam quatro famílias, em que ocorrem pessoas com surdez '
+            . '<img src="' . self::PNG_1PX . '" width="58" height="19"></p>'
+            . '<p style="text-align:center;"><img src="' . self::PNG_1PX . '" width="171" height="192"></p>'
+            . '<p>A(s) família(s) em que o padrão de herança permite afastar a possibilidade...</p>';
+
+        $importado = \App\Utils\HtmlSanitizer::cleanEnunciadoWithImages($enunciado);
+        $exibido = \App\Core\LayoutHelper::renderEnunciadoProva($importado);
+
+        $this->assertSame(2, substr_count($exibido, '<img src="data:image/png;base64,'), $exibido);
+    }
+
+    public function testFiguraEmbutidaEmOutroFormatoEFiltrosDeSeguranca(): void
+    {
+        // (b) JPEG numa alternativa; SVG e javascript: continuam fora.
+        $jpeg = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBD';
+        $html = '<p>Alternativa <img src="' . $jpeg . '"></p>'
+            . '<p><img src="data:image/svg+xml;base64,PHN2Zy8+"></p>'
+            . '<p><img src="javascript:alert(1)"></p>';
+
+        $exibido = \App\Core\LayoutHelper::renderEnunciadoProva($html);
+
+        $this->assertStringContainsString('<img src="' . $jpeg . '"', $exibido);
+        $this->assertStringNotContainsString('svg+xml', $exibido);
+        $this->assertStringNotContainsString('javascript:', $exibido);
+        $this->assertTrue(\App\Utils\HtmlSanitizer::dataUriImagemRaster('data:image/webp;base64,UklGR'));
+        $this->assertFalse(\App\Utils\HtmlSanitizer::dataUriImagemRaster('data:text/html;base64,PGI+'));
+    }
+
     // ── Diálogo único ───────────────────────────────────────────────────────
 
     public function testDialogoUnicoOfereceConfirmarAvisarEPedirTextoComEsc(): void
