@@ -24,7 +24,7 @@ fi
 
 docker restart php_app_educatudo >/dev/null
 for i in $(seq 1 20); do
-  C=$(curl -sk -o /dev/null -w '%{http_code}' -H 'CF-Connecting-IP: 127.0.0.1' --resolve hml-master.educatudo.com:443:127.0.0.1 https://hml-master.educatudo.com/master || true)
+  C=$(curl -sk -o /dev/null -w '%{http_code}' --resolve hml-master.educatudo.com:443:127.0.0.1 https://hml-master.educatudo.com/master || true)
   [ "$C" = "200" ] && { echo "saúde: /master respondeu 200"; exit 0; }
   sleep 3
 done
