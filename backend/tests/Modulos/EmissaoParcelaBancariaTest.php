@@ -312,6 +312,10 @@ final class EmissaoParcelaBancariaTest extends TestCase
         $this->assertStringContainsString('00190.00009 03128.557257 64876.225174 6 16680000001234', $texto);
         $this->assertStringContainsString('Pague com Pix PIX COPIA E COLA 00020101021226pix', $texto);
         $this->assertStringContainsString('NÃO PAGÁVEL', $texto);
+        // Desconto, juros e multa saem uma vez só, da ficha (que lê o título), sem repetir nas instruções.
+        $this->assertSame(1, substr_count($texto, 'Juros de mora: R$ 0,54 ao dia'), $texto);
+        $this->assertSame(1, substr_count($texto, 'Multa: R$ 16,25'), $texto);
+        $this->assertSame(1, substr_count($texto, 'Desconto: R$ 40,62 até 05/01/2027'), $texto);
     }
 
     public function testPdfDeProducaoLevaOResponsavelESoSaiComBoletoEmAberto(): void

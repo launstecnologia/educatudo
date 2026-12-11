@@ -320,12 +320,7 @@ class CnabBoletoService
                 'Em caso de dúvidas, contate a secretaria da escola.',
             ];
         }
-        if ((float) ($titulo['valor_juros_dia'] ?? 0) > 0) {
-            $instrucoes[] = 'Juros de mora: R$ ' . number_format((float) $titulo['valor_juros_dia'], 2, ',', '.') . ' ao dia.';
-        }
-        if ((float) ($titulo['valor_multa'] ?? 0) > 0) {
-            $instrucoes[] = 'Multa: R$ ' . number_format((float) $titulo['valor_multa'], 2, ',', '.') . '.';
-        }
+        // Desconto, juros e multa: a ficha (bb_ficha.php) escreve a partir do título; não repetir aqui.
 
         $enderecoBenef = trim((string) ($carteira['endereco_beneficiario'] ?? ''));
         if ($enderecoBenef === '') {
