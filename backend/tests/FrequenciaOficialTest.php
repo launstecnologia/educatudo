@@ -121,6 +121,10 @@ class FrequenciaOficialTest extends TestCase
 
         self::assertSame(['aulas' => 60, 'faltas' => 6.0, 'origem' => 'diario+lancamento'], $c[self::MAT]);
         self::assertSame(['aulas' => 20, 'faltas' => 0, 'origem' => 'diario'], $c[self::HIS]);
+
+        // Sem aula prevista no período (turma sem grade): o diário fica.
+        $sem = $this->servico([$this->periodo(self::T1, 1, [1 => [self::MAT => 5.0]], [self::MAT => 0], [1 => 'Ana'])], $diario);
+        self::assertSame(['aulas' => 30, 'faltas' => 3, 'origem' => 'diario'], $sem->contagemPorAlunoEComponente(145, self::ANO['inicio'], self::ANO['fim'])[1][self::MAT]);
     }
 
     /**
@@ -219,6 +223,26 @@ class FrequenciaOficialTest extends TestCase
         self::assertSame(62, \App\Modulos\VidaEscolar\Models\SchoolAbsence::escolherEvento($eventos, 2019, 1));
         self::assertSame(91, \App\Modulos\VidaEscolar\Models\SchoolAbsence::escolherEvento($eventos, 2019, 2));
         self::assertSame(0, \App\Modulos\VidaEscolar\Models\SchoolAbsence::escolherEvento($eventos, 2019, 3));
+    }
+
+    /**
+     * Evento consolidado do diário (origem "diario") onde a escola digitou faltas: a linha com
+     * autor é lançamento; a linha sem autor é a cópia do diário. Evento da escola: tudo vale.
+     */
+    public function testLinhaDigitadaEmEventoDoDiarioELancamento(): void
+    {
+        $linhas = [
+            1 => [self::MAT => ['faltas' => 3.0, 'mao' => true], self::HIS => ['faltas' => 1.0, 'mao' => false]],
+            2 => [self::MAT => ['faltas' => 0.0, 'mao' => false]],
+        ];
+        [$materias, $faltas] = FaltasLancadasFonte::lancado($linhas, true, [self::MAT, self::HIS]);
+        self::assertSame([self::MAT], $materias);
+        self::assertSame([1 => [self::MAT => 3.0], 2 => [self::MAT => 0.0]], $faltas);
+
+        [$materias] = FaltasLancadasFonte::lancado($linhas, false, [self::MAT, self::HIS, 12]);
+        self::assertSame([self::MAT, self::HIS, 12], $materias);
+        [$materias] = FaltasLancadasFonte::lancado([1 => [self::HIS => ['faltas' => 0.0, 'mao' => false]]], true, []);
+        self::assertSame([], $materias);
     }
 
     /**

@@ -51,7 +51,11 @@ class FrequenciaOficialService extends FrequencyService
             }
         }
         foreach ($periodos as $i => $p) {
-            $cobertas = array_flip(array_map('intval', $p['materias'] ?? []));
+            // Sem aula prevista (turma sem grade no período), não há como contar: fica o diário.
+            $cobertas = array_flip(array_values(array_filter(
+                array_map('intval', $p['materias'] ?? []),
+                static fn (int $m): bool => (int) ($p['aulas'][$m] ?? 0) > 0
+            )));
             // Tira o diário do período nos componentes lançados: o lançamento vale no lugar dele.
             foreach ($diarioDosPeriodos[$i] ?? [] as $alunoId => $porMateria) {
                 foreach ($porMateria as $mid => $c) {

@@ -49,8 +49,8 @@ class FaltasLancadasFonte
         $temMaterias = $this->temColuna('faltas_eventos', 'materias_json');
         $sql = 'SELECT id, bimestre, ano_letivo, turmas_json'
             . ($temMaterias ? ', materias_json' : ", '' AS materias_json")
+            . ($temOrigem ? ', origem' : ", 'manual' AS origem")
             . ' FROM faltas_eventos WHERE ativo = 1 AND ano_letivo IN (' . $marcas . ')'
-            . ($temOrigem ? " AND (origem IS NULL OR origem <> 'diario')" : '')
             . ' ORDER BY id DESC';
         $eventos = $this->db()->fetchAll($sql, $anos) ?: [];
 
@@ -70,14 +70,14 @@ class FaltasLancadasFonte
             }
             $chave = $ano . '-' . $numero;
             $eventoId = (int) $ev['id'];
-            $faltas = $this->faltasDoEvento($eventoId);
-            $materias = self::ids((string) ($ev['materias_json'] ?? ''));
-            foreach ($faltas as $porMateria) {
-                foreach (array_keys($porMateria) as $mid) {
-                    $materias[] = (int) $mid;
-                }
-            }
-            $materias = array_values(array_unique(array_filter($materias, static fn ($m) => $m > 0)));
+            $alunos = $this->alunosDaTurma($turmaId, $ano, $intervalo['inicio'], $intervalo['fim']);
+            // Só os alunos desta turma: um evento cobre várias turmas.
+            $linhas = array_intersect_key($this->linhasDoEvento($eventoId), $alunos);
+            [$materias, $faltas] = self::lancado(
+                $linhas,
+                (string) ($ev['origem'] ?? 'manual') === 'diario',
+                self::ids((string) ($ev['materias_json'] ?? ''))
+            );
             if ($materias === []) {
                 continue;
             }
@@ -105,7 +105,7 @@ class FaltasLancadasFonte
                 'materias' => $materias,
                 'faltas' => $faltas,
                 'aulas' => $this->aulasPrevistas($turmaId, $intervalo['inicio'], $intervalo['fim']),
-                'alunos' => $this->alunosDaTurma($turmaId, $ano, $intervalo['inicio'], $intervalo['fim']),
+                'alunos' => $alunos,
             ];
         }
 
@@ -136,11 +136,48 @@ class FaltasLancadasFonte
         return $out;
     }
 
-    /** @return array<int,array<int,float>> aluno → matéria → faltas (só lançamento por componente) */
-    private function faltasDoEvento(int $eventoId): array
+    /**
+     * O que o evento lança para a turma (D7).
+     *
+     * Evento de lançamento da escola: valem os componentes do evento e os que têm linha.
+     * Evento consolidado do diário pela Presença (origem "diario"): a linha sem autor é a cópia
+     * do diário e não é lançamento; o componente só conta como lançado quando alguém digitou
+     * falta nele (linha com autor). Nos componentes lançados, valem todas as linhas do evento.
+     *
+     * @param array<int,array<int,array{faltas:float,mao:bool}>> $linhas aluno → matéria
+     * @param list<int> $materiasDoEvento
+     * @return array{0:list<int>,1:array<int,array<int,float>>}
+     */
+    public static function lancado(array $linhas, bool $origemDiario, array $materiasDoEvento): array
     {
+        $materias = $origemDiario ? [] : $materiasDoEvento;
+        foreach ($linhas as $porMateria) {
+            foreach ($porMateria as $mid => $l) {
+                if (!$origemDiario || !empty($l['mao'])) {
+                    $materias[] = (int) $mid;
+                }
+            }
+        }
+        $materias = array_values(array_unique(array_filter(array_map('intval', $materias), static fn ($m) => $m > 0)));
+        $cobertas = array_flip($materias);
+        $faltas = [];
+        foreach ($linhas as $alunoId => $porMateria) {
+            foreach ($porMateria as $mid => $l) {
+                if (isset($cobertas[(int) $mid])) {
+                    $faltas[(int) $alunoId][(int) $mid] = (float) $l['faltas'];
+                }
+            }
+        }
+
+        return [$materias, $faltas];
+    }
+
+    /** @return array<int,array<int,array{faltas:float,mao:bool}>> aluno → matéria (só por componente) */
+    private function linhasDoEvento(int $eventoId): array
+    {
+        $autor = $this->temColuna('faltas_lancamentos', 'created_by') ? 'created_by' : 'NULL';
         $rows = $this->db()->fetchAll(
-            'SELECT aluno_id, materia_id, faltas FROM faltas_lancamentos WHERE evento_id = :e AND materia_id > 0',
+            'SELECT aluno_id, materia_id, faltas, ' . $autor . ' AS autor FROM faltas_lancamentos WHERE evento_id = :e AND materia_id > 0',
             ['e' => $eventoId]
         ) ?: [];
         $out = [];
@@ -148,7 +185,7 @@ class FaltasLancadasFonte
             $aluno = (int) ($r['aluno_id'] ?? 0);
             $mid = (int) ($r['materia_id'] ?? 0);
             if ($aluno > 0 && $mid > 0) {
-                $out[$aluno][$mid] = (float) ($r['faltas'] ?? 0);
+                $out[$aluno][$mid] = ['faltas' => (float) ($r['faltas'] ?? 0), 'mao' => ($r['autor'] ?? null) !== null];
             }
         }
 
@@ -175,11 +212,10 @@ class FaltasLancadasFonte
     {
         $out = [];
         try {
-            $absence = new \App\Modulos\VidaEscolar\Models\SchoolAbsence();
-            foreach ([$inicio, $fim] as $data) {
-                foreach ($absence->listAlunosByTurmas([$turmaId], $ano, $data) as $a) {
-                    $out[(int) $a['id']] = (string) ($a['nome'] ?? '');
-                }
+            // Os mesmos alunos do fechamento da turma no ano (matrícula do ano e lista de chamada),
+            // e não a turma atual do cadastro: num ano passado o aluno já está em outra turma.
+            foreach ((new \App\Modulos\Fechamento\Models\ResultadoAcademico())->alunosDaTurma($turmaId, $ano) as $a) {
+                $out[(int) $a['id']] = (string) ($a['nome'] ?? '');
             }
         } catch (\Throwable $e) {
             error_log('[frequencia] alunos da turma: ' . $e->getMessage());
