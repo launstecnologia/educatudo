@@ -3,6 +3,8 @@
  *
  * data-csp-action / data-csp-click / data-csp-arg / data-csp-arg2 / data-csp-pass
  * data-csp-change / data-csp-confirm / data-csp-submit-check / data-csp-href / data-csp-click-id
+ * data-csp-mousedown: barras de editor (age no mousedown e não tira a seleção do texto);
+ *   ação pronta "formatar" + data-csp-arg="bold|italic|underline|..." roda o execCommand.
  */
 (function () {
   window.EducaTudoCspActions = window.EducaTudoCspActions || {};
@@ -446,6 +448,18 @@
         console.warn('[CSP] handler ausente:', fn);
       }
     }
+  });
+
+  window.EducaTudoCspActions.formatar = function (el, ev, comando) {
+    if (comando) document.execCommand(comando, false, null);
+  };
+
+  document.addEventListener('mousedown', function (e) {
+    var el = e.target && e.target.closest ? e.target.closest('[data-csp-mousedown]') : null;
+    if (!el) return;
+    e.preventDefault();
+    callNamed(el.getAttribute('data-csp-mousedown'), el, e,
+      el.getAttribute('data-csp-arg'), el.getAttribute('data-csp-arg2'), el.getAttribute('data-csp-pass'));
   });
 
   document.addEventListener('change', function (e) {

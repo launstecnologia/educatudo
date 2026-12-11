@@ -2109,13 +2109,13 @@ function adicionarOpcao() {
         <div class="alt-letter">${letra}</div>
         <div class="alt-input-wrap">
             <div class="alt-toolbar">
-                <button type="button" class="alt-tb-btn" onmousedown="event.preventDefault();document.execCommand('bold')" title="Negrito"><b>B</b></button>
-                <button type="button" class="alt-tb-btn" onmousedown="event.preventDefault();document.execCommand('italic')" title="Itálico"><i>I</i></button>
-                <button type="button" class="alt-tb-btn" onmousedown="event.preventDefault();document.execCommand('underline')" title="Sublinhado"><u>U</u></button>
+                <button type="button" class="alt-tb-btn" data-csp-mousedown="formatar" data-csp-arg="bold" title="Negrito"><b>B</b></button>
+                <button type="button" class="alt-tb-btn" data-csp-mousedown="formatar" data-csp-arg="italic" title="Itálico"><i>I</i></button>
+                <button type="button" class="alt-tb-btn" data-csp-mousedown="formatar" data-csp-arg="underline" title="Sublinhado"><u>U</u></button>
                 <div class="alt-tb-sep"></div>
-                <button type="button" class="alt-tb-btn alt-tb-eq" onmousedown="event.preventDefault();abrirMathAlt(this)" title="Inserir equação">∑ eq</button>
+                <button type="button" class="alt-tb-btn alt-tb-eq" data-csp-mousedown="abrirMathAlt" data-csp-pass="el" title="Inserir equação">∑ eq</button>
                 <div class="alt-tb-sep"></div>
-                <button type="button" class="alt-tb-btn" onmousedown="event.preventDefault();abrirInserirImagemAlt(this)" title="Inserir ou colar imagem">📷</button>
+                <button type="button" class="alt-tb-btn" data-csp-mousedown="abrirInserirImagemAlt" data-csp-pass="el" title="Inserir ou colar imagem">📷</button>
             </div>
             <div class="alt-editor" id="opcao-editor-${idx}" contenteditable="true" data-math="inline" data-placeholder="Alternativa ${letra}..."></div>
         </div>
@@ -3585,13 +3585,13 @@ function adicionarOpcaoEdicao(texto = '', correta = false) {
         <div class="alt-letter flex-shrink-0 w-8 h-8 rounded-full bg-gray-100 text-gray-700 text-sm font-bold flex items-center justify-center">${letra}</div>
         <div class="alt-input-wrap flex-1 min-w-0">
             <div class="alt-toolbar">
-                <button type="button" class="alt-tb-btn" onmousedown="event.preventDefault();document.execCommand('bold')" title="Negrito"><b>B</b></button>
-                <button type="button" class="alt-tb-btn" onmousedown="event.preventDefault();document.execCommand('italic')" title="Itálico"><i>I</i></button>
-                <button type="button" class="alt-tb-btn" onmousedown="event.preventDefault();document.execCommand('underline')" title="Sublinhado"><u>U</u></button>
+                <button type="button" class="alt-tb-btn" data-csp-mousedown="formatar" data-csp-arg="bold" title="Negrito"><b>B</b></button>
+                <button type="button" class="alt-tb-btn" data-csp-mousedown="formatar" data-csp-arg="italic" title="Itálico"><i>I</i></button>
+                <button type="button" class="alt-tb-btn" data-csp-mousedown="formatar" data-csp-arg="underline" title="Sublinhado"><u>U</u></button>
                 <div class="alt-tb-sep"></div>
-                <button type="button" class="alt-tb-btn alt-tb-eq" onmousedown="event.preventDefault();abrirMathAlt(this)" title="Inserir equação">∑ eq</button>
+                <button type="button" class="alt-tb-btn alt-tb-eq" data-csp-mousedown="abrirMathAlt" data-csp-pass="el" title="Inserir equação">∑ eq</button>
                 <div class="alt-tb-sep"></div>
-                <button type="button" class="alt-tb-btn" onmousedown="event.preventDefault();abrirInserirImagemAlt(this)" title="Inserir ou colar imagem">📷</button>
+                <button type="button" class="alt-tb-btn" data-csp-mousedown="abrirInserirImagemAlt" data-csp-pass="el" title="Inserir ou colar imagem">📷</button>
             </div>
             <div class="alt-editor min-h-[60px] px-3 py-2 border border-gray-200 rounded-b-lg text-gray-900 outline-none" id="edit-opcao-editor-${index}" contenteditable="true" data-math="inline" data-placeholder="Alternativa ${letra}..."></div>
         </div>

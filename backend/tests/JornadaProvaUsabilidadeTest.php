@@ -430,6 +430,18 @@ class JornadaProvaUsabilidadeTest extends TestCase
         $this->assertStringContainsString("isModuleEnabled('professor_leitor_gabarito')", $prof);
     }
 
+    public function testBarraDasAlternativasFuncionaSemOnmousedownEmString(): void
+    {
+        $delegacao = $this->arquivo('public/static/js/csp-event-delegation.js');
+        $this->assertStringContainsString("closest('[data-csp-mousedown]')", $delegacao);
+        $this->assertStringContainsString('EducaTudoCspActions.formatar', $delegacao);
+        foreach (['app/Modulos/provas/Views/professor/edit.php', 'app/Modulos/jornadas/Views/professor/modulos-exercicios.php'] as $tela) {
+            $codigo = $this->arquivo($tela);
+            $this->assertStringNotContainsString("onmousedown=\"event.preventDefault();document.execCommand(", $codigo, $tela);
+            $this->assertStringContainsString('data-csp-mousedown="formatar" data-csp-arg="bold"', $codigo, $tela);
+        }
+    }
+
     // ── Erros de console ────────────────────────────────────────────────────
 
     public function testBarraDoProfessorDeclaraIsCollapsedNoEscopoEmQueUsa(): void

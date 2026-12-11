@@ -185,12 +185,12 @@
                         <div class="alt-letter"><?= $l ?></div>
                         <div class="alt-input-wrap">
                             <div class="alt-toolbar">
-                                <button type="button" class="alt-tb-btn" onmousedown="event.preventDefault();document.execCommand('bold')" title="Negrito"><b>B</b></button>
-                                <button type="button" class="alt-tb-btn" onmousedown="event.preventDefault();document.execCommand('italic')" title="Itálico"><i>I</i></button>
-                                <button type="button" class="alt-tb-btn" onmousedown="event.preventDefault();document.execCommand('underline')" title="Sublinhado"><u>U</u></button>
+                                <button type="button" class="alt-tb-btn" data-csp-mousedown="formatar" data-csp-arg="bold" title="Negrito"><b>B</b></button>
+                                <button type="button" class="alt-tb-btn" data-csp-mousedown="formatar" data-csp-arg="italic" title="Itálico"><i>I</i></button>
+                                <button type="button" class="alt-tb-btn" data-csp-mousedown="formatar" data-csp-arg="underline" title="Sublinhado"><u>U</u></button>
                                 <div class="alt-tb-sep"></div>
-                                <button type="button" class="alt-tb-btn alt-tb-eq" onmousedown="event.preventDefault();abrirMathAltJornada(this)" title="Inserir equação">∑ eq</button>
-                                <button type="button" class="alt-tb-btn" onmousedown="event.preventDefault();abrirInserirImagemAltJornada(this)" title="Inserir ou colar imagem">📷</button>
+                                <button type="button" class="alt-tb-btn alt-tb-eq" data-csp-mousedown="abrirMathAltJornada" data-csp-pass="el" title="Inserir equação">∑ eq</button>
+                                <button type="button" class="alt-tb-btn" data-csp-mousedown="abrirInserirImagemAltJornada" data-csp-pass="el" title="Inserir ou colar imagem">📷</button>
                             </div>
                             <div class="alt-editor" id="opcao-editor-jornada-<?= $i ?>" contenteditable="true" data-math="inline" data-placeholder="Alternativa <?= $l ?>..."></div>
                         </div>
@@ -2752,12 +2752,12 @@ function adicionarOpcaoEdicao(opcaoExistente = null) {
         <div class="alt-input-wrap">
             <label class="opcao-texto-label block text-xs font-medium text-gray-700 mb-1">Editar texto da alternativa ${letra}</label>
             <div class="alt-toolbar">
-                <button type="button" class="alt-tb-btn" onmousedown="event.preventDefault();document.execCommand('bold')" title="Negrito"><b>B</b></button>
-                <button type="button" class="alt-tb-btn" onmousedown="event.preventDefault();document.execCommand('italic')" title="Itálico"><i>I</i></button>
-                <button type="button" class="alt-tb-btn" onmousedown="event.preventDefault();document.execCommand('underline')" title="Sublinhado"><u>U</u></button>
+                <button type="button" class="alt-tb-btn" data-csp-mousedown="formatar" data-csp-arg="bold" title="Negrito"><b>B</b></button>
+                <button type="button" class="alt-tb-btn" data-csp-mousedown="formatar" data-csp-arg="italic" title="Itálico"><i>I</i></button>
+                <button type="button" class="alt-tb-btn" data-csp-mousedown="formatar" data-csp-arg="underline" title="Sublinhado"><u>U</u></button>
                 <div class="alt-tb-sep"></div>
-                <button type="button" class="alt-tb-btn alt-tb-eq" onmousedown="event.preventDefault();abrirMathAltJornada(this)" title="Inserir equação">∑ eq</button>
-                <button type="button" class="alt-tb-btn" onmousedown="event.preventDefault();abrirInserirImagemAltJornada(this)" title="Inserir ou colar imagem">📷</button>
+                <button type="button" class="alt-tb-btn alt-tb-eq" data-csp-mousedown="abrirMathAltJornada" data-csp-pass="el" title="Inserir equação">∑ eq</button>
+                <button type="button" class="alt-tb-btn" data-csp-mousedown="abrirInserirImagemAltJornada" data-csp-pass="el" title="Inserir ou colar imagem">📷</button>
             </div>
             <div class="alt-editor" id="${editorId}" contenteditable="true" data-math="inline" data-placeholder="Alternativa ${letra}..."></div>
         </div>
