@@ -530,6 +530,13 @@ class ConselhoService
             . htmlspecialchars(self::rotuloPeriodo($anoLetivo, self::PERIODO_ANO)) . '</option>';
     }
 
+    /** Atributos do seletor de período do conselho: o script comum refaz as opções e mantém o ano letivo. */
+    public static function atributosDoSeletor(int $anoLetivo): string
+    {
+        return 'data-periodo-extra-valor="' . self::PERIODO_ANO . '" data-periodo-extra-label="'
+            . htmlspecialchars(self::rotuloPeriodo($anoLetivo, self::PERIODO_ANO)) . '"';
+    }
+
     /**
      * Ordem SQL que põe o conselho do ano antes dos conselhos de período, para quem lê
      * "a decisão do conselho" de um aluno no ano (documentos, vida escolar).

@@ -72,7 +72,7 @@ include __DIR__ . '/../../../../Views/admin/_partials/flash_message.php';
             </div>
             <div>
                 <label for="filtro_bimestre" class="block text-sm font-medium text-gray-700 mb-1.5">Período</label>
-                <select id="filtro_bimestre" name="bimestre" class="<?= $selectCls ?>" data-periodo-letivo-select data-periodo-selecionado="<?= (int) $bimestre ?>">
+                <select id="filtro_bimestre" name="bimestre" class="<?= $selectCls ?>" data-periodo-letivo-select <?= ConselhoService::atributosDoSeletor($anoLetivo) ?> data-periodo-selecionado="<?= (int) $bimestre ?>">
                     <?= ConselhoService::periodosOptionsHtml($anoLetivo, $bimestre) ?>
                 </select>
             </div>

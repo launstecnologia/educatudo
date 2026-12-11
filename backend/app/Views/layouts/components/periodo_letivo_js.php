@@ -38,6 +38,13 @@ window.PeriodoLetivoUI = {
             var val = valorRotulo ? lab : String(k);
             html += '<option value="' + String(val).replace(/"/g, '&quot;') + '"' + (keep === String(val) ? ' selected' : '') + '>' + lab + '</option>';
         });
+        // Opção que não é período do calendário (ex.: o conselho do "Ano letivo"), declarada no select.
+        var extraValor = select.getAttribute('data-periodo-extra-valor');
+        if (extraValor !== null) {
+            var extraLabel = select.getAttribute('data-periodo-extra-label') || '';
+            var esc = function (t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'); };
+            html += '<option value="' + esc(extraValor) + '"' + (keep === String(extraValor) ? ' selected' : '') + '>' + esc(extraLabel) + '</option>';
+        }
         select.innerHTML = html;
         if (keep && !Array.prototype.some.call(select.options, function (o) { return o.value === keep; })) {
             select.value = '';
