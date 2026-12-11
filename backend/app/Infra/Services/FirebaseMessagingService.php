@@ -11,25 +11,34 @@ class FirebaseMessagingService
     private string $credentialsPath;
     private ?string $accessToken = null;
     private int $accessTokenExpiresAt = 0;
+    /** Conta de serviço lida do ambiente (FIREBASE_SERVICE_ACCOUNT_JSON) ou, de reserva, do arquivo. */
+    private string $credentialsJson = '';
 
     /**
      * @param string|null $projectId Projeto FCM próprio (App Educa). Null = FIREBASE_PROJECT_ID (white label).
      * @param string|null $credentialsPath Service account próprio. Null = FIREBASE_SERVICE_ACCOUNT_PATH.
+     * @param string|null $credentialsJsonVar Variável com o JSON (texto ou base64). Null = FIREBASE_SERVICE_ACCOUNT_JSON.
      */
-    public function __construct(?string $projectId = null, ?string $credentialsPath = null)
+    public function __construct(?string $projectId = null, ?string $credentialsPath = null, ?string $credentialsJsonVar = null)
     {
         $this->projectId = trim((string) ($projectId ?? $this->config('FIREBASE_PROJECT_ID', '')));
         $this->credentialsPath = trim((string) ($credentialsPath ?? $this->config('FIREBASE_SERVICE_ACCOUNT_PATH', '')));
         if ($this->credentialsPath !== '' && $this->credentialsPath[0] !== '/') {
             $this->credentialsPath = dirname(__DIR__, 3) . '/' . ltrim($this->credentialsPath, '/');
         }
+        // Fonte única de credencial: o JSON no ambiente vale para todas as VMs; o arquivo fica de reserva.
+        $this->credentialsJson = \App\Infra\Services\CredencialDoAmbiente::ler(
+            $credentialsJsonVar ?? 'FIREBASE_SERVICE_ACCOUNT_JSON',
+            '',
+            $this->credentialsPath !== '' ? [$this->credentialsPath] : [],
+            [\App\Infra\Services\CredencialDoAmbiente::class, 'contaDeServicoJson']
+        );
     }
 
     public function isConfigured(): bool
     {
         return $this->projectId !== ''
-            && $this->credentialsPath !== ''
-            && is_readable($this->credentialsPath)
+            && $this->credentialsJson !== ''
             && class_exists('Google\\Client');
     }
 
@@ -122,7 +131,7 @@ class FirebaseMessagingService
             return $this->accessToken;
         }
         $client = new \Google\Client();
-        $client->setAuthConfig($this->credentialsPath);
+        $client->setAuthConfig((array) json_decode($this->credentialsJson, true));
         $client->setScopes(['https://www.googleapis.com/auth/firebase.messaging']);
         $result = $client->fetchAccessTokenWithAssertion();
         if (!empty($result['error']) || empty($result['access_token'])) {
