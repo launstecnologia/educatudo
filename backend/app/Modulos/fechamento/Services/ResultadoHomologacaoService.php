@@ -621,7 +621,14 @@ class ResultadoHomologacaoService
             return $rotulo;
         }
         $chave = null;
-        if (in_array($codigo, ['reprovado_rendimento', 'retido', 'reprovado', 'sem_rf'], true)) {
+        if ($codigo === 'segue_periodo') {
+            // Recuperação do período feita e a nota ainda abaixo: é o "abaixo da média" do período.
+            // Se a escola deu nome próprio a essa situação na regra, o nome dela fica.
+            if (ResultadoAcademicoService::rotuloDoCodigo('segue_periodo', $regra) !== ResultadoAcademicoService::SITUACOES['segue_periodo']) {
+                return $rotulo;
+            }
+            $chave = 'abaixo_media_periodo';
+        } elseif (in_array($codigo, ['reprovado_rendimento', 'retido', 'reprovado', 'sem_rf'], true)) {
             $chave = 'abaixo_media_periodo';
         } elseif (in_array($codigo, ['reprovado_frequencia', 'reprovado_freq', 'retido_freq'], true)) {
             $chave = 'frequencia_abaixo_periodo';

@@ -477,6 +477,10 @@ class ConselhoAnualTest extends TestCase
         self::assertSame('Abaixo da média no período', ResultadoHomologacaoService::rotuloDoResultado('retido', 'Retido', 'bimestre', 2, $regra));
         self::assertSame('Frequência abaixo do mínimo no período', ResultadoHomologacaoService::rotuloDoResultado('reprovado_frequencia', 'Reprovado por frequência', 'semestre', 1, $regra));
         self::assertSame('Aprovado', ResultadoHomologacaoService::rotuloDoResultado('aprovado', 'Aprovado', 'trimestre', 3, $regra));
+        // Conferência na tela (11/12, Kamila, 145, 3º trimestre): a recuperação do período feita e a
+        // nota ainda abaixo ("segue_periodo", "Recuperação concluída") é o mesmo "abaixo da média".
+        self::assertSame('Abaixo da média no período', ResultadoHomologacaoService::rotuloDoResultado('segue_periodo', 'Recuperação concluída', 'trimestre', 3, $regra));
+        self::assertSame('Recuperação encerrada', ResultadoHomologacaoService::rotuloDoResultado('segue_periodo', 'Recuperação encerrada', 'trimestre', 3, ['situacoes_json' => json_encode(['segue_periodo' => 'Recuperação encerrada'])]), 'o nome próprio da escola fica');
         self::assertSame('Reprovado por rendimento', ResultadoHomologacaoService::rotuloDoResultado('reprovado_rendimento', 'Reprovado por rendimento', 'ano', 0, $regra));
         self::assertSame('Aprovado pelo Conselho', ResultadoHomologacaoService::rotuloDoResultado('aprovado_conselho', 'Aprovado pelo Conselho', 'ano', 0, $regra));
 
