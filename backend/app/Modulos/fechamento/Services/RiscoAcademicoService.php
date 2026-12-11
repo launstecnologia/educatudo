@@ -336,7 +336,10 @@ class RiscoAcademicoService
 
         $preview = $hom->previewTurma($turmaId, $ano, 'ano', 0, false);
         $turmaNome = (string) ($preview['turma']['nome'] ?? '');
-        $freq = ($this->frequencia ??= new FrequenciaOficialService())
+        // A mesma instância do cálculo da turma: a contagem do diário do ano já feita no previewTurma é
+        // reaproveitada (cache da própria FrequenciaOficialService), em vez de contar tudo de novo.
+        $doCalculo = $hom->frequencia();
+        $freq = ($this->frequencia ??= ($doCalculo instanceof FrequenciaOficialService ? $doCalculo : new FrequenciaOficialService()))
             ->oficialPorAlunoEComponente($turmaId, (string) $intervalo['inicio'], $data);
         $amanha = date('Y-m-d', strtotime($data . ' +1 day'));
         $restantes = $amanha <= (string) $intervalo['fim']
