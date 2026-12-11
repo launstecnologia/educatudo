@@ -71,6 +71,7 @@ foreach ($anos as $anoRow) {
     </div>
     <div class="flex shrink-0 items-center justify-end gap-3">
     <button type="submit" class="btn-primary-custom inline-flex items-center rounded-xl px-4 py-2.5 text-sm font-semibold">Aplicar filtros</button>
+    <button type="button" id="dash-atualizar" title="Recalcula os blocos agora, sem usar os números guardados" class="inline-flex items-center px-1 py-2.5 text-sm font-medium text-slate-600 hover:text-slate-900">Atualizar dados</button>
     <button type="button" id="dash-mais-filtros" class="inline-flex items-center gap-1.5 px-1 py-2.5 text-sm font-medium text-slate-600 hover:text-slate-900">
         <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 6h18M6 12h12M10 18h4"></path>
@@ -219,7 +220,7 @@ foreach ($anos as $anoRow) {
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
-<script src="<?= URL ?>/public/static/js/dashboard-gestao.js?v=13"></script>
+<script src="<?= URL ?>/public/static/js/dashboard-gestao.js?v=14"></script>
 <script>
 (() => {
     const countEl = document.getElementById('alunos-online-count');
@@ -244,23 +245,22 @@ foreach ($anos as $anoRow) {
         if (window.EDUCATUDO_WS.lastUpdate) applyWsCount(window.EDUCATUDO_WS.lastUpdate);
     };
     bindWebsocketPresence();
-    const streamUrl = '<?= URL ?>/admin/api/alunos-online/stream';
+    // Ao vivo pelo WebSocket de presença (acima). O servidor só é consultado uma vez, para o número inicial;
+    // sem WebSocket na escola, a consulta se repete a cada minuto. Nada de conexão aberta prendendo o PHP.
     const fallbackUrl = '<?= URL ?>/admin/api/alunos-online';
     const updateCount = (payload) => {
         const total = Number(payload?.total ?? 0);
         countEl.textContent = Number.isFinite(total) ? String(total) : '0';
     };
-    if ('EventSource' in window) {
-        const es = new EventSource(streamUrl);
-        es.addEventListener('online', (event) => {
-            try { updateCount(JSON.parse(event.data || '{}')); } catch (_) {}
-        });
-        es.onerror = () => {
-            es.close();
-            fetch(fallbackUrl, { credentials: 'same-origin' }).then((r) => r.json()).then(updateCount).catch(() => {});
-        };
-        return;
-    }
-    fetch(fallbackUrl, { credentials: 'same-origin' }).then((r) => r.json()).then(updateCount).catch(() => {});
+    const buscarUmaVez = () => fetch(fallbackUrl, { credentials: 'same-origin' })
+        .then((r) => r.json())
+        .then((payload) => {
+            if (!(window.EDUCATUDO_WS?.lastUpdate && applyWsCount(window.EDUCATUDO_WS.lastUpdate))) updateCount(payload);
+        })
+        .catch(() => {});
+    buscarUmaVez();
+    // O componente do WebSocket entra no fim do layout: decide o repique só depois da página inteira.
+    const decidirRepique = () => { if (!window.EDUCATUDO_WS?.enabled) setInterval(buscarUmaVez, 60000); };
+    if (document.readyState === 'complete') decidirRepique(); else window.addEventListener('load', decidirRepique);
 })();
 </script>
