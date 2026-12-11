@@ -96,7 +96,9 @@ include __DIR__ . '/_filtros.php';
                     $transferidoRf = !empty($aluno['transferido']);
                     $nomeRf = \App\Helpers\AlunoLancamentoNotaHelper::rotuloNomeComTransferencia(
                         (string) ($aluno['nome'] ?? ''),
-                        $transferidoRf
+                        $transferidoRf,
+                        $aid,
+                        $turmaId
                     );
                 ?>
                 <tr class="<?= $transferidoRf ? 'bg-gray-100 text-gray-500' : 'hover:bg-gray-50' ?>">

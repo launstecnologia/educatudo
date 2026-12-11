@@ -2218,6 +2218,9 @@ class VidaEscolarService
             $faltasBrutas = $item['faltas'] ?? '';
             $tracoFaltas = $this->notaEhTraco($faltasBrutas);
             $faltas = $tracoFaltas || $faltasBrutas === '' ? null : (int) $faltasBrutas;
+            // Item 7 (correção 2): as aulas da origem também aparecem no log.
+            $aulasBrutas = trim((string) ($item['aulas'] ?? ''));
+            $aulasOrigem = ctype_digit($aulasBrutas) ? (int) $aulasBrutas : null;
             $notaOriginal = trim((string) ($item['nota_original'] ?? $item['nota'] ?? '')) ?: null;
             $this->model->atualizarCelula((int) $cel['id'], [
                 'nota' => $nota,
@@ -2240,7 +2243,7 @@ class VidaEscolarService
                     'faltas' => $cel['faltas'] ?? null,
                     'origem' => $cel['origem'] ?? null,
                 ], JSON_UNESCAPED_UNICODE),
-                'valor_novo' => json_encode(['nota' => $nota, 'faltas' => $faltas, 'escola' => $escola, 'periodo' => $periodo], JSON_UNESCAPED_UNICODE),
+                'valor_novo' => json_encode(['nota' => $nota, 'faltas' => $faltas, 'aulas' => $aulasOrigem, 'escola' => $escola, 'periodo' => $periodo], JSON_UNESCAPED_UNICODE),
                 'usuario_id' => (int) ($usuario['id'] ?? 0) ?: null,
                 'usuario_nome' => $usuario['nome'] ?? null,
                 'usuario_perfil' => $perfil !== '' ? $perfil : null,
@@ -2251,6 +2254,7 @@ class VidaEscolarService
                 'periodo' => $periodo,
                 'nota' => $notaOriginal ?? ($nota !== null ? (string) $nota : ''),
                 'faltas' => $faltas,
+                'aulas' => $aulasOrigem,
             ];
             $periodos[$periodo] = $periodo;
             $n++;
@@ -2629,6 +2633,7 @@ class VidaEscolarService
             'transferido' => 'Transferido',
             'desistente' => 'Desistente',
             'falecido' => 'Falecido',
+            'saida_sem_motivo' => 'Saída sem motivo informado',
             'nao_compareceu' => 'Não compareceu',
             'deixou_de_frequentar' => 'Deixou de frequentar',
             'nao_avaliado' => 'Não avaliado',

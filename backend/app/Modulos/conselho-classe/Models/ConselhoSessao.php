@@ -253,10 +253,12 @@ class ConselhoSessao
         $matriculados = [];
         if ($this->tabelaExiste('matricula')) {
             try {
+                $saiuPelaData = (new \App\Dominio\Pessoas\Services\SituacaoNaTurma($this->db))->sqlSaiuPelaData($turmaId, 'm');
                 $matriculados = $this->db->fetchAll(
                     "SELECT a.id, a.nome, a.ra, a.ativo, a.foto_url,
                             CASE
                                 WHEN m.status = 'transferido' THEN 1
+                                WHEN {$saiuPelaData} THEN 1
                                 WHEN m.status IN ('concluido', 'encerrada', 'cancelado') AND m.data_saida IS NOT NULL THEN 1
                                 WHEN m.data_saida IS NOT NULL AND m.status <> 'ativa' THEN 1
                                 ELSE 0
@@ -275,12 +277,16 @@ class ConselhoSessao
         $saidos = [];
         if ($this->tabelaExiste('alunos_turmas_historico')) {
             $temMatricula = $this->tabelaExiste('matricula');
+            $saiuPelaDataH = $temMatricula
+                ? (new \App\Dominio\Pessoas\Services\SituacaoNaTurma($this->db))->sqlSaiuPelaData($turmaId, 'mt')
+                : '0';
             $transferidoExpr = $temMatricula
                 ? "CASE WHEN EXISTS (
                         SELECT 1 FROM matricula mt
                         WHERE mt.aluno_id = a.id AND mt.turma_id = :turma_tr
                           AND (
                             mt.status = 'transferido'
+                            OR {$saiuPelaDataH}
                             OR (mt.status IN ('concluido', 'encerrada', 'cancelado') AND mt.data_saida IS NOT NULL)
                             OR (mt.data_saida IS NOT NULL AND mt.status <> 'ativa')
                           )
@@ -767,10 +773,14 @@ class ConselhoSessao
             if ($mat) {
                 $statusMat = (string) ($mat['status'] ?? '');
                 $temSaida = !empty($mat['data_saida']);
+                $pelaData = $temSaida && $statusMat !== 'concluido'
+                    && substr((string) $mat['data_saida'], 0, 10) <= date('Y-m-d')
+                    && !(new \App\Dominio\Pessoas\Services\SituacaoNaTurma($this->db))->turmaHomologada($turmaId);
                 $row['transferido'] = (
                     $statusMat === 'transferido'
                     || (in_array($statusMat, ['concluido', 'encerrada', 'cancelado'], true) && $temSaida)
                     || ($temSaida && $statusMat !== 'ativa')
+                    || $pelaData
                 ) ? 1 : 0;
                 return $row;
             }

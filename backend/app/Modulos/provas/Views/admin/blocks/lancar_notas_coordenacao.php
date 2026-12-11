@@ -343,7 +343,9 @@ if ($tipoFlash === 'error') {
                             $transferido = !empty($ln['transferido']);
                             $nomeAluno = \App\Helpers\AlunoLancamentoNotaHelper::rotuloNomeComTransferencia(
                                 (string) ($ln['aluno_nome'] ?? ''),
-                                $transferido
+                                $transferido,
+                                $aid,
+                                $tid
                             );
                             if (!empty($ln['rotulo_saida'])) {
                                 // Item 7: sigla do motivo e data da saída; editável até a saída.

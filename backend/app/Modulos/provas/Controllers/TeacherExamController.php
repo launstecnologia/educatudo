@@ -1374,7 +1374,9 @@ class TeacherExamController extends BaseController
         foreach ($porAluno as $aluno) {
             $nomeExport = AlunoLancamentoNotaHelper::rotuloNomeComTransferencia(
                 (string) ($aluno['aluno'] ?? ''),
-                !empty($aluno['transferido'])
+                !empty($aluno['transferido']),
+                (int) ($aluno['aluno_id'] ?? 0),
+                (int) ($aluno['turma_id'] ?? 0)
             );
             $row = [
                 $aluno['turma'],
@@ -1483,7 +1485,9 @@ class TeacherExamController extends BaseController
                 (string) ($ln['turma_nome'] ?? ''),
                 AlunoLancamentoNotaHelper::rotuloNomeComTransferencia(
                     (string) ($ln['aluno_nome'] ?? ''),
-                    !empty($ln['transferido'])
+                    !empty($ln['transferido']),
+                    (int) ($ln['aluno_id'] ?? 0),
+                    (int) ($ln['turma_id'] ?? 0)
                 ),
                 !empty($ln['transferido']) ? 'Sim' : 'Não',
                 $notaFmt,

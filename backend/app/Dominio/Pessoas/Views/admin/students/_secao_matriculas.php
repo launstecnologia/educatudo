@@ -116,6 +116,14 @@
                                                 <input type="hidden" name="_token" value="<?= htmlspecialchars($csrf_token) ?>">
                                                 <input type="hidden" name="data_saida" value="">
                                                 <input type="hidden" name="motivo" value="">
+                                                <?php // Decisão 18: a saída fecha a matrícula com motivo (tabela de siglas) e data. ?>
+                                                <select name="motivo_saida" hidden data-csp-encerrar-opcoes>
+                                                    <option value="">Escolha</option>
+                                                    <option value="conclusao">Conclusão do ano</option>
+                                                    <?php foreach ((new \App\Dominio\Pessoas\Services\SituacaoNaTurma())->motivos() as $mCodEnc => $mDefEnc): ?>
+                                                        <option value="<?= htmlspecialchars((string) $mCodEnc) ?>"><?= htmlspecialchars($mDefEnc['sigla'] . ' · ' . $mDefEnc['nome']) ?></option>
+                                                    <?php endforeach; ?>
+                                                </select>
                                                 <button type="button" class="text-red-600 hover:text-red-800 text-xs font-semibold"
                                                     data-csp-action="encerrar-matricula"
                                                     data-form="form-encerrar-<?= (int) $mat['id'] ?>"

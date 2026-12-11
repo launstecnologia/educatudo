@@ -170,7 +170,7 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                     <td class="px-3 py-2"><?= $fmtNota($c['recuperacao'] ?? null) ?></td>
                     <td class="px-3 py-2 font-medium"><?= $fmtNota($c['media_final'] ?? $c['media'] ?? null) ?></td>
                     <td class="px-3 py-2"><?= $esc($c['faltas'] ?? '—') ?></td>
-                    <td class="px-3 py-2"><?= $esc($freqComp) ?></td>
+                    <td class="px-3 py-2"><?= $esc($freqComp) ?><?php if (!empty($c['frequencia_apurada_a_partir'])): ?><div class="text-[11px] text-amber-700"><?= $esc(\App\Modulos\Presenca\Services\FrequenciaDeOrigem::aviso((string) $c['frequencia_apurada_a_partir'])) ?></div><?php endif; ?></td>
                     <td class="px-3 py-2"><?= $esc((!$homologado && preg_match('/reprov/i', (string) ($c['rotulo'] ?? ''))) ? 'Cursando' : \App\Modulos\Fechamento\Services\CalculoResultadoService::rotuloOficialDoCodigo((string) ($c['situacao'] ?? ''), (string) ($c['rotulo'] ?? '—'))) ?></td>
                 </tr>
                 <?php endforeach; endif; ?>

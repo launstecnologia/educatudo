@@ -50,7 +50,9 @@ $podeObs = in_array($status, ['em_andamento', 'reaberto'], true);
                     $transferidoProfCc = !empty($aluno['transferido']);
                     $nomeProfCc = \App\Helpers\AlunoLancamentoNotaHelper::rotuloNomeComTransferencia(
                         (string) ($aluno['nome'] ?? ''),
-                        $transferidoProfCc
+                        $transferidoProfCc,
+                        (int) ($aluno['id'] ?? 0),
+                        (int) ($sessao['turma_id'] ?? 0)
                     );
                 ?>
                 <tr class="<?= $transferidoProfCc ? 'bg-gray-100 text-gray-500' : '' ?>">

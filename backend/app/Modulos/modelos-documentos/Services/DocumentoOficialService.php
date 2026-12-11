@@ -1193,6 +1193,7 @@ class DocumentoOficialService
                 'media_final' => $nfServico ?? $mediaAnual ?? ($avaliadoComp['media_final'] ?? null),
                 'faltas' => is_array($freq) ? (int) $freq['faltas'] : null,
                 'frequencia_percentual' => $freqColuna,
+                'frequencia_apurada_a_partir' => is_array($freq) ? ($freq['apurada_a_partir'] ?? null) : null,
                 'frequencia_decisao' => $freqGeral,
                 'situacao' => $situacaoLinha,
                 'rotulo' => $rotuloLinha,
@@ -1743,10 +1744,14 @@ class DocumentoOficialService
             $oficial = $this->idOficialNaCarga($mid, $cargas, $mapaPai);
             $dest = $oficial > 0 ? $oficial : $mid;
             if (!isset($out[$dest])) {
-                $out[$dest] = ['faltas' => 0, 'total_aulas' => 0, 'percentual' => null];
+                $out[$dest] = ['faltas' => 0, 'total_aulas' => 0, 'percentual' => null, 'apurada_a_partir' => null];
             }
             $out[$dest]['faltas'] += (int) ($info['faltas'] ?? 0);
             $out[$dest]['total_aulas'] += (int) ($info['total_aulas'] ?? 0);
+            // Item 7: a matéria-mãe leva o aviso se alguma parte ainda não tem a origem.
+            if (!empty($info['apurada_a_partir'])) {
+                $out[$dest]['apurada_a_partir'] = (string) $info['apurada_a_partir'];
+            }
         }
         foreach ($out as $mid => $info) {
             $aulas = (int) ($info['total_aulas'] ?? 0);

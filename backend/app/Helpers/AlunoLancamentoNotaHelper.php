@@ -118,17 +118,26 @@ class AlunoLancamentoNotaHelper
         return $out;
     }
 
-    public static function rotuloNomeComTransferencia(string $nome, bool $transferido): string
+    /**
+     * Nome com a sigla de quem saiu da turma. Com o aluno e a turma, a sigla vem da situação na
+     * turma (Item 7, decisão 18: DS, AB, CA, FA, TR, "—"…), a mesma da lista de chamada e do
+     * fechamento. Sem eles (telas antigas), fica "TR".
+     */
+    public static function rotuloNomeComTransferencia(string $nome, bool $transferido, int $alunoId = 0, int $turmaId = 0): string
     {
         $nome = trim($nome);
         if ($nome === '' || !$transferido) {
             return $nome;
         }
-        if (preg_match('/^TR\b/iu', $nome)) {
+        $sigla = 'TR';
+        if ($alunoId > 0 && $turmaId > 0) {
+            $sigla = \App\Dominio\Pessoas\Services\SituacaoNaTurma::siglaNaTurma($turmaId, $alunoId) ?? 'TR';
+        }
+        if (preg_match('/^' . preg_quote($sigla, '/') . '(\s|$)/u', $nome)) {
             return $nome;
         }
 
-        return 'TR ' . $nome;
+        return $sigla . ' ' . $nome;
     }
 
     /**

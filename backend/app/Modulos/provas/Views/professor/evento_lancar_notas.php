@@ -72,7 +72,9 @@ $ajaxUrl = URL . '/professor/provas/evento-lancar-notas/' . $eventoId . '/ajax';
                             $transferido = !empty($al['transferido']);
                             $nomeAluno = \App\Helpers\AlunoLancamentoNotaHelper::rotuloNomeComTransferencia(
                                 (string) ($al['nome'] ?? ''),
-                                $transferido
+                                $transferido,
+                                $aid,
+                                $tid
                             );
                             if (!empty($al['rotulo_saida'])) {
                                 // Item 7: sigla do motivo e data da saída; editável até a saída.

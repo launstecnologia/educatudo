@@ -345,6 +345,7 @@ class SchoolAbsence
                  ORDER BY m.id ASC",
                 array_merge($ids, [date('Y-m-d')])
             ) ?: [];
+            $rows = $situacao->comSituacaoRegistrada($rows);
             $motivos = $situacao->motivos();
             foreach ($rows as $r) {
                 $id = (int) $r['id'];

@@ -1165,7 +1165,9 @@ class ClassController extends BaseController
             }
             $nomeCsv = \App\Helpers\AlunoLancamentoNotaHelper::rotuloNomeComTransferencia(
                 StudentFormHelper::nomeExibicao($a),
-                !empty($a['transferido'])
+                !empty($a['transferido']),
+                (int) ($a['id'] ?? 0),
+                $turmaId
             );
             fputcsv($out, [
                 $nomeCsv,

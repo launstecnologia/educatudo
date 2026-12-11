@@ -7,6 +7,8 @@ $lista_schema_ready = (bool) ($lista_schema_ready ?? false);
 $campos_exportacao = $campos_exportacao ?? [];
 $totais_listagem = $totais_listagem ?? ['total' => count($alunos), 'masculino' => 0, 'feminino' => 0];
 $csrf_token = $csrf_token ?? '';
+$motivosSaida = is_array($motivos_saida ?? null) ? $motivos_saida : [];
+$podeAlterarMotivo = !empty($pode_alterar_motivo_saida);
 $turmaId = (int) ($turma['id'] ?? 0);
 
 $grupos_exportacao = [
@@ -368,6 +370,20 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                                     <?php if ($saiu): ?>
                                         <span class="mr-1 inline-flex px-2 py-0.5 text-xs font-semibold rounded-full bg-gray-200 text-gray-700"><?= htmlspecialchars((string) ($a['rotulo_saida'] ?? '')) ?></span>
                                         <span class="text-gray-500"><?= htmlspecialchars($a['nome'] ?? '') ?></span>
+                                        <?php if (($a['motivo_saida'] ?? '') === \App\Dominio\Pessoas\Services\SituacaoNaTurma::NAO_INFORMADO && (int) ($a['matricula_saida_id'] ?? 0) > 0 && $podeAlterarMotivo): ?>
+                                            <form method="POST" action="<?= URL ?>/admin/turmas/<?= $turmaId ?>/lista-chamada/motivo-saida" class="mt-1 flex items-center gap-1">
+                                                <input type="hidden" name="_token" value="<?= htmlspecialchars($csrf_token) ?>">
+                                                <input type="hidden" name="matricula_id" value="<?= (int) $a['matricula_saida_id'] ?>">
+                                                <span class="text-xs text-amber-700">Motivo não informado:</span>
+                                                <select name="motivo_saida" required class="px-2 py-1 border border-gray-300 rounded text-xs text-gray-800 bg-white">
+                                                    <option value="">Escolha</option>
+                                                    <?php foreach ($motivosSaida as $mCod => $mDef): ?>
+                                                        <option value="<?= htmlspecialchars((string) $mCod) ?>"><?= htmlspecialchars($mDef['sigla'] . ' · ' . $mDef['nome']) ?></option>
+                                                    <?php endforeach; ?>
+                                                </select>
+                                                <button type="submit" class="px-2 py-1 rounded border border-gray-300 text-xs text-gray-700 hover:bg-gray-100">Gravar</button>
+                                            </form>
+                                        <?php endif; ?>
                                     <?php else: ?>
                                         <?= htmlspecialchars($a['nome'] ?? '') ?>
                                     <?php endif; ?>

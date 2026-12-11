@@ -43,12 +43,21 @@ class FrequenciaDeOrigem
     }
 
     /**
-     * A conta de antes da entrada (função pura).
+     * A conta de antes da entrada, matéria por matéria (função pura).
+     *
+     * Para cada período de antes da entrada e cada matéria (as que têm aula prevista aqui nele, e
+     * as que a origem informou):
+     * - origem com aulas e faltas informadas: soma as aulas e as faltas da origem;
+     * - senão, "usar a grade desta escola" (ou o padrão da escola "contar como presença"): as aulas
+     *   daqui, com as faltas da origem (ou 0);
+     * - senão, fica fora da conta. Se o período terminou antes da entrada, a matéria fica
+     *   "faltando" (pendência e aviso "apurada a partir de"). O período em andamento na entrada
+     *   só entra se a origem informar; sem isso, não abre pendência.
      *
      * @param array<int,array<int,array{faltas?:float|int|null,aulas?:int|null}>> $origem matéria → período → dados
      * @param array<int,array{inicio:string,fim:string}> $periodos número → datas do período no ano
      * @param callable $aulasDaqui fn(string $inicio, string $fim): array<int,int> matéria → aulas previstas aqui
-     * @return array{componentes:array<int,array{aulas:int|float,faltas:int|float}>,apurada_a_partir:?string}
+     * @return array{componentes:array<int,array{aulas:int|float,faltas:int|float}>,apurada_a_partir:?string,materias:list<int>,faltando:list<int>}
      */
     public static function apurar(
         string $entrada,
@@ -60,14 +69,15 @@ class FrequenciaDeOrigem
         string $fim,
         callable $aulasDaqui
     ): array {
-        $out = ['componentes' => [], 'apurada_a_partir' => null];
+        $out = ['componentes' => [], 'apurada_a_partir' => null, 'materias' => [], 'faltando' => []];
         $entrada = substr($entrada, 0, 10);
         if ($entrada === '' || $inicio >= $entrada) {
             return $out;
         }
         $vespera = date('Y-m-d', strtotime($entrada . ' -1 day'));
-        $usarGrade = $modo === self::GRADE || ($escolaContaPresenca && $modo !== self::INFORMADO);
-        $ficouFora = false;
+        $usarGrade = $modo === self::GRADE || ($escolaContaPresenca && $modo !== self::SEM_DADO);
+        $materias = [];
+        $faltando = [];
         ksort($periodos);
         foreach ($periodos as $numero => $p) {
             $pIni = max((string) $p['inicio'], $inicio);
@@ -75,43 +85,85 @@ class FrequenciaDeOrigem
             if ($pIni > $pFim) {
                 continue;
             }
-            if ($usarGrade) {
-                foreach ($aulasDaqui($pIni, $pFim) as $mid => $aulas) {
-                    if ((int) $aulas <= 0) {
-                        continue;
-                    }
-                    $faltas = (float) ($origem[(int) $mid][(int) $numero]['faltas'] ?? 0);
-                    $out['componentes'][(int) $mid]['aulas'] = ($out['componentes'][(int) $mid]['aulas'] ?? 0) + (int) $aulas;
-                    $out['componentes'][(int) $mid]['faltas'] = ($out['componentes'][(int) $mid]['faltas'] ?? 0) + min($faltas, (float) $aulas);
+            $exigido = (string) $p['fim'] < $entrada;
+            $daqui = array_filter(array_map('intval', $aulasDaqui($pIni, $pFim)), static fn (int $n): bool => $n > 0);
+            $mids = array_unique(array_merge(array_keys($daqui), array_map('intval', array_keys($origem))));
+            foreach ($mids as $mid) {
+                $mid = (int) $mid;
+                if ($exigido && isset($daqui[$mid])) {
+                    $materias[$mid] = true;
                 }
-                continue;
-            }
-            if ($modo !== self::INFORMADO) {
-                $ficouFora = true;
-                continue;
-            }
-            $algum = false;
-            foreach ($origem as $mid => $porPeriodo) {
-                $d = $porPeriodo[(int) $numero] ?? null;
-                $aulas = is_array($d) && isset($d['aulas']) && $d['aulas'] !== null && $d['aulas'] !== '' ? (int) $d['aulas'] : 0;
-                if ($aulas <= 0) {
+                $d = $origem[$mid][(int) $numero] ?? null;
+                if (self::informado($d)) {
+                    $aulas = (int) $d['aulas'];
+                    if ($aulas > 0) {
+                        self::somar($out, $mid, $aulas, min((float) $d['faltas'], (float) $aulas));
+                    }
                     continue;
                 }
-                $algum = true;
-                $faltas = (float) ($d['faltas'] ?? 0);
-                $out['componentes'][(int) $mid]['aulas'] = ($out['componentes'][(int) $mid]['aulas'] ?? 0) + $aulas;
-                $out['componentes'][(int) $mid]['faltas'] = ($out['componentes'][(int) $mid]['faltas'] ?? 0) + min($faltas, (float) $aulas);
-            }
-            if (!$algum) {
-                // Aulas da origem vazias: o período fica fora da conta (decisão 15).
-                $ficouFora = true;
+                if (!isset($daqui[$mid])) {
+                    continue;
+                }
+                if ($usarGrade) {
+                    $faltas = (float) (is_array($d) ? ($d['faltas'] ?? 0) : 0);
+                    self::somar($out, $mid, $daqui[$mid], min($faltas, (float) $daqui[$mid]));
+                    continue;
+                }
+                if ($exigido) {
+                    $faltando[$mid] = true;
+                }
             }
         }
-        if ($ficouFora) {
+        $out['materias'] = array_keys($materias);
+        $out['faltando'] = array_keys($faltando);
+        if ($faltando !== []) {
             $out['apurada_a_partir'] = $entrada;
         }
 
         return $out;
+    }
+
+    /** @param array<int,array{inicio:string,fim:string}> $periodos */
+    private static function temPeriodoAntes(string $entrada, array $periodos): bool
+    {
+        foreach ($periodos as $p) {
+            if ((string) $p['fim'] < substr($entrada, 0, 10)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Faltas e aulas da origem informadas no período (as duas; 0 vale). */
+    public static function informado(mixed $d): bool
+    {
+        return is_array($d)
+            && isset($d['aulas'], $d['faltas'])
+            && $d['aulas'] !== '' && $d['faltas'] !== ''
+            && is_numeric($d['aulas']) && is_numeric($d['faltas']);
+    }
+
+    /** @param array<string,mixed> $out */
+    private static function somar(array &$out, int $mid, int|float $aulas, float $faltas): void
+    {
+        $out['componentes'][$mid]['aulas'] = ($out['componentes'][$mid]['aulas'] ?? 0) + $aulas;
+        $out['componentes'][$mid]['faltas'] = ($out['componentes'][$mid]['faltas'] ?? 0) + $faltas;
+    }
+
+    /**
+     * Texto da pendência e da aba Trajetória: "Faltas da origem informadas em 2 de 16 matérias.
+     * Faltam 14."
+     */
+    public static function textoDoProgresso(int $informadas, int $total): string
+    {
+        if ($total <= 0) {
+            return 'Faltas da escola de origem não informadas.';
+        }
+        $faltam = max(0, $total - $informadas);
+
+        return 'Faltas da origem informadas em ' . $informadas . ' de ' . $total . ' ' . ($total === 1 ? 'matéria' : 'matérias') . '.'
+            . ($faltam > 0 ? ' Faltam ' . $faltam . '.' : '');
     }
 
     /** "apurada a partir de 15/08 (entrada)" */
@@ -125,25 +177,16 @@ class FrequenciaDeOrigem
     }
 
     /**
-     * Situação da pendência (decisão 11): a escolha registrada pela escola; sem ela, "informado"
-     * se a origem já tem faltas lançadas; senão, aberta.
-     *
-     * @param array<int,array<int,array{faltas?:mixed,aulas?:mixed}>> $origem
+     * Situação da pendência (decisões 11 e 15): a escolha registrada pela escola vale para o que
+     * falta ("sem dado" ou "grade desta escola"); sem ela, fecha só com a origem completa.
      */
-    public static function modo(?string $registrado, array $origem): string
+    public static function modo(?string $registrado, int $faltando): string
     {
-        if ($registrado !== null && in_array($registrado, self::MODOS_DA_ESCOLA, true)) {
+        if ($registrado === self::SEM_DADO || $registrado === self::GRADE) {
             return $registrado;
         }
-        foreach ($origem as $porPeriodo) {
-            foreach ($porPeriodo as $d) {
-                if (is_array($d) && (($d['faltas'] ?? null) !== null || ($d['aulas'] ?? null) !== null)) {
-                    return self::INFORMADO;
-                }
-            }
-        }
 
-        return self::ABERTA;
+        return $faltando > 0 ? self::ABERTA : self::INFORMADO;
     }
 
     // ── Banco ───────────────────────────────────────────────────────────────
@@ -271,18 +314,48 @@ class FrequenciaDeOrigem
         }
     }
 
+    /** Aulas previstas da grade desta turma num intervalo (os testes trocam). */
+    protected function aulasDaqui(int $turmaId): callable
+    {
+        $fonte = new FaltasLancadasFonte($this->db);
+
+        return static fn (string $i, string $f): array => $fonte->aulasPrevistas($turmaId, $i, $f);
+    }
+
     /**
-     * Situação de quem chegou: para a pendência e para a tela do aluno.
+     * Situação de quem chegou, para a pendência e a tela do aluno: o que a escola registrou, quantas
+     * matérias têm a origem completa e quais faltam (decisão 11, correção 2 do parecer).
      *
-     * @return array<int,array{entrada:string,modo:string}>
+     * @return array<int,array{entrada:string,modo:string,materias:int,informadas:int,faltando:list<int>}>
      */
     public function situacaoDaTurma(int $turmaId, int $ano): array
     {
+        $chegadas = $this->chegadas($turmaId, $ano);
+        if ($chegadas === []) {
+            return [];
+        }
+        $periodos = $this->periodosDoAno($ano);
+        $aulasDaqui = $this->aulasDaqui($turmaId);
+        $inicio = (string) (reset($periodos)['inicio'] ?? ($ano . '-01-01'));
+        $fim = (string) (end($periodos)['fim'] ?? ($ano . '-12-31'));
         $out = [];
-        foreach ($this->chegadas($turmaId, $ano) as $alunoId => $entrada) {
+        foreach ($chegadas as $alunoId => $entrada) {
+            // O progresso conta só o que a origem informou (sem grade nem padrão da escola).
+            $dados = $this->dadosDaOrigem($alunoId, $ano);
+            $r = self::apurar($entrada, self::ABERTA, false, $dados, $periodos, $inicio, $fim, $aulasDaqui);
+            $total = count($r['materias']);
+            $faltando = array_values(array_intersect($r['faltando'], $r['materias']));
+            if ($total === 0 && $r['componentes'] === [] && self::temPeriodoAntes($entrada, $periodos)) {
+                // Turma sem grade cadastrada: não dá para contar as matérias; fica aberta até a
+                // origem informar algo ou a escola escolher.
+                $faltando = [0];
+            }
             $out[$alunoId] = [
                 'entrada' => $entrada,
-                'modo' => self::modo($this->registrado($alunoId, $turmaId, $ano), $this->dadosDaOrigem($alunoId, $ano)),
+                'modo' => self::modo($this->registrado($alunoId, $turmaId, $ano), count($faltando)),
+                'materias' => $total,
+                'informadas' => max(0, $total - count($faltando)),
+                'faltando' => $faltando,
             ];
         }
 
@@ -291,6 +364,8 @@ class FrequenciaDeOrigem
 
     /**
      * Soma a parte de antes da entrada à frequência oficial (diário e lançamento já contados).
+     * Cada matéria que ainda falta leva o aviso "apurada a partir de"; o ano leva o aviso enquanto
+     * faltar alguma.
      *
      * @param array<int,array<int,array{aulas:int|float,faltas:int|float,origem:string}>> $oficial
      * @param callable $aulasDaqui fn(string $inicio, string $fim): array<int,int>
@@ -307,14 +382,19 @@ class FrequenciaDeOrigem
         $avisos = [];
         foreach ($chegadas as $alunoId => $entrada) {
             $origem = $this->dadosDaOrigem($alunoId, $ano);
-            $modo = self::modo($this->registrado($alunoId, $turmaId, $ano), $origem);
-            $r = self::apurar($entrada, $modo, $escolaContaPresenca, $origem, $periodos, $inicio, $fim, $aulasDaqui);
+            $registrado = $this->registrado($alunoId, $turmaId, $ano);
+            $r = self::apurar($entrada, $registrado ?? self::ABERTA, $escolaContaPresenca, $origem, $periodos, $inicio, $fim, $aulasDaqui);
             foreach ($r['componentes'] as $mid => $c) {
                 $atual = $oficial[$alunoId][$mid] ?? ['aulas' => 0, 'faltas' => 0, 'origem' => FrequenciaOficialService::ORIGEM_DIARIO];
                 $atual['aulas'] += $c['aulas'];
                 $atual['faltas'] += $c['faltas'];
                 $atual['escola_origem'] = true;
                 $oficial[$alunoId][$mid] = $atual;
+            }
+            foreach ($r['faltando'] as $mid) {
+                if (isset($oficial[$alunoId][$mid])) {
+                    $oficial[$alunoId][$mid]['apurada_a_partir'] = $r['apurada_a_partir'];
+                }
             }
             if ($r['apurada_a_partir'] !== null && isset($oficial[$alunoId])) {
                 $avisos[$alunoId] = $r['apurada_a_partir'];

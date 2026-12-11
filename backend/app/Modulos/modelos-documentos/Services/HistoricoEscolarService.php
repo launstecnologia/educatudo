@@ -1126,6 +1126,7 @@ class HistoricoEscolarService
             'transferido' => 'Transferido',
             'desistente' => 'Evadido',
             'falecido' => 'Falecido',
+            'saida_sem_motivo' => 'Saída sem motivo informado',
             default => 'Cursando',
         };
         if (!$homologado && $rotulo === 'Retido') {

@@ -1901,8 +1901,8 @@ class ResultadoHomologacaoService
 
     /**
      * Situação do resultado para quem saiu da turma, pelo motivo da matrícula (TR/RM: transferido;
-     * AB/DS/CA: desistente; FA: falecido; NC: não compareceu). Sem motivo gravado: transferido,
-     * como antes do Item 7.
+     * AB/DS/CA: desistente; FA: falecido; NC: não compareceu). Sem motivo em lugar nenhum:
+     * "Saída sem motivo informado" (decisão 18), com pendência.
      */
     private function situacaoDaSaida(int $turmaId, int $alunoId): string
     {

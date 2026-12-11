@@ -251,7 +251,26 @@ class CensoValidacaoService
         if (in_array((string) ($edicao['status'] ?? ''), CensoEdicao::STATUS_BLOQUEADOS, true)) {
             return ['ok' => false, 'motivo' => 'A edição está fechada.'];
         }
+        // Item 7, decisão 18: saída sem motivo não tem destino no Censo; a escola escolhe antes.
+        $semMotivo = $this->saidasSemMotivo((int) ($edicao['ano'] ?? 0));
+        if ($semMotivo > 0) {
+            return [
+                'ok' => false,
+                'motivo' => 'Existem ' . $semMotivo . ' saída(s) de aluno sem motivo informado neste ano. Escolha o motivo na lista de chamada da turma (Conformidade › Censo) antes de gerar o TXT.',
+            ];
+        }
         return ['ok' => true, 'motivo' => '', 'layout' => $layout];
+    }
+
+    /** Quantas saídas do ano estão sem motivo (os testes trocam). */
+    protected function saidasSemMotivo(int $ano): int
+    {
+        try {
+            return count((new \App\Dominio\Pessoas\Services\SituacaoNaTurma())->saidasSemMotivo($ano));
+        } catch (\Throwable $e) {
+            error_log('[censo] saídas sem motivo: ' . $e->getMessage());
+            return 0;
+        }
     }
 
     private function atualizarStatus(string $tabela, int $id, string $status): void

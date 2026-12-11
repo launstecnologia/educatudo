@@ -296,7 +296,9 @@ class ReportAdminController extends AdminBaseController
             $transferido = !empty($row['transferido']);
             $nome = AlunoLancamentoNotaHelper::rotuloNomeComTransferencia(
                 trim((string) ($row['nome'] ?? '')),
-                $transferido
+                $transferido,
+                (int) ($row['aluno_id'] ?? 0),
+                (int) ($row['turma_id'] ?? 0)
             );
             $turma = trim((string) ($row['turma_nome'] ?? ''));
             $ra = trim((string) ($row['ra'] ?? ''));
@@ -2355,7 +2357,9 @@ class ReportAdminController extends AdminBaseController
                     'id' => $alunoId,
                     'nome' => AlunoLancamentoNotaHelper::rotuloNomeComTransferencia(
                         (string) ($row['aluno_nome'] ?? ''),
-                        $transferido
+                        $transferido,
+                        (int) ($row['aluno_id'] ?? 0),
+                        (int) ($row['turma_id'] ?? 0)
                     ),
                     'ra' => (string) ($row['ra'] ?? ''),
                     'turma' => (string) ($row['turma_nome'] ?? ''),
@@ -2666,7 +2670,9 @@ class ReportAdminController extends AdminBaseController
                 'ficha_id' => 0,
                 'nome' => AlunoLancamentoNotaHelper::rotuloNomeComTransferencia(
                     (string) ($row['aluno_nome'] ?? ''),
-                    $transferido
+                    $transferido,
+                    (int) ($row['aluno_id'] ?? 0),
+                    (int) ($row['turma_id'] ?? 0)
                 ),
                 'ra' => (string) ($row['ra'] ?? ''),
                 'turma' => (string) ($row['turma_nome'] ?? ''),
@@ -2836,7 +2842,9 @@ class ReportAdminController extends AdminBaseController
                 'ficha_id' => $fichaId,
                 'nome' => AlunoLancamentoNotaHelper::rotuloNomeComTransferencia(
                     (string) ($ficha['aluno_nome'] ?? ''),
-                    $transferidoVe
+                    $transferidoVe,
+                    (int) ($ficha['aluno_id'] ?? 0),
+                    (int) ($ficha['turma_id'] ?? 0)
                 ),
                 'ra' => (string) ($ficha['ra'] ?? ''),
                 'turma' => (string) ($ficha['turma_nome'] ?? ''),
@@ -3452,7 +3460,9 @@ class ReportAdminController extends AdminBaseController
             }
             $out[$turma][$alunoId] = AlunoLancamentoNotaHelper::rotuloNomeComTransferencia(
                 (string) ($row['aluno_nome'] ?? ''),
-                true
+                true,
+                (int) ($row['aluno_id'] ?? 0),
+                (int) ($row['turma_id'] ?? 0)
             );
         }
 

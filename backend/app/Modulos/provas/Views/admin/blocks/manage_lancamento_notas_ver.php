@@ -78,7 +78,9 @@ foreach ($linhasExportSrc as $ln) {
         'numero' => $nChamada > 0 ? (string) $nChamada : '',
         'aluno' => \App\Helpers\AlunoLancamentoNotaHelper::rotuloNomeComTransferencia(
             (string) ($ln['aluno_nome'] ?? ''),
-            !empty($ln['transferido'])
+            !empty($ln['transferido']),
+            (int) ($ln['aluno_id'] ?? 0),
+            (int) ($ln['turma_id'] ?? 0)
         ),
         'nota' => $formatarNota($ln['nota'] ?? null),
         'observacao' => (string) ($ln['observacao'] ?? ''),
@@ -95,7 +97,9 @@ $renderLinha = static function (array $ln): void {
     $nChamada = (int) ($ln['numero_chamada'] ?? 0);
     $nomeAluno = \App\Helpers\AlunoLancamentoNotaHelper::rotuloNomeComTransferencia(
         (string) ($ln['aluno_nome'] ?? ''),
-        $transferido
+        $transferido,
+        (int) ($ln['aluno_id'] ?? 0),
+        (int) ($ln['turma_id'] ?? 0)
     );
     ?>
     <tr class="<?= $transferido ? 'bg-gray-100 text-gray-500' : '' ?>">

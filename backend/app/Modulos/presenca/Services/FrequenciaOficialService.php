@@ -363,6 +363,8 @@ class FrequenciaOficialService extends FrequencyService
                 'percentual' => self::percentual((float) $c['aulas'], (float) $c['faltas']),
                 'origem' => $c['origem'],
                 'com_escola_de_origem' => !empty($c['escola_origem']),
+                // Item 7 (correção 2): só nas matérias em que ainda falta a origem.
+                'apurada_a_partir' => $c['apurada_a_partir'] ?? null,
             ];
         }
 

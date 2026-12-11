@@ -208,7 +208,9 @@ $wNota = max(4.5, (100 - $wAluno - $wMedia) / $nCol);
                     $mediaAluno = $vals !== [] ? array_sum($vals) / count($vals) : null;
                     $nomeAluno = \App\Helpers\AlunoLancamentoNotaHelper::rotuloNomeComTransferencia(
                         (string) ($ln['aluno_nome'] ?? ''),
-                        !empty($ln['transferido'])
+                        !empty($ln['transferido']),
+                        (int) ($ln['aluno_id'] ?? 0),
+                        (int) ($ln['turma_id'] ?? 0)
                     );
                     $zebraClass = ((int) $idxLinha % 2 === 1) ? 'zebra-par' : 'zebra-impar';
                     $bgZebra = ((int) $idxLinha % 2 === 1) ? '#f8fafc' : '#ffffff';

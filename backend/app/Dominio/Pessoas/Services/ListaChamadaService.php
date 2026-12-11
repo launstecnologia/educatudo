@@ -120,10 +120,13 @@ class ListaChamadaService
                 continue;
             }
             $r['saiu'] = $saiu;
-            $r['sigla_saida'] = $saiu ? (string) ($s['sigla'] ?? 'TR') : '';
+            // Sem matrícula na turma (aluno inativo de cadastro antigo): motivo não informado,
+            // nunca TR por padrão (decisão 18).
+            $r['sigla_saida'] = $saiu ? (string) ($s['sigla'] ?? SituacaoNaTurma::SIGLA_NAO_INFORMADO) : '';
             $r['data_saida'] = $saiu ? ($s['data_saida'] ?? null) : null;
-            $r['rotulo_saida'] = $saiu ? ($s !== null ? (string) $s['rotulo'] : 'TR') : '';
-            $r['motivo_saida'] = $saiu ? ($s['motivo'] ?? 'transferencia') : null;
+            $r['rotulo_saida'] = $saiu ? ($s !== null ? (string) $s['rotulo'] : SituacaoNaTurma::SIGLA_NAO_INFORMADO) : '';
+            $r['motivo_saida'] = $saiu ? ($s['motivo'] ?? SituacaoNaTurma::NAO_INFORMADO) : null;
+            $r['matricula_saida_id'] = $saiu ? (int) ($s['matricula_id'] ?? 0) : 0;
             $out[] = $r;
         }
 
@@ -666,19 +669,7 @@ class ListaChamadaService
     /** Ano da turma já homologado: a lista não ganha linhas novas (Item 7, combinado do plano). */
     private function anoHomologado(int $turmaId): bool
     {
-        try {
-            if (!$this->db->tableExists('resultado_academico')) {
-                return false;
-            }
-            $row = $this->db->fetch(
-                "SELECT 1 AS h FROM resultado_academico WHERE turma_id = :t AND periodo_tipo = 'ano' AND status = 'homologado' LIMIT 1",
-                ['t' => $turmaId]
-            );
-
-            return (bool) $row;
-        } catch (\Throwable $e) {
-            return false;
-        }
+        return $this->situacao()->turmaHomologada($turmaId);
     }
 
     private function configPadrao(): array

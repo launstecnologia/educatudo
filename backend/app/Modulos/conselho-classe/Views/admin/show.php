@@ -147,7 +147,9 @@ if ($periodo === '') {
         $ocs = is_array($ocorrenciasPorAluno[$alunoIdCard] ?? null) ? $ocorrenciasPorAluno[$alunoIdCard] : [];
         $nomeCc = \App\Helpers\AlunoLancamentoNotaHelper::rotuloNomeComTransferencia(
             (string) ($aluno['nome'] ?? ''),
-            !empty($aluno['transferido'])
+            !empty($aluno['transferido']),
+            (int) ($aluno['id'] ?? 0),
+            (int) ($sessao['turma_id'] ?? 0)
         );
     ?>
     <?php

@@ -199,9 +199,10 @@ class EntradaSaidaTurmaTest extends TestCase
         $a = array_column($svc->alunosPercentual(145, self::ANO['inicio'], self::ANO['fim']), null, 'aluno_id')[7];
         self::assertSame(90.0, $a['percentual']);
         self::assertSame('2019-09-02', $a['apurada_a_partir']);
-        self::assertSame(FrequenciaDeOrigem::SEM_DADO, FrequenciaDeOrigem::modo(FrequenciaDeOrigem::SEM_DADO, []));
-        self::assertSame(FrequenciaDeOrigem::ABERTA, FrequenciaDeOrigem::modo(null, []));
-        self::assertSame(FrequenciaDeOrigem::INFORMADO, FrequenciaDeOrigem::modo(null, [self::MAT => [1 => ['faltas' => 0.0, 'aulas' => null]]]));
+        // A escolha da escola vale para o que falta; sem ela, fecha só com a origem completa.
+        self::assertSame(FrequenciaDeOrigem::SEM_DADO, FrequenciaDeOrigem::modo(FrequenciaDeOrigem::SEM_DADO, 14));
+        self::assertSame(FrequenciaDeOrigem::ABERTA, FrequenciaDeOrigem::modo(null, 14));
+        self::assertSame(FrequenciaDeOrigem::INFORMADO, FrequenciaDeOrigem::modo(null, 0));
     }
 
     /** "Usar a grade desta escola" (botão registrado) e o padrão "contar como presença" da escola. */
@@ -268,6 +269,7 @@ class EntradaSaidaTurmaTest extends TestCase
         self::assertCount(1, $abertas, 'Só a Isabela: quem está desde o início e o remanejado da própria escola não abrem pendência.');
         self::assertStringContainsString('Isabela', $abertas[0]['titulo']);
         self::assertStringContainsString('Faltas da escola de origem não informadas', $abertas[0]['descricao']);
+        self::assertStringContainsString('2026', $abertas[0]['titulo']);
 
         $origem->registrar(9, 5, 2026, FrequenciaDeOrigem::SEM_DADO, 1);
         self::assertSame([], $pend->pendenciasFaltasDeOrigem(2026, $origem));
@@ -305,9 +307,13 @@ class EntradaSaidaTurmaTest extends TestCase
         self::assertSame('DS 15/05 · Helena', SituacaoNaTurma::nomeComSigla('Helena', $l['rotulo']));
         // Antes da saída: editável.
         self::assertFalse(SituacaoNaTurma::linha(['data_entrada' => '2025-02-03', 'data_saida' => '2025-05-15', 'status' => 'transferido', 'motivo_saida' => 'desistencia'], '2025-05-15')['travado']);
-        // A data de saída é o fato, mesmo com o status ainda "ativa".
-        self::assertSame('TR 15/09', SituacaoNaTurma::linha(['data_entrada' => '2025-02-03', 'data_saida' => '2025-09-15', 'status' => 'ativa'], '2025-10-01')['rotulo']);
-        // Saída antiga, sem motivo gravado: TR (como antes).
+        // A data de saída é o fato, mesmo com o status ainda "ativa". Sem motivo em lugar nenhum:
+        // "motivo não informado" (—), sem destino no Censo. Nunca TR por padrão (correção 1).
+        $semMotivo = SituacaoNaTurma::linha(['data_entrada' => '2025-02-03', 'data_saida' => '2025-09-15', 'status' => 'ativa'], '2025-10-01');
+        self::assertSame('— 15/09', $semMotivo['rotulo']);
+        self::assertNull($semMotivo['censo']);
+        self::assertSame('saida_sem_motivo', SituacaoNaTurma::situacaoDoResultado($semMotivo['motivo']));
+        // Status "transferido" já registrado: TR.
         self::assertSame('TR', SituacaoNaTurma::linha(['data_saida' => '2024-04-10', 'status' => 'transferido'], '2024-05-01')['sigla']);
     }
 
@@ -333,10 +339,13 @@ class EntradaSaidaTurmaTest extends TestCase
         self::assertFalse(SituacaoNaTurma::travadoNoPeriodo('2026-08-20', '2026-05-11'));
     }
 
-    /** Situação do ano pelo motivo: TR/RM transferido; AB/DS/CA desistente; FA falecido; NC não compareceu. */
+    /**
+     * Situação do ano pelo motivo: TR/RM transferido; AB/DS/CA desistente; FA falecido; NC não
+     * compareceu; sem motivo, "Saída sem motivo informado" (nunca transferido por padrão).
+     */
     public function testSituacaoDoAnoPeloMotivo(): void
     {
-        $esperado = ['transferencia' => 'transferido', 'remanejamento' => 'transferido', 'abandono' => 'desistente', 'desistencia' => 'desistente', 'cancelamento' => 'desistente', 'falecimento' => 'falecido', 'nao_compareceu' => 'nao_compareceu', '' => 'transferido'];
+        $esperado = ['transferencia' => 'transferido', 'remanejamento' => 'transferido', 'abandono' => 'desistente', 'desistencia' => 'desistente', 'cancelamento' => 'desistente', 'falecimento' => 'falecido', 'nao_compareceu' => 'nao_compareceu', '' => 'saida_sem_motivo', 'nao_informado' => 'saida_sem_motivo'];
         foreach ($esperado as $motivo => $situacao) {
             self::assertSame($situacao, SituacaoNaTurma::situacaoDoResultado($motivo === '' ? null : $motivo), $motivo);
         }
@@ -346,6 +355,10 @@ class EntradaSaidaTurmaTest extends TestCase
         self::assertSame('Falecido', $fa['rotulo']);
         self::assertSame('outros', ResultadoHomologacaoService::grupoDoResumo('falecido'), 'FA não conta como aprovado.');
         self::assertSame('desistente', $motor->avaliar(['media' => 9.0, 'situacao_matricula' => 'desistente'], [])['situacao']);
+        $sem = $motor->avaliar(['media' => 9.0, 'tem_nota' => true, 'frequencia_percentual' => 100.0, 'situacao_matricula' => 'saida_sem_motivo'], ['media_minima' => 6]);
+        self::assertSame('saida_sem_motivo', $sem['situacao']);
+        self::assertSame('Saída sem motivo informado', $sem['rotulo']);
+        self::assertSame('outros', ResultadoHomologacaoService::grupoDoResumo('saida_sem_motivo'), 'Saída sem motivo não conta como aprovado.');
     }
 
     /** Siglas configuráveis; destino no Censo fixo; sigla nova escolhe o destino da lista. */

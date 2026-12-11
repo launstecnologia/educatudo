@@ -417,11 +417,12 @@ $vePodeVerLog = is_array($user ?? null) && (string) ($user['perfil_admin'] ?? ''
         <?php
         $modoOrigem = (string) $situacaoOrigem['modo'];
         $entradaOrigem = (string) $situacaoOrigem['entrada'];
+        $progressoOrigem = \App\Modulos\Presenca\Services\FrequenciaDeOrigem::textoDoProgresso((int) $situacaoOrigem['informadas'], (int) $situacaoOrigem['materias']);
         $textoModo = [
-            'aberta' => 'Pendente: faltas da escola de origem não informadas. Até resolver, a frequência é ' . \App\Modulos\Presenca\Services\FrequenciaDeOrigem::aviso($entradaOrigem) . '.',
-            'informado' => 'Faltas da escola de origem informadas: a frequência soma as duas escolas (período sem aulas da origem fica fora da conta).',
-            'sem_dado' => 'Validado que não há dado da escola de origem: a frequência segue ' . \App\Modulos\Presenca\Services\FrequenciaDeOrigem::aviso($entradaOrigem) . '.',
-            'grade_desta_escola' => 'Escolhido usar a grade desta escola para as aulas de antes da entrada.',
+            'aberta' => 'Pendente. ' . $progressoOrigem . ' Até resolver, essas matérias têm a frequência ' . \App\Modulos\Presenca\Services\FrequenciaDeOrigem::aviso($entradaOrigem) . '.',
+            'informado' => 'Origem completa. ' . $progressoOrigem . ' A frequência soma as duas escolas.',
+            'sem_dado' => 'Validado que não há dado da escola de origem para o que falta. ' . $progressoOrigem . ' Essas matérias seguem ' . \App\Modulos\Presenca\Services\FrequenciaDeOrigem::aviso($entradaOrigem) . '.',
+            'grade_desta_escola' => 'Escolhido usar a grade desta escola para o que falta da origem. ' . $progressoOrigem,
         ][$modoOrigem] ?? '';
         ?>
         <div class="mb-4 rounded-lg border <?= $modoOrigem === 'aberta' ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-gray-200 bg-gray-50 text-gray-700' ?> px-4 py-3 text-sm">
@@ -756,6 +757,7 @@ $logsMeioAno = is_array(($quadro['log_meio_ano'] ?? null)) ? $quadro['log_meio_a
                                 · <?= $esc((string) ($periodosMeio[$pItem] ?? ($pItem . 'º'))) ?>
                                 · nota <?= $esc(($itemMeio['nota'] ?? '') !== '' ? (string) $itemMeio['nota'] : '—') ?>
                                 · faltas <?= $esc(($itemMeio['faltas'] ?? '') !== '' && $itemMeio['faltas'] !== null ? (string) $itemMeio['faltas'] : '—') ?>
+                                · aulas <?= $esc(isset($itemMeio['aulas']) && $itemMeio['aulas'] !== null && $itemMeio['aulas'] !== '' ? (string) $itemMeio['aulas'] : '—') ?>
                             </li>
                         <?php endforeach; ?>
                     </ul>

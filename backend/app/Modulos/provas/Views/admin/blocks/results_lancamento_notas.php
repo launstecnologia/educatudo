@@ -90,7 +90,9 @@ foreach ($linhasExportMatriz as $lnExp) {
     $row = [
         'aluno' => \App\Helpers\AlunoLancamentoNotaHelper::rotuloNomeComTransferencia(
             (string) ($lnExp['aluno_nome'] ?? ''),
-            !empty($lnExp['transferido'])
+            !empty($lnExp['transferido']),
+            (int) ($lnExp['aluno_id'] ?? 0),
+            (int) ($lnExp['turma_id'] ?? 0)
         ),
         'turma' => (string) ($lnExp['turma_nome'] ?? ''),
         'notas' => [],
@@ -390,7 +392,9 @@ $trilhaItens = \App\Helpers\TrilhaAdmin::montar(
                             $transferido = !empty($ln['transferido']);
                             $nomeAluno = \App\Helpers\AlunoLancamentoNotaHelper::rotuloNomeComTransferencia(
                                 (string) ($ln['aluno_nome'] ?? ''),
-                                $transferido
+                                $transferido,
+                                (int) ($ln['aluno_id'] ?? 0),
+                                (int) ($ln['turma_id'] ?? 0)
                             );
                             $notasLinha = is_array($ln['notas'] ?? null) ? $ln['notas'] : [];
                             $bgSticky = $transferido ? 'bg-gray-100' : '';

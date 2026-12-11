@@ -2104,15 +2104,27 @@ class StudentAdminController extends AdminBaseController
             if ($data_saida < $piso || $data_saida > $fimAno) {
                 throw new \Exception('A data de saída deve ficar entre a entrada e o fim do ano letivo.');
             }
-            $statusEncerramento = MatriculaSchemaHelper::statusEncerramentoManual();
+            // Decisão 18: a saída fecha a matrícula com motivo e data no mesmo passo; nunca fica
+            // data de saída com a matrícula ativa. Conclusão do ano encerra sem motivo de saída.
+            $situacaoTurma = new \App\Dominio\Pessoas\Services\SituacaoNaTurma($this->db);
+            $motivoSaida = strtolower(trim((string) ($_POST['motivo_saida'] ?? '')));
+            $encerramento = \App\Dominio\Pessoas\Services\SituacaoNaTurma::encerramentoDaMatricula(
+                $motivoSaida,
+                $situacaoTurma->motivos(),
+                MatriculaSchemaHelper::statusEncerramentoManual()
+            );
             $this->db->update(
                 "UPDATE matricula SET data_saida = :data_saida, status = :status, updated_at = NOW() WHERE id = :id AND aluno_id = :aluno_id",
-                ['data_saida' => $data_saida, 'status' => $statusEncerramento, 'id' => $matricula_id, 'aluno_id' => $alunoId]
+                ['data_saida' => $data_saida, 'status' => $encerramento['status'], 'id' => $matricula_id, 'aluno_id' => $alunoId]
             );
+            if ($encerramento['motivo'] !== null) {
+                $situacaoTurma->gravarMotivo((int) $matricula_id, $encerramento['motivo']);
+            }
             $this->auditarAluno('ENCERRAR_MATRICULA', $alunoId, [
                 'matricula_id' => (int) $matricula_id,
                 'data_saida' => $data_saida,
                 'motivo' => $motivo,
+                'motivo_saida' => $encerramento['motivo'],
             ]);
             $this->syncAlunoStatusMatricula($alunoId, true);
             if ($ajax) {
@@ -4150,7 +4162,36 @@ class StudentAdminController extends AdminBaseController
             ],
             'motivos_saida' => (new \App\Dominio\Pessoas\Services\SituacaoNaTurma())->motivos(),
             'destinos_censo' => \App\Dominio\Pessoas\Services\SituacaoNaTurma::DESTINOS_CENSO,
+            'pode_alterar_motivo_saida' => AdminPermissionMatrix::can(AdminPermissionMatrix::effectivePermissionsForUser($this->db, $this->auth->getUser() ?? []), 'lista_chamada', 'alterar'),
         ]);
+    }
+
+    /**
+     * Decisão 18: a escola escolhe o motivo de uma saída antiga sem motivo (pendência da
+     * Conformidade). Só grava em matrícula desta turma que já saiu e ainda não tem motivo.
+     */
+    public function salvarMotivoSaidaLista($id)
+    {
+        if (!$this->enforceAdminPermissionKey('lista_chamada', 'alterar', true)) {
+            return;
+        }
+        $turmaId = (int) $id;
+        $voltar = '/admin/turmas/' . $turmaId . '/lista-chamada';
+        if (!$this->verifyCsrfToken($_POST['_token'] ?? '')) {
+            $this->setFlashMessage('Token inválido.', 'error');
+            $this->redirect($voltar);
+            return;
+        }
+        $situacao = new \App\Dominio\Pessoas\Services\SituacaoNaTurma($this->db);
+        $motivo = (string) ($_POST['motivo_saida'] ?? '');
+        $matriculaId = (int) ($_POST['matricula_id'] ?? 0);
+        try {
+            $situacao->escolherMotivoDaSaida($turmaId, $matriculaId, $motivo);
+            $this->setFlashMessage('Motivo da saída gravado.', 'success');
+        } catch (\InvalidArgumentException $e) {
+            $this->setFlashMessage($e->getMessage(), 'error');
+        }
+        $this->redirect($voltar);
     }
 
     /**

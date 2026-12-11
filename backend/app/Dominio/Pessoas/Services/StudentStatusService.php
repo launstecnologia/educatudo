@@ -18,13 +18,22 @@ class StudentStatusService
     public function inactivate($studentId, array $payload, array $currentUser)
     {
         $this->assertPermission($currentUser);
+        // Correção 3 do Item 7: a tela manda só o motivo da saída (tabela de siglas); o reason antigo
+        // é derivado dele. Quem ainda chama com reason (movimentação, Lex, conclusão) segue igual.
+        $motivoTela = strtolower(trim((string) ($payload['motivo_saida'] ?? '')));
+        if ($motivoTela !== '') {
+            if (!isset((new SituacaoNaTurma($this->db))->motivos()[$motivoTela])) {
+                throw new \Exception('Motivo da saída inválido');
+            }
+            $payload['reason'] = SituacaoNaTurma::reasonDoMotivo($motivoTela);
+        }
         $reason = strtoupper(trim((string)($payload['reason'] ?? '')));
         $observation = trim((string)($payload['observation'] ?? ''));
         $confirm = strtolower(trim((string)($payload['confirm'] ?? '')));
         $confirmText = strtoupper(trim((string)($payload['confirm_text'] ?? '')));
 
-        if (!in_array($reason, ['TRANSFERENCIA', 'EVASAO', 'CONCLUSAO', 'ADMINISTRATIVO'], true)) {
-            throw new \Exception('Motivo inválido para inativação');
+        if ($motivoTela === '' && !in_array($reason, ['TRANSFERENCIA', 'EVASAO', 'CONCLUSAO', 'ADMINISTRATIVO'], true)) {
+            throw new \Exception('Informe o motivo da saída');
         }
         if ($observation === '') {
             throw new \Exception('Observação é obrigatória');

@@ -284,7 +284,7 @@ $page_header_actions = ob_get_clean();
                                         <?php
                                         $transferido = !empty($aluno['transferido']);
                                         $nomeBase = (string) ($aluno['nome_exibicao'] ?? $aluno['nome'] ?? '');
-                                        $nomeAluno = \App\Helpers\AlunoLancamentoNotaHelper::rotuloNomeComTransferencia($nomeBase, $transferido);
+                                        $nomeAluno = \App\Helpers\AlunoLancamentoNotaHelper::rotuloNomeComTransferencia($nomeBase, $transferido, (int) ($aluno['id'] ?? 0), $turmaId);
                                         $iniciais = strtoupper(mb_substr($nomeBase !== '' ? $nomeBase : '?', 0, 2));
                                         $corTexto = $transferido ? 'text-gray-400' : 'text-gray-900';
                                         ?>
