@@ -54,6 +54,7 @@ $eventoAtual = (int) ($aula['evento_bloco_id'] ?? 0);
         Você está lançando esta chamada pela coordenação. O registro fica salvo como se tivesse sido feito pelo(a) professor(a) responsável.
     </div>
 
+<?php $prazoAno = (int) substr((string) ($aula['data_aula'] ?? ''), 0, 4); $prazoPeriodo = 0; $prazoData = (string) ($aula['data_aula'] ?? ''); include __DIR__ . '/../../../fechamento/Views/_partials/prazo_lancamento.php'; ?>
     <form method="post" action="<?= URL ?>/admin/diario/salvar" id="formChamada" class="space-y-6">
         <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf_token) ?>">
         <input type="hidden" name="aula_id" value="<?= (int) $aula['id'] ?>">

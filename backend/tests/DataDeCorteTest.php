@@ -3,6 +3,7 @@
 namespace Tests;
 
 use App\Core\PeriodoLetivo;
+use App\Modulos\Fechamento\Services\LembretePrazoService;
 use App\Modulos\Fechamento\Services\PrazoLancamentoService;
 use App\Modulos\Fechamento\Services\RiscoAcademicoService;
 use App\Modulos\VidaEscolar\Models\SchoolAbsence;
@@ -115,5 +116,14 @@ class DataDeCorteTest extends TestCase
         self::assertSame([1, 2], RiscoAcademicoService::encerradosPeloCorte($limites, [], '2026-12-20'), 'fim 18/12, corte 25/12: ainda aberto');
         self::assertSame([1, 2, 3], RiscoAcademicoService::encerradosPeloCorte($limites, [], '2026-12-25'));
         self::assertSame([1, 2, 3], RiscoAcademicoService::encerradosPeloCorte($limites, [3], '2026-12-20'), 'homologado antes do corte');
+    }
+
+    /** Lembrete 2 dias antes do corte, só para quem tem pendência; a lista diz o que falta. */
+    public function testLembreteDoisDiasAntesSoComPendencia(): void
+    {
+        $prazos = [1 => ['data' => '2026-05-22'], 2 => ['data' => null], 3 => ['data' => '2026-12-25']];
+        self::assertSame([3], LembretePrazoService::periodosParaLembrar($prazos, '2026-12-23'));
+        self::assertSame([], LembretePrazoService::periodosParaLembrar($prazos, '2026-12-24'));
+        self::assertSame([], LembretePrazoService::periodosParaLembrar($prazos, '2026-09-02'), 'período sem corte não tem lembrete');
     }
 }

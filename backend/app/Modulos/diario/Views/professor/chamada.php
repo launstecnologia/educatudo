@@ -65,6 +65,7 @@ $moduloOcorrencias = !class_exists('LayoutHelper') || \App\Core\LayoutHelper::is
         </span>
     </div>
 
+<?php $prazoAno = (int) substr((string) ($aula['data_aula'] ?? ''), 0, 4); $prazoPeriodo = 0; $prazoData = (string) ($aula['data_aula'] ?? ''); include __DIR__ . '/../../../fechamento/Views/_partials/prazo_lancamento.php'; ?>
     <form method="post" action="<?= URL ?>/professor/diario/salvar" id="formChamada" class="space-y-6">
         <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf_token) ?>">
         <input type="hidden" name="aula_id" value="<?= (int) $aula['id'] ?>">

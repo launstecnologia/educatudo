@@ -156,6 +156,7 @@ $btnCabecalho = 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border 
 ?>
 <div class="[&>div]:!mb-2">
 <?php include \App\Core\ViewPaths::adminPartial('page_header_list.php'); ?>
+<?php $prazoAno = (int) ($bloco['ano_letivo'] ?? 0); $prazoPeriodo = (int) ($bloco['bimestre'] ?? 0); include __DIR__ . '/../../../../fechamento/Views/_partials/prazo_lancamento.php'; ?>
 </div>
 <hr class="border-0 border-t border-gray-200 my-0">
 <div class="py-2.5 flex flex-wrap items-center justify-between gap-2">

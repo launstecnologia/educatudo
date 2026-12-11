@@ -142,6 +142,84 @@ class FechamentoAdminController extends \App\Controllers\Admin\AdminBaseControll
         $this->redirect(URL . '/admin/fechamento/risco');
     }
 
+    /**
+     * Decisões 24 e 28: prazos de lançamento do ano (o que vale em cada período) e as exceções
+     * por turma e matéria. Ver: quem tem "Liberar lançamento depois do prazo" (padrão:
+     * coordenação e direção). Gravar exceção: ação "alterar" da mesma permissão.
+     */
+    public function prazos(): void
+    {
+        $chave = \App\Modulos\Fechamento\Services\PrazoLancamentoService::PERMISSAO_EXCECAO;
+        if (!$this->enforceAdminPermissionKey($chave, 'visualizar', false)) {
+            return;
+        }
+        $permissoes = \App\Core\AdminPermissionMatrix::effectivePermissionsForUser(\App\Core\Database::getInstance(), (array) $this->auth->getUser());
+        $svc = $this->service();
+        $anos = $svc->homologacao()->model()->anosLetivosTurmas();
+        $anoLetivo = $this->anoDaRequest($anos);
+        $info = \App\Core\PeriodoLetivo::doAno($anoLetivo);
+        $periodos = [];
+        for ($n = 1, $q = \App\Core\PeriodoLetivo::quantidade((string) $info['tipo']); $n <= $q; $n++) {
+            $periodos[$n] = \App\Core\PeriodoLetivo::prazo($anoLetivo, $n) + [
+                'rotulo' => ResultadoHomologacaoService::rotuloDoPeriodo((string) $info['tipo'], $n),
+            ];
+        }
+        $db = \App\Core\Database::getInstance();
+        $this->viewWithLayout('admin', 'admin/fechamento/prazos', [
+            'title' => 'Prazos de lançamento - EducaTudo',
+            'user' => $this->auth->getUser(),
+            'current_page' => 'fechamento',
+            'anos' => $anos,
+            'ano_letivo' => $anoLetivo,
+            'periodos' => $periodos,
+            'turmas' => $svc->homologacao()->model()->turmasAtivas($anoLetivo),
+            'materias' => $db->fetchAll('SELECT id, nome FROM materias ORDER BY nome') ?: [],
+            'excecoes' => (new \App\Modulos\Fechamento\Services\PrazoLancamentoService())->excecoesDoAno($anoLetivo),
+            'pode_alterar' => \App\Core\AdminPermissionMatrix::can($permissoes, $chave, 'alterar'),
+            'csrf_token' => $this->generateCsrfToken(),
+            'flash' => $this->getFlashMessage(),
+            'hoje' => date('Y-m-d'),
+        ]);
+    }
+
+    public function criarExcecaoPrazo(): void
+    {
+        $chave = \App\Modulos\Fechamento\Services\PrazoLancamentoService::PERMISSAO_EXCECAO;
+        if (!$this->enforceAdminPermissionKey($chave, 'alterar', false)) {
+            return;
+        }
+        $ano = (int) ($_POST['ano_letivo'] ?? 0);
+        if (!$this->validateCsrf((string) ($_POST['csrf_token'] ?? ''))) {
+            $this->setFlashMessage('Sessão expirada. Tente de novo.', 'error');
+            $this->redirect(URL . '/admin/fechamento/prazos?ano_letivo=' . $ano);
+            return;
+        }
+        $r = (new \App\Modulos\Fechamento\Services\PrazoLancamentoService())->criarExcecao([
+            'turma_id' => (int) ($_POST['turma_id'] ?? 0),
+            'materia_id' => (int) ($_POST['materia_id'] ?? 0),
+            'ano_letivo' => $ano,
+            'periodo_numero' => (int) ($_POST['periodo_numero'] ?? 0),
+            'ate' => (string) ($_POST['ate'] ?? ''),
+            'motivo' => (string) ($_POST['motivo'] ?? ''),
+        ], (int) ($this->auth->getUser()['id'] ?? 0));
+        $this->setFlashMessage((string) $r['message'], !empty($r['success']) ? 'success' : 'error');
+        $this->redirect(URL . '/admin/fechamento/prazos?ano_letivo=' . $ano);
+    }
+
+    public function revogarExcecaoPrazo(): void
+    {
+        $chave = \App\Modulos\Fechamento\Services\PrazoLancamentoService::PERMISSAO_EXCECAO;
+        if (!$this->enforceAdminPermissionKey($chave, 'alterar', false)) {
+            return;
+        }
+        $ano = (int) ($_POST['ano_letivo'] ?? 0);
+        if ($this->validateCsrf((string) ($_POST['csrf_token'] ?? ''))) {
+            (new \App\Modulos\Fechamento\Services\PrazoLancamentoService())->revogarExcecao((int) ($_POST['id'] ?? 0), (int) ($this->auth->getUser()['id'] ?? 0));
+            $this->setFlashMessage('Exceção revogada.', 'success');
+        }
+        $this->redirect(URL . '/admin/fechamento/prazos?ano_letivo=' . $ano);
+    }
+
     public function painelLista(): void
     {
         if (!$this->enforceAdminPermissionKey('resultados_finais', 'visualizar', true)) {

@@ -156,6 +156,7 @@ foreach (array_merge($matrizLinhas, $linhasFaltas) as $_lnChk) {
             </div>
         </form>
 
+<?php $prazoAno = (int) ($eventoAtual['ano_letivo'] ?? 0); $prazoPeriodo = (int) ($eventoAtual['bimestre'] ?? 0); include __DIR__ . '/../../../../fechamento/Views/_partials/prazo_lancamento.php'; ?>
         <form method="POST" action="<?= URL ?>/admin/faltas/salvar" class="space-y-4">
             <input type="hidden" name="_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
             <input type="hidden" name="evento_id" value="<?= $eventoAtualId ?>">

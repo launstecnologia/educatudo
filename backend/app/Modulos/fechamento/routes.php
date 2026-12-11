@@ -12,6 +12,9 @@ $router->get('/admin/fechamento/notas-incompletas', 'Modulos/fechamento/Fechamen
 $router->get('/admin/fechamento/risco', 'Modulos/fechamento/FechamentoAdminController@alunosEmRisco');
 $router->post('/admin/fechamento/risco/professores', 'Modulos/fechamento/FechamentoAdminController@liberarRiscoProfessor');
 $router->get('/professor/alunos-em-risco', 'Modulos/fechamento/TeacherRiscoController@index');
+$router->get('/admin/fechamento/prazos', 'Modulos/fechamento/FechamentoAdminController@prazos');
+$router->post('/admin/fechamento/prazos/excecao', 'Modulos/fechamento/FechamentoAdminController@criarExcecaoPrazo');
+$router->post('/admin/fechamento/prazos/excecao/revogar', 'Modulos/fechamento/FechamentoAdminController@revogarExcecaoPrazo');
 $router->get('/admin/fechamento/impressao-lote', 'Modulos/fechamento/FechamentoAdminController@impressaoLote');
 $router->get('/admin/fechamento/impressao-lote/pacote-colag', 'Modulos/fechamento/FechamentoAdminController@pacoteColag');
 $router->get('/admin/fechamento/apoio-digitacao', 'Modulos/fechamento/FechamentoAdminController@apoioDigitacao');

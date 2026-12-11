@@ -37,6 +37,7 @@ $ajaxUrl = URL . '/professor/provas/evento-lancar-notas/' . $eventoId . '/ajax';
 </div>
 <?php endif; ?>
 
+<?php $prazoAno = (int) ($evento['ano_letivo'] ?? 0); $prazoPeriodo = (int) ($evento['bimestre'] ?? 0); include __DIR__ . '/../../../fechamento/Views/_partials/prazo_lancamento.php'; ?>
 <form method="post" action="<?= URL ?>/professor/provas/evento-lancar-notas/<?= $eventoId ?>" class="space-y-8" id="form-lancar-notas">
     <input type="hidden" name="_token" value="<?= htmlspecialchars($csrf_token) ?>">
     <input type="hidden" name="materia_id" value="<?= $materiaId ?>">

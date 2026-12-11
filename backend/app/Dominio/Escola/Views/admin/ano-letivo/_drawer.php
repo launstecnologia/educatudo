@@ -287,15 +287,37 @@ function renderPeriodos(tipo, salvos) {
         nome.className = 'text-sm font-medium text-gray-800 mb-2';
         nome.textContent = rotulo;
         var campos = document.createElement('div');
-        campos.className = 'grid grid-cols-1 sm:grid-cols-3 gap-3';
+        campos.className = 'grid grid-cols-1 sm:grid-cols-4 gap-3';
         campos.appendChild(campoDataPeriodo('Início', 'periodos[' + n + '][data_inicio]', 'al_periodo_' + n + '_inicio', ini));
         campos.appendChild(campoDataPeriodo('Término', 'periodos[' + n + '][data_fim]', 'al_periodo_' + n + '_fim', fim));
         campos.appendChild(campoNumeroPeriodo('Dias Letivos', 'periodos[' + n + '][dias_letivos]', 'al_periodo_' + n + '_dias', dias));
+        campos.appendChild(campoPrazoPeriodo(n, salvo));
         row.appendChild(nome);
         row.appendChild(campos);
         box.appendChild(row);
     });
     atualizarLimitesPeriodos();
+}
+
+// Decisões 24 e 28: prazo de lançamento (corte). Vazio = término + 7 dias; os períodos que
+// terminaram antes da data de corte existir ficam "sem corte" até a escola gravar um prazo.
+function campoPrazoPeriodo(n, salvo) {
+    var id = 'al_periodo_' + n + '_prazo';
+    var wrap = campoDataPeriodo('Prazo de lançamento', 'periodos[' + n + '][prazo_lancamento]', id, soData(salvo.prazo_lancamento || ''));
+    var input = wrap.querySelector('input');
+    input.required = false;
+    var dica = document.createElement('p');
+    dica.className = 'mt-1 text-xs text-gray-500';
+    if (salvo.prazo_origem === 'sem_corte') {
+        dica.textContent = 'Sem corte (período anterior à data de corte). Grave um prazo para travar.';
+        dica.className = 'mt-1 text-xs font-medium text-amber-700';
+    } else if (salvo.prazo_padrao && !salvo.prazo_lancamento) {
+        dica.textContent = 'Vazio: ' + salvo.prazo_padrao.split('-').reverse().join('/') + ' (término + 7 dias).';
+    } else {
+        dica.textContent = 'Vazio: término + 7 dias.';
+    }
+    wrap.appendChild(dica);
+    return wrap;
 }
 
 function campoDataPeriodo(rotulo, name, id, valor) {

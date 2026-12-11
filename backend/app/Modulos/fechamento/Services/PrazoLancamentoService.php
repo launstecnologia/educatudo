@@ -98,6 +98,42 @@ class PrazoLancamentoService
         }
     }
 
+    /**
+     * Texto do prazo para as telas de lançamento (decisão 24). Null quando não há período.
+     * $periodo <= 0 usa a data ($data, ex.: a data da aula).
+     *
+     * @return array{texto:string,tom:string}|null tom: info, alerta (2 dias ou menos), encerrado, sem_corte
+     */
+    public static function avisoDoPrazo(int $ano, int $periodo, ?string $data = null, ?string $hoje = null): ?array
+    {
+        if ($ano <= 0) {
+            return null;
+        }
+        if ($periodo <= 0 && $data !== null && $data !== '') {
+            $periodo = PeriodoLetivo::numeroDaData($ano, substr($data, 0, 10));
+        }
+        $tipo = (string) (PeriodoLetivo::doAno($ano)['tipo'] ?? PeriodoLetivo::tipoPadrao());
+        if ($periodo < 1 || $periodo > PeriodoLetivo::quantidade($tipo)) {
+            return null;
+        }
+        $hoje = $hoje ?? date('Y-m-d');
+        $prazo = PeriodoLetivo::prazo($ano, $periodo);
+        $nome = ResultadoHomologacaoService::rotuloDoPeriodo($tipo, $periodo) . ' de ' . $ano;
+        if ($prazo['data'] === null) {
+            return ['texto' => $nome . ': sem corte de lançamento.', 'tom' => 'sem_corte'];
+        }
+        $data = date('d/m/Y', strtotime((string) $prazo['data']));
+        if ($hoje > (string) $prazo['data']) {
+            return ['texto' => 'O prazo de lançamento do ' . $nome . ' terminou em ' . $data . '. Para lançar, a coordenação registra uma exceção da turma e matéria.', 'tom' => 'encerrado'];
+        }
+        $dias = (int) round((strtotime((string) $prazo['data']) - strtotime($hoje)) / 86400);
+
+        return [
+            'texto' => 'Prazo de lançamento do ' . $nome . ': ' . $data . ($dias === 0 ? ' (hoje)' : ' (faltam ' . $dias . ' dia' . ($dias === 1 ? '' : 's') . ')') . '.',
+            'tom' => $dias <= 2 ? 'alerta' : 'info',
+        ];
+    }
+
     public static function mensagemBloqueio(int $ano, int $periodo, string $prazo): string
     {
         $tipo = (string) (PeriodoLetivo::doAno($ano)['tipo'] ?? PeriodoLetivo::tipoPadrao());
