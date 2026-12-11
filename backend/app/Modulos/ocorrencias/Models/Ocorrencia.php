@@ -26,9 +26,74 @@ class Ocorrencia
     /** @var array<string,bool> */
     private array $colunaCache = [];
 
-    public function __construct()
+    public function __construct(?Database $db = null)
     {
-        $this->db = Database::getInstance();
+        $this->db = $db ?? Database::getInstance();
+    }
+
+    /**
+     * Ids das ocorrências destes alunos: aluno principal (o.aluno_id) OU aluno do item
+     * (alunos_ocorrencias_itens). Fonte única da regra "ocorrências do aluno".
+     *
+     * Usar como tabela derivada no começo do FROM:
+     *   FROM (<isto>) sel_oc JOIN alunos_ocorrencias o ON o.id = sel_oc.id
+     * Assim o MySQL usa os índices de aluno_id. O padrão antigo
+     * `LEFT JOIN itens ... WHERE o.aluno_id = X OR oi.aluno_id = X` lia a tabela inteira.
+     * Mantenha a condição original no WHERE quando ela decide quais itens entram.
+     *
+     * @param list<string> $placeholdersPrincipal ex.: [':a0', ':a1']
+     * @param list<string> $placeholdersItem      ex.: [':i0', ':i1'] (nomes distintos: PDO não repete nome)
+     */
+    public static function sqlIdsDosAlunos(array $placeholdersPrincipal, array $placeholdersItem): string
+    {
+        return 'SELECT oc_p.id FROM alunos_ocorrencias oc_p WHERE oc_p.aluno_id IN (' . implode(', ', $placeholdersPrincipal) . ')'
+            . ' UNION SELECT oc_i.ocorrencia_id FROM alunos_ocorrencias_itens oc_i WHERE oc_i.aluno_id IN (' . implode(', ', $placeholdersItem) . ')';
+    }
+
+    /**
+     * Filtro de data_ocorrencia por dia (Y-m-d), em faixa, para usar o índice da coluna.
+     * Aplicar DATE() na coluna impede o índice e lê a tabela toda.
+     * Equivale a: DATE(col) >= ini  ⇔ col >= 'ini 00:00:00';  DATE(col) <= fim ⇔ col < 'fim+1 00:00:00'.
+     * Data inválida volta para a forma antiga (mesmo resultado de antes).
+     *
+     * @return array{0:list<string>,1:array<string,string>}
+     */
+    public static function filtroPorDia(string $coluna, ?string $inicio, ?string $fim, string $prefixo = 'dia'): array
+    {
+        $where = [];
+        $params = [];
+        $inicio = trim((string) $inicio);
+        $fim = trim((string) $fim);
+        if ($inicio !== '') {
+            $d = self::diaValido($inicio);
+            if ($d !== null) {
+                $where[] = "{$coluna} >= :{$prefixo}_ini";
+                $params["{$prefixo}_ini"] = $d->format('Y-m-d') . ' 00:00:00';
+            } else {
+                $where[] = "DATE({$coluna}) >= :{$prefixo}_ini";
+                $params["{$prefixo}_ini"] = $inicio;
+            }
+        }
+        if ($fim !== '') {
+            $d = self::diaValido($fim);
+            if ($d !== null) {
+                $where[] = "{$coluna} < :{$prefixo}_fim";
+                $params["{$prefixo}_fim"] = $d->modify('+1 day')->format('Y-m-d') . ' 00:00:00';
+            } else {
+                $where[] = "DATE({$coluna}) <= :{$prefixo}_fim";
+                $params["{$prefixo}_fim"] = $fim;
+            }
+        }
+        return [$where, $params];
+    }
+
+    private static function diaValido(string $dia): ?\DateTimeImmutable
+    {
+        $d = \DateTimeImmutable::createFromFormat('!Y-m-d', $dia);
+        if ($d === false || $d->format('Y-m-d') !== $dia) {
+            return null;
+        }
+        return $d;
     }
 
     public function schemaEstendido(): bool
@@ -55,11 +120,19 @@ class Ocorrencia
      */
     public function listar(array $filtros = [], int $limit = 200, int $offset = 0): array
     {
-        [$where, $params] = $this->montarFiltros($filtros);
-        $sql = $this->selectBase()
-            . $where
-            . " GROUP BY o.id ORDER BY o.data_ocorrencia DESC, o.created_at DESC"
-            . " LIMIT " . (int) $limit . " OFFSET " . (int) $offset;
+        [$where, $params, $from, $precisaJoins] = $this->montarFiltros($filtros);
+        $ordem = " ORDER BY o.data_ocorrencia DESC, o.created_at DESC, o.id DESC";
+        $pagina = " LIMIT " . max(0, (int) $limit) . " OFFSET " . max(0, (int) $offset);
+
+        if (!$precisaJoins) {
+            // Filtros só em colunas de alunos_ocorrencias: escolhe a página antes de juntar
+            // nomes, turma e categoria (antes agrupava a tabela inteira para mostrar 20).
+            $from = "(SELECT o.id FROM alunos_ocorrencias o{$where}{$ordem}{$pagina}) pag_oc"
+                . " JOIN alunos_ocorrencias o ON o.id = pag_oc.id";
+            $sql = $this->selectBase($from) . " GROUP BY o.id" . $ordem;
+        } else {
+            $sql = $this->selectBase($from) . $where . " GROUP BY o.id" . $ordem . $pagina;
+        }
 
         return $this->db->fetchAll($sql, $params) ?: [];
     }
@@ -69,11 +142,16 @@ class Ocorrencia
      */
     public function contar(array $filtros = []): int
     {
-        [$where, $params] = $this->montarFiltros($filtros);
+        [$where, $params, $from, $precisaJoins] = $this->montarFiltros($filtros);
+        if (!$precisaJoins) {
+            // Os LEFT JOIN não mudam quantas ocorrências existem: contagem direta (usa índice).
+            $row = $this->db->fetch("SELECT COUNT(*) AS total FROM alunos_ocorrencias o{$where}", $params);
+            return (int) ($row['total'] ?? 0);
+        }
         $row = $this->db->fetch(
             "SELECT COUNT(*) AS total FROM (
                 SELECT o.id
-                FROM alunos_ocorrencias o
+                FROM {$from}
                 LEFT JOIN alunos_ocorrencias_itens oi ON oi.ocorrencia_id = o.id
                 LEFT JOIN alunos a ON a.id = oi.aluno_id
                 LEFT JOIN alunos a2 ON a2.id = o.aluno_id
@@ -410,7 +488,7 @@ class Ocorrencia
         ) ?: [];
     }
 
-    private function selectBase(): string
+    private function selectBase(string $from = 'alunos_ocorrencias o'): string
     {
         $extra = '';
         if ($this->schemaEstendido()) {
@@ -426,7 +504,7 @@ class Ocorrencia
                     GROUP_CONCAT(DISTINCT COALESCE(a.nome, a2.nome) ORDER BY COALESCE(a.nome, a2.nome) SEPARATOR ', ') AS alunos_nomes,
                     MAX(u.nome) AS criado_por_nome
                     {$extra}
-             FROM alunos_ocorrencias o
+             FROM {$from}
              LEFT JOIN alunos_ocorrencias_itens oi ON oi.ocorrencia_id = o.id
              LEFT JOIN alunos a ON a.id = oi.aluno_id
              LEFT JOIN alunos a2 ON a2.id = o.aluno_id
@@ -447,18 +525,27 @@ class Ocorrencia
 
     /**
      * @param array<string,mixed> $filtros
-     * @return array{0:string,1:array<string,mixed>}
+     * @return array{0:string,1:array<string,mixed>,2:string,3:bool}
+     *         [where, params, FROM de alunos_ocorrencias o, precisa dos LEFT JOIN no filtro]
      */
     private function montarFiltros(array $filtros): array
     {
         $where = [];
         $params = [];
+        $from = 'alunos_ocorrencias o';
+        $precisaJoins = false;
 
         $alunoId = (int) ($filtros['aluno_id'] ?? 0);
         if ($alunoId > 0) {
+            // A condição continua no WHERE: ela decide quais itens (nomes) entram no GROUP_CONCAT.
             $where[] = "(o.aluno_id = :aluno_id OR oi.aluno_id = :aluno_id2)";
             $params['aluno_id'] = $alunoId;
             $params['aluno_id2'] = $alunoId;
+            $from = '(' . self::sqlIdsDosAlunos([':sel_aluno'], [':sel_aluno_item']) . ') sel_oc'
+                . ' JOIN alunos_ocorrencias o ON o.id = sel_oc.id';
+            $params['sel_aluno'] = $alunoId;
+            $params['sel_aluno_item'] = $alunoId;
+            $precisaJoins = true;
         }
 
         if (isset($filtros['enviar_pais'])) {
@@ -466,16 +553,14 @@ class Ocorrencia
             $params['enviar_pais'] = (int) $filtros['enviar_pais'];
         }
 
-        $dataInicio = trim((string) ($filtros['data_inicio'] ?? ''));
-        if ($dataInicio !== '') {
-            $where[] = "DATE(o.data_ocorrencia) >= :data_inicio";
-            $params['data_inicio'] = $dataInicio;
-        }
-        $dataFim = trim((string) ($filtros['data_fim'] ?? ''));
-        if ($dataFim !== '') {
-            $where[] = "DATE(o.data_ocorrencia) <= :data_fim";
-            $params['data_fim'] = $dataFim;
-        }
+        [$whereData, $paramsData] = self::filtroPorDia(
+            'o.data_ocorrencia',
+            (string) ($filtros['data_inicio'] ?? ''),
+            (string) ($filtros['data_fim'] ?? ''),
+            'data'
+        );
+        $where = array_merge($where, $whereData);
+        $params = array_merge($params, $paramsData);
 
         if ($this->schemaEstendido()) {
             $status = trim((string) ($filtros['status'] ?? ''));
@@ -498,6 +583,7 @@ class Ocorrencia
                 $where[] = "(o.turma_id = :turma_id OR (o.turma_id IS NULL AND COALESCE(a.turma_id, a2.turma_id) = :turma_id2))";
                 $params['turma_id'] = $turmaId;
                 $params['turma_id2'] = $turmaId;
+                $precisaJoins = true;
             }
             $materiaId = (int) ($filtros['materia_id'] ?? 0);
             if ($materiaId > 0) {
@@ -507,7 +593,7 @@ class Ocorrencia
         }
 
         $whereSql = $where ? (' WHERE ' . implode(' AND ', $where)) : '';
-        return [$whereSql, $params];
+        return [$whereSql, $params, $from, $precisaJoins];
     }
 
     private function slugCategoria(string $nome): string

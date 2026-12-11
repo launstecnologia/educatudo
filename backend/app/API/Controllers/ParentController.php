@@ -318,16 +318,28 @@ class ParentController extends BaseController
             return;
         }
 
+        // Só as jornadas da turma do filho (turma principal ou turmas_selecionadas).
+        // Antes: `turma_id = X OR estrutura != ''` sem filtro depois, o que devolvia
+        // as jornadas ativas de todas as turmas da escola.
+        $idsDaTurma = (new \App\Modulos\Jornadas\Services\JornadasDaTurmaService($this->db))->idsAtivasDaTurma($turmaId);
+        if ($idsDaTurma === []) {
+            $this->jsonSuccess([]);
+            return;
+        }
+        $phIds = [];
+        $params = ['aluno_id' => $childId];
+        foreach ($idsDaTurma as $i => $jid) {
+            $phIds[] = ':jid' . $i;
+            $params['jid' . $i] = $jid;
+        }
         $jornadas = $this->db->fetchAll(
             "SELECT j.id, j.titulo, j.status,
                     (SELECT COUNT(*) FROM jornadas_modulos jm WHERE jm.jornada_id = j.id) as total_modulos,
                     (SELECT COUNT(*) FROM jornadas_progresso_alunos jpa WHERE jpa.jornada_id = j.id AND jpa.aluno_id = :aluno_id AND jpa.atividade_tipo = 'modulo' AND jpa.status = 'concluido') as modulos_concluidos
              FROM jornadas j
-             WHERE (j.turma_id = :turma_id OR (j.estrutura IS NOT NULL AND j.estrutura != ''))
-               AND (j.status = 'ativa' OR j.status = 'em_andamento' OR j.status IS NULL OR j.status = '')
-               AND (j.ativo = 1 OR j.ativo IS NULL)
-             ORDER BY j.created_at DESC",
-            ['aluno_id' => $childId, 'turma_id' => $turmaId]
+             WHERE j.id IN (" . implode(',', $phIds) . ")
+             ORDER BY j.created_at DESC, j.id DESC",
+            $params
         );
 
         $list = [];

@@ -72,11 +72,11 @@ class OcorrenciasWidget implements WidgetDashboard
         }
         try {
             $db = \App\Core\Database::getInstance();
+            [$whereData, $params] = \App\Modulos\Ocorrencias\Models\Ocorrencia::filtroPorDia('o.data_ocorrencia', $inicio, $fim);
             $sql = "SELECT COUNT(*) AS n FROM alunos_ocorrencias o
-                    WHERE DATE(o.data_ocorrencia) BETWEEN :inicio AND :fim
+                    WHERE " . implode(' AND ', $whereData) . "
                       AND (o.encaminhamento IS NULL OR o.encaminhamento = '')
                       AND o.status <> 'encerrada'";
-            $params = ['inicio' => $inicio, 'fim' => $fim];
             if ($turmaId > 0) {
                 $sql .= ' AND o.turma_id = :turma_id';
                 $params['turma_id'] = $turmaId;
