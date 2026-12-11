@@ -251,6 +251,19 @@ final class ConfiguracaoPdo implements ConfiguracaoBancariaRepositorio
         return $this->pdo->query($sql)->fetchAll(PDO::FETCH_ASSOC) ?: [];
     }
 
+    public function definirRotaAtiva(int $id, bool $ativo): ?array
+    {
+        $st = $this->pdo->prepare('SELECT id, finalidade, integracao_id, ambiente FROM bancario_rotas WHERE id = :id');
+        $st->execute(['id' => $id]);
+        $rota = $st->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($rota)) {
+            return null;
+        }
+        $up = $this->pdo->prepare('UPDATE bancario_rotas SET ativo = :ativo WHERE id = :id');
+        $up->execute(['ativo' => $ativo ? 1 : 0, 'id' => $id]);
+        return $rota + ['ativo' => $ativo ? 1 : 0];
+    }
+
     public function salvarRota(array $dados): int
     {
         $st = $this->pdo->prepare(

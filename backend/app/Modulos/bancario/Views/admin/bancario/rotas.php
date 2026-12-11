@@ -86,11 +86,12 @@ include __DIR__ . '/_topo.php';
                     <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Ambiente</th>
                     <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Integração</th>
                     <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Prioridade</th>
+                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Situação</th>
                 </tr>
             </thead>
             <tbody class="divide-y divide-gray-200">
             <?php if ($rotas === []): ?>
-                <tr><td colspan="6" class="px-6 py-8 text-sm text-gray-500">Nenhuma rota. Sem rota, o núcleo não escolhe banco sozinho.</td></tr>
+                <tr><td colspan="7" class="px-6 py-8 text-sm text-gray-500">Nenhuma rota. Sem rota, o núcleo não escolhe banco sozinho.</td></tr>
             <?php endif; ?>
             <?php foreach ($rotas as $rota): ?>
                 <tr class="hover:bg-gray-50 text-sm text-gray-700">
@@ -100,6 +101,15 @@ include __DIR__ . '/_topo.php';
                     <td class="px-6 py-4"><?= $esc($rota['ambiente']) ?></td>
                     <td class="px-6 py-4"><?= $esc($rota['integracao_nome'] ?? $rota['integracao_id']) ?></td>
                     <td class="px-6 py-4"><?= (int) $rota['prioridade'] ?></td>
+                    <td class="px-6 py-4">
+                        <?php $ativa = (int) ($rota['ativo'] ?? 1) === 1; ?>
+                        <form method="post" action="<?= URL ?>/admin/finance/bancario/rotas/<?= (int) $rota['id'] ?>/ativo" class="inline-flex items-center gap-2">
+                            <input type="hidden" name="_token" value="<?= $esc($csrf_token ?? '') ?>">
+                            <input type="hidden" name="ativo" value="<?= $ativa ? '0' : '1' ?>">
+                            <span class="<?= $ativa ? 'text-green-700' : 'text-gray-500' ?>"><?= $ativa ? 'Ativa' : 'Inativa' ?></span>
+                            <button type="submit" class="text-xs underline <?= $ativa ? 'text-red-700' : 'text-sky-700' ?>"><?= $ativa ? 'Desativar' : 'Reativar' ?></button>
+                        </form>
+                    </td>
                 </tr>
             <?php endforeach; ?>
             </tbody>

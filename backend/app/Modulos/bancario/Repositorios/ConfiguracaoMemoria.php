@@ -151,8 +151,19 @@ final class ConfiguracaoMemoria implements ConfiguracaoBancariaRepositorio
     public function salvarRota(array $dados): int
     {
         $id = $this->seq++;
-        $this->rotas[] = $dados + ['id' => $id];
+        $this->rotas[] = $dados + ['id' => $id, 'ativo' => 1];
         return $id;
+    }
+
+    public function definirRotaAtiva(int $id, bool $ativo): ?array
+    {
+        foreach ($this->rotas as $i => $rota) {
+            if ((int) $rota['id'] === $id) {
+                $this->rotas[$i]['ativo'] = $ativo ? 1 : 0;
+                return $this->rotas[$i];
+            }
+        }
+        return null;
     }
 
     public function listarPerfis(): array

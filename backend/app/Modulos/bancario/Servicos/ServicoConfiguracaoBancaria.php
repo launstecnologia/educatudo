@@ -498,6 +498,25 @@ final class ServicoConfiguracaoBancaria
         return array_values($grupos);
     }
 
+    /**
+     * Desativa ou reativa uma rota. Rota inativa deixa de ser escolhida na emissão; boletos já emitidos não mudam.
+     */
+    public function definirRotaAtiva(int $id, bool $ativo, ?int $atorId): void
+    {
+        $rota = $this->repositorio->definirRotaAtiva($id, $ativo);
+        if ($rota === null) {
+            throw new BancarioException('rota_nao_encontrada', 'Rota não encontrada.');
+        }
+        $this->repositorio->registrarLog(
+            (int) $rota['integracao_id'],
+            (string) $rota['ambiente'],
+            $this->ator($atorId),
+            $ativo ? 'reativar_rota' : 'desativar_rota',
+            'ok',
+            'Rota ' . $id . ' (' . ($rota['finalidade'] ?? '') . ') ' . ($ativo ? 'reativada.' : 'desativada.')
+        );
+    }
+
     /** @param array<string,mixed> $post */
     public function salvarRota(array $post, ?int $atorId): int
     {

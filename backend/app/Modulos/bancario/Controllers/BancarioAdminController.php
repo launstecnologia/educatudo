@@ -170,6 +170,21 @@ class BancarioAdminController extends \App\Controllers\Admin\AdminBaseController
         $this->redirect('/admin/finance/bancario/rotas');
     }
 
+    public function definirRotaAtiva(int $id): void
+    {
+        if (!$this->pronto() || !$this->postValido()) {
+            return;
+        }
+        $ativo = (string) ($_POST['ativo'] ?? '') === '1';
+        try {
+            $this->servico()->definirRotaAtiva($id, $ativo, $this->atorId());
+            $this->setFlashMessage($ativo ? 'Rota reativada.' : 'Rota desativada. Boletos já emitidos não mudam.', 'success');
+        } catch (BancarioException $e) {
+            $this->setFlashMessage($e->getMessage(), 'error');
+        }
+        $this->redirect('/admin/finance/bancario/rotas');
+    }
+
     public function perfis(): void
     {
         if (!$this->pronto()) {

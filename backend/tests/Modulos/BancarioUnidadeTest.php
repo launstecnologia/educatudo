@@ -119,6 +119,27 @@ final class BancarioUnidadeTest extends TestCase
         }
     }
 
+    public function testRotaDesativadaDeixaDeSerEscolhidaEPodeVoltar(): void
+    {
+        $repo = new ConfiguracaoMemoria();
+        $servico = $this->servico($repo);
+        $gravado = $servico->gravar($this->conta(1), $this->cofre(), 'escola-a', 7);
+        $id = $servico->salvarRota(['unidade_id' => 'todas'] + $this->rotaPost($gravado['id'], 1), 7);
+        $this->assertSame(1, (int) $repo->listarRotas()[0]['ativo']);
+
+        $servico->definirRotaAtiva($id, false, 7);
+        $this->assertSame(0, (int) $repo->listarRotas()[0]['ativo']);
+        $this->assertSame('desativar_rota', $repo->listarLogs(1)[0]['acao']);
+        $servico->definirRotaAtiva($id, true, 7);
+        $this->assertSame(1, (int) $repo->listarRotas()[0]['ativo']);
+        try {
+            $servico->definirRotaAtiva(999, false, 7);
+            $this->fail('Rota inexistente.');
+        } catch (BancarioException $e) {
+            $this->assertSame('rota_nao_encontrada', $e->codigo);
+        }
+    }
+
     public function testCobrancaNuncaVaiParaOutraPessoaJuridica(): void
     {
         $servico = $this->servico(new ConfiguracaoMemoria());

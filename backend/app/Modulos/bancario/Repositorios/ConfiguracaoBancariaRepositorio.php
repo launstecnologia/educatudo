@@ -45,6 +45,9 @@ interface ConfiguracaoBancariaRepositorio
     /** @param array<string,mixed> $dados */
     public function salvarRota(array $dados): int;
 
+    /** Liga ou desliga uma rota; devolve a rota (com integracao_id e ambiente) ou null se não existe. */
+    public function definirRotaAtiva(int $id, bool $ativo): ?array;
+
     /** @return list<array<string,mixed>> */
     public function listarPerfis(): array;
 
