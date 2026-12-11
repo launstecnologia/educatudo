@@ -155,6 +155,7 @@ class DatabaseManager
         }
 
         $connectTimeout = Database::resolveConnectTimeout();
+        [$host, $port] = Database::enderecoDeConexao((string) $host, (int) $port);
 
         $dsn = "mysql:host={$host};port={$port};dbname={$name};charset={$charset}";
         $options = [
