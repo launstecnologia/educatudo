@@ -578,7 +578,7 @@ class LessonPlanController extends BaseController
         } catch (\Exception $e) {
             foreach ($arquivos as $arquivo) {
                 if (is_array($arquivo) && !empty($arquivo['path'])) {
-                    @unlink((string) $arquivo['path']);
+                    \App\Infra\Services\MediaStorageService::doApp()->deleteCaminho((string) $arquivo['path']);
                 }
             }
             if ($creditosDebitados && $refCredito) {
@@ -614,11 +614,10 @@ class LessonPlanController extends BaseController
             $normalizados[] = $files;
         }
 
-        $dir = realpath(__DIR__ . '/../../../../storage') ?: (__DIR__ . '/../../../../storage');
-        $dir .= '/tmp/planos_aula_copiloto';
-        if (!is_dir($dir) && !mkdir($dir, 0700, true) && !is_dir($dir)) {
-            throw new \Exception('Não foi possível preparar o envio dos arquivos.');
-        }
+        // A geração roda na fila (pode ser outra VM): os arquivos vão para o bucket, na pasta da escola.
+        $slugEscola = defined('TENANT_SLUG') ? (string) preg_replace('/[^a-z0-9_-]/i', '', (string) TENANT_SLUG) : '';
+        $dir = 'storage/tmp/planos_aula_copiloto/' . ($slugEscola !== '' ? $slugEscola : 'default');
+        $midia = \App\Infra\Services\MediaStorageService::doApp();
 
         $permitidos = [
             'application/pdf' => 'pdf',
@@ -654,10 +653,9 @@ class LessonPlanController extends BaseController
             $nomeSeguro = preg_replace('/[^a-zA-Z0-9_.-]+/', '-', basename((string) ($file['name'] ?? 'arquivo')));
             $filename = 'prof-' . $professorId . '-' . bin2hex(random_bytes(8)) . '-' . $nomeSeguro;
             $path = $dir . '/' . $filename;
-            if (!move_uploaded_file((string) $file['tmp_name'], $path)) {
+            if (!$midia->putCaminho($path, (string) $file['tmp_name'], $mime)) {
                 throw new \Exception('Não foi possível salvar um dos arquivos.');
             }
-            @chmod($path, 0600);
             $salvos[] = [
                 'path' => $path,
                 'nome' => substr((string) ($file['name'] ?? 'arquivo'), 0, 180),

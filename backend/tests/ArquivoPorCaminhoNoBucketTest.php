@@ -61,7 +61,7 @@ final class ArquivoPorCaminhoNoBucketTest extends TestCase
             $k = (string) ($cmd['Key'] ?? '');
             switch ($cmd->getName()) {
                 case 'PutObject':
-                    $bucket[$k] = (string) $cmd['Body'];
+                    $bucket[$k] = \GuzzleHttp\Psr7\Utils::streamFor($cmd['Body'])->getContents();
                     return Create::promiseFor(new Result([]));
                 case 'HeadObject':
                 case 'GetObject':
@@ -148,6 +148,54 @@ final class ArquivoPorCaminhoNoBucketTest extends TestCase
                 $this->assertFileDoesNotExist($this->raiz . '/' . $caminho, $caminho);
             }
         }
+    }
+
+    /**
+     * Grupo 4 (pedagógico). (a) Colag; (b) Escola Modelo. Uploads de /uploads (jornadas, minicursos,
+     * caderno) espelham o disco em public-uploads/; leitor de gabarito e aula online na pasta da escola.
+     */
+    public function testPedagogicoVaiParaOBucket(): void
+    {
+        foreach (['colag', 'escola-modelo'] as $e) {
+            $m = $this->comBucket($e);
+            $casos = [
+                'public/uploads/videos/abc.mp4' => 'public-uploads/videos/abc.mp4',
+                'uploads/minicursos/capa/c.png' => 'public-uploads/minicursos/capa/c.png',
+                '/public/uploads/mensagens/msg_1.pdf' => 'public-uploads/mensagens/msg_1.pdf',
+                "storage/uploads/leitor-gabarito/{$e}/scans/9_a.jpg" => "{$e}/leitor-gabarito/scans/9_a.jpg",
+                "storage/aulas_online/{$e}/3/doc.pdf" => "{$e}/aulas_online/3/doc.pdf",
+                "storage/aulas_online/{$e}/jaas_recordings/3/g.mp4" => "{$e}/aulas_online/jaas_recordings/3/g.mp4",
+                "storage/tmp/planos_aula_copiloto/{$e}/p.pdf" => "{$e}/tmp/planos_aula_copiloto/p.pdf",
+            ];
+            foreach ($casos as $caminho => $chave) {
+                $this->assertSame($chave, $m->chaveDoCaminho($caminho), $caminho);
+                $this->assertTrue($m->putConteudoCaminho($caminho, 'P'), $caminho);
+                $aberto = $m->abrirCaminho($caminho);
+                $this->assertNotNull($aberto, $caminho);
+                $this->assertSame('P', $aberto['stream']->getContents(), $caminho);
+            }
+            foreach (['public/x.php', 'public/uploads/../../.env', 'uploads/../storage/keys/a.pem'] as $ruim) {
+                $this->assertSame('', $m->chaveDoCaminho($ruim), $ruim);
+            }
+        }
+    }
+
+    /** Arquivo de trabalho da fila: grava aqui com cópia no bucket; outra VM recebe no mesmo caminho. */
+    public function testArquivoDaFilaChegaNaOutraVm(): void
+    {
+        $vm1 = $this->comBucket('colag');
+        $abs = $this->raiz . '/storage/tmp/questao_transcricao/colag/q.pdf';
+        mkdir(dirname($abs), 0777, true);
+        file_put_contents($abs, '%PDF fila');
+        // Caminho com ".." (como o config/../storage dos agentes) também é reconhecido.
+        $this->assertSame('storage/tmp/questao_transcricao/colag/q.pdf', $vm1->relativoDoAbsoluto($this->raiz . '/config/../storage/tmp/questao_transcricao/colag/q.pdf'));
+        $this->assertTrue($vm1->guardarCopiaDoLocal($abs));
+        unlink($abs); // "outra VM": o disco não tem o arquivo
+        $vm2 = $this->comBucket('colag');
+        $this->assertSame($abs, $vm2->garantirLocalCaminho($abs));
+        $this->assertSame('%PDF fila', file_get_contents($abs));
+        $this->assertSame('', $vm2->relativoDoAbsoluto('/etc/passwd'));
+        $this->assertNull($vm2->garantirLocalCaminho('/etc/passwd'));
     }
 
     /** Arquivo antigo, só no disco: lido, entregue, com caminho local, apagado dos dois lados. */

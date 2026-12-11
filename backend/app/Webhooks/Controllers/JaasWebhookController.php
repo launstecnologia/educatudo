@@ -131,14 +131,19 @@ class JaasWebhookController extends BaseController
             $sessionId = date('YmdHis');
         }
 
-        $relativeDir = 'aulas_online/jaas_recordings/' . $aulaId;
-        $absoluteDir = __DIR__ . '/../../../storage/' . $relativeDir;
+        // Com a escola no caminho: a gravação vai para a pasta dela no bucket, venha o webhook por onde vier.
+        $slugEscola = defined('TENANT_SLUG') ? (string) preg_replace('/[^a-z0-9_-]/i', '', (string) TENANT_SLUG) : '';
+        $relativeDir = $slugEscola !== ''
+            ? 'aulas_online/' . $slugEscola . '/jaas_recordings/' . $aulaId
+            : 'aulas_online/jaas_recordings/' . $aulaId;
+        // Disco desta VM (storage/ da instalação) e, no fim, cópia no bucket: a outra VM toca do bucket.
+        $absoluteDir = dirname(\App\Infra\Services\MediaStorageService::doApp()->caminhoNoDisco('storage/' . $relativeDir . '/x'));
         if (!is_dir($absoluteDir) && !mkdir($absoluteDir, 0755, true) && !is_dir($absoluteDir)) {
             throw new \RuntimeException('Não foi possível criar pasta de gravação.');
         }
 
         $relativePath = $relativeDir . '/jaas_recording_' . $sessionId . '.mp4';
-        $absolutePath = __DIR__ . '/../../../storage/' . $relativePath;
+        $absolutePath = $absoluteDir . '/jaas_recording_' . $sessionId . '.mp4';
 
         if (!function_exists('curl_init')) {
             throw new \RuntimeException('cURL é necessário para baixar a gravação.');
@@ -213,6 +218,9 @@ class JaasWebhookController extends BaseController
         if (!is_file($absolutePath) || filesize($absolutePath) <= 0) {
             @unlink($absolutePath);
             throw new \RuntimeException('Download da gravação retornou arquivo vazio.');
+        }
+        if (!\App\Infra\Services\MediaStorageService::doApp()->guardarCopiaDoLocal($absolutePath, 'video/mp4')) {
+            throw new \RuntimeException('Não foi possível guardar a gravação no armazenamento.');
         }
 
         return $relativePath;

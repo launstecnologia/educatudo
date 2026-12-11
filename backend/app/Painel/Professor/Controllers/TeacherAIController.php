@@ -1006,7 +1006,9 @@ class TeacherAIController extends BaseController
             }
             
             // Exclui arquivo físico se existir
-            if (!empty($documento['caminho_arquivo']) && file_exists($documento['caminho_arquivo'])) {
+            if (!empty($documento['caminho_arquivo'])) {
+                $midia = \App\Infra\Services\MediaStorageService::doApp();
+                $midia->deleteCaminho($midia->relativoDoAbsoluto((string) $documento['caminho_arquivo']));
                 @unlink($documento['caminho_arquivo']);
             }
             
@@ -1069,7 +1071,9 @@ class TeacherAIController extends BaseController
             
             // Exclui arquivos físicos
             foreach ($documentos as $doc) {
-                if (!empty($doc['caminho_arquivo']) && file_exists($doc['caminho_arquivo'])) {
+                if (!empty($doc['caminho_arquivo'])) {
+                    $midia = \App\Infra\Services\MediaStorageService::doApp();
+                    $midia->deleteCaminho($midia->relativoDoAbsoluto((string) $doc['caminho_arquivo']));
                     @unlink($doc['caminho_arquivo']);
                 }
             }

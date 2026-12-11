@@ -43,6 +43,11 @@ $raizes = [
     'storage/uploads/school-communications/*',
     'storage/uploads/fique-sabendo/*',
     'storage/uploads/fale-com-a-escola/*',
+    // Pedagógico (grupo 4): uploads servidos por /uploads (jornadas, minicursos, caderno...),
+    // leitor de gabarito e documentos de aula online.
+    'public/uploads/*',
+    'storage/uploads/leitor-gabarito/*',
+    'storage/aulas_online/*',
 ];
 
 $tot = ['ja_no_bucket' => 0, 'copiados' => 0, 'a_copiar' => 0, 'falhas' => 0];
@@ -56,7 +61,8 @@ foreach ($raizes as $padrao) {
             }
             $caminho = substr(str_replace('\\', '/', $f->getPathname()), strlen(BASE_PATH) + 1);
             $partes = explode('/', $caminho);
-            $area = ($partes[1] ?? '?') === 'uploads' ? 'uploads/' . ($partes[2] ?? '?') : ($partes[1] ?? '?');
+            $area = $partes[0] === 'public' ? 'public/' . ($partes[2] ?? '?')
+                : (($partes[1] ?? '?') === 'uploads' ? 'uploads/' . ($partes[2] ?? '?') : ($partes[1] ?? '?'));
             $porArea[$area] = ($porArea[$area] ?? 0) + 1;
             if ($media->existeCaminhoNoBucket($caminho)) {
                 $tot['ja_no_bucket']++;

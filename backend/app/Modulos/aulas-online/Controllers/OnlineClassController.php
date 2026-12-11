@@ -578,17 +578,13 @@ class OnlineClassController extends BaseController
             return;
         }
 
-        $slug = defined('TENANT_SLUG') ? TENANT_SLUG : 'default';
-        $dir = __DIR__ . '/../../../storage/aulas_online/' . $slug . '/' . $aulaId . '/';
-        if (!is_dir($dir)) {
-            mkdir($dir, 0755, true);
-        }
+        $slug = defined('TENANT_SLUG') ? (string) preg_replace('/[^a-z0-9_-]/i', '', (string) TENANT_SLUG) : '';
+        $slug = $slug !== '' ? $slug : 'default';
 
         $ext = pathinfo((string) ($file['name'] ?? ''), PATHINFO_EXTENSION);
         $filename = uniqid('doc_', true) . ($ext !== '' ? '.' . $ext : '');
-        $dest = $dir . $filename;
-
-        if (!move_uploaded_file($file['tmp_name'], $dest)) {
+        // Bucket (pasta da escola) ou disco.
+        if (!\App\Infra\Services\MediaStorageService::doApp()->putCaminho('storage/aulas_online/' . $slug . '/' . $aulaId . '/' . $filename, (string) $file['tmp_name'], $mime)) {
             $this->json(['success' => false, 'error' => 'Erro ao salvar arquivo'], 500);
             return;
         }
@@ -619,9 +615,13 @@ class OnlineClassController extends BaseController
             return;
         }
 
-        $path = __DIR__ . '/../../../storage/' . $arq['caminho'];
-        if (is_file($path)) {
-            unlink($path);
+        $caminhoArq = (string) $arq['caminho'];
+        if ($caminhoArq !== '' && !str_contains($caminhoArq, '..')) {
+            \App\Infra\Services\MediaStorageService::doApp()->deleteCaminho('storage/' . $caminhoArq);
+            $antigo = __DIR__ . '/../../../storage/' . $caminhoArq; // antes ficava em app/storage
+            if (is_file($antigo)) {
+                @unlink($antigo);
+            }
         }
 
         $this->onlineClass->deleteArquivo($id);
@@ -638,17 +638,28 @@ class OnlineClassController extends BaseController
             return;
         }
 
-        $path = __DIR__ . '/../../../storage/' . $arq['caminho'];
-        if (!is_file($path)) {
+        $caminhoArq = (string) $arq['caminho'];
+        $midia = \App\Infra\Services\MediaStorageService::doApp();
+        $aberto = ($caminhoArq !== '' && !str_contains($caminhoArq, '..')) ? $midia->abrirCaminho('storage/' . $caminhoArq) : null;
+        $antigo = __DIR__ . '/../../../storage/' . $caminhoArq; // antes ficava em app/storage
+        if ($aberto === null && $caminhoArq !== '' && !str_contains($caminhoArq, '..') && is_file($antigo)) {
+            $aberto = ['stream' => \GuzzleHttp\Psr7\Utils::streamFor(fopen($antigo, 'rb')), 'tamanho' => (int) filesize($antigo)];
+        }
+        if ($aberto === null) {
             http_response_code(404);
-            echo 'Arquivo não encontrado no disco';
+            echo 'Arquivo não encontrado';
             return;
         }
 
         header('Content-Type: ' . ($arq['mime_type'] ?? 'application/octet-stream'));
         header('Content-Disposition: attachment; filename="' . addslashes((string) $arq['nome_original']) . '"');
-        header('Content-Length: ' . filesize($path));
-        readfile($path);
+        if ($aberto['tamanho'] !== null) {
+            header('Content-Length: ' . $aberto['tamanho']);
+        }
+        while (!$aberto['stream']->eof()) {
+            echo $aberto['stream']->read(1048576);
+            flush();
+        }
         exit;
     }
 

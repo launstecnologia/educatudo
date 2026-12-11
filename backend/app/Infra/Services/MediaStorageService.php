@@ -141,20 +141,32 @@ class MediaStorageService
         '#^enrollments/([a-z0-9_-]+)/(.+)$#i' => '$1/enrollments/$2',
         '#^uploads/documentos-familia/([a-z0-9_-]+)/(.+)$#i' => '$1/documentos-familia/$2',
         '#^uploads/([a-z0-9_-]+)/(vida-escolar|mural|ocorrencias|reunioes)/(.+)$#i' => '$1/$2/$3',
+        '#^uploads/leitor-gabarito/([a-z0-9_-]+)/(.+)$#i' => '$1/leitor-gabarito/$2',
         '#^uploads/(school-communications|fique-sabendo|fale-com-a-escola)/([a-z0-9_-]+)/(.+)$#i' => '$2/$1/$3',
         '#^modelos_documentos/([a-z0-9_-]+)/(.+)$#i' => '$1/modelos_documentos/$2',
         '#^files/([a-z0-9_-]+)/(.+)$#i' => '$1/$2',
         '#^exports/([a-z0-9_-]+)/(.+)$#i' => '$1/exports/$2',
         '#^fechamento-apoio/([a-z0-9_-]+)/(.+)$#i' => '$1/fechamento-apoio/$2',
+        // Documentos da aula online (a gravação, em jaas_recordings/{aula}, cai na pasta da escola do pedido).
+        '#^aulas_online/((?!jaas_recordings/)[a-z0-9_-]+)/(.+)$#i' => '$1/aulas_online/$2',
         '#^tmp/([a-z0-9_-]+)/([a-z0-9_-]+)/(.+)$#i' => '$2/tmp/$1/$3',
     ];
 
-    /** Caminho relativo válido ("storage/..."), sem "..", barras normalizadas; '' se inválido. */
+    /**
+     * Caminho relativo válido, sem "..", barras normalizadas; '' se inválido.
+     * Aceita "storage/..." e os uploads servidos por /uploads ("public/uploads/..."; "uploads/..."
+     * vira "public/uploads/..."), que é onde o pedagógico sempre gravou.
+     */
     private function normalizarCaminho(string $caminho): string
     {
         $c = ltrim(str_replace('\\', '/', trim($caminho)), '/');
         $c = (string) preg_replace('#/+#', '/', $c);
-        if ($c === '' || str_contains($c, '..') || str_contains($c, "\0") || !str_starts_with($c, 'storage/')) {
+        $c = (string) preg_replace('#^(\./)+#', '', $c);
+        if (str_starts_with($c, 'uploads/')) {
+            $c = 'public/' . $c;
+        }
+        if ($c === '' || str_contains($c, '..') || str_contains($c, "\0")
+            || (!str_starts_with($c, 'storage/') && !str_starts_with($c, 'public/uploads/'))) {
             return '';
         }
         return $c;
@@ -166,6 +178,12 @@ class MediaStorageService
         $c = $this->normalizarCaminho($caminho);
         if ($c === '') {
             return '';
+        }
+        if (str_starts_with($c, 'public/uploads/')) {
+            // Uploads antigos do pedagógico não têm a escola no caminho (o disco já era comum a
+            // todas): espelho em public-uploads/, para o mesmo arquivo achar a mesma chave em qualquer
+            // pedido e no script de cópia. Quem pode ver continua sendo decidido por AcessoArquivoPrivado.
+            return 'public-uploads/' . substr($c, strlen('public/uploads/'));
         }
         $resto = substr($c, strlen('storage/'));
         foreach (self::REGRAS_CAMINHO as $re => $troca) {
@@ -209,7 +227,8 @@ class MediaStorageService
                 $this->s3Client->putObject([
                     'Bucket' => $this->bucket,
                     'Key' => $this->chaveDoCaminho($caminho),
-                    'Body' => (string) file_get_contents($origem),
+                    // Em fluxo: vídeo grande não vai inteiro para a memória.
+                    'Body' => fopen($origem, 'rb'),
                     'ContentType' => $mime ?: $this->guessMimeByFilename($caminho),
                 ]);
                 return true;
@@ -265,6 +284,110 @@ class MediaStorageService
         }
         $c = @file_get_contents($abs);
         return $c === false ? null : $c;
+    }
+
+    /**
+     * Abre o arquivo para entregar em pedaços (vídeos e PDFs grandes não vão inteiros para a memória).
+     *
+     * @return array{stream:\Psr\Http\Message\StreamInterface,tamanho:?int}|null
+     */
+    public function abrirCaminho(string $caminho): ?array
+    {
+        if ($this->normalizarCaminho($caminho) === '') {
+            return null;
+        }
+        if ($this->useS3) {
+            try {
+                $r = $this->s3Client->getObject([
+                    'Bucket' => $this->bucket,
+                    'Key' => $this->chaveDoCaminho($caminho),
+                    '@http' => ['stream' => true],
+                ]);
+                $body = $r['Body'] ?? null;
+                if ($body instanceof \Psr\Http\Message\StreamInterface) {
+                    $tam = $r['ContentLength'] ?? $body->getSize();
+                    return ['stream' => $body, 'tamanho' => $tam !== null ? (int) $tam : null];
+                }
+            } catch (\Throwable $e) {
+                // Arquivo antigo, ainda só no disco.
+            }
+        }
+        $abs = $this->discoSeExistir($caminho);
+        $h = $abs !== null ? @fopen($abs, 'rb') : false;
+        if ($h === false) {
+            return null;
+        }
+        return ['stream' => \GuzzleHttp\Psr7\Utils::streamFor($h), 'tamanho' => (int) filesize((string) $abs)];
+    }
+
+    /** Caminho relativo ("storage/..." ou "public/uploads/...") de um caminho absoluto desta instalação; '' se não for. */
+    public function relativoDoAbsoluto(string $absoluto): string
+    {
+        $abs = $this->resolverPontos(str_replace('\\', '/', $absoluto));
+        $base = rtrim($this->resolverPontos(str_replace('\\', '/', dirname($this->caminhoNoDisco('storage/x'), 2))), '/') . '/';
+        if (!str_starts_with($abs, $base)) {
+            return $this->normalizarCaminho($abs);
+        }
+        return $this->normalizarCaminho(substr($abs, strlen($base)));
+    }
+
+    /** Resolve "." e ".." de um caminho absoluto sem depender de o arquivo existir. */
+    private function resolverPontos(string $caminho): string
+    {
+        $partes = [];
+        foreach (explode('/', $caminho) as $p) {
+            if ($p === '' || $p === '.') {
+                continue;
+            }
+            if ($p === '..') {
+                array_pop($partes);
+                continue;
+            }
+            $partes[] = $p;
+        }
+        return '/' . implode('/', $partes);
+    }
+
+    /**
+     * Arquivos de trabalho da fila (IA): quem envia grava no disco e guarda uma cópia no bucket;
+     * a fila, em qualquer VM, chama garantirLocalCaminho e recebe o mesmo caminho absoluto.
+     */
+    public function guardarCopiaDoLocal(string $absoluto, ?string $mime = null): bool
+    {
+        if (!$this->useS3) {
+            return true;
+        }
+        $rel = $this->relativoDoAbsoluto($absoluto);
+        return $rel !== '' && is_file($absoluto) && $this->putCaminho($rel, $absoluto, $mime);
+    }
+
+    /** Caminho absoluto no disco, baixando do bucket se este disco ainda não tem o arquivo. */
+    public function garantirLocalCaminho(string $caminho): ?string
+    {
+        $rel = $this->normalizarCaminho($caminho);
+        if ($rel === '') {
+            $rel = $this->relativoDoAbsoluto($caminho);
+        }
+        if ($rel === '') {
+            return null;
+        }
+        $abs = $this->caminhoNoDisco($rel);
+        if (is_file($abs)) {
+            return $abs;
+        }
+        $conteudo = $this->getContentsCaminho($rel);
+        if ($conteudo === null) {
+            return null;
+        }
+        $dir = dirname($abs);
+        if (!is_dir($dir) && !@mkdir($dir, 0700, true) && !is_dir($dir)) {
+            return null;
+        }
+        if (@file_put_contents($abs, $conteudo) === false) {
+            return null;
+        }
+        @chmod($abs, 0600);
+        return $abs;
     }
 
     public function existsCaminho(string $caminho): bool

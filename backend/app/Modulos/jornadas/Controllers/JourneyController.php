@@ -2525,11 +2525,8 @@ class JourneyController extends BaseController
     private function processarAnexos($mensagemId, $arquivos)
     {
         $anexosIds = [];
-        $uploadDir = __DIR__ . '/../../../../public/uploads/mensagens/';
-        
-        if (!is_dir($uploadDir)) {
-            mkdir($uploadDir, 0755, true);
-        }
+        // Bucket (pasta da escola) ou disco; entregue por /public/uploads/... (bootstrap).
+$uploadDir = 'public/uploads/mensagens/';
         
         // Permite múltiplos arquivos
         $files = [];
@@ -2571,7 +2568,7 @@ class JourneyController extends BaseController
             $filepath = $uploadDir . $filename;
             
             // Mover arquivo
-            if (move_uploaded_file($file['tmp_name'], $filepath)) {
+            if (\App\Infra\Services\MediaStorageService::doApp()->putCaminho($filepath, (string) $file['tmp_name'])) {
                 // Salvar anexo no banco
                 $anexoId = $this->db->insert(
                     "INSERT INTO jornadas_mensagens_anexos 

@@ -319,8 +319,8 @@ class CadernoController extends BaseController
         }
         $anexos = $this->db->fetchAll("SELECT caminho_arquivo FROM cadernos_aluno_anexos WHERE caderno_id = :cid", ['cid' => $id]);
         foreach ($anexos as $a) {
-            if (!empty($a['caminho_arquivo']) && file_exists($a['caminho_arquivo'])) {
-                @unlink($a['caminho_arquivo']);
+            if (!empty($a['caminho_arquivo'])) {
+                \App\Infra\Services\MediaStorageService::doApp()->deleteCaminho((string) $a['caminho_arquivo']);
             }
         }
         $dir = $this->uploadDir . $id;
@@ -432,10 +432,9 @@ class CadernoController extends BaseController
         if (empty($_FILES['anexos']) || $_FILES['anexos']['error'][0] === UPLOAD_ERR_NO_FILE) {
             return 0;
         }
+        // Bucket (pasta da escola) ou disco; o caminho guardado continua "public/uploads/cadernos_aluno/...".
         $baseDir = $this->uploadDir . $cadernoId;
-        if (!is_dir($baseDir)) {
-            mkdir($baseDir, 0755, true);
-        }
+        $midia = \App\Infra\Services\MediaStorageService::doApp();
         $files = $_FILES['anexos'];
         $count = is_array($files['name']) ? count($files['name']) : 1;
         if (!is_array($files['name'])) {
@@ -473,7 +472,7 @@ class CadernoController extends BaseController
             $tipo = str_starts_with($mime, 'image/') ? 'imagem' : 'documento';
             $nomeArquivo = bin2hex(random_bytes(16)) . '.' . $mapaMime[$mime];
             $caminho = $baseDir . '/' . $nomeArquivo;
-            if (!move_uploaded_file($tmp, $caminho)) {
+            if (!$midia->putCaminho($caminho, $tmp, $mime)) {
                 continue;
             }
             $this->db->insert(
@@ -519,9 +518,7 @@ class CadernoController extends BaseController
             echo json_encode(['success' => false, 'error' => 'Anexo não encontrado']);
             return;
         }
-        if (file_exists($anexo['caminho_arquivo'])) {
-            @unlink($anexo['caminho_arquivo']);
-        }
+        \App\Infra\Services\MediaStorageService::doApp()->deleteCaminho((string) $anexo['caminho_arquivo']);
         $this->db->query("DELETE FROM cadernos_aluno_anexos WHERE id = :id", ['id' => $anexoId]);
         echo json_encode(['success' => true]);
     }
@@ -540,7 +537,8 @@ class CadernoController extends BaseController
             "SELECT a.* FROM cadernos_aluno_anexos a INNER JOIN cadernos_aluno c ON c.id = a.caderno_id WHERE a.id = :aid AND a.caderno_id = :cid AND c.aluno_id = :aluno_id",
             ['aid' => $anexoId, 'cid' => $cadernoId, 'aluno_id' => $aluno['id']]
         );
-        if (!$anexo || !file_exists($anexo['caminho_arquivo'])) {
+        $arquivoAnexo = $anexo ? \App\Infra\Services\MediaStorageService::doApp()->abrirCaminho((string) $anexo['caminho_arquivo']) : null;
+        if ($arquivoAnexo === null) {
             header('HTTP/1.0 404 Not Found');
             exit;
         }
@@ -558,7 +556,12 @@ class CadernoController extends BaseController
         header('Content-Type: ' . $mime);
         header('X-Content-Type-Options: nosniff');
         header('Content-Disposition: ' . $disposition . '; filename="' . str_replace('"', '\\"', basename((string) ($anexo['nome_original'] ?? 'anexo'))) . '"');
-        readfile($anexo['caminho_arquivo']);
+        if ($arquivoAnexo['tamanho'] !== null) {
+            header('Content-Length: ' . $arquivoAnexo['tamanho']);
+        }
+        while (!$arquivoAnexo['stream']->eof()) {
+            echo $arquivoAnexo['stream']->read(1048576);
+        }
         exit;
     }
 
@@ -585,7 +588,7 @@ class CadernoController extends BaseController
             "SELECT a.* FROM cadernos_aluno_anexos a WHERE a.id = :aid AND a.caderno_id = :cid",
             ['aid' => $anexoId, 'cid' => $cadernoId]
         );
-        if (!$anexo || !file_exists($anexo['caminho_arquivo'])) {
+        if (!$anexo || !\App\Infra\Services\MediaStorageService::doApp()->existsCaminho((string) $anexo['caminho_arquivo'])) {
             $_SESSION['error_message'] = 'Anexo não encontrado.';
             header('Location: ' . URL . '/caderno/' . $cadernoId);
             exit;

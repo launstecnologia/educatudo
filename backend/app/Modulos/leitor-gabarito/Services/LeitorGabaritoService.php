@@ -241,6 +241,7 @@ class LeitorGabaritoService
         $relativo = $this->slug() . '/folhas/' . $folhaId . '.png';
         try {
             $this->desenhista()->gravarPng($imagem, $this->destinoSeguro($relativo));
+            $this->guardarNoBucket($relativo);
             $this->db->update(
                 'UPDATE leitor_gabarito_folhas SET caminho_png = :caminho_png WHERE id = :id',
                 ['caminho_png' => $relativo, 'id' => $folhaId]
@@ -396,6 +397,7 @@ class LeitorGabaritoService
         $this->db->delete('DELETE FROM leitor_gabarito_leituras WHERE id = :id', ['id' => $leituraId]);
         if ($caminho !== '') {
             $absoluto = $this->diretorioBase() . '/' . str_replace('\\', '/', $caminho);
+            \App\Infra\Services\MediaStorageService::doApp()->deleteCaminho($this->caminhoGuardado($caminho));
             if (is_file($absoluto)) {
                 @unlink($absoluto);
             }
@@ -519,6 +521,7 @@ class LeitorGabaritoService
         try {
             $imagem = $this->desenhista()->criarImagem($questoes, $folhaId, $alunoId, $nome, $titulo);
             $this->desenhista()->gravarPng($imagem, $destino);
+            $this->guardarNoBucket($relativo);
             $this->db->update(
                 'UPDATE leitor_gabarito_folhas SET questoes_json = :questoes_json, caminho_png = :caminho_png WHERE id = :id AND conjunto = :conjunto',
                 ['questoes_json' => $pacote, 'caminho_png' => $relativo, 'id' => $folhaId, 'conjunto' => $conjunto]
@@ -1007,7 +1010,9 @@ class LeitorGabaritoService
             if (is_array($arquivos)) {
                 foreach ($arquivos as $arquivo) {
                     if (is_file($arquivo)) {
-                        unlink($arquivo);
+                        $midia = \App\Infra\Services\MediaStorageService::doApp();
+                        $midia->deleteCaminho($midia->relativoDoAbsoluto($arquivo));
+                        @unlink($arquivo);
                     }
                 }
             }
@@ -1064,6 +1069,7 @@ class LeitorGabaritoService
         if (!move_uploaded_file($tmp, $destino)) {
             throw new \RuntimeException('Não foi possível guardar o scan.');
         }
+        $this->guardarNoBucket($relativo);
         return (int) $this->db->insert(
             "INSERT INTO leitor_gabarito_leituras (prova_id, conjunto, caminho_scan, status, criado_por)
              VALUES (:prova_id, :conjunto, :caminho_scan, 'na_fila', :criado_por)",
@@ -1097,6 +1103,7 @@ class LeitorGabaritoService
         if (!copy($origem, $destino)) {
             throw new \RuntimeException('Não foi possível guardar o scan.');
         }
+        $this->guardarNoBucket($relativo);
         return (int) $this->db->insert(
             "INSERT INTO leitor_gabarito_leituras (prova_id, conjunto, caminho_scan, status, criado_por)
              VALUES (:prova_id, :conjunto, :caminho_scan, 'na_fila', :criado_por)",
@@ -2233,9 +2240,29 @@ class LeitorGabaritoService
         return is_string($bytes) ? $bytes : '';
     }
 
+    /** Caminho guardado (storage/uploads/leitor-gabarito/{escola}/...) para o bucket. */
+    private function caminhoGuardado(string $relativo): string
+    {
+        return 'storage/uploads/leitor-gabarito/' . ltrim(str_replace('\\', '/', $relativo), '/');
+    }
+
+    /**
+     * O leitor trabalha com arquivo local (GD): grava no disco desta VM e guarda cópia no bucket;
+     * quem lê em outra VM recebe o arquivo baixado do bucket para o mesmo caminho.
+     */
+    private function guardarNoBucket(string $relativo): void
+    {
+        if (!\App\Infra\Services\MediaStorageService::doApp()->guardarCopiaDoLocal($this->destinoSeguro($relativo))) {
+            throw new \RuntimeException('Não foi possível guardar o arquivo do leitor.');
+        }
+    }
+
     private function caminhoAbsoluto(string $relativo): string
     {
         $destino = $this->destinoSeguro($relativo);
+        if (!is_file($destino)) {
+            \App\Infra\Services\MediaStorageService::doApp()->garantirLocalCaminho($this->caminhoGuardado($relativo));
+        }
         if (!is_file($destino)) {
             throw new \RuntimeException('Arquivo da leitura não encontrado.');
         }
