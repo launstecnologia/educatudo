@@ -27,6 +27,16 @@ class AuditMiddleware
         '/admin/relatorios'
     ];
     
+    /**
+     * Sinais automáticos da tela ("ainda estou aqui"), enviados a cada poucos segundos sem ação
+     * do usuário. Não são algo feito no sistema; a presença tem registro próprio
+     * (alunos_sessoes_acesso). Caminho exato.
+     */
+    public const ROTAS_SINAL_AUTOMATICO = [
+        '/api/aluno/presenca',
+        '/jogo-milhao/heartbeat',
+    ];
+
     public function __construct()
     {
         if (!class_exists('AuthManager')) {
@@ -107,6 +117,9 @@ class AuditMiddleware
      */
     private function shouldLogRequest($method, $uriPath)
     {
+        if (self::ehSinalAutomatico((string) $uriPath)) {
+            return false;
+        }
         // Sempre registrar POST, PUT, DELETE
         if (in_array($method, ['POST', 'PUT', 'DELETE'])) {
             return true;
@@ -203,6 +216,12 @@ class AuditMiddleware
         }
         
         return $baseAction;
+    }
+
+    public static function ehSinalAutomatico(string $uriPath): bool
+    {
+        $caminho = '/' . trim((string) parse_url($uriPath, PHP_URL_PATH), '/');
+        return in_array($caminho, self::ROTAS_SINAL_AUTOMATICO, true);
     }
 }
 
