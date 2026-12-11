@@ -69,17 +69,7 @@ class MediaStorageService
             $this->prepareAwsRuntimeEnv();
             $this->bucket = $bucket;
             $this->useS3 = true;
-            $this->s3Client = new \Aws\S3\S3Client([
-                'version' => 'latest',
-                'region' => $aws['region'] ?? 'us-east-1',
-                'defaults_mode' => 'standard',
-                // Evita leitura de ~/.aws/config em hosts com open_basedir restrito.
-                'use_aws_shared_config_files' => false,
-                'credentials' => [
-                    'key' => $key,
-                    'secret' => $secret,
-                ],
-            ]);
+            $this->s3Client = ClienteS3::criar($aws);
         }
     }
 

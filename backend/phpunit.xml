@@ -8,4 +8,8 @@
             <directory>tests</directory>
         </testsuite>
     </testsuites>
+    <php>
+        <!-- A suíte inteira passa de 128M (padrão do PHP) ao carregar o SDK da AWS nos testes do S3. -->
+        <ini name="memory_limit" value="512M"/>
+    </php>
 </phpunit>

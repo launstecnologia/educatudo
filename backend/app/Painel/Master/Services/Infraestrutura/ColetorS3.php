@@ -43,11 +43,7 @@ final class ColetorS3 implements ColetorInfraestrutura
             ]);
         }
 
-        $cliente = new \Aws\S3\S3Client([
-            'version' => 'latest',
-            'region' => $aws['region'] ?? 'us-east-1',
-            'use_aws_shared_config_files' => false,
-            'credentials' => ['key' => trim((string) $aws['key']), 'secret' => trim((string) ($aws['secret'] ?? ''))],
+        $cliente = \App\Infra\Services\ClienteS3::criar($aws, [
             'http' => ['connect_timeout' => 3, 'timeout' => 5],
             'retries' => 0,
         ]);
@@ -81,6 +77,7 @@ final class ColetorS3 implements ColetorInfraestrutura
 
         $pior = max($tempos);
         $linhas = [
+            ['Provedor', \App\Infra\Services\ClienteS3::provedor($aws)],
             ['Bucket', $bucket],
             ['Região', (string) ($aws['region'] ?? '')],
             ['Usado por', implode(' e ', array_filter([$midia === 's3' ? 'mídia' : null, $drive === 's3' ? 'drive' : null]))],

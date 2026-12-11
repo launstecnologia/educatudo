@@ -165,6 +165,9 @@ return [
         'key' => env('AWS_ACCESS_KEY', ''),
         'secret' => env('AWS_SECRET_KEY', ''),
         'region' => env('AWS_REGION', 'us-east-1'),
+        // Vazio = AWS. Oracle Object Storage: https://<namespace>.compat.objectstorage.<região>.oraclecloud.com
+        'endpoint' => env('AWS_ENDPOINT', ''),
+        'path_style' => env('AWS_USE_PATH_STYLE', ''),
     ],
 
     'drive' => [

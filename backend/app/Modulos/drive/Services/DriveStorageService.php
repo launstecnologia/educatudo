@@ -31,14 +31,7 @@ class DriveStorageService
         if ($storage === 's3' && $bucket !== '' && $key !== '' && $secret !== '') {
             $this->bucket = $bucket;
             $this->useS3 = true;
-            $this->s3Client = new \Aws\S3\S3Client([
-                'version' => 'latest',
-                'region' => $aws['region'] ?? 'us-east-1',
-                'credentials' => [
-                    'key' => $key,
-                    'secret' => $secret,
-                ],
-            ]);
+            $this->s3Client = \App\Infra\Services\ClienteS3::criar($aws);
         }
     }
 
