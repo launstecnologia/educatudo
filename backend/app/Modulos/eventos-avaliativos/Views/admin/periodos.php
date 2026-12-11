@@ -14,6 +14,30 @@ $page_header_title = $regraNome !== '' ? 'Chaveamento — ' . $regraNome : 'Chav
 $page_header_subtitle = 'Estrutura dos períodos e recuperações desta regra de nota.';
 $page_header_icon = 'fa-solid fa-clipboard-list';
 $page_header_actions = '<a href="' . URL . '/admin/eventos-avaliativos" class="inline-flex items-center px-4 py-2.5 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 bg-white hover:bg-gray-50"><i class="fa-solid fa-arrow-left mr-2 text-gray-500" aria-hidden="true"></i>Regras de nota</a>';
+// Atalho: "Novo evento" direto do chaveamento, sem passar pela lista do período.
+$opcoesNovoEvento = [];
+foreach ($rotulos as $numeroOpcao => $rotuloOpcao) {
+    $opcoesNovoEvento[(int) $numeroOpcao] = (string) $rotuloOpcao;
+}
+foreach ((is_array($slots ?? null) ? $slots : []) as $slotOpcao) {
+    $codigoOpcao = (int) ($slotOpcao['codigo'] ?? 0);
+    if ($codigoOpcao > 0) {
+        $opcoesNovoEvento[$codigoOpcao] = str_replace(' · ', ' — ', (string) ($slotOpcao['rotulo'] ?? 'Recuperação'));
+    }
+}
+if (!empty($pode_cadastrar) && $schemaPronto && $opcoesNovoEvento !== []) {
+    $htmlOpcoes = '';
+    foreach ($opcoesNovoEvento as $codigoOpcao => $rotuloOpcao) {
+        $htmlOpcoes .= '<option value="' . $codigoOpcao . '">' . htmlspecialchars($rotuloOpcao, ENT_QUOTES, 'UTF-8') . '</option>';
+    }
+    $page_header_actions .= '<form method="get" action="' . URL . '/admin/eventos-avaliativos/criar" class="ml-2 inline-flex items-center gap-2">'
+        . '<input type="hidden" name="ano" value="' . $ano . '">'
+        . ($regraId > 0 ? '<input type="hidden" name="regra" value="' . $regraId . '">' : '')
+        . '<label class="sr-only" for="novo-evento-periodo">Período do novo evento</label>'
+        . '<select id="novo-evento-periodo" name="periodo" class="max-w-[16rem] px-3 py-2.5 border border-gray-300 rounded-lg text-sm bg-white">' . $htmlOpcoes . '</select>'
+        . '<button type="submit" class="btn-primary-custom inline-flex items-center px-4 py-2.5 rounded-lg text-sm font-semibold"><i class="fa-solid fa-plus mr-2" aria-hidden="true"></i>Novo evento</button>'
+        . '</form>';
+}
 $trilhaItens = \App\Helpers\TrilhaAdmin::montar('/admin/eventos-avaliativos', 'Chaveamento', [
     ['rotulo' => 'Acadêmico', 'url' => '/admin/academico'],
     ['rotulo' => 'Regras de nota', 'url' => '/admin/eventos-avaliativos'],
@@ -139,7 +163,8 @@ $caixa = static function (
     $html .= '<span class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full ' . $iconeFundo . '"><i class="fa-solid ' . $icone . '" aria-hidden="true"></i></span>';
     $html .= '<div class="min-w-0 flex-1">';
     $html .= '<p class="whitespace-nowrap text-xs font-semibold uppercase tracking-wide ' . $seloClasse . '">' . $esc($selo) . '</p>';
-    $html .= '<p class="whitespace-nowrap text-base font-semibold leading-tight text-gray-900">' . $esc($titulo) . '</p>';
+    // Nome inteiro, quebrando a linha: "Recuperação trimestral do 1º trimestre" não cabia numa linha só.
+    $html .= '<p class="break-words text-base font-semibold leading-tight text-gray-900" title="' . $esc($titulo) . '">' . $esc($titulo) . '</p>';
     if ($subtitulo !== '') {
         $html .= '<p class="mt-0.5 text-sm text-gray-500">' . $esc($subtitulo) . '</p>';
     }
@@ -149,7 +174,7 @@ $caixa = static function (
     }
     $html .= '</div>';
     $html .= '<div class="grid grid-cols-2 border-t border-gray-100 px-4 py-3 text-sm">';
-    $html .= '<div><p class="text-xs text-gray-400">Tipo</p><p class="mt-0.5 whitespace-nowrap text-gray-800">' . $esc($tipoValor) . '</p></div>';
+    $html .= '<div><p class="text-xs text-gray-400">Tipo</p><p class="mt-0.5 break-words text-gray-800">' . $esc($tipoValor) . '</p></div>';
     $html .= '<div class="border-l border-gray-100 pl-4"><p class="text-xs text-gray-400">Eventos</p><p class="mt-0.5 whitespace-nowrap text-gray-800">' . $esc($eventos) . '</p></div>';
     $html .= '</div></a>';
 

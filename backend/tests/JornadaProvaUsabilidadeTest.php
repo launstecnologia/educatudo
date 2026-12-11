@@ -373,6 +373,15 @@ class JornadaProvaUsabilidadeTest extends TestCase
         $this->assertStringContainsString("tituloPainel.textContent = titulo.textContent", $form);
     }
 
+    public function testChaveamentoMostraNomeInteiroETemAtalhoDeNovoEvento(): void
+    {
+        $tela = $this->arquivo('app/Modulos/eventos-avaliativos/Views/admin/periodos.php');
+        $this->assertStringNotContainsString('whitespace-nowrap text-base font-semibold', $tela, 'nome da recuperação não pode ser cortado');
+        $this->assertStringContainsString("/admin/eventos-avaliativos/criar", $tela);
+        $this->assertStringContainsString('name="periodo"', $tela);
+        $this->assertStringContainsString("'pode_cadastrar' => \$this->permitido('cadastrar', true),\n                'flash_status' => \$flashStatus,", $this->arquivo('app/Modulos/eventos-avaliativos/Controllers/EventoAvaliativoAdminController.php'));
+    }
+
     // ── Diálogo único ───────────────────────────────────────────────────────
 
     public function testDialogoUnicoOfereceConfirmarAvisarEPedirTextoComEsc(): void
