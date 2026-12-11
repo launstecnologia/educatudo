@@ -140,14 +140,19 @@ final class LeituraCicloAnual
      */
     public static function doPeriodo(array $notas, array $colunas, int $numero, array $externas = []): array
     {
-        $vazio = ['media' => null, 'recuperacao' => null, 'memoria' => 'Sem média neste período.'];
+        $vazio = ['media' => null, 'media_final' => null, 'recuperacao' => null, 'memoria' => 'Sem média neste período.'];
         if ($numero < 1) {
             return $vazio;
         }
         $info = self::mediasDosPeriodos($notas, $colunas, $externas)[$numero] ?? null;
-        $media = is_array($info) && isset($info['valor']) && is_numeric($info['valor'])
+        // Defeito 6 (decisões 23 e 27): a média do período é a MT, antes da recuperação, pela mesma
+        // separação antes/depois de periodosParaCalculo. A MF (última média calculada) fica em
+        // media_final; a MA do ano continua usando a MF.
+        $mediaFinal = is_array($info) && isset($info['valor']) && is_numeric($info['valor'])
             ? (float) $info['valor']
             : null;
+        $calc = self::periodosParaCalculo($notas, $colunas, $externas)[$numero] ?? null;
+        $media = is_array($calc) && isset($calc['mt']) && is_numeric($calc['mt']) ? (float) $calc['mt'] : $mediaFinal;
         $rotulo = is_array($info) ? (string) ($info['rotulo'] ?? ('P' . $numero)) : ('P' . $numero);
         $recuperacao = self::recuperacaoDoPeriodo($notas, $colunas, $numero);
         if ($media === null && $recuperacao === null) {
@@ -162,6 +167,7 @@ final class LeituraCicloAnual
 
         return [
             'media' => $media,
+            'media_final' => $mediaFinal,
             'recuperacao' => $recuperacao,
             'memoria' => $memoria,
         ];

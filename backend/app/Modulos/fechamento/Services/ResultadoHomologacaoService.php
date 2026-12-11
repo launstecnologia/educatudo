@@ -1068,6 +1068,10 @@ class ResultadoHomologacaoService
                 }
             }
             $ordem++;
+            if ($periodosCel === [] && $media !== null && is_array($regra) && !Boletim26ColagService::ativo()) {
+                // Defeito 6: no período, a coluna "Média" é a MT arredondada pela regra; "Final" é a MF.
+                $media = $this->motor->arredondarPelaRegra($media, $regra) ?? $media;
+            }
             $componentes[] = [
                 'materia_id' => $mid > 0 ? $mid : null,
                 'materia_nome' => (string) ($comp['nome'] ?? 'Componente'),

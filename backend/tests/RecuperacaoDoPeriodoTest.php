@@ -31,24 +31,43 @@ class RecuperacaoDoPeriodoTest extends TestCase
         ];
     }
 
-    /** (a) Kamila, 145, 3º trimestre de 2019: LTR, PTX e BIO na lista; Gramática fora. */
+    /**
+     * (a) Kamila, 145, 3º trimestre de 2019 (parecer da volta 3, seção 2): os 16 pares, 13 na lista.
+     * A volta 3 esperava só Leitura, Produção e Biologia, que são as que seguem abaixo depois da REC.
+     */
     public function testKamila145TerceiroTrimestre(): void
     {
-        // MT3 pela composição (AP×3 + PT×5 + TA×2) ÷ 10, sem arredondar: a regra arredonda.
-        $kamila = $this->linha(6770, [
-            151 => [3 => (4.0 * 3 + 6.5 * 5 + 5.0 * 2) / 10],   // Leitura e Literatura 5,45 → 5,5
-            152 => [3 => (3.5 * 3 + 6.0 * 5 + 3.5 * 2) / 10],   // Produção de Texto 4,75 → 4,8
-            160 => [3 => (5.5 * 3 + 5.0 * 5 + 5.5 * 2) / 10],   // Biologia 5,25 → 5,3
-            149 => [3 => (7.0 * 3 + 7.0 * 5 + 4.5 * 2) / 10],   // Gramática 6,5
-        ], 6.0, self::CALC_2019);
-        $medias = RecuperacaoDoPeriodoService::mediasPelasLinhas([$kamila], 3);
-        $abaixo = array_filter($medias, static fn (array $m): bool => $m['abaixo']);
-        self::assertSame(['6770|151', '6770|152', '6770|160'], array_keys($abaixo));
-        self::assertSame(5.5, $medias['6770|151']['media']);
-        self::assertSame(4.8, $medias['6770|152']['media']);
-        self::assertSame(5.3, $medias['6770|160']['media']);
-        self::assertSame(6.5, $medias['6770|149']['media']);
-        self::assertFalse($medias['6770|149']['abaixo']);
+        // MT3 do boletim (2 casas, sem arredondar) pelo oráculo; a regra arredonda para 1 casa.
+        $mt3 = [
+            'História' => 5.85, 'Matemática' => 4.9, 'Gramática' => 6.5, 'Leitura e Literatura' => 5.45,
+            'Produção de Texto' => 4.75, 'Biologia' => 5.25, 'Física' => 5.6, 'Geografia' => 5.95,
+            'Química' => 5.4, 'Filosofia' => 5.75, 'Sociologia' => 6.15, 'Língua Inglesa' => 4.7,
+            'Arte' => 4.65, 'Língua Espanhola' => 5.2, 'Educação Física' => 4.35, 'Projeto de Vida' => 5.05,
+        ];
+        $esperado = [
+            'História' => 5.9, 'Matemática' => 4.9, 'Gramática' => 6.5, 'Leitura e Literatura' => 5.5,
+            'Produção de Texto' => 4.8, 'Biologia' => 5.3, 'Física' => 5.6, 'Geografia' => 6.0,
+            'Química' => 5.4, 'Filosofia' => 5.8, 'Sociologia' => 6.2, 'Língua Inglesa' => 4.7,
+            'Arte' => 4.7, 'Língua Espanhola' => 5.2, 'Educação Física' => 4.4, 'Projeto de Vida' => 5.1,
+        ];
+        $fora = ['Gramática', 'Geografia', 'Sociologia'];
+        $nomes = array_keys($mt3);
+        $mts = [];
+        foreach ($nomes as $i => $nome) {
+            $mts[$i + 1] = [3 => $mt3[$nome]];
+        }
+        $medias = RecuperacaoDoPeriodoService::mediasPelasLinhas([$this->linha(6770, $mts, 6.0, self::CALC_2019)], 3);
+        $obtidoMedia = [];
+        $obtidoFora = [];
+        foreach ($nomes as $i => $nome) {
+            $m = $medias['6770|' . ($i + 1)];
+            $obtidoMedia[$nome] = $m['media'];
+            if (!$m['abaixo']) {
+                $obtidoFora[] = $nome;
+            }
+        }
+        self::assertSame($esperado, $obtidoMedia);
+        self::assertSame($fora, $obtidoFora, '13 na lista; Gramática, Geografia (5,95 → 6,0) e Sociologia fora');
     }
 
     /** (b) Bimestral, outra regra (mínima 7, 1 casa): o arredondamento da regra decide; quem saiu não entra. */

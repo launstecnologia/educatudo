@@ -368,7 +368,9 @@ class ResultadoAcademicoService
             return $this->montarRetorno('resultado_pendente', $entrada, $regra, null, $freq);
         }
 
-        $mediaOrig = $mediaAntes ?? $media;
+        // Defeito 6: a MT que decide "precisou da recuperação" é a arredondada pela regra (D1),
+        // como a mostrada: 5,95 vira 6,0 e atingiu a média no período.
+        $mediaOrig = $this->arredondarMediaDaRegra($mediaAntes ?? $media, $regra) ?? ($mediaAntes ?? $media);
         if ($rec !== null) {
             $aplic = $this->aplicarRecuperacao($mediaOrig, $rec, $regra);
             if ($aplic['media_final'] !== null) {
@@ -567,6 +569,12 @@ class ResultadoAcademicoService
      *
      * @param array<string,mixed> $regra
      */
+    /** A média arredondada pela regra (D1), para quem mostra a mesma média que a regra decide. */
+    public function arredondarPelaRegra(?float $media, array $regra): ?float
+    {
+        return $this->arredondarMediaDaRegra($media, $regra);
+    }
+
     private function arredondarMediaDaRegra(?float $media, array $regra): ?float
     {
         if ($media === null) {
