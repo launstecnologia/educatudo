@@ -240,7 +240,9 @@ class SchoolCommunicationService
             $path = '/media/serve?type=fale_com_escola&key=' . rawurlencode($key) . '&tenant=' . rawurlencode($tenant);
         } else {
             $tenant = $this->tenantSlug();
-            $relative = 'storage/uploads/' . $pastaNormalizada . '/' . $tenant;
+            // Dentro de school-communications/{escola}: o Nginx só libera essa pasta (e a do
+            // Fale com a escola) para o PHP, que confere sessão e escola antes de entregar.
+            $relative = 'storage/uploads/school-communications/' . $tenant . '/' . $pastaNormalizada;
             // Bucket (pasta da escola) ou disco; entregue pelo bootstrap em /storage/uploads/...
             if (!MediaStorageService::doApp()->putCaminho($relative . '/' . $filename, $tmp, $mimeCanonico)) {
                 return null;

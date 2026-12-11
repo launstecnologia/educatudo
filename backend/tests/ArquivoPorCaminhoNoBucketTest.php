@@ -135,6 +135,7 @@ final class ArquivoPorCaminhoNoBucketTest extends TestCase
                 "storage/uploads/{$e}/ocorrencias/3/foto.jpg" => "{$e}/ocorrencias/3/foto.jpg",
                 "storage/uploads/{$e}/reunioes/9/ata.docx" => "{$e}/reunioes/9/ata.docx",
                 "storage/uploads/school-communications/{$e}/4/aviso.pdf" => "{$e}/school-communications/4/aviso.pdf",
+                "storage/uploads/school-communications/{$e}/fique-sabendo/f.png" => "{$e}/school-communications/fique-sabendo/f.png",
                 "storage/uploads/fique-sabendo/{$e}/f.png" => "{$e}/fique-sabendo/f.png",
                 "storage/uploads/fale-com-a-escola/{$e}/v.webm" => "{$e}/fale-com-a-escola/v.webm",
                 // Reunião antiga (sem escola no caminho): não vira pasta de outra escola.
