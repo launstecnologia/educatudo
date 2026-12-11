@@ -1,8 +1,9 @@
 name: Deploy homologação
 
-# Só a homologação: push no branch homologacao atualiza a hml-educatudo (Oracle).
-# O runner "hml-educatudo" tem só os rótulos "homologacao" e "hml-educatudo" (sem self-hosted/Linux/X64),
+# Só a homologação: push no branch homologacao atualiza as VMs da hml (Oracle), uma por job.
+# Cada VM tem um runner com os rótulos "homologacao" e o nome da VM (sem self-hosted/Linux/X64),
 # então nunca pega o deploy da produção, e a produção nunca pega este.
+# VM nova atrás do balanceador: registrar o runner dela e acrescentar o nome na lista abaixo.
 on:
   push:
     branches:
@@ -15,10 +16,15 @@ concurrency:
 
 jobs:
   deploy:
-    runs-on: [homologacao]
+    strategy:
+      fail-fast: false
+      matrix:
+        vm: [hml-educatudo, hml-educatudo-2]
+    name: deploy (${{ matrix.vm }})
+    runs-on: [homologacao, "${{ matrix.vm }}"]
     timeout-minutes: 15
     steps:
-      - name: Atualizar a hml-educatudo
+      - name: Atualizar ${{ matrix.vm }}
         run: |
           cd /opt/educatudo
           sudo git fetch -q origin homologacao
