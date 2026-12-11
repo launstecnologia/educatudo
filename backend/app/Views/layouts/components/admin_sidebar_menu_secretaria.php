@@ -162,6 +162,12 @@ $gestaoOpen = $secretariaNavOpen;
             <span class="sidebar-text text-sm">Eventos Avaliativos</span>
         </a>
         <?php endif; ?>
+        <?php if (\App\Core\FeatureGate::isModuleEnabled('leitor_gabarito')): ?>
+        <a href="<?= $urlBase ?>/admin/leitor-gabarito" class="<?= $linkCls($cur === 'leitor_gabarito') ?>">
+            <i class="fa-solid fa-qrcode w-4 h-4 mr-3 flex-shrink-0"></i>
+            <span class="sidebar-text text-sm">Leitor de gabarito</span>
+        </a>
+        <?php endif; ?>
         <?php if (!$modeloEventoAvaliativo && $secCan(['provas_online']) && $provasMenuOn): ?>
         <a href="<?= $urlBase ?>/admin/provas/tipos-avaliacao" class="<?= $linkCls($cur === 'tipos_avaliacao') ?>">
             <i class="fa-solid fa-tags w-4 h-4 mr-3 flex-shrink-0"></i>

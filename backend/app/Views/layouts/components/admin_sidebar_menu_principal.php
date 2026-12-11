@@ -156,6 +156,12 @@ if ($nomeMenuEscola === '') {
             <span class="sidebar-text text-sm">Eventos Avaliativos</span>
         </a>
         <?php endif; ?>
+        <?php if (\App\Core\FeatureGate::isModuleEnabled('leitor_gabarito')): ?>
+        <a href="<?= URL ?>/admin/leitor-gabarito" class="<?= $linkCls($cp === 'leitor_gabarito') ?>">
+            <i class="fa-solid fa-qrcode w-4 h-4 mr-3 flex-shrink-0"></i>
+            <span class="sidebar-text text-sm">Leitor de gabarito</span>
+        </a>
+        <?php endif; ?>
         <?php if (!$modeloEventoAvaliativo && $provasMenuOn): ?>
         <a href="<?= URL ?>/admin/provas/tipos-avaliacao" class="<?= $linkCls($cp === 'tipos_avaliacao') ?>">
             <i class="fa-solid fa-tags w-4 h-4 mr-3 flex-shrink-0"></i>

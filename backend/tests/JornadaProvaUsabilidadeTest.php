@@ -417,6 +417,19 @@ class JornadaProvaUsabilidadeTest extends TestCase
         $this->assertStringContainsString('bqAplicarMateriaDaProva()', $corpo);
     }
 
+    /** O menu do manifest não é lido por ninguém (ModuloRegistry::menuItems sem uso): o item vai na barra. */
+    public function testLeitorDeGabaritoApareceNosMenus(): void
+    {
+        foreach (['admin_sidebar_menu_principal.php', 'admin_sidebar_menu_secretaria.php'] as $menu) {
+            $html = $this->arquivo('app/Views/layouts/components/' . $menu);
+            $this->assertStringContainsString("/admin/leitor-gabarito\"", $html, $menu);
+            $this->assertStringContainsString("isModuleEnabled('leitor_gabarito')", $html, $menu);
+        }
+        $prof = $this->arquivo('app/Views/layouts/components/professor_sidebar.php');
+        $this->assertSame(2, substr_count($prof, '/professor/leitor-gabarito"'));
+        $this->assertStringContainsString("isModuleEnabled('professor_leitor_gabarito')", $prof);
+    }
+
     // ── Erros de console ────────────────────────────────────────────────────
 
     public function testBarraDoProfessorDeclaraIsCollapsedNoEscopoEmQueUsa(): void

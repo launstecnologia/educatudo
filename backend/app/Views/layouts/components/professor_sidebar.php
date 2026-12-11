@@ -117,6 +117,7 @@ if (isset($user['avatar_url']) && is_string($user['avatar_url'])) {
             'professor_jornadas' => \App\Core\LayoutHelper::get('module_professor_jornadas', '1') === '1',
             'professor_provas' => \App\Core\LayoutHelper::get('module_professor_provas', '1') === '1'
                 || \App\Core\LayoutHelper::isModuleEnabled('eventos_avaliativos'),
+            'professor_leitor_gabarito' => \App\Core\LayoutHelper::isModuleEnabled('professor_leitor_gabarito'),
             'professor_redacao_configuravel' => \App\Core\LayoutHelper::get('module_redacao_configuravel', '1') === '1' && \App\Core\LayoutHelper::get('module_professor_redacao_configuravel', '1') === '1',
             'professor_redacao_livre' => \App\Core\LayoutHelper::get('module_professor_redacao_livre', '0') === '1',
             'professor_gerar_slides' => \App\Core\LayoutHelper::isModuleEnabled('professor_gerar_slides'),
@@ -271,6 +272,12 @@ if (isset($user['avatar_url']) && is_string($user['avatar_url'])) {
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"></path>
                 </svg>
                 <span class="sidebar-text">Avaliações</span>
+            </a>
+            <?php endif; ?>
+            <?php if (!empty($modulosProfessor['professor_leitor_gabarito'])): ?>
+            <a href="<?= URL ?>/professor/leitor-gabarito" class="flex items-center px-4 py-3 <?= ($current_page ?? '') === 'leitor_gabarito' ? 'text-white bg-white/20' : 'text-purple-100 hover:bg-white/20 hover:text-white' ?> rounded-xl transition-all duration-200 hover:scale-105">
+                <i class="fa-solid fa-qrcode w-5 h-5 mr-3"></i>
+                <span class="sidebar-text">Leitor de gabarito</span>
             </a>
             <?php endif; ?>
             <a href="<?= URL ?>/professor/questoes" class="flex items-center px-4 py-3 <?= ($current_page ?? '') === 'questoes' ? 'text-white bg-white/20' : 'text-purple-100 hover:bg-white/20 hover:text-white' ?> rounded-xl transition-all duration-200 hover:scale-105">
@@ -490,6 +497,13 @@ if (isset($user['avatar_url']) && is_string($user['avatar_url'])) {
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"></path>
                         </svg>
                         <span class="sidebar-text text-sm">Provas Bimestral</span>
+                    </a>
+                    <?php endif; ?>
+                    <?php if (!empty($modulosProfessor['professor_leitor_gabarito'])): ?>
+                    <a href="<?= URL ?>/professor/leitor-gabarito"
+                       class="flex items-center px-4 py-2 <?= ($current_page ?? '') === 'leitor_gabarito' ? 'text-white bg-white/20' : 'text-purple-100 hover:bg-white/20 hover:text-white' ?> rounded-lg transition-all duration-200">
+                        <i class="fa-solid fa-qrcode w-4 h-4 mr-3"></i>
+                        <span class="sidebar-text text-sm">Leitor de gabarito</span>
                     </a>
                     <?php endif; ?>
 
