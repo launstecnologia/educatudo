@@ -101,34 +101,16 @@ class AuthController extends BaseController
     }
 
     /**
-     * Rate limit básico por IP para /api/auth/login
+     * Limite por IP para /api/auth/login
      */
     private function applyRateLimit(): void
     {
-        $ip = $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
-        $key = 'api_parent_login_' . md5($ip);
-        $dir = sys_get_temp_dir() . '/educatudo_api_rate';
-        if (!is_dir($dir)) {
-            @mkdir($dir, 0755, true);
-        }
-        $file = $dir . '/' . $key . '.txt';
-        $now = time();
-        $attempts = [];
-
-        if (file_exists($file)) {
-            $content = file_get_contents($file);
-            $attempts = array_filter(array_map('intval', explode(',', $content)), function ($t) use ($now) {
-                return $t > $now - $this->rateLimitWindow;
-            });
-        }
-
-        if (count($attempts) >= $this->maxLoginAttempts) {
+        // Limitador único (Redis): vale para todas as VMs.
+        $ip = (string) ($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0');
+        if (!(new \App\Infra\Services\LimiteTaxaService())->consumir('api_parent_login', $ip, (int) $this->maxLoginAttempts, (int) $this->rateLimitWindow)) {
             $this->json(['success' => false, 'message' => 'Muitas tentativas. Tente novamente em alguns minutos.'], 429);
             exit;
         }
-
-        $attempts[] = $now;
-        @file_put_contents($file, implode(',', $attempts));
     }
 
     private function logInvalidLogin(string $email): void

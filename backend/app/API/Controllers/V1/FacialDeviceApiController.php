@@ -479,14 +479,11 @@ class FacialDeviceApiController extends BaseController
 
     private function rateLimit(string $deviceUid): void
     {
-        $key = hash('sha256', $deviceUid . '|' . ($_SERVER['REMOTE_ADDR'] ?? 'unknown'));
-        $file = sys_get_temp_dir() . '/educatudo_facial_pair_' . $key . '.json';
-        $now = time();
-        $attempts = is_file($file) ? json_decode((string) @file_get_contents($file), true) : [];
-        $attempts = is_array($attempts) ? array_values(array_filter($attempts, static fn ($time) => (int) $time > time() - 300)) : [];
-        if (count($attempts) >= 10) $this->error('too_many_attempts', 'Muitas tentativas. Aguarde cinco minutos.', 429);
-        $attempts[] = $now;
-        @file_put_contents($file, json_encode($attempts), LOCK_EX);
+        // Limitador único (Redis): 10 tentativas em 5 minutos por aparelho e IP, em qualquer VM.
+        $chave = $deviceUid . '|' . ($_SERVER['REMOTE_ADDR'] ?? 'unknown');
+        if (!(new \App\Infra\Services\LimiteTaxaService())->consumir('facial_pair', $chave, 10, 300)) {
+            $this->error('too_many_attempts', 'Muitas tentativas. Aguarde cinco minutos.', 429);
+        }
     }
 
     private function error(string $code, string $message, int $status): void

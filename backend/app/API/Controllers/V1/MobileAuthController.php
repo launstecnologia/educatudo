@@ -184,52 +184,26 @@ class MobileAuthController extends BaseController
     }
 
     /**
-     * Limite local de contingência. Funciona sem Redis e é isolado por tenant,
-     * CPF e IP. Em implantação horizontal deve ser substituído por Redis.
+     * Limite por escola, CPF e IP no limitador único (Redis, comum a todas as VMs).
      */
     private function applyRateLimit(string $cpf): void
     {
         $window = max(60, (int) env('MOBILE_LOGIN_RATE_WINDOW', 300));
         $maxAttempts = max(3, (int) env('MOBILE_LOGIN_MAX_ATTEMPTS', 5));
-        $file = $this->rateLimitFile($cpf);
-        $now = time();
-        $attempts = [];
-
-        if (is_file($file)) {
-            $decoded = json_decode((string) @file_get_contents($file), true);
-            if (is_array($decoded)) {
-                $attempts = array_values(array_filter(array_map('intval', $decoded), static function (int $time) use ($now, $window): bool {
-                    return $time > ($now - $window);
-                }));
-            }
-        }
-
-        if (count($attempts) >= $maxAttempts) {
+        if (!(new \App\Infra\Services\LimiteTaxaService())->consumir('mobile_login', $this->rateLimitKey($cpf), $maxAttempts, $window)) {
             header('Retry-After: ' . $window);
             $this->apiError('too_many_attempts', 'Muitas tentativas. Aguarde e tente novamente.', 429);
         }
-
-        $attempts[] = $now;
-        @file_put_contents($file, json_encode($attempts), LOCK_EX);
     }
 
     private function clearRateLimit(string $cpf): void
     {
-        $file = $this->rateLimitFile($cpf);
-        if (is_file($file)) {
-            @unlink($file);
-        }
+        (new \App\Infra\Services\LimiteTaxaService())->limpar('mobile_login', $this->rateLimitKey($cpf));
     }
 
-    private function rateLimitFile(string $cpf): string
+    private function rateLimitKey(string $cpf): string
     {
         $ip = (string) ($_SERVER['REMOTE_ADDR'] ?? 'unknown');
-        $key = MobileApiAuthMiddleware::currentTenantKey() . '|' . $cpf . '|' . $ip;
-        return rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR)
-            . DIRECTORY_SEPARATOR . 'educatudo_mobile_login_' . hash('sha256', $key) . '.json';
+        return MobileApiAuthMiddleware::currentTenantKey() . '|' . $cpf . '|' . $ip;
     }
-}
-
-if (!class_exists('MobileAuthController', false) && class_exists(__NAMESPACE__ . '\\MobileAuthController', false)) {
-    class_alias(__NAMESPACE__ . '\\MobileAuthController', 'MobileAuthController');
 }
