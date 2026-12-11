@@ -37,6 +37,28 @@ class LessonPlan
     }
     
     /**
+     * Planos que servem a uma prova: da disciplina da prova e de uma das turmas dela.
+     * Plano sem disciplina ou sem turma (geral) continua valendo; plano de outra turma
+     * (inclusive de outro ano letivo) ou de outra disciplina sai da lista.
+     *
+     * @param list<array<string,mixed>> $planos
+     * @param list<int|string> $turmasDaProva
+     * @return list<array<string,mixed>>
+     */
+    public static function daProva(array $planos, int $materiaId, array $turmasDaProva): array
+    {
+        $turmas = array_flip(array_map('intval', $turmasDaProva));
+        return array_values(array_filter($planos, static function (array $plano) use ($materiaId, $turmas): bool {
+            $materiaPlano = (int) ($plano['materia_id'] ?? 0);
+            $turmaPlano = (int) ($plano['turma_id'] ?? 0);
+            if ($materiaId > 0 && $materiaPlano > 0 && $materiaPlano !== $materiaId) {
+                return false;
+            }
+            return $turmaPlano === 0 || $turmas === [] || isset($turmas[$turmaPlano]);
+        }));
+    }
+
+    /**
      * Busca planos de aula por professor
      */
     public function findByProfessor($professorId)

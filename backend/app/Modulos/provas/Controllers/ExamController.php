@@ -522,8 +522,32 @@ class ExamController extends BaseController
         
         // Estatísticas
         $totalEventos = count($eventos);
+        // Os cards contam o que a lista mostra: os eventos de avaliação do professor.
+        $aElaborar = 0;
+        $enviadas = 0;
+        $aprovadas = 0;
+        foreach ($eventos as $evStat) {
+            $formatoStat = (string) ($evStat['formato_evento'] ?? 'online_questoes');
+            $professorElabora = $formatoStat !== 'lancamento_nota'
+                && !($formatoStat === 'prova_impressa' && ($evStat['configuracao_nota'] ?? '') === 'coordenacao_calcula');
+            if (!$professorElabora) {
+                continue;
+            }
+            $statusStat = (string) (($evStat['prova_existente'] ?? [])['status'] ?? '');
+            if (in_array($statusStat, \App\Modulos\Provas\Models\Exam::STATUS_ENVIADA, true)) {
+                $enviadas++;
+            } else {
+                $aElaborar++;
+            }
+        }
+        // Aprovada sai dos eventos e fica na lista de provas abaixo.
+        $aprovadas = count(array_filter($provas, static fn ($p) => ($p['status'] ?? '') === 'aprovada'));
         $stats = [
-            'total' => count($provas),
+            'total' => $totalEventos,
+            'a_elaborar' => $aElaborar,
+            'enviadas' => $enviadas,
+            'aprovadas' => $aprovadas,
+            'total_provas' => count($provas),
             'liberadas' => count(array_filter($provas, fn($p) => $p['liberada'] == 1)),
             'bloqueadas' => count(array_filter($provas, fn($p) => $p['liberada'] == 0)),
             'ativas' => count(array_filter($provas, fn($p) => $p['ativo'] == 1)),
@@ -2053,6 +2077,7 @@ class ExamController extends BaseController
             'bloco_id' => $blocoId,
             'bloco_cabecalho' => $blocoCabecalho,
             'evento_coordenador_nome' => $eventoCoordenadorNome,
+            'questoes_sem_gabarito' => $this->provaModel->questoesSemGabarito($prova['id']),
             'current_page' => 'provas',
             'additional_css' => '<link rel="stylesheet" href="' . URL . '/public/static/css/mathlive-static.css">',
             'additional_js' => '<script src="' . URL . '/public/static/js/mathlive.min.js"></script><script>document.addEventListener("DOMContentLoaded",function(){if(typeof MathLive!=="undefined"&&MathLive.renderMathInDocument)MathLive.renderMathInDocument();});</script>',
@@ -2443,9 +2468,13 @@ class ExamController extends BaseController
             }
         }
         
-        // Busca planos de aula do professor
+        // Planos de aula do professor que servem a esta prova (disciplina e turmas dela)
         $planosAula = (int) ($professor['id'] ?? 0) > 0
-            ? $this->planoAulaModel->findByProfessor($professor['id'])
+            ? LessonPlan::daProva(
+                $this->planoAulaModel->findByProfessor($professor['id']),
+                (int) ($prova['materia_id'] ?? 0),
+                $prova['turmas_ids'] ?? []
+            )
             : [];
         
         $data = [
@@ -2458,6 +2487,7 @@ class ExamController extends BaseController
             'planosAula' => $planosAula,
             'evento' => $evento,
             'numero_questoes_obrigatorio' => $numeroQuestoesObrigatorio,
+            'questoes_sem_gabarito' => $this->provaModel->questoesSemGabarito($id),
             'current_page' => 'provas',
             'additional_css' => '<link rel="stylesheet" href="' . URL . '/public/static/css/mathlive-static.css">' . "\n"
                 . '    <link rel="stylesheet" href="' . URL . '/public/static/css/math-editor.css">',
@@ -4432,6 +4462,11 @@ class ExamController extends BaseController
                 }
             }
             
+            $semGabarito = $this->provaModel->questoesSemGabarito($id);
+            if ($semGabarito !== []) {
+                throw new \Exception(\App\Modulos\Provas\Models\Exam::fraseSemGabarito($semGabarito) . ' Abra a questão, marque a alternativa correta e envie de novo.');
+            }
+
             // Valida transição de status permitida (rascunho, agendada, pendente = ainda não enviada; reprovada = pode reenviar)
             $statusPermitidos = ['rascunho', 'agendada', 'reprovada', 'pendente'];
             if (!in_array($prova['status'], $statusPermitidos)) {
@@ -5588,7 +5623,12 @@ class ExamController extends BaseController
             if (empty($questoes)) {
                 throw new \Exception('A prova deve ter pelo menos uma questão antes de ser liberada');
             }
-            
+
+            $semGabarito = $this->provaModel->questoesSemGabarito($id);
+            if ($semGabarito !== []) {
+                throw new \Exception(\App\Modulos\Provas\Models\Exam::fraseSemGabarito($semGabarito) . ' Reprove com o motivo para o professor marcar, ou marque em "Editar questões".');
+            }
+
             // Verifica primeiro se a coluna status existe na tabela provas
             $pdo = $this->db->getPdo();
             $checkColumn = $pdo->query("SHOW COLUMNS FROM `provas` LIKE 'status'");

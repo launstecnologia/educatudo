@@ -240,13 +240,9 @@ $indiceFolha = 0;
             }
         ?>
         <div class="questao<?= empty($questao['incluida']) ? ' oculta' : '' ?><?= $quebraQuestao ? ' quebra-questao' : '' ?>"
-             id="q-folha-<?= $qid ?>" data-qid="<?= $qid ?>" data-sec="<?= $secId ?>" style="--qimg: <?= (int) ($questao['altura_imagem'] ?? $imagemAltura) ?>px;">
+             id="q-folha-<?= $qid ?>" data-qid="<?= $qid ?>" data-sec="<?= $secId ?>"<?= !empty($questao['objetiva']) ? ' data-objetiva="1"' : '' ?> style="--qimg: <?= (int) ($questao['altura_imagem'] ?? $imagemAltura) ?>px;">
             <div class="questao-num">
-                <?php if (!empty($questao['numero'])): ?>
-                    Questão <?= (int) $questao['numero'] ?>
-                <?php else: ?>
-                    Questão discursiva
-                <?php endif; ?>
+                <span class="q-rotulo"><?php if (!empty($questao['numero'])): ?>Questão <?= (int) $questao['numero'] ?><?php else: ?>Questão discursiva<?php endif; ?></span>
                 <span class="pts"><?= number_format((float) ($questao['valor'] ?? 0), 1, ',', '') ?> pt</span>
             </div>
             <div class="enunciado"><?= $questao['enunciado_html'] ?? '' ?></div>
@@ -327,6 +323,22 @@ window.paginarFolha = function () {
             }
             Array.prototype.forEach.call(folha.querySelectorAll('.questao[data-sec="' + id + '"]'), function (questao) {
                 if (questao.parentElement !== sec) sec.appendChild(questao);
+            });
+        });
+        // Numeração igual à do servidor (LayoutProvaImpressaService): por disciplina, só objetivas
+        // incluídas, na ordem atual. Assim Subir/Descer e Tirar da prova já mostram o número certo.
+        Array.prototype.forEach.call(fonte.querySelectorAll(':scope > .materia'), function (sec) {
+            var numero = 0;
+            Array.prototype.forEach.call(sec.querySelectorAll(':scope > .questao'), function (questao) {
+                var incluida = !questao.classList.contains('oculta') && !questao.classList.contains('fora-da-prova');
+                var texto = 'Questão discursiva';
+                if (questao.getAttribute('data-objetiva') === '1') {
+                    texto = incluida ? 'Questão ' + (++numero) : 'Fora da prova';
+                }
+                var rotulo = questao.querySelector('.q-rotulo');
+                if (rotulo) rotulo.textContent = texto;
+                var item = document.querySelector('li[data-qid="' + questao.getAttribute('data-qid') + '"] .js-rotulo');
+                if (item) item.textContent = texto;
             });
         });
         var extra = document.getElementById('fim-texto-extra');

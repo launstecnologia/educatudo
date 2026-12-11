@@ -74,7 +74,8 @@ include \App\Core\ViewPaths::adminPartial('cabecalho_prova.php');
     .folha-prova:not(.modo-editor) .barra-questao,
     .folha-prova:not(.modo-editor) .folha-fora,
     .folha-prova:not(.modo-editor) .texto-extra:empty { display: none; }
-    .modo-editor .questao:not(:hover):not(:focus-within) .barra-questao { opacity: 0; pointer-events: none; }
+    /* Os botões ficam sempre à vista (mais claros fora do hover) para quem não sabe que existem. */
+    .modo-editor .questao:not(:hover):not(:focus-within) .barra-questao { opacity: .55; }
     @media (hover: none) { .modo-editor .questao .barra-questao { position: static; opacity: 1 !important; pointer-events: auto !important; max-width: 100%; } }
     @media (max-width: 760px) { .ferramentas-prova { position: static; } .papel-editor { padding: 8px; } }
     @media (max-width: 1100px) {
@@ -270,7 +271,7 @@ include \App\Core\ViewPaths::adminPartial('cabecalho_prova.php');
                             <label class="flex items-start gap-2 text-sm text-gray-800">
                                 <input type="checkbox" class="mt-1 js-incluir js-visual" data-qid="<?= $qid ?>" name="materias[<?= $mid ?>][incluir][]" value="<?= $qid ?>"<?= !empty($questao['incluida']) ? ' checked' : '' ?>>
                                 <span>
-                                    <span class="font-medium"><?= !empty($questao['numero']) ? 'Questão ' . (int) $questao['numero'] : 'Discursiva' ?></span>
+                                    <span class="font-medium js-rotulo"><?= !empty($questao['numero']) ? 'Questão ' . (int) $questao['numero'] : 'Discursiva' ?></span>
                                     <?= htmlspecialchars((string) ($questao['resumo'] ?? ''), ENT_QUOTES, 'UTF-8') ?>
                                 </span>
                             </label>
@@ -489,9 +490,24 @@ include \App\Core\ViewPaths::adminPartial('cabecalho_prova.php');
             var dir = parseInt(botao.getAttribute('data-dir'), 10);
             var irmao = dir < 0 ? item.previousElementSibling : item.nextElementSibling;
             if (!irmao) return;
+            // A paginação refaz a folha; guarda onde a questão estava na tela para ela não "pular".
+            var naFolha = document.getElementById('q-folha-' + item.getAttribute('data-qid'));
+            var alvo = naFolha && naFolha.offsetParent ? naFolha : item;
+            var antes = alvo.getBoundingClientRect().top;
+            var rolagens = [];
+            for (var no = alvo.parentElement; no; no = no.parentElement) {
+                if (no.scrollHeight > no.clientHeight) rolagens.push([no, no.scrollTop]);
+            }
+            var janela = window.scrollY;
             if (dir < 0) lista.insertBefore(item, irmao);
             else lista.insertBefore(irmao, item);
             aplicar();
+            rolagens.forEach(function (r) { r[0].scrollTop = r[1]; });
+            window.scrollTo(window.scrollX, janela);
+            var depois = (document.getElementById('q-folha-' + item.getAttribute('data-qid')) || item).getBoundingClientRect().top;
+            var papel = alvo.closest('.papel-editor');
+            if (papel) papel.scrollTop += depois - antes;
+            else window.scrollBy(0, depois - antes);
         });
     });
 

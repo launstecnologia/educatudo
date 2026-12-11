@@ -387,7 +387,7 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                                         ? 'Excluir este subevento? O evento também será excluído, porque é o único.'
                                         : 'Excluir este subevento?';
                                 ?>
-                                <form method="POST" action="<?= URL ?>/admin/eventos-avaliativos/<?= $eventoId ?>/subeventos/<?= $blocoId ?>/excluir" onsubmit="return confirm(<?= htmlspecialchars(json_encode($avisoExcluirSub), ENT_QUOTES, 'UTF-8') ?>);">
+                                <form method="POST" action="<?= URL ?>/admin/eventos-avaliativos/<?= $eventoId ?>/subeventos/<?= $blocoId ?>/excluir" data-csp-confirm="<?= htmlspecialchars((string) $avisoExcluirSub, ENT_QUOTES, 'UTF-8') ?>">
                                     <input type="hidden" name="_token" value="<?= htmlspecialchars($csrf_token, ENT_QUOTES, 'UTF-8') ?>">
                                     <input type="hidden" name="regra" value="<?= $regraId ?>">
                                     <button type="submit" class="flex w-full items-center gap-2 px-4 py-2 text-left text-sm text-red-600 hover:bg-red-50">
@@ -545,13 +545,13 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
         }).then(function (res) {
             var d = res.dados;
             if (!res.http || !d || d.ok !== true) {
-                alert((d && d.mensagem) || (d && d.erro) || 'Não foi possível verificar os vínculos do evento. Tente novamente.');
+                EducaDialogo.avisar((d && d.mensagem) || (d && d.erro) || 'Não foi possível verificar os vínculos do evento. Tente novamente.');
                 return;
             }
             formAtual = form;
             abrir(!!d.exige_confirmacao_forte, Array.isArray(d.resumo) ? d.resumo : [], nome);
         }).catch(function () {
-            alert('Erro de conexão ao verificar os vínculos do evento.');
+            EducaDialogo.avisar('Erro de conexão ao verificar os vínculos do evento.');
         }).then(function () {
             abrirBtn.removeAttribute('data-carregando');
             abrirBtn.disabled = false;

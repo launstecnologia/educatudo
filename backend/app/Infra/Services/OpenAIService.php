@@ -198,6 +198,12 @@ class OpenAIService
     }
 
     /**
+     * Regra única para toda questão de múltipla escolha gerada por IA (prova, ENEM, exercícios).
+     * Na usabilidade a IA gerou questão com duas alternativas defensáveis.
+     */
+    public const REGRA_UMA_CORRETA = 'Múltipla escolha: exatamente UMA alternativa correta e defensável; as demais são claramente incorretas para quem domina o conteúdo (nunca duas certas, nada de "todas as anteriores" ou "nenhuma das anteriores", nada que dependa de interpretação). Antes de responder, confira alternativa por alternativa e a letra indicada como correta.';
+
+    /**
      * Gera questões no estilo ENEM: enunciado contextual + imagem (imagem_prompt) + pergunta + alternativas A-E.
      * Retorno: ['exercicios' => [ ['titulo','enunciado','imagem_prompt','pergunta','alternativas'=>['A'..'E'],'correta','explicacao'], ... ]]
      */
@@ -210,7 +216,7 @@ class OpenAIService
                 'messages' => [
                     [
                         'role' => 'system',
-                        'content' => 'Você é um professor especialista em criar questões no estilo ENEM. Cada questão tem texto contextual (enunciado), uma imagem (descrita em imagem_prompt para geração posterior), a pergunta e 5 alternativas. Use \\( \\) ou \\[ \\] para fórmulas; nunca use $. Retorne APENAS JSON válido, sem markdown.'
+                        'content' => 'Você é um professor especialista em criar questões no estilo ENEM. Cada questão tem texto contextual (enunciado), uma imagem (descrita em imagem_prompt para geração posterior), a pergunta e 5 alternativas. ' . self::REGRA_UMA_CORRETA . ' Use \\( \\) ou \\[ \\] para fórmulas; nunca use $. Retorne APENAS JSON válido, sem markdown.'
                     ],
                     [
                         'role' => 'user',
@@ -455,7 +461,9 @@ Se um cenário exigir dados visuais, descreva-os textualmente no enunciado.';
 MÚLTIPLA ESCOLHA: 5 alternativas "a" a "e". "resposta_correta" = letra.
 DISSERTATIVA: "alternativas" = null. "resposta_correta" = espelho de correção.
 VERDADEIRO OU FALSO: "alternativas" = { "a": "Verdadeiro", "b": "Falso" }.
-MISTO: Agrupe por tipo. Campo "tipo" obrigatório em cada.';
+MISTO: Agrupe por tipo. Campo "tipo" obrigatório em cada.
+
+' . self::REGRA_UMA_CORRETA;
     }
 
     private function getSecaoTituloInstrucoes(bool $comImagens): string
@@ -641,7 +649,7 @@ REGRAS OBRIGATÓRIAS:
 3. Varie a dificuldade entre as questões
 4. Use linguagem clara e adequada ao nível educacional
 5. As alternativas devem ser plausíveis e bem elaboradas
-6. Para exercícios de múltipla escolha, inclua pelo menos 4 alternativas
+6. Para exercícios de múltipla escolha, inclua pelo menos 4 alternativas. " . self::REGRA_UMA_CORRETA . "
 7. Retorne APENAS o JSON válido, sem texto adicional antes ou depois
 8. NÃO inclua markdown code blocks (```json), apenas o JSON puro
 9. Em enunciado e alternativas, use \\( \\) ou \\[ \\] para fórmulas; nunca use \$

@@ -20,8 +20,20 @@ return [
         '/professor/leitor-gabarito' => 'professor_leitor_gabarito',
     ],
     'menu' => [
-        'admin' => [],
-        'professor' => [],
+        'admin' => [
+            [
+                'label' => 'Leitor de gabarito',
+                'path' => '/admin/leitor-gabarito',
+                'feature_key' => 'leitor_gabarito',
+            ],
+        ],
+        'professor' => [
+            [
+                'label' => 'Leitor de gabarito',
+                'path' => '/professor/leitor-gabarito',
+                'feature_key' => 'professor_leitor_gabarito',
+            ],
+        ],
     ],
     'controllers_dir' => __DIR__ . '/Controllers',
     'views_dir' => __DIR__ . '/Views',

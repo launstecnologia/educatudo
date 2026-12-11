@@ -1269,7 +1269,7 @@ class ProvasAlunoAssistenteService
                 $ano = (int) ($resultado['ano_letivo'] ?? 0);
                 $sufixoPeriodo = '';
                 if ($bim > 0) {
-                    $sufixoPeriodo .= ' no ' . $bim . 'º bimestre';
+                    $sufixoPeriodo .= ' no ' . $this->rotuloPeriodo($ano, $bim);
                 }
                 if ($ano > 0) {
                     $sufixoPeriodo .= ($sufixoPeriodo !== '' ? ' de ' : ' em ') . $ano;
@@ -1350,7 +1350,7 @@ class ProvasAlunoAssistenteService
                         $sufixo .= ' (' . $colunaPref . ')';
                     }
                     if ($bim > 0) {
-                        $sufixo .= ' — ' . $bim . 'º bimestre';
+                        $sufixo .= ' — ' . $this->rotuloPeriodo($ano, $bim);
                     }
                     if ($ano > 0) {
                         $sufixo .= ($bim > 0 ? ' de ' : ' — ') . $ano;
@@ -1985,8 +1985,19 @@ class ProvasAlunoAssistenteService
         $creditos->consumirEscolaValor(self::MODULO_CREDITOS, $valor, 'provas_aluno_assistente');
         return $valor;
     }
+
+    /** "3º trimestre" / "2º bimestre": nome do período pela organização do ano letivo. */
+    private function rotuloPeriodo(int $ano, int $numero): string
+    {
+        $rotulo = $ano > 0
+            ? (new \App\Modulos\RegrasAcademicas\Models\RecuperacaoConfig())->rotuloVisivel($ano, $numero)
+            : $numero . 'º período';
+
+        return mb_strtolower($rotulo, 'UTF-8');
+    }
 }
 
 if (!class_exists('ProvasAlunoAssistenteService', false) && class_exists(__NAMESPACE__ . '\\ProvasAlunoAssistenteService', false)) {
     class_alias(__NAMESPACE__ . '\\ProvasAlunoAssistenteService', 'ProvasAlunoAssistenteService');
+
 }

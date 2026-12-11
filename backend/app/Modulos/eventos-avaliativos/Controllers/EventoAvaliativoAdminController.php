@@ -89,6 +89,7 @@ class EventoAvaliativoAdminController extends AdminBaseController
                 'slots' => $recuperacao->slotsParaTela($ano, $contagens, $regraId),
                 'tem_rec_no_periodo' => $temRecNoPeriodo,
                 'schema_pronto' => $pronto,
+                'pode_cadastrar' => $this->permitido('cadastrar', true),
                 'flash_status' => $flashStatus,
                 'flash_message' => $flashMessage,
             ]));

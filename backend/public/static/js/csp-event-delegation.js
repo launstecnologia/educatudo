@@ -161,48 +161,169 @@
     if (form) form.submit();
   };
 
+  /*
+   * Diálogo único da plataforma (substitui confirm/alert/prompt nativos).
+   * window.EducaDialogo.confirmar(texto, {titulo, ok, perigo}) -> Promise<boolean>
+   * window.EducaDialogo.avisar(texto, {titulo, erro}) -> Promise<void>
+   * window.EducaDialogo.pedirTexto(texto, {titulo, rotulo, ok, perigo, obrigatorio, minimo}) -> Promise<string|null>
+   * Esc e clique fora cancelam.
+   */
   var caixa = null;
-  var aoConfirmar = null;
+  var pendente = null;
 
   function garantirCaixa() {
     if (caixa) return caixa;
     caixa = document.createElement('div');
     caixa.setAttribute('role', 'dialog');
     caixa.setAttribute('aria-modal', 'true');
-    caixa.style.cssText = 'position:fixed;inset:0;z-index:80;display:none;align-items:center;justify-content:center;background:rgba(15,23,42,.45);padding:16px;';
-    caixa.innerHTML = '<div style="width:100%;max-width:28rem;background:#fff;border-radius:12px;box-shadow:0 20px 40px rgba(15,23,42,.2);padding:20px;">'
-      + '<p data-csp-dialogo-texto style="margin:0 0 16px;color:#111827;font-size:14px;line-height:1.45;"></p>'
+    caixa.setAttribute('data-educa-dialogo', '');
+    caixa.style.cssText = 'position:fixed;inset:0;z-index:90;display:none;align-items:center;justify-content:center;background:rgba(15,23,42,.45);padding:16px;';
+    caixa.innerHTML = '<form data-csp-dialogo-form style="width:100%;max-width:30rem;background:#fff;border-radius:12px;box-shadow:0 20px 40px rgba(15,23,42,.2);padding:20px;">'
+      + '<h2 data-csp-dialogo-titulo style="display:none;margin:0 0 8px;font-size:16px;font-weight:600;color:#111827;"></h2>'
+      + '<p data-csp-dialogo-texto style="margin:0 0 16px;color:#111827;font-size:14px;line-height:1.45;white-space:pre-line;"></p>'
+      + '<label data-csp-dialogo-campo style="display:none;font-size:13px;color:#374151;margin-bottom:12px;"><span data-csp-dialogo-rotulo></span>'
+      + '<textarea data-csp-dialogo-entrada rows="3" style="display:block;width:100%;margin-top:4px;border:1px solid #d1d5db;border-radius:8px;padding:8px;font-size:14px;"></textarea></label>'
+      + '<p data-csp-dialogo-erro style="display:none;margin:0 0 10px;font-size:13px;color:#b91c1c;"></p>'
       + '<div style="display:flex;justify-content:flex-end;gap:8px;">'
       + '<button type="button" data-csp-dialogo-cancelar style="height:36px;padding:0 14px;border-radius:8px;border:1px solid #d1d5db;background:#fff;font-size:14px;">Cancelar</button>'
-      + '<button type="button" data-csp-dialogo-ok style="height:36px;padding:0 14px;border-radius:8px;border:0;background:#1d4ed8;color:#fff;font-size:14px;font-weight:600;">Confirmar</button>'
-      + '</div></div>';
+      + '<button type="submit" data-csp-dialogo-ok style="height:36px;padding:0 14px;border-radius:8px;border:0;background:#1d4ed8;color:#fff;font-size:14px;font-weight:600;">Confirmar</button>'
+      + '</div></form>';
     document.body.appendChild(caixa);
     caixa.querySelector('[data-csp-dialogo-cancelar]').addEventListener('click', function () {
-      fecharCaixa();
+      encerrar(false);
     });
-    caixa.querySelector('[data-csp-dialogo-ok]').addEventListener('click', function () {
-      var seguir = aoConfirmar;
-      fecharCaixa();
-      if (typeof seguir === 'function') seguir();
+    caixa.querySelector('[data-csp-dialogo-form]').addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (!pendente) return;
+      if (pendente.comTexto) {
+        var valor = caixa.querySelector('[data-csp-dialogo-entrada]').value.trim();
+        var minimo = pendente.minimo || (pendente.obrigatorio ? 1 : 0);
+        if (valor.length < minimo) {
+          var erro = caixa.querySelector('[data-csp-dialogo-erro]');
+          erro.textContent = minimo > 1 ? 'Escreva pelo menos ' + minimo + ' caracteres.' : 'Este campo é obrigatório.';
+          erro.style.display = 'block';
+          caixa.querySelector('[data-csp-dialogo-entrada]').focus();
+          return;
+        }
+        encerrar(valor);
+        return;
+      }
+      encerrar(true);
     });
     caixa.addEventListener('click', function (ev) {
-      if (ev.target === caixa) fecharCaixa();
+      if (ev.target === caixa) encerrar(false);
     });
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape' && caixa && caixa.style.display !== 'none' && pendente) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        encerrar(false);
+      }
+    }, true);
     return caixa;
   }
 
-  function fecharCaixa() {
-    aoConfirmar = null;
+  function encerrar(resultado) {
+    var atual = pendente;
+    pendente = null;
     if (caixa) caixa.style.display = 'none';
+    if (!atual) return;
+    if (atual.comTexto) {
+      atual.resolver(resultado === false ? null : resultado);
+    } else if (atual.soAviso) {
+      esquecerAviso();
+      atual.resolver();
+    } else {
+      atual.resolver(resultado === true);
+    }
+  }
+
+  function abrirDialogo(texto, op) {
+    op = op || {};
+    var el = garantirCaixa();
+    if (pendente) encerrar(false);
+    return new Promise(function (resolver) {
+      pendente = {
+        resolver: resolver,
+        comTexto: !!op.comTexto,
+        soAviso: !!op.soAviso,
+        obrigatorio: op.obrigatorio !== false,
+        minimo: op.minimo || 0
+      };
+      var titulo = el.querySelector('[data-csp-dialogo-titulo]');
+      titulo.textContent = op.titulo || '';
+      titulo.style.display = op.titulo ? 'block' : 'none';
+      el.querySelector('[data-csp-dialogo-texto]').textContent = texto || (op.soAviso ? '' : 'Confirmar?');
+      el.querySelector('[data-csp-dialogo-texto]').style.color = op.erro ? '#b91c1c' : '#111827';
+      var campo = el.querySelector('[data-csp-dialogo-campo]');
+      var entrada = el.querySelector('[data-csp-dialogo-entrada]');
+      campo.style.display = op.comTexto ? 'block' : 'none';
+      el.querySelector('[data-csp-dialogo-rotulo]').textContent = op.rotulo || '';
+      entrada.value = op.valor || '';
+      entrada.placeholder = op.placeholder || '';
+      el.querySelector('[data-csp-dialogo-erro]').style.display = 'none';
+      var cancelar = el.querySelector('[data-csp-dialogo-cancelar]');
+      cancelar.style.display = op.soAviso ? 'none' : '';
+      var ok = el.querySelector('[data-csp-dialogo-ok]');
+      ok.textContent = op.ok || (op.soAviso ? 'OK' : 'Confirmar');
+      ok.style.background = op.perigo ? '#b91c1c' : '#1d4ed8';
+      el.style.display = 'flex';
+      (op.comTexto ? entrada : ok).focus();
+    });
+  }
+
+  window.EducaDialogo = {
+    confirmar: function (texto, op) {
+      return abrirDialogo(texto, op);
+    },
+    avisar: function (texto, op) {
+      op = op || {};
+      op.soAviso = true;
+      // Muitas telas recarregam logo depois do aviso: ele fica guardado e reaparece na próxima página.
+      guardarAviso(texto, op);
+      return abrirDialogo(texto, op);
+    },
+    pedirTexto: function (texto, op) {
+      op = op || {};
+      op.comTexto = true;
+      return abrirDialogo(texto, op);
+    }
+  };
+
+  var CHAVE_AVISO = 'educaAvisoPendente';
+
+  function guardarAviso(texto, op) {
+    try {
+      sessionStorage.setItem(CHAVE_AVISO, JSON.stringify({ texto: String(texto || ''), titulo: op.titulo || '', erro: !!op.erro, em: Date.now() }));
+    } catch (e) { /* sem sessionStorage */ }
+  }
+
+  function esquecerAviso() {
+    try { sessionStorage.removeItem(CHAVE_AVISO); } catch (e) { /* sem sessionStorage */ }
+  }
+
+  function mostrarAvisoGuardado() {
+    var bruto = null;
+    try { bruto = sessionStorage.getItem(CHAVE_AVISO); } catch (e) { return; }
+    if (!bruto) return;
+    esquecerAviso();
+    var aviso = null;
+    try { aviso = JSON.parse(bruto); } catch (e) { return; }
+    if (!aviso || !aviso.texto || (Date.now() - (aviso.em || 0)) > 60000) return;
+    window.EducaDialogo.avisar(aviso.texto, { titulo: aviso.titulo, erro: aviso.erro });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', mostrarAvisoGuardado);
+  } else {
+    mostrarAvisoGuardado();
   }
 
   function pedirConfirmacao(mensagem, seguir) {
-    var el = garantirCaixa();
-    el.querySelector('[data-csp-dialogo-texto]').textContent = mensagem || 'Confirmar?';
-    aoConfirmar = seguir;
-    el.style.display = 'flex';
-    var ok = el.querySelector('[data-csp-dialogo-ok]');
-    if (ok) ok.focus();
+    abrirDialogo(mensagem).then(function (ok) {
+      if (ok && typeof seguir === 'function') seguir();
+    });
   }
 
   function confirmacaoJaAceita(el) {

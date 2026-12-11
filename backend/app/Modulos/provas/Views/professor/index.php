@@ -4,10 +4,10 @@
 $stats = is_array($stats ?? null) ? $stats : [];
 $grupoSebProfessor = \App\Core\LayoutHelper::isModuleEnabled('grupo_seb');
 $statCards = [
-    ['label' => 'Total', 'value' => (int)($stats['total'] ?? 0), 'icon' => 'fa-regular fa-file-lines', 'color' => 'blue'],
-    ['label' => 'Liberadas', 'value' => (int)($stats['liberadas'] ?? 0), 'icon' => 'fa-solid fa-circle-check', 'color' => 'green'],
-    ['label' => 'Bloqueadas', 'value' => (int)($stats['bloqueadas'] ?? 0), 'icon' => 'fa-solid fa-lock', 'color' => 'amber'],
-    ['label' => 'Ativas', 'value' => (int)($stats['ativas'] ?? 0), 'icon' => 'fa-solid fa-bolt', 'color' => 'blue'],
+    ['label' => 'Avaliações', 'value' => (int)($stats['total'] ?? 0), 'icon' => 'fa-regular fa-file-lines', 'color' => 'blue'],
+    ['label' => 'A elaborar', 'value' => (int)($stats['a_elaborar'] ?? 0), 'icon' => 'fa-solid fa-pen', 'color' => 'amber'],
+    ['label' => 'Enviadas', 'value' => (int)($stats['enviadas'] ?? 0), 'icon' => 'fa-solid fa-paper-plane', 'color' => 'blue'],
+    ['label' => 'Aprovadas', 'value' => (int)($stats['aprovadas'] ?? 0), 'icon' => 'fa-solid fa-circle-check', 'color' => 'green'],
 ];
 ?>
 
@@ -83,15 +83,17 @@ $statCards = [
                         ? URL . '/professor/provas/editar/' . (int)$evento['prova_existente_id']
                         : URL . '/professor/provas/criar/evento/' . (int)$evento['id'] . '?materia_id=' . (int)$evento['materia_id'];
                 }
+                // "Data e horário" é quando a prova acontece; o prazo do professor aparece à parte.
                 $prazo = $evento['prazo_entrega_professor'] ?? null;
-                $usaPrazo = !empty($prazo) && strtotime($prazo);
-                $dataExibir = $usaPrazo ? strtotime($prazo) : (!empty($evento['data_prova']) ? strtotime($evento['data_prova']) : null);
+                $prazoTs = !empty($prazo) ? strtotime((string) $prazo) : false;
+                $dataExibir = !empty($evento['data_prova']) ? strtotime((string) $evento['data_prova']) : ($prazoTs ?: null);
                 $horaExibir = null;
                 if (!empty($evento['data_prova']) && !empty($evento['hora_inicio'])) {
                     $horaExibir = strtotime($evento['data_prova'] . ' ' . $evento['hora_inicio']);
-                } elseif ($usaPrazo) {
-                    $horaExibir = strtotime($prazo);
+                } elseif (empty($evento['data_prova']) && $prazoTs) {
+                    $horaExibir = $prazoTs;
                 }
+                $prazoExibir = ($prazoTs && !empty($evento['data_prova'])) ? date('d/m/Y · H:i', $prazoTs) : '';
                 $totA = (int)($evento['lancamento_total_alunos'] ?? 0);
                 $preen = (int)($evento['lancamento_notas_preenchidas'] ?? 0);
                 $okLanc = $totA > 0 && $preen >= $totA;
@@ -196,9 +198,15 @@ $statCards = [
                                 <p class="text-sm text-gray-900 mt-0.5"><?= htmlspecialchars($evento['materia_nome'] ?? 'N/A') ?></p>
                             </div>
                             <div>
-                                <p class="text-xs font-medium text-gray-500">Data e horário</p>
+                                <p class="text-xs font-medium text-gray-500">Data e horário da prova</p>
                                 <p class="text-sm text-gray-900 mt-0.5"><?= htmlspecialchars($quandoExibir) ?></p>
                             </div>
+                            <?php if ($prazoExibir !== '' && !$isLancamentoNota && !$escolaElaboraImpressa): ?>
+                            <div>
+                                <p class="text-xs font-medium text-gray-500">Enviar à coordenação até</p>
+                                <p class="text-sm text-gray-900 mt-0.5"><?= htmlspecialchars($prazoExibir) ?></p>
+                            </div>
+                            <?php endif; ?>
                             <div class="sm:col-span-2">
                                 <p class="text-xs font-medium text-gray-500 mb-1.5">Turmas</p>
                                 <?php if ($nomesTurmas === []): ?>
@@ -382,20 +390,20 @@ function toggleLiberada(id) {
     .then(response => response.json())
     .then(data => {
         if (data.success) {
-            alert(data.message);
+            EducaDialogo.avisar(data.message);
             location.reload();
         } else {
-            alert('Erro: ' + (data.error || 'Erro ao alterar liberação'));
+            EducaDialogo.avisar('Erro: ' + (data.error || 'Erro ao alterar liberação'));
         }
     })
     .catch(error => {
         console.error('Erro:', error);
-        alert('Erro ao alterar liberação da prova');
+        EducaDialogo.avisar('Erro ao alterar liberação da prova');
     });
 }
 
-function excluirProva(id) {
-    if (!confirm('Tem certeza que deseja excluir esta prova?')) {
+async function excluirProva(id) {
+    if (!(await EducaDialogo.confirmar('Tem certeza que deseja excluir esta prova?'))) {
         return;
     }
     
@@ -408,15 +416,15 @@ function excluirProva(id) {
     .then(response => response.json())
     .then(data => {
         if (data.success) {
-            alert(data.message);
+            EducaDialogo.avisar(data.message);
             location.reload();
         } else {
-            alert('Erro: ' + (data.error || 'Erro ao excluir prova'));
+            EducaDialogo.avisar('Erro: ' + (data.error || 'Erro ao excluir prova'));
         }
     })
     .catch(error => {
         console.error('Erro:', error);
-        alert('Erro ao excluir prova');
+        EducaDialogo.avisar('Erro ao excluir prova');
     });
 }
 

@@ -1432,6 +1432,10 @@ class LayoutHelper
         if (preg_match('#^https?://#i', $src)) {
             return true;
         }
+        // Figura embutida no enunciado (banco de questões, colar imagem no editor).
+        if (\App\Utils\HtmlSanitizer::dataUriImagemRaster($src)) {
+            return true;
+        }
         if (preg_match('#^[a-z][a-z0-9+.-]*:#i', $src) || strpos($src, '//') === 0) {
             return false;
         }

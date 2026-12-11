@@ -78,7 +78,7 @@ $prazoHeader = !empty($bloco['prazo_entrega_professor'])
     : '';
 $subtituloPartes = ['Prova impressa'];
 if ($bimestreHeader > 0) {
-    $subtituloPartes[] = $bimestreHeader . 'º bimestre';
+    $subtituloPartes[] = (new \App\Modulos\RegrasAcademicas\Models\RecuperacaoConfig())->rotuloVisivel((int) ($bloco['ano_letivo'] ?? 0), $bimestreHeader);
 }
 if ($statusHeader !== '') {
     $subtituloPartes[] = 'Status: ' . $statusHeader;
@@ -117,6 +117,10 @@ $btnCabecalho = 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border 
             <span class="ml-1 inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full bg-blue-600 text-white text-xs font-semibold"><?= $filtrosAtivosCount ?></span>
             <?php endif; ?>
         </button>
+        <a href="<?= htmlspecialchars($baseUrl . '/blocos/' . $blocoId . '/chave', ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener" class="<?= $btnCabecalho ?>">
+            <i class="fa-solid fa-key text-gray-500 text-xs" aria-hidden="true"></i>
+            Chave de correção
+        </a>
         <?php if (!empty($captura_qr['png'])): ?>
         <button type="button" data-csp-click="abrirLeituraCelularBloco" class="<?= $btnCabecalho ?>">
             <i class="fa-solid fa-qrcode text-xs" aria-hidden="true"></i>

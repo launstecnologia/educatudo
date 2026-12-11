@@ -9,6 +9,7 @@
 
 $router->get('/admin/leitor-gabarito', 'Modulos/leitor-gabarito/LeitorGabaritoAdminController@index');
 $router->get('/admin/leitor-gabarito/blocos/{id}', 'Modulos/leitor-gabarito/LeitorGabaritoAdminController@bloco');
+$router->get('/admin/leitor-gabarito/blocos/{id}/chave', 'Modulos/leitor-gabarito/LeitorGabaritoAdminController@chaveBloco');
 $router->post('/admin/leitor-gabarito/blocos/{id}/gerar', 'Modulos/leitor-gabarito/LeitorGabaritoAdminController@gerarBloco');
 $router->post('/admin/leitor-gabarito/blocos/{id}/enviar', 'Modulos/leitor-gabarito/LeitorGabaritoAdminController@enviarBloco');
 $router->post('/admin/leitor-gabarito/blocos/{id}/processar', 'Modulos/leitor-gabarito/LeitorGabaritoAdminController@processarBloco');
