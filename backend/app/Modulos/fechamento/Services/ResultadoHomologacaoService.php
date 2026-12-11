@@ -1120,7 +1120,7 @@ class ResultadoHomologacaoService
             $trincoAberto = !CalculoResultadoService::abaixoDaLei($freqAno) || $contrariaLei;
             $abaixoDaEscola = !empty($regra['usar_frequencia']) && $freqAno !== null && $freqAno < $freqMinAno;
             if ($contrariaLei && $conselhoResultado === 'aprovado_conselho') {
-                $avisosLinha[] = 'Aprovado pelo conselho com frequência abaixo de 75%. ' . CalculoResultadoService::AVISO_LDB;
+                $avisosLinha[] = 'Aprovado pelo conselho com frequência abaixo de ' . CalculoResultadoService::minimoLegalTexto() . '. ' . CalculoResultadoService::AVISO_LDB;
             }
             $codigos = [];
             foreach ($componentes as $i => $comp) {

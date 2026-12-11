@@ -285,7 +285,7 @@ class RegraAcademicaService
             return null;
         }
         if (trim((string) ($data['conselho_abaixo_ldb_motivo'] ?? '')) === '') {
-            return 'Informe o motivo para liberar a aprovação pelo conselho abaixo de 75% (contraria a LDB, art. 24, VI).';
+            return 'Informe o motivo para liberar a aprovação pelo conselho abaixo de ' . \App\Modulos\Fechamento\Services\CalculoResultadoService::minimoLegalTexto() . ' (contraria a LDB, art. 24, VI).';
         }
 
         return null;

@@ -15,7 +15,13 @@ use App\Modulos\Presenca\Services\FrequencyService;
 class CalculoResultadoService
 {
     /** Aviso da decisão 20, quando a escola libera a aprovação pelo conselho abaixo dos 75% da LDB. */
-    public const AVISO_LDB = 'Contraria a LDB, art. 24, VI: a aprovação exige 75% de frequência no total de horas letivas.';
+    public const AVISO_LDB = 'Contraria a LDB, art. 24, VI: a aprovação exige ' . FrequencyService::MINIMO_LEGAL . '% de frequência no total de horas letivas.';
+
+    /** O mínimo da lei escrito para a tela ("75%"), a partir de FrequencyService::MINIMO_LEGAL. */
+    public static function minimoLegalTexto(): string
+    {
+        return number_format(FrequencyService::MINIMO_LEGAL, 0, ',', '.') . '%';
+    }
 
     /**
      * @param array<string,mixed> $regra

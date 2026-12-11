@@ -273,7 +273,7 @@ if ($periodo === '') {
                 <?php if ($decisoesAluno['aviso'] !== ''): ?>
                 <p class="md:col-span-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900"><?= htmlspecialchars($decisoesAluno['aviso']) ?> A escola liberou esta aprovação na Regra de Aprovação; a justificativa é obrigatória e fica registrada.</p>
                 <?php elseif (!empty($decisoesAluno['abaixo_da_lei'])): ?>
-                <p class="md:col-span-2 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-700">Frequência geral abaixo de 75%: pela LDB (art. 24, VI), o conselho só mantém o resultado.</p>
+                <p class="md:col-span-2 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-700">Frequência geral abaixo de <?= htmlspecialchars(\App\Modulos\Fechamento\Services\CalculoResultadoService::minimoLegalTexto()) ?>: pela LDB (art. 24, VI), o conselho só mantém o resultado.</p>
                 <?php endif; ?>
                 <label class="block md:col-span-2">
                     <span class="block text-sm font-medium text-gray-700 mb-1.5">Justificativa</span>
