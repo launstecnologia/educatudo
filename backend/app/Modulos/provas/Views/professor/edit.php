@@ -2936,6 +2936,23 @@ document.getElementById('gerarQuestoesIAForm').addEventListener('submit', functi
 });
 
 let bqOffset = 0;
+// O banco abre na disciplina da prova (uma vez); depois vale o que o professor escolher.
+const bqMateriaDaProva = <?= json_encode(html_entity_decode((string) ($materiaNome ?? ''), ENT_QUOTES, 'UTF-8'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+let bqMateriaAplicada = false;
+function bqChaveTexto(t) {
+    return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+}
+function bqAplicarMateriaDaProva() {
+    if (bqMateriaAplicada) return false;
+    bqMateriaAplicada = true;
+    const sel = document.getElementById('bq-materia');
+    if (!sel || sel.value || !bqMateriaDaProva) return false;
+    const alvo = bqChaveTexto(bqMateriaDaProva);
+    const opcao = Array.prototype.find.call(sel.options, (o) => o.value && bqChaveTexto(o.value) === alvo);
+    if (!opcao) return false;
+    sel.value = opcao.value;
+    return true;
+}
 let bqLimit = 20;
 let bqTotal = 0;
 let bqSelecionadas = new Set();
@@ -3000,6 +3017,10 @@ function inicializarBancoQuestoes() {
             preencherSelectBancoQuestoes('bq-dificuldade', facets.dificuldades || [], 'Todas as dificuldades');
             preencherSelectBancoQuestoes('bq-topico', facets.topicos || [], 'Todos os tópicos');
             preencherSelectBancoQuestoes('bq-tag', facets.tags || [], 'Todas as tags');
+            if (bqAplicarMateriaDaProva()) {
+                inicializarBancoQuestoes();
+                return;
+            }
             buscarBancoQuestoes(true);
         })
         .catch((err) => {

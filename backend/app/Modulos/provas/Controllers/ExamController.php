@@ -2468,9 +2468,13 @@ class ExamController extends BaseController
             }
         }
         
-        // Busca planos de aula do professor
+        // Planos de aula do professor que servem a esta prova (disciplina e turmas dela)
         $planosAula = (int) ($professor['id'] ?? 0) > 0
-            ? $this->planoAulaModel->findByProfessor($professor['id'])
+            ? LessonPlan::daProva(
+                $this->planoAulaModel->findByProfessor($professor['id']),
+                (int) ($prova['materia_id'] ?? 0),
+                $prova['turmas_ids'] ?? []
+            )
             : [];
         
         $data = [

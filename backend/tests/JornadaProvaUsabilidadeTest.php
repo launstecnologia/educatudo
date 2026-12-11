@@ -382,6 +382,40 @@ class JornadaProvaUsabilidadeTest extends TestCase
         $this->assertStringContainsString("'pode_cadastrar' => \$this->permitido('cadastrar', true),\n                'flash_status' => \$flashStatus,", $this->arquivo('app/Modulos/eventos-avaliativos/Controllers/EventoAvaliativoAdminController.php'));
     }
 
+    // ── Professor: planos de aula, banco e IA ───────────────────────────────
+
+    public function testPlanosDeAulaSaoOsDaDisciplinaEDasTurmasDaProva(): void
+    {
+        $planos = [
+            ['id' => 1, 'materia_id' => 5, 'turma_id' => 10],   // Biologia, turma da prova
+            ['id' => 2, 'materia_id' => 5, 'turma_id' => 99],   // Biologia, turma de 2025
+            ['id' => 3, 'materia_id' => 7, 'turma_id' => 10],   // outra disciplina
+            ['id' => 4, 'materia_id' => 5, 'turma_id' => null], // plano geral da disciplina
+            ['id' => 5, 'materia_id' => null, 'turma_id' => 11],// sem disciplina, outra turma da prova
+        ];
+        $ids = static fn(array $l): array => array_column($l, 'id');
+        $this->assertSame([1, 4, 5], $ids(\App\Models\Education\LessonPlan::daProva($planos, 5, [10, '11'])));
+        // Prova sem turma ainda: vale só a disciplina.
+        $this->assertSame([1, 2, 4, 5], $ids(\App\Models\Education\LessonPlan::daProva($planos, 5, [])));
+        $this->assertStringContainsString('LessonPlan::daProva(', $this->arquivo('app/Modulos/provas/Controllers/ExamController.php'));
+    }
+
+    public function testPromptsDeIaExigemUmaSoAlternativaCorreta(): void
+    {
+        $servico = (new \ReflectionClass(\App\Services\OpenAIService::class))->newInstanceWithoutConstructor();
+        $secao = (new \ReflectionMethod($servico, 'getSecaoTiposQuestao'))->invoke($servico);
+        $this->assertStringContainsString(\App\Services\OpenAIService::REGRA_UMA_CORRETA, $secao);
+        $this->assertSame(3, substr_count($this->arquivo('app/Infra/Services/OpenAIService.php'), 'self::REGRA_UMA_CORRETA'), 'prova, ENEM e exercícios');
+    }
+
+    public function testBancoDeQuestoesAbreNaDisciplinaDaProva(): void
+    {
+        $edit = $this->arquivo('app/Modulos/provas/Views/professor/edit.php');
+        $this->assertStringContainsString('const bqMateriaDaProva =', $edit);
+        $corpo = $this->funcaoJs($edit, 'inicializarBancoQuestoes');
+        $this->assertStringContainsString('bqAplicarMateriaDaProva()', $corpo);
+    }
+
     // ── Diálogo único ───────────────────────────────────────────────────────
 
     public function testDialogoUnicoOfereceConfirmarAvisarEPedirTextoComEsc(): void
