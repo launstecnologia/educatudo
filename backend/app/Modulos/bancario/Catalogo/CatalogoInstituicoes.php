@@ -12,7 +12,7 @@ use App\Modulos\Bancario\Servicos\RegistroProvedores;
 
 /**
  * Instituições que a escola pode escolher. O simulado não aparece na tela.
- * "suportada" = tem adaptador de API e CNAB. As demais aparecem na Central, desabilitadas, até o adaptador existir.
+ * "suportada" = tem adaptador para a escola cadastrar (API ou CNAB). As demais aparecem na Central, desabilitadas, até o adaptador existir.
  */
 final class CatalogoInstituicoes
 {
@@ -22,7 +22,7 @@ final class CatalogoInstituicoes
         return [
             ['codigo' => 'banco_do_brasil', 'nome' => 'Banco do Brasil', 'na_tela' => true, 'codigo_compe' => '001', 'suportada' => true, 'logo' => '/static/images/bancos/banco-do-brasil.png'],
             ['codigo' => 'asaas', 'nome' => 'Asaas', 'na_tela' => true, 'codigo_compe' => '461', 'suportada' => true, 'logo' => '/static/images/bancos/asaas.png'],
-            ['codigo' => 'itau', 'nome' => 'Itaú', 'na_tela' => true, 'codigo_compe' => '341', 'suportada' => false, 'logo' => '/static/images/bancos/itau.png'],
+            ['codigo' => 'itau', 'nome' => 'Itaú', 'na_tela' => true, 'codigo_compe' => '341', 'suportada' => true, 'logo' => '/static/images/bancos/itau.png'],
             ['codigo' => 'sicredi', 'nome' => 'Sicredi', 'na_tela' => true, 'codigo_compe' => '748', 'suportada' => false, 'logo' => '/static/images/bancos/sicredi.png'],
             ['codigo' => 'sicoob', 'nome' => 'Sicoob', 'na_tela' => true, 'codigo_compe' => '756', 'suportada' => false, 'logo' => '/static/images/bancos/sicoob.png'],
             ['codigo' => 'bradesco', 'nome' => 'Bradesco', 'na_tela' => true, 'codigo_compe' => '237', 'suportada' => false, 'logo' => '/static/images/bancos/bradesco.png'],
@@ -47,6 +47,7 @@ final class CatalogoInstituicoes
         $registro = new RegistroProvedores();
         $registro->registrar(new DescritorBancoDoBrasil());
         $registro->registrar(new DescritorAsaas());
+        $registro->registrar(new \App\Modulos\Bancario\Providers\Itau\DescritorItau());
         $registro->registrar(new ProvedorSimulado());
         return $registro;
     }

@@ -2014,7 +2014,8 @@ class VidaEscolarService
                 $mid = (int) ($b['materia_id'] ?? 0);
                 $nota = trim((string) ($b['nota'] ?? ''));
                 $faltas = trim((string) ($b['faltas'] ?? ''));
-                if ($periodo < 1 || $periodo > 4 || ($nota === '' && $faltas === '')) {
+                $aulas = trim((string) ($b['aulas'] ?? ''));
+                if ($periodo < 1 || $periodo > 4 || ($nota === '' && $faltas === '' && $aulas === '')) {
                     continue;
                 }
                 $chave = $mid . '|' . self::chaveOrdemAlfabetica($nome) . '|' . $periodo;
@@ -2028,6 +2029,7 @@ class VidaEscolarService
                     'periodo_numero' => $periodo,
                     'nota' => $nota,
                     'faltas' => $faltas,
+                    'aulas' => $aulas,
                     'escola' => $escola,
                     'documento_id' => $doc,
                     'ano_letivo' => (int) ($payload['ano_letivo'] ?? 0),
@@ -2065,6 +2067,39 @@ class VidaEscolarService
                 continue;
             }
             $out[$mid][$periodo] = $nota;
+        }
+
+        return $out;
+    }
+
+    /**
+     * Item 7 (decisões 11 e 15): faltas e aulas da escola de origem por matéria e período, das
+     * importações validadas de "Chegou no meio do ano". Aulas vazias = período fora da conta.
+     *
+     * @return array<int, array<int, array{faltas:?float,aulas:?int}>>
+     */
+    public function faltasExternasPorMateria(int $alunoId, int $anoLetivo = 0): array
+    {
+        $out = [];
+        foreach ($this->notasMeioAnoValidadas($alunoId) as $item) {
+            $ano = (int) ($item['ano_letivo'] ?? 0);
+            if ($anoLetivo >= 2000 && $ano >= 2000 && $ano !== $anoLetivo) {
+                continue;
+            }
+            $mid = (int) ($item['materia_id'] ?? 0);
+            $periodo = (int) ($item['periodo_numero'] ?? 0);
+            if ($mid <= 0 || $periodo < 1 || $periodo > 4 || isset($out[$mid][$periodo])) {
+                continue;
+            }
+            $faltas = trim((string) ($item['faltas'] ?? ''));
+            $aulas = trim((string) ($item['aulas'] ?? ''));
+            if ($faltas === '' && $aulas === '') {
+                continue;
+            }
+            $out[$mid][$periodo] = [
+                'faltas' => is_numeric(str_replace(',', '.', $faltas)) ? (float) str_replace(',', '.', $faltas) : null,
+                'aulas' => ctype_digit($aulas) ? (int) $aulas : null,
+            ];
         }
 
         return $out;
@@ -2183,6 +2218,9 @@ class VidaEscolarService
             $faltasBrutas = $item['faltas'] ?? '';
             $tracoFaltas = $this->notaEhTraco($faltasBrutas);
             $faltas = $tracoFaltas || $faltasBrutas === '' ? null : (int) $faltasBrutas;
+            // Item 7 (correção 2): as aulas da origem também aparecem no log.
+            $aulasBrutas = trim((string) ($item['aulas'] ?? ''));
+            $aulasOrigem = ctype_digit($aulasBrutas) ? (int) $aulasBrutas : null;
             $notaOriginal = trim((string) ($item['nota_original'] ?? $item['nota'] ?? '')) ?: null;
             $this->model->atualizarCelula((int) $cel['id'], [
                 'nota' => $nota,
@@ -2205,7 +2243,7 @@ class VidaEscolarService
                     'faltas' => $cel['faltas'] ?? null,
                     'origem' => $cel['origem'] ?? null,
                 ], JSON_UNESCAPED_UNICODE),
-                'valor_novo' => json_encode(['nota' => $nota, 'faltas' => $faltas, 'escola' => $escola, 'periodo' => $periodo], JSON_UNESCAPED_UNICODE),
+                'valor_novo' => json_encode(['nota' => $nota, 'faltas' => $faltas, 'aulas' => $aulasOrigem, 'escola' => $escola, 'periodo' => $periodo], JSON_UNESCAPED_UNICODE),
                 'usuario_id' => (int) ($usuario['id'] ?? 0) ?: null,
                 'usuario_nome' => $usuario['nome'] ?? null,
                 'usuario_perfil' => $perfil !== '' ? $perfil : null,
@@ -2216,6 +2254,7 @@ class VidaEscolarService
                 'periodo' => $periodo,
                 'nota' => $notaOriginal ?? ($nota !== null ? (string) $nota : ''),
                 'faltas' => $faltas,
+                'aulas' => $aulasOrigem,
             ];
             $periodos[$periodo] = $periodo;
             $n++;
@@ -2561,7 +2600,7 @@ class VidaEscolarService
                  FROM conselho_deliberacoes d
                  INNER JOIN conselho_sessoes s ON s.id = d.sessao_id
                  WHERE s.turma_id = :turma AND s.ano_letivo = :ano AND d.aluno_id = :aluno
-                 ORDER BY s.bimestre DESC, d.id DESC
+                 ORDER BY " . \App\Modulos\ConselhoClasse\Services\ConselhoService::ordemDaSessaoDoAno('s') . ", d.id DESC
                  LIMIT 1",
                 ['turma' => $turmaId, 'ano' => $ano, 'aluno' => $alunoId]
             );
@@ -2593,6 +2632,8 @@ class VidaEscolarService
             'dependencia' => 'Dependência',
             'transferido' => 'Transferido',
             'desistente' => 'Desistente',
+            'falecido' => 'Falecido',
+            'saida_sem_motivo' => 'Saída sem motivo informado',
             'nao_compareceu' => 'Não compareceu',
             'deixou_de_frequentar' => 'Deixou de frequentar',
             'nao_avaliado' => 'Não avaliado',

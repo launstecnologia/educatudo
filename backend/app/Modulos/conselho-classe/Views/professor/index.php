@@ -29,11 +29,11 @@ $bimestre = (int) ($bimestre ?? 1);
         </div>
         <div>
             <label class="block text-xs font-medium text-gray-500 mb-1">Período</label>
-            <select name="bimestre" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" data-periodo-letivo-select>
+            <select name="bimestre" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" data-periodo-letivo-select <?= \App\Modulos\ConselhoClasse\Services\ConselhoService::atributosDoSeletor($anoLetivo) ?>>
                 <?php
                 if (!class_exists('PeriodoLetivo')) {
                 }
-                echo \App\Core\PeriodoLetivo::optionsHtml($anoLetivo, $bimestre);
+                echo \App\Modulos\ConselhoClasse\Services\ConselhoService::periodosOptionsHtml($anoLetivo, (int) $bimestre);
                 ?>
             </select>
         </div>

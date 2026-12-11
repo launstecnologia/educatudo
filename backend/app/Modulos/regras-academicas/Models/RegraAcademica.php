@@ -250,6 +250,14 @@ class RegraAcademica
             $cols .= ', escopo_arredondamento';
             $vals .= ', :escopo_arredondamento';
         }
+        if ($this->liberacaoDoConselhoPronta()) {
+            $cols .= ', conselho_abaixo_ldb, conselho_abaixo_ldb_motivo';
+            $vals .= ', :conselho_abaixo_ldb, :conselho_abaixo_ldb_motivo';
+        }
+        if ($this->limitesDeRiscoProntos()) {
+            $cols .= ', risco_freq_atencao, risco_freq_perigo, risco_materias_perigo, risco_motivo';
+            $vals .= ', :risco_freq_atencao, :risco_freq_perigo, :risco_materias_perigo, :risco_motivo';
+        }
         return (int) $this->db->insert(
             "INSERT INTO regras_academicas (
                 nome, codigo, ano_letivo, curso_id, serie_id, matriz_curricular_id, materia_id, agrupamento_id,
@@ -286,6 +294,18 @@ class RegraAcademica
                 vis_pais = :vis_pais" : '';
         $setEscopo = $escopo ? ',
                 escopo_arredondamento = :escopo_arredondamento' : '';
+        if ($this->liberacaoDoConselhoPronta()) {
+            $setEscopo .= ',
+                conselho_abaixo_ldb = :conselho_abaixo_ldb,
+                conselho_abaixo_ldb_motivo = :conselho_abaixo_ldb_motivo';
+        }
+        if ($this->limitesDeRiscoProntos()) {
+            $setEscopo .= ',
+                risco_freq_atencao = :risco_freq_atencao,
+                risco_freq_perigo = :risco_freq_perigo,
+                risco_materias_perigo = :risco_materias_perigo,
+                risco_motivo = :risco_motivo';
+        }
         return (bool) $this->db->update(
             "UPDATE regras_academicas SET
                 nome = :nome,
@@ -663,6 +683,18 @@ class RegraAcademica
         return $this->temColuna('escopo_arredondamento');
     }
 
+    /** Decisão 20 (A1): a liberação da aprovação pelo conselho abaixo dos 75% da LDB. */
+    public function liberacaoDoConselhoPronta(): bool
+    {
+        return $this->temColuna('conselho_abaixo_ldb');
+    }
+
+    /** Decisão 21: os limites do aviso de risco, mudados pela escola. */
+    public function limitesDeRiscoProntos(): bool
+    {
+        return $this->temColuna('risco_freq_atencao');
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -713,6 +745,18 @@ class RegraAcademica
         if ($comEscopo) {
             $escopo = strtolower(trim((string) ($data['escopo_arredondamento'] ?? 'medias')));
             $params['escopo_arredondamento'] = isset(self::ESCOPOS_ARREDONDAMENTO[$escopo]) ? $escopo : 'medias';
+        }
+        if ($this->liberacaoDoConselhoPronta()) {
+            $params['conselho_abaixo_ldb'] = !empty($data['conselho_abaixo_ldb']) ? 1 : 0;
+            $motivo = trim((string) ($data['conselho_abaixo_ldb_motivo'] ?? ''));
+            $params['conselho_abaixo_ldb_motivo'] = $motivo !== '' ? $motivo : null;
+        }
+        if ($this->limitesDeRiscoProntos()) {
+            foreach (['risco_freq_atencao', 'risco_freq_perigo', 'risco_materias_perigo'] as $campo) {
+                $params[$campo] = isset($data[$campo]) && $data[$campo] !== '' && $data[$campo] !== null ? $data[$campo] : null;
+            }
+            $motivoRisco = trim((string) ($data['risco_motivo'] ?? ''));
+            $params['risco_motivo'] = $motivoRisco !== '' ? $motivoRisco : null;
         }
         return $params;
     }

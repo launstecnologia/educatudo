@@ -54,6 +54,15 @@ class SchoolCommunicationService
             $where = 'a.turma_id IN (SELECT id FROM turmas WHERE curso_novo_id IN (' . $marcas . ') OR curso_id IN (' . $marcas . '))';
             $params = array_merge($ids, $ids);
         }
+        // Item 7 (decisão 16): aviso para turma, série, curso ou todos não chega à família de aluno
+        // falecido. Escolher o aluno pelo nome ("alunos") é decisão de quem envia.
+        if ($audience !== 'alunos') {
+            try {
+                $where .= (new \App\Dominio\Pessoas\Services\SituacaoNaTurma($this->db))->sqlSemComunicacaoAFamilia('a.id');
+            } catch (\Throwable $e) {
+                error_log('[comunicacao] filtro de falecido: ' . $e->getMessage());
+            }
+        }
         $rows = $this->db->fetchAll(
             "SELECT DISTINCT parent_id FROM (
                 SELECT a.responsavel_id parent_id FROM alunos a WHERE {$where} AND a.responsavel_id IS NOT NULL

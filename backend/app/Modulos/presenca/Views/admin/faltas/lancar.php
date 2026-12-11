@@ -221,11 +221,12 @@ foreach (array_merge($matrizLinhas, $linhasFaltas) as $_lnChk) {
                             $aid = (int) ($ln['aluno_id'] ?? 0);
                             $obsRow = isset($lancMap[$aid . '_0']) ? (string) ($lancMap[$aid . '_0']['observacao'] ?? '') : '';
                             ?>
-                            <tr class="hover:bg-gray-50/80">
+                            <?php $trav = !empty($ln['bloqueado']); $dis = $trav ? ' disabled' : ''; ?>
+                            <tr class="<?= !empty($ln['saiu']) ? 'bg-gray-50 text-gray-400' : 'hover:bg-gray-50/80' ?>"<?= $trav ? ' title="Saiu da turma antes deste período: a linha está travada."' : '' ?>>
                                 <?php if ($exibirNumeroChamada): ?>
                                 <td class="px-3 py-3 text-center text-sm font-semibold text-gray-700 align-middle"><?= !empty($ln['numero_chamada']) ? (int) $ln['numero_chamada'] : '—' ?></td>
                                 <?php endif; ?>
-                                <td class="px-4 py-3 font-medium text-gray-900 align-middle"><?= htmlspecialchars((string) ($ln['nome'] ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
+                                <td class="px-4 py-3 font-medium <?= !empty($ln['saiu']) ? 'text-gray-400' : 'text-gray-900' ?> align-middle"><?= htmlspecialchars((string) ($ln['nome'] ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
                                 <td class="px-4 py-3 text-gray-700 whitespace-nowrap align-middle"><?= htmlspecialchars((string) ($ln['turma_nome'] ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
                                 <?php foreach ($matrizColunas as $col): ?>
                                     <?php
@@ -234,11 +235,11 @@ foreach (array_merge($matrizLinhas, $linhasFaltas) as $_lnChk) {
                                     $lm = $lancMap[$mapKey] ?? ['faltas' => 0, 'observacao' => ''];
                                     ?>
                                     <td class="px-3 py-3 text-center align-middle">
-                                        <input type="number" name="faltas[<?= $aid ?>][<?= $mid ?>]" min="0" step="0.5" value="<?= htmlspecialchars((string) ($lm['faltas'] ?? 0), ENT_QUOTES, 'UTF-8') ?>" class="w-full min-w-[6.5rem] max-w-[8rem] mx-auto px-2 py-2 border border-gray-300 rounded-lg text-center text-sm" title="<?= htmlspecialchars((string) ($col['nome'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                                        <input<?= $dis ?> type="number" name="faltas[<?= $aid ?>][<?= $mid ?>]" min="0" step="0.5" value="<?= htmlspecialchars((string) ($lm['faltas'] ?? 0), ENT_QUOTES, 'UTF-8') ?>" class="w-full min-w-[6.5rem] max-w-[8rem] mx-auto px-2 py-2 border border-gray-300 rounded-lg text-center text-sm" title="<?= htmlspecialchars((string) ($col['nome'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
                                     </td>
                                 <?php endforeach; ?>
                                 <td class="px-4 py-3 align-middle">
-                                    <input type="text" name="observacao[<?= $aid ?>][0]" value="<?= htmlspecialchars((string) $obsRow, ENT_QUOTES, 'UTF-8') ?>" class="w-full min-w-[12rem] px-3 py-2 border border-gray-300 rounded-lg text-sm" placeholder="Opcional (linha)">
+                                    <input<?= $dis ?> type="text" name="observacao[<?= $aid ?>][0]" value="<?= htmlspecialchars((string) $obsRow, ENT_QUOTES, 'UTF-8') ?>" class="w-full min-w-[12rem] px-3 py-2 border border-gray-300 rounded-lg text-sm" placeholder="Opcional (linha)">
                                 </td>
                             </tr>
                         <?php endforeach; ?>
@@ -271,18 +272,19 @@ foreach (array_merge($matrizLinhas, $linhasFaltas) as $_lnChk) {
                             $mapKey = $aid . '_' . $mid;
                             $lm = $lancMap[$mapKey] ?? ['faltas' => 0, 'observacao' => ''];
                             ?>
-                            <tr class="hover:bg-gray-50/80">
+                            <?php $trav = !empty($ln['bloqueado']); $dis = $trav ? ' disabled' : ''; ?>
+                            <tr class="<?= !empty($ln['saiu']) ? 'bg-gray-50 text-gray-400' : 'hover:bg-gray-50/80' ?>"<?= $trav ? ' title="Saiu da turma antes deste período: a linha está travada."' : '' ?>>
                                 <?php if ($exibirNumeroChamada): ?>
                                 <td class="px-3 py-3 text-center text-sm font-semibold text-gray-700"><?= !empty($ln['numero_chamada']) ? (int) $ln['numero_chamada'] : '—' ?></td>
                                 <?php endif; ?>
-                                <td class="px-4 py-3 font-medium text-gray-900"><?= htmlspecialchars((string) ($ln['nome'] ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
+                                <td class="px-4 py-3 font-medium <?= !empty($ln['saiu']) ? 'text-gray-400' : 'text-gray-900' ?>"><?= htmlspecialchars((string) ($ln['nome'] ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
                                 <td class="px-4 py-3 text-gray-700 whitespace-nowrap"><?= htmlspecialchars((string) ($ln['turma_nome'] ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
                                 <td class="px-4 py-3 text-gray-800"><?= htmlspecialchars((string) ($ln['materia_nome'] ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
                                 <td class="px-4 py-3">
-                                    <input type="number" name="faltas[<?= $aid ?>][<?= $mid ?>]" min="0" step="0.5" value="<?= htmlspecialchars((string) ($lm['faltas'] ?? 0), ENT_QUOTES, 'UTF-8') ?>" class="w-28 px-3 py-2 border border-gray-300 rounded-lg text-sm">
+                                    <input<?= $dis ?> type="number" name="faltas[<?= $aid ?>][<?= $mid ?>]" min="0" step="0.5" value="<?= htmlspecialchars((string) ($lm['faltas'] ?? 0), ENT_QUOTES, 'UTF-8') ?>" class="w-28 px-3 py-2 border border-gray-300 rounded-lg text-sm">
                                 </td>
                                 <td class="px-4 py-3">
-                                    <input type="text" name="observacao[<?= $aid ?>][<?= $mid ?>]" value="<?= htmlspecialchars((string) ($lm['observacao'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" class="w-full min-w-[12rem] px-3 py-2 border border-gray-300 rounded-lg text-sm" placeholder="Opcional">
+                                    <input<?= $dis ?> type="text" name="observacao[<?= $aid ?>][<?= $mid ?>]" value="<?= htmlspecialchars((string) ($lm['observacao'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" class="w-full min-w-[12rem] px-3 py-2 border border-gray-300 rounded-lg text-sm" placeholder="Opcional">
                                 </td>
                             </tr>
                         <?php endforeach; ?>

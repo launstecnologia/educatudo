@@ -50,7 +50,10 @@ try {
             echo date('Y-m-d H:i:s') . " [escola={$escolaId}] erro ao resolver exercícios: " . $eImport->getMessage() . "\n";
         }
 
-        \App\Services\AIJobService::cleanup();
+        // Limpeza da fila (jobs concluídos há mais de 7 dias): uma vez por hora basta.
+        if (\App\Services\CronExecucaoService::ehMinutoDeManutencao()) {
+            \App\Services\AIJobService::cleanup();
+        }
 
         return $processed;
     }, true);

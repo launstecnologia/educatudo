@@ -33,7 +33,7 @@ class RegraAcademicaService
         }
 
         $data = $this->normalizar($input);
-        $erro = $this->validar($data);
+        $erro = $this->validar($data) ?? $this->validarLiberacao($data, []) ?? self::validarLimitesDeRisco($data, []);
         if ($erro !== null) {
             return ['success' => false, 'error' => $erro];
         }
@@ -62,9 +62,15 @@ class RegraAcademicaService
         }
 
         $data = $this->normalizar($input);
-        $erro = $this->validar($data);
+        $erro = $this->validar($data) ?? $this->validarLiberacao($data, $atual) ?? self::validarLimitesDeRisco($data, $atual);
         if ($erro !== null) {
             return ['success' => false, 'error' => $erro];
+        }
+        if (!empty($data['conselho_abaixo_ldb']) && $data['conselho_abaixo_ldb_motivo'] === '' && !empty($atual['conselho_abaixo_ldb'])) {
+            $data['conselho_abaixo_ldb_motivo'] = (string) ($atual['conselho_abaixo_ldb_motivo'] ?? '');
+        }
+        if ($data['risco_motivo'] === '' && !self::limitesDeRiscoMudaram($data, $atual)) {
+            $data['risco_motivo'] = (string) ($atual['risco_motivo'] ?? '');
         }
 
         $data['versao'] = ((int) ($atual['versao'] ?? 1)) + 1;
@@ -227,6 +233,12 @@ class RegraAcademicaService
             'max_avaliacoes' => null,
             'componentes_sem_nota' => 0,
             'aprovacao_so_frequencia' => !empty($input['aprovacao_so_frequencia']) ? 1 : 0,
+            'conselho_abaixo_ldb' => !empty($input['conselho_abaixo_ldb']) ? 1 : 0,
+            'conselho_abaixo_ldb_motivo' => trim((string) ($input['conselho_abaixo_ldb_motivo'] ?? '')),
+            'risco_freq_atencao' => self::numeroOuNulo($input['risco_freq_atencao'] ?? null),
+            'risco_freq_perigo' => self::numeroOuNulo($input['risco_freq_perigo'] ?? null),
+            'risco_materias_perigo' => ($m = self::numeroOuNulo($input['risco_materias_perigo'] ?? null)) === null ? null : (int) $m,
+            'risco_motivo' => trim((string) ($input['risco_motivo'] ?? '')),
             'situacoes_json' => null,
             'observacoes' => null,
             'ativo' => array_key_exists('ativo', $input) ? (!empty($input['ativo']) ? 1 : 0) : 1,
@@ -254,6 +266,78 @@ class RegraAcademicaService
         } catch (\Throwable $e) {
             return $ids;
         }
+    }
+
+    private static function numeroOuNulo(mixed $v): ?float
+    {
+        $v = is_string($v) ? str_replace(',', '.', trim($v)) : $v;
+
+        return is_numeric($v) ? (float) $v : null;
+    }
+
+    /**
+     * Decisão 21: os limites do aviso de risco valem pelo efetivo (campo vazio = padrão).
+     *
+     * @param array<string,mixed> $data
+     * @param array<string,mixed> $atual
+     */
+    public static function limitesDeRiscoMudaram(array $data, array $atual): bool
+    {
+        return \App\Modulos\Fechamento\Services\RiscoAcademicoService::limites($data)
+            != \App\Modulos\Fechamento\Services\RiscoAcademicoService::limites($atual);
+    }
+
+    /**
+     * Decisão 21: a escola muda os limites do aviso de risco com motivo, que fica na versão da
+     * regra (o mesmo histórico da liberação do conselho). Atenção acima do perigo; até 100%.
+     *
+     * @param array<string,mixed> $data
+     * @param array<string,mixed> $atual
+     */
+    public static function validarLimitesDeRisco(array $data, array $atual): ?string
+    {
+        $l = \App\Modulos\Fechamento\Services\RiscoAcademicoService::limites($data);
+        if ($l['freq_perigo'] <= 0 || $l['freq_atencao'] > 100 || $l['freq_atencao'] < $l['freq_perigo']) {
+            return 'Aviso de risco: o limite de atenção deve ficar entre o de perigo e 100%.';
+        }
+        if (self::limitesDeRiscoMudaram($data, $atual) && trim((string) ($data['risco_motivo'] ?? '')) === '') {
+            return 'Informe o motivo para mudar os limites do aviso de risco.';
+        }
+
+        return null;
+    }
+
+    private function validarLiberacao(array $data, array $atual): ?string
+    {
+        $erro = self::validarLiberacaoDoConselho($data, $atual);
+        if ($erro === null && !empty($data['conselho_abaixo_ldb']) && !$this->model->liberacaoDoConselhoPronta()) {
+            return 'Rode a migration 2026_12_15_item2_volta.sql no painel Master antes de ligar a liberação do conselho.';
+        }
+        if ($erro === null && self::limitesDeRiscoMudaram($data, $atual) && !$this->model->limitesDeRiscoProntos()) {
+            return 'Rode a migration 2026_12_16_aviso_risco.sql no painel Master antes de mudar os limites do aviso de risco.';
+        }
+
+        return $erro;
+    }
+
+    /**
+     * Decisão 20 (A1): ligar a liberação da aprovação pelo conselho abaixo dos 75% da LDB exige o
+     * motivo, que fica na versão da regra (regras_academicas_historico: quem, quando e por quê).
+     * Se a liberação já estava ligada, o motivo anterior continua valendo.
+     *
+     * @param array<string,mixed> $data
+     * @param array<string,mixed> $atual
+     */
+    public static function validarLiberacaoDoConselho(array $data, array $atual): ?string
+    {
+        if (empty($data['conselho_abaixo_ldb']) || !empty($atual['conselho_abaixo_ldb'])) {
+            return null;
+        }
+        if (trim((string) ($data['conselho_abaixo_ldb_motivo'] ?? '')) === '') {
+            return 'Informe o motivo para liberar a aprovação pelo conselho abaixo de ' . \App\Modulos\Fechamento\Services\CalculoResultadoService::minimoLegalTexto() . ' (contraria a LDB, art. 24, VI).';
+        }
+
+        return null;
     }
 
     private function validar(array $data): ?string

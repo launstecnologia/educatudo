@@ -18,13 +18,22 @@ class StudentStatusService
     public function inactivate($studentId, array $payload, array $currentUser)
     {
         $this->assertPermission($currentUser);
+        // Correção 3 do Item 7: a tela manda só o motivo da saída (tabela de siglas); o reason antigo
+        // é derivado dele. Quem ainda chama com reason (movimentação, Lex, conclusão) segue igual.
+        $motivoTela = strtolower(trim((string) ($payload['motivo_saida'] ?? '')));
+        if ($motivoTela !== '') {
+            if (!isset((new SituacaoNaTurma($this->db))->motivos()[$motivoTela])) {
+                throw new \Exception('Motivo da saída inválido');
+            }
+            $payload['reason'] = SituacaoNaTurma::reasonDoMotivo($motivoTela);
+        }
         $reason = strtoupper(trim((string)($payload['reason'] ?? '')));
         $observation = trim((string)($payload['observation'] ?? ''));
         $confirm = strtolower(trim((string)($payload['confirm'] ?? '')));
         $confirmText = strtoupper(trim((string)($payload['confirm_text'] ?? '')));
 
-        if (!in_array($reason, ['TRANSFERENCIA', 'EVASAO', 'CONCLUSAO', 'ADMINISTRATIVO'], true)) {
-            throw new \Exception('Motivo inválido para inativação');
+        if ($motivoTela === '' && !in_array($reason, ['TRANSFERENCIA', 'EVASAO', 'CONCLUSAO', 'ADMINISTRATIVO'], true)) {
+            throw new \Exception('Informe o motivo da saída');
         }
         if ($observation === '') {
             throw new \Exception('Observação é obrigatória');
@@ -32,6 +41,9 @@ class StudentStatusService
         if (!in_array($confirm, ['1', 'true', 'on', 'yes'], true) && $confirmText !== 'CONFIRMAR') {
             throw new \Exception('Confirmação explícita é obrigatória');
         }
+
+        // Item 7: motivo e data real da saída (decisões 12 e 16). Sem motivo, vale o da inativação.
+        $saida = self::saidaDoPayload($payload, $reason, date('Y-m-d'));
 
         if (empty($payload['_skip_reauth'])) {
             $this->verifyReauth($currentUser['id'] ?? null, $payload);
@@ -61,8 +73,8 @@ class StudentStatusService
             $this->executarOpcional('applyLgpdRules', function () use ($studentId, $newStatus) {
                 $this->applyLgpdRules($studentId, $newStatus);
             });
-            $this->executarOpcional('encerrarMatriculasAtivas', function () use ($studentId, $reason, $currentUser) {
-                $this->encerrarMatriculasAtivas($studentId, $reason, (int) ($currentUser['id'] ?? 0));
+            $this->executarOpcional('encerrarMatriculasAtivas', function () use ($studentId, $reason, $currentUser, $saida) {
+                $this->encerrarMatriculasAtivas($studentId, $reason, (int) ($currentUser['id'] ?? 0), $saida['motivo'], $saida['data']);
             });
             $this->executarOpcional('aplicarListaChamadaInativacao', function () use ($studentId, $student, $reason) {
                 $this->aplicarListaChamadaInativacao($studentId, $student, $reason);
@@ -265,7 +277,41 @@ class StudentStatusService
         }
     }
 
-    private function encerrarMatriculasAtivas($studentId, string $reason, int $usuarioId = 0): void
+    /**
+     * Motivo e data da saída pedidos na tela (Item 7). A data não pode ser futura; sem data, vale
+     * hoje. Conclusão não tem motivo de saída.
+     *
+     * @param array<string,mixed> $payload
+     * @return array{motivo:?string,data:string}
+     */
+    public static function saidaDoPayload(array $payload, string $reason, string $hoje): array
+    {
+        $reason = strtoupper(trim($reason));
+        $data = trim((string) ($payload['data_saida'] ?? ''));
+        if ($data === '') {
+            $data = $hoje;
+        }
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $data) !== 1 || strtotime($data) === false) {
+            throw new \Exception('Data da saída inválida');
+        }
+        if ($data > $hoje) {
+            throw new \Exception('A data da saída não pode ser depois de hoje');
+        }
+        if ($reason === 'CONCLUSAO') {
+            return ['motivo' => null, 'data' => $data];
+        }
+        $motivo = strtolower(trim((string) ($payload['motivo_saida'] ?? '')));
+        if ($motivo === '') {
+            $motivo = \App\Dominio\Pessoas\Services\SituacaoNaTurma::MOTIVO_DA_INATIVACAO[$reason] ?? 'transferencia';
+        }
+        if (!preg_match('/^[a-z_]{2,30}$/', $motivo)) {
+            throw new \Exception('Motivo da saída inválido');
+        }
+
+        return ['motivo' => $motivo, 'data' => $data];
+    }
+
+    private function encerrarMatriculasAtivas($studentId, string $reason, int $usuarioId = 0, ?string $motivoSaida = null, ?string $dataSaida = null): void
     {
         try {
             $hasMatricula = $this->db->fetch("SHOW TABLES LIKE 'matricula'");
@@ -285,18 +331,23 @@ class StudentStatusService
                     ['aid' => $studentId]
                 ) ?: [];
             }
+            $dataSaida = $dataSaida ?: date('Y-m-d');
+            $temMotivo = $motivoSaida !== null && $this->temColunaMotivo();
+            // Item 7: a data real da saída (não o dia do clique) e o motivo, de onde sai a sigla.
+            // Saída antes da entrada não existe: fica a data de entrada.
             $this->db->query(
-                "UPDATE matricula SET data_saida = CURDATE(), status = :status, updated_at = NOW()
+                "UPDATE matricula SET data_saida = GREATEST(:ds, data_entrada), status = :status, updated_at = NOW()"
+                . ($temMotivo ? ', motivo_saida = :motivo' : '') . "
                  WHERE aluno_id = :aid AND status = 'ativa'
                    AND data_saida IS NULL",
-                ['aid' => $studentId, 'status' => $status]
+                ['aid' => $studentId, 'status' => $status, 'ds' => $dataSaida] + ($temMotivo ? ['motivo' => $motivoSaida] : [])
             );
             if ($this->tabelaExiste('alunos_turmas_historico')) {
                 $this->db->query(
                     'UPDATE alunos_turmas_historico
-                     SET data_fim = CURDATE()
+                     SET data_fim = :ds
                      WHERE aluno_id = :aid AND data_fim IS NULL',
-                    ['aid' => $studentId]
+                    ['aid' => $studentId, 'ds' => $dataSaida]
                 );
             }
             if ($status !== 'transferido' || $ativas === []) {
@@ -540,8 +591,20 @@ class StudentStatusService
         }
         return $_SERVER['REMOTE_ADDR'] ?? 'unknown';
     }
+    private function temColunaMotivo(): bool
+    {
+        try {
+            $this->db->fetchAll('SELECT motivo_saida FROM matricula LIMIT 1');
+
+            return true;
+        } catch (\Throwable $e) {
+            return false;
+        }
+    }
+
 }
 
 if (!class_exists('StudentStatusService', false) && class_exists(__NAMESPACE__ . '\\StudentStatusService', false)) {
     class_alias(__NAMESPACE__ . '\\StudentStatusService', 'StudentStatusService');
+
 }

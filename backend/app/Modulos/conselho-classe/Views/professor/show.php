@@ -16,7 +16,7 @@ $podeObs = in_array($status, ['em_andamento', 'reaberto'], true);
     <div class="flex justify-between items-start gap-4 flex-wrap">
         <div>
             <h1 class="text-3xl font-bold text-gray-900">Conselho · <?= htmlspecialchars((string) ($sessao['turma_nome'] ?? '')) ?></h1>
-            <p class="text-gray-600 mt-1"><?= htmlspecialchars(class_exists('PeriodoLetivo') ? (\App\Core\PeriodoLetivo::rotulo((int) ($sessao['ano_letivo'] ?? 0), (int) ($sessao['bimestre'] ?? 0)) ?: ((int) ($sessao['bimestre'] ?? 0) . 'º período')) : ((int) ($sessao['bimestre'] ?? 0) . 'º período')) ?> / <?= (int) ($sessao['ano_letivo'] ?? 0) ?> · <?= htmlspecialchars(\App\Modulos\ConselhoClasse\Services\ConselhoService::statusLabel($status)) ?></p>
+            <p class="text-gray-600 mt-1"><?= htmlspecialchars(\App\Modulos\ConselhoClasse\Services\ConselhoService::rotuloPeriodo((int) ($sessao['ano_letivo'] ?? 0), (int) ($sessao['bimestre'] ?? 0))) ?> / <?= (int) ($sessao['ano_letivo'] ?? 0) ?> · <?= htmlspecialchars(\App\Modulos\ConselhoClasse\Services\ConselhoService::statusLabel($status)) ?></p>
         </div>
         <a href="<?= URL ?>/professor/conselhos" class="text-gray-600 hover:text-gray-900">← Voltar</a>
     </div>
@@ -50,7 +50,9 @@ $podeObs = in_array($status, ['em_andamento', 'reaberto'], true);
                     $transferidoProfCc = !empty($aluno['transferido']);
                     $nomeProfCc = \App\Helpers\AlunoLancamentoNotaHelper::rotuloNomeComTransferencia(
                         (string) ($aluno['nome'] ?? ''),
-                        $transferidoProfCc
+                        $transferidoProfCc,
+                        (int) ($aluno['id'] ?? 0),
+                        (int) ($sessao['turma_id'] ?? 0)
                     );
                 ?>
                 <tr class="<?= $transferidoProfCc ? 'bg-gray-100 text-gray-500' : '' ?>">

@@ -129,8 +129,9 @@ class DiarioProfessorController extends \App\Core\BaseController
             if (!in_array($execucao, ['conforme_planejado', 'parcial', 'alterado', 'nao_realizada'], true)) {
                 $execucao = 'conforme_planejado';
             }
-            $alunos = $this->absence->listAlunosByTurmas([(int) $aula['turma_id']], (int) date('Y', strtotime($aula['data_aula'])), (string) $aula['data_aula']);
-            $permitidos = array_fill_keys(array_map(static fn($a) => (int) $a['id'], $alunos), true);
+            $permitidos = \App\Modulos\VidaEscolar\Models\SchoolAbsence::idsEditaveis(
+                $this->absence->listAlunosComQuemSaiu([(int) $aula['turma_id']], (int) date('Y', strtotime($aula['data_aula'])), (string) $aula['data_aula'])
+            );
             $frequencias = [];
             foreach ((array) ($entrada['frequencias'] ?? []) as $alunoId => $payload) {
                 if (isset($permitidos[(int) $alunoId])) $frequencias[(int) $alunoId] = $payload;

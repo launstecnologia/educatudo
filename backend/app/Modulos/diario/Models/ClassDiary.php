@@ -740,6 +740,25 @@ class ClassDiary
         return $out;
     }
 
+    /**
+     * Aulas da grade no calendário de $inicio a $fim, por matéria, com as datas futuras
+     * (o aviso de risco conta quantas aulas ainda vêm no ano).
+     *
+     * @return array<int,int>
+     */
+    public function aulasPrevistasNaGrade(int $turmaId, string $inicio, string $fim): array
+    {
+        $out = [];
+        foreach ($this->slotsSemDiario($turmaId, $inicio, $fim, false, false, true) as $slot) {
+            $mid = (int) ($slot['materia_id'] ?? 0);
+            if ($mid > 0) {
+                $out[$mid] = ($out[$mid] ?? 0) + 1;
+            }
+        }
+
+        return $out;
+    }
+
     public function contarChamadasVencidas(int $turmaId, string $inicio, string $fim): int
     {
         return count($this->slotsSemDiario($turmaId, $inicio, $fim, true, true));

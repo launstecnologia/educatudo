@@ -5,16 +5,22 @@
 <div id="modalInativarAluno" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
     <div class="bg-white rounded-xl shadow-xl max-w-lg w-full p-6">
         <h3 class="text-lg font-semibold text-gray-900 mb-2">Inativar aluno</h3>
-        <p class="text-sm text-gray-600 mb-4">Registra motivo, encerra matrículas e preserva histórico. Use <strong>TRANSFERENCIA</strong> para marcar TR na lista de chamada.</p>
+        <p class="text-sm text-gray-600 mb-4">Registra o motivo e a data da saída, encerra as matrículas e preserva o histórico. O aluno continua na lista de chamada com a sigla e a data; o que foi lançado até a saída continua editável.</p>
         <form id="formInativarAluno" class="space-y-3">
+            <?php $motivosSaidaModal = (new \App\Dominio\Pessoas\Services\SituacaoNaTurma())->motivos(); ?>
             <div>
-                <label class="block text-sm font-medium text-gray-700 mb-1">Motivo</label>
-                <select name="reason" required class="w-full border border-gray-300 rounded-lg px-3 py-2">
-                    <option value="TRANSFERENCIA">Transferência (TR)</option>
-                    <option value="EVASAO">Evasão</option>
-                    <option value="CONCLUSAO">Conclusão</option>
-                    <option value="ADMINISTRATIVO">Administrativo</option>
+                <label class="block text-sm font-medium text-gray-700 mb-1">Motivo da saída</label>
+                <select name="motivo_saida" required class="w-full border border-gray-300 rounded-lg px-3 py-2">
+                    <option value="">Escolha o motivo</option>
+                    <?php foreach ($motivosSaidaModal as $motivoSaida => $defSaida): ?>
+                        <option value="<?= htmlspecialchars((string) $motivoSaida) ?>"><?= htmlspecialchars($defSaida['sigla'] . ' · ' . $defSaida['nome']) ?></option>
+                    <?php endforeach; ?>
                 </select>
+                <p class="text-xs text-gray-500 mt-1">Falecimento (FA) suspende toda comunicação automática à família.</p>
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">Data real da saída</label>
+                <input type="date" name="data_saida" max="<?= date('Y-m-d') ?>" value="<?= date('Y-m-d') ?>" class="w-full border border-gray-300 rounded-lg px-3 py-2">
             </div>
             <div>
                 <label class="block text-sm font-medium text-gray-700 mb-1">Observação</label>

@@ -142,7 +142,7 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                             <?php include __DIR__ . '/../_icone_bb.php'; ?>
                         </a>
                         <?php
-                        // Boleto pela API do BB: Atualizar consulta o banco; Emitir registra quando a parcela não tem boleto ativo.
+                        // Boleto pela API do banco (BB ou Itaú): Atualizar consulta o banco; Emitir registra quando a parcela não tem boleto ativo.
                         $tApi = $inst['titulo_api'] ?? null;
                         $apiAtivo = $tApi !== null && !in_array((string) $tApi['status'], ['cancelado', 'falhou', 'expirado'], true);
                         $aberta = !in_array((string) $inst['status'], ['pago', 'cancelado', 'renegociado'], true);
@@ -168,7 +168,7 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                             <i class="fa-solid fa-file-pdf text-sm" aria-hidden="true"></i>
                         </a>
                         <form method="post" action="<?= URL ?>/admin/finance/installments/<?= (int)$inst['id'] ?>/boleto-api/baixar" class="inline-flex"
-                              onsubmit="return confirm('Baixar (cancelar) este boleto no Banco do Brasil? O responsável não poderá mais pagá-lo. A parcela continua em aberto.');">
+                              onsubmit="return confirm('Baixar (cancelar) este boleto no banco? O responsável não poderá mais pagá-lo. A parcela continua em aberto.');">
                             <input type="hidden" name="_token" value="<?= $esc($csrf_token ?? '') ?>">
                             <input type="hidden" name="titulo_id" value="<?= (int)$tApi['id'] ?>">
                             <button type="submit"
@@ -178,7 +178,7 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                                 <i class="fa-solid fa-ban text-sm" aria-hidden="true"></i>
                             </button>
                         </form>
-                        <?php if ($tApi['ambiente'] !== 'producao' && !empty($tApi['tem_pix'])): ?>
+                        <?php if ($tApi['ambiente'] !== 'producao' && !empty($tApi['tem_pix']) && ($tApi['provedor_codigo'] ?? '') === 'banco_do_brasil'): ?>
                         <form method="post" action="<?= URL ?>/admin/finance/installments/<?= (int)$inst['id'] ?>/boleto-api/simular-pagamento" class="inline-flex"
                               onsubmit="return confirm('Simular o pagamento deste boleto no ambiente de teste do BB? Depois clique em Atualizar para quitar a parcela.');">
                             <input type="hidden" name="_token" value="<?= $esc($csrf_token ?? '') ?>">
@@ -198,8 +198,8 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                             <input type="hidden" name="_token" value="<?= $esc($csrf_token ?? '') ?>">
                             <button type="submit"
                                     class="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-amber-200 bg-white text-amber-700 hover:bg-amber-50 transition-colors"
-                                    title="Emitir boleto pela API do Banco do Brasil<?= $inst['ambiente_api'] !== 'producao' ? ' (teste, não pagável)' : '' ?>"
-                                    aria-label="Emitir boleto pela API do Banco do Brasil">
+                                    title="Emitir boleto pela API do banco<?= $inst['ambiente_api'] !== 'producao' ? ' (teste, não pagável)' : '' ?>"
+                                    aria-label="Emitir boleto pela API do banco">
                                 <i class="fa-solid fa-file-invoice-dollar text-sm" aria-hidden="true"></i>
                             </button>
                         </form>

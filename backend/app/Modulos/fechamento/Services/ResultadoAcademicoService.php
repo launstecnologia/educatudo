@@ -33,6 +33,8 @@ class ResultadoAcademicoService
         'nao_compareceu' => 'Não compareceu',
         'deixou_de_frequentar' => 'Deixou de frequentar',
         'desistente' => 'Desistente/Cancelado',
+        'falecido' => 'Falecido',
+        'saida_sem_motivo' => 'Saída sem motivo informado',
         'nao_avaliado' => 'Não avaliado',
         'notas_incompletas' => 'Notas incompletas',
         'resultado_pendente' => 'Resultado pendente',
@@ -279,6 +281,10 @@ class ResultadoAcademicoService
         if (in_array($matricula, ['desistente', 'cancelado', 'evadido'], true)) {
             return $this->montarRetorno('desistente', $entrada, $regra, null, null);
         }
+        // Item 7 (decisões 12 e 16): a saída com o motivo dá a situação própria, sem cálculo.
+        if (in_array($matricula, ['falecido', 'nao_compareceu', 'saida_sem_motivo'], true)) {
+            return $this->montarRetorno($matricula, $entrada, $regra, null, null);
+        }
 
         $especial = strtolower(trim((string) ($entrada['situacao_especial'] ?? '')));
         if ($especial === 'dispensado') {
@@ -421,6 +427,16 @@ class ResultadoAcademicoService
      * @param array<string,mixed>|null $regra
      */
     public function rotuloSituacao(string $codigo, ?array $regra = null): string
+    {
+        return self::rotuloDoCodigo($codigo, $regra);
+    }
+
+    /**
+     * Nome de uma situação pela regra da escola (situacoes_json), com o padrão da Educa.
+     *
+     * @param array<string,mixed>|null $regra
+     */
+    public static function rotuloDoCodigo(string $codigo, ?array $regra = null): string
     {
         $custom = [];
         $raw = $regra['situacoes_json'] ?? null;

@@ -193,6 +193,13 @@ class FechamentoService
                 $usuarioId,
                 $justificativa
             );
+            $avisoConselho = self::conselhoNaRetificacao(
+                $turmaId,
+                $anoLetivo,
+                $periodoTipo,
+                $periodoNumero,
+                static fn (int $t, int $a): array => (new \App\Modulos\ConselhoClasse\Services\ConselhoService())->copiarConselhoDoUltimoPeriodo($t, $a, $usuarioId)
+            );
             $db->commit();
         } catch (\Throwable $e) {
             if ($db->inTransaction()) {
@@ -202,7 +209,24 @@ class FechamentoService
             return ['success' => false, 'error' => 'Não foi possível registrar a retificação. Tente novamente.'];
         }
 
-        return ['success' => true, 'fechamento' => $this->model->findById($novoId)];
+        return ['success' => true, 'fechamento' => $this->model->findById($novoId), 'aviso' => $avisoConselho];
+    }
+
+    /**
+     * Correção 2 do Item 2 (decisão 22): retificar o resultado do ano de uma turma homologada
+     * antes do conselho do ano traz as decisões do último conselho de período para o conselho do
+     * ano. Devolve o aviso para a tela, ou null quando nada foi copiado.
+     *
+     * @param callable(int,int):array{copiou:bool,aviso:string} $copiar
+     */
+    public static function conselhoNaRetificacao(int $turmaId, int $anoLetivo, string $periodoTipo, int $periodoNumero, callable $copiar): ?string
+    {
+        if ($periodoTipo !== 'ano' && $periodoNumero > 0) {
+            return null;
+        }
+        $r = $copiar($turmaId, $anoLetivo);
+
+        return !empty($r['copiou']) ? (string) $r['aviso'] : null;
     }
 
     public static function escolaPermiteReinicioHomologacao(): bool

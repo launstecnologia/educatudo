@@ -119,7 +119,7 @@ class ClassDiaryService
                 'observacoes' => '',
                 'ano_letivo' => $ano,
             ],
-            'alunos' => $this->absence->listAlunosByTurmas([$turmaId], $ano, $data),
+            'alunos' => $this->absence->listAlunosComQuemSaiu([$turmaId], $ano, $data),
             'frequencias' => [],
             'planos' => $this->diary->planosDoDiario($professorId, $turmaId, $materiaId),
             'eventos' => $this->eventosNotaDoPeriodo($turmaId, $materiaId, $professorId, $ano . '-01-01', $ano . '-12-31'),
@@ -154,7 +154,7 @@ class ClassDiaryService
             throw new RuntimeException('Aula não encontrada.');
         }
         $ano = (int) ($aula['ano_letivo'] ?? date('Y', strtotime($aula['data_aula'])));
-        $alunos = $this->absence->listAlunosByTurmas([(int) $aula['turma_id']], $ano, (string) $aula['data_aula']);
+        $alunos = $this->absence->listAlunosComQuemSaiu([(int) $aula['turma_id']], $ano, (string) $aula['data_aula']);
         $professorId = (int) $aula['professor_id'];
         $turmaId = (int) $aula['turma_id'];
         $materiaId = (int) $aula['materia_id'];
@@ -180,8 +180,10 @@ class ClassDiaryService
         if (!$aula) {
             throw new RuntimeException('Aula não encontrada.');
         }
-        $alunos = $this->absence->listAlunosByTurmas([(int) $aula['turma_id']], (int) date('Y', strtotime($aula['data_aula'])), (string) $aula['data_aula']);
-        $permitidos = array_fill_keys(array_map(static fn($a) => (int) $a['id'], $alunos), true);
+        // Item 7: quem saiu antes da aula está travado; até a saída, editável (decisão 13).
+        $permitidos = \App\Modulos\VidaEscolar\Models\SchoolAbsence::idsEditaveis(
+            $this->absence->listAlunosComQuemSaiu([(int) $aula['turma_id']], (int) date('Y', strtotime($aula['data_aula'])), (string) $aula['data_aula'])
+        );
         $frequencias = [];
         foreach ($frequenciasPost as $alunoId => $payload) {
             if (isset($permitidos[(int) $alunoId])) {

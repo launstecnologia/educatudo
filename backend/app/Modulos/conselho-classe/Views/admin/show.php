@@ -19,8 +19,7 @@ foreach ($linhas as $linhaFila) {
     if (!is_array($linhaFila)) {
         continue;
     }
-    $codigoFila = (string) ($linhaFila['resultado_preliminar']['codigo'] ?? '');
-    if ($codigoFila === 'recuperacao' || $codigoFila === 'baixa_frequencia') {
+    if (ConselhoService::naFila($linhaFila)) {
         $fila[] = $linhaFila;
     }
 }
@@ -43,9 +42,7 @@ if ($alunoInicial > 0) {
 $csrf_token = $csrf_token ?? '';
 $status = (string) ($sessao['status'] ?? '');
 $sid = (int) ($sessao['id'] ?? 0);
-$periodo = class_exists('PeriodoLetivo')
-    ? \App\Core\PeriodoLetivo::rotulo((int) ($sessao['ano_letivo'] ?? 0), (int) ($sessao['bimestre'] ?? 0))
-    : '';
+$periodo = ConselhoService::rotuloPeriodo((int) ($sessao['ano_letivo'] ?? 0), (int) ($sessao['bimestre'] ?? 0));
 if ($periodo === '') {
     $periodo = (int) ($sessao['bimestre'] ?? 0) . 'º período';
 }
@@ -109,9 +106,11 @@ if ($periodo === '') {
     <a href="<?= URL ?>/admin/conselhos/<?= $sid ?>/ata" class="px-4 py-2 rounded-lg text-sm font-semibold border border-gray-300 bg-white text-gray-800 hover:bg-gray-50">Ata</a>
 </div>
 
-<?php if (!empty($sessao['pauta'])): ?>
-<div class="bg-white rounded-xl shadow-sm border border-gray-200 p-4 mb-6">
-    <h3 class="text-sm font-semibold text-gray-900 mb-1">Pauta</h3>
+<?php if (!empty($sessao['pauta'])):
+    $pautaAviso = str_starts_with((string) $sessao['pauta'], ConselhoService::AVISO_COPIA);
+?>
+<div class="<?= $pautaAviso ? 'bg-amber-50 border-amber-300' : 'bg-white border-gray-200' ?> rounded-xl shadow-sm border p-4 mb-6">
+    <h3 class="text-sm font-semibold text-gray-900 mb-1"><?= $pautaAviso ? 'Aviso da retificação' : 'Pauta' ?></h3>
     <p class="text-sm text-gray-700 whitespace-pre-wrap"><?= htmlspecialchars((string) $sessao['pauta']) ?></p>
 </div>
 <?php endif; ?>
@@ -140,14 +139,16 @@ if ($periodo === '') {
         $prelim = is_array($linha['resultado_preliminar'] ?? null) ? $linha['resultado_preliminar'] : [];
         $freq = is_array($linha['frequencia'] ?? null) ? $linha['frequencia'] : [];
         $pct = $freq['percentual'] ?? null;
-        $baixaFreq = $pct !== null && (float) $pct < \App\Services\FrequencyService::MINIMO_LEGAL;
+        $baixaFreq = ConselhoService::frequenciaAbaixo($freq);
         $alunoIdCard = (int) ($aluno['id'] ?? 0);
         $proximoId = (int) ($fila[$iFila + 1]['aluno']['id'] ?? 0);
         $homolog = $linha['resultado_homologado'] ?? null;
         $ocs = is_array($ocorrenciasPorAluno[$alunoIdCard] ?? null) ? $ocorrenciasPorAluno[$alunoIdCard] : [];
         $nomeCc = \App\Helpers\AlunoLancamentoNotaHelper::rotuloNomeComTransferencia(
             (string) ($aluno['nome'] ?? ''),
-            !empty($aluno['transferido'])
+            !empty($aluno['transferido']),
+            (int) ($aluno['id'] ?? 0),
+            (int) ($sessao['turma_id'] ?? 0)
         );
     ?>
     <?php
@@ -186,7 +187,7 @@ if ($periodo === '') {
             </div>
             <div class="text-sm text-gray-700">
                 <?php if ($homolog): ?>
-                Deliberado: <?= htmlspecialchars(\App\Modulos\ConselhoClasse\Models\ConselhoSessao::RESULTADOS[$homolog] ?? (string) $homolog) ?>
+                Deliberado: <?= htmlspecialchars(ConselhoService::rotuloDaDecisao((string) $homolog, (int) ($sessao['bimestre'] ?? 0))) ?>
                 <?php else: ?>
                 Sem deliberação
                 <?php endif; ?>
@@ -208,16 +209,9 @@ if ($periodo === '') {
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <?php foreach ($componentes as $comp):
                     $chave = mb_strtolower((string) $comp['nome']);
-                    $cel = $linha['componentes'][$chave] ?? null;
-                    $media = is_array($cel) && is_numeric($cel['media'] ?? null) ? (float) $cel['media'] : null;
-                    $recChip = is_array($cel) && is_numeric($cel['recuperacao'] ?? null) ? (float) $cel['recuperacao'] : null;
-                    $notaChip = $media;
-                    $textoChip = $media !== null ? number_format($media, 1, ',', '.') : '—';
-                    if ($media !== null && $recChip !== null && abs($recChip - $media) >= 0.05) {
-                        $notaChip = $recChip;
-                        $textoChip = number_format($media, 1, ',', '.') . ' → ' . number_format($recChip, 1, ',', '.');
-                    }
-                    $isAbaixo = $notaChip !== null && $notaChip < $notaMinima;
+                    $chip = ConselhoService::notaDoCartao($linha['componentes'][$chave] ?? null, $notaMinima);
+                    $textoChip = $chip['texto'];
+                    $isAbaixo = $chip['abaixo'];
                 ?>
                 <div class="rounded-lg border <?= $isAbaixo ? 'border-red-200 bg-red-50' : 'border-gray-200 bg-gray-50' ?> px-3 py-2" title="<?= htmlspecialchars((string) ($comp['nome'] ?? '')) ?>">
                     <div class="text-xs text-gray-500"><?= htmlspecialchars((string) ($comp['sigla'] ?? $comp['nome'])) ?></div>
@@ -227,6 +221,7 @@ if ($periodo === '') {
                 <div class="rounded-lg border <?= $baixaFreq ? 'border-amber-200 bg-amber-50' : 'border-gray-200 bg-gray-50' ?> px-3 py-2">
                     <div class="text-xs text-gray-500">Frequência</div>
                     <div class="text-base font-semibold <?= $baixaFreq ? 'text-amber-800' : 'text-gray-900' ?>"><?= $pct !== null ? number_format((float) $pct, 1, ',', '.') . '%' : '—' ?></div>
+                    <?php if (!empty($freq['apurada_a_partir'])): ?><div class="text-[11px] text-amber-700"><?= htmlspecialchars(\App\Modulos\Presenca\Services\FrequenciaDeOrigem::aviso((string) $freq['apurada_a_partir'])) ?></div><?php endif; ?>
                     <div class="text-xs text-gray-500"><?= (int) ($freq['faltas'] ?? 0) ?> falta(s)</div>
                 </div>
             </div>
@@ -256,7 +251,10 @@ if ($periodo === '') {
             </ul>
             <?php endif; ?>
         </div>
-        <?php if ($podeRegistrar): ?>
+        <?php $decisoesAluno = is_array($linha['decisoes'] ?? null) ? $linha['decisoes'] : null; ?>
+        <?php if ($podeRegistrar && $decisoesAluno === null): ?>
+        <p class="text-sm text-gray-600 border-t border-gray-100 pt-4"><?= htmlspecialchars(ConselhoService::ERRO_PERIODO) ?> <a href="<?= htmlspecialchars($urlFicha) ?>" class="text-purple-700 hover:underline">Abrir a ficha</a></p>
+        <?php elseif ($podeRegistrar): ?>
         <form method="POST" action="<?= URL ?>/admin/conselhos/<?= $sid ?>/deliberar" class="border-t border-gray-100 pt-4">
             <input type="hidden" name="_token" value="<?= htmlspecialchars((string) $csrf_token) ?>">
             <input type="hidden" name="aluno_id" value="<?= $alunoIdCard ?>">
@@ -267,11 +265,16 @@ if ($periodo === '') {
                     <span class="block text-sm font-medium text-gray-700 mb-1.5">Decisão</span>
                     <select name="resultado_decisao" required class="w-full h-11 rounded-lg border border-gray-300 bg-white px-3 text-sm">
                         <option value="">Selecione</option>
-                        <?php foreach (\App\Modulos\ConselhoClasse\Models\ConselhoSessao::RESULTADOS as $valor => $rotulo): ?>
-                        <option value="<?= htmlspecialchars($valor) ?>" <?= $homolog === $valor ? 'selected' : '' ?>><?= htmlspecialchars($rotulo) ?></option>
+                        <?php foreach ($decisoesAluno['opcoes'] as $valor => $rotulo): ?>
+                        <option value="<?= htmlspecialchars($valor) ?>" <?= $homolog === $valor ? 'selected' : '' ?>><?= htmlspecialchars($rotulo . (in_array($valor, $decisoesAluno['contraria_lei'], true) ? ' (contraria a LDB)' : '')) ?></option>
                         <?php endforeach; ?>
                     </select>
                 </label>
+                <?php if ($decisoesAluno['aviso'] !== ''): ?>
+                <p class="md:col-span-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900"><?= htmlspecialchars($decisoesAluno['aviso']) ?> A escola liberou esta aprovação na Regra de Aprovação; a justificativa é obrigatória e fica registrada.</p>
+                <?php elseif (!empty($decisoesAluno['abaixo_da_lei'])): ?>
+                <p class="md:col-span-2 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-700">Frequência geral abaixo de <?= htmlspecialchars(\App\Modulos\Fechamento\Services\CalculoResultadoService::minimoLegalTexto()) ?>: pela LDB (art. 24, VI), o conselho só mantém o resultado.</p>
+                <?php endif; ?>
                 <label class="block md:col-span-2">
                     <span class="block text-sm font-medium text-gray-700 mb-1.5">Justificativa</span>
                     <textarea name="justificativa" rows="3" required class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"></textarea>

@@ -1038,6 +1038,33 @@ class StudentAdminController extends AdminBaseController
         $this->viewWithLayout('admin', 'admin/students/auditoria', $data);
     }
 
+    /**
+     * Decisão 21 (C1): o selo de risco do perfil do aluno, na turma da matrícula ativa. Só para
+     * quem tem Resultados Finais (coordenação e direção); a família e o professor não veem.
+     *
+     * @param list<array<string,mixed>> $matriculas
+     * @param array<string,mixed> $user
+     */
+    private function riscoDoAluno(int $alunoId, array $matriculas, array $user): ?array
+    {
+        try {
+            $permissoes = AdminPermissionMatrix::effectivePermissionsForUser($this->db, $user);
+            if (!AdminPermissionMatrix::can($permissoes, 'resultados_finais', 'visualizar')) {
+                return null;
+            }
+            foreach ($matriculas as $m) {
+                if (($m['status'] ?? '') === 'ativa' && (int) ($m['turma_id'] ?? 0) > 0 && (int) ($m['ano_letivo_ano'] ?? 0) > 0) {
+                    return (new \App\Modulos\Fechamento\Services\RiscoAcademicoService())
+                        ->doAluno($alunoId, (int) $m['turma_id'], (int) $m['ano_letivo_ano']);
+                }
+            }
+        } catch (\Throwable $e) {
+            Logger::error('Aviso de risco do aluno ' . $alunoId . ': ' . $e->getMessage());
+        }
+
+        return null;
+    }
+
     public function mostrarAluno($id)
     {
         $user = $this->auth->getUser();
@@ -1072,6 +1099,7 @@ class StudentAdminController extends AdminBaseController
         $data['flash_type'] = $flash['type'] ?? '';
         $data['current_page'] = 'students';
         $data['csrf_token'] = $this->generateCsrfToken();
+        $data['risco_aluno'] = $this->riscoDoAluno((int) $id, is_array($data['matriculas'] ?? null) ? $data['matriculas'] : [], $user ?? []);
 
         try {
             $this->viewWithLayout('admin', 'admin/students/show', $data);
@@ -2104,15 +2132,27 @@ class StudentAdminController extends AdminBaseController
             if ($data_saida < $piso || $data_saida > $fimAno) {
                 throw new \Exception('A data de saída deve ficar entre a entrada e o fim do ano letivo.');
             }
-            $statusEncerramento = MatriculaSchemaHelper::statusEncerramentoManual();
+            // Decisão 18: a saída fecha a matrícula com motivo e data no mesmo passo; nunca fica
+            // data de saída com a matrícula ativa. Conclusão do ano encerra sem motivo de saída.
+            $situacaoTurma = new \App\Dominio\Pessoas\Services\SituacaoNaTurma($this->db);
+            $motivoSaida = strtolower(trim((string) ($_POST['motivo_saida'] ?? '')));
+            $encerramento = \App\Dominio\Pessoas\Services\SituacaoNaTurma::encerramentoDaMatricula(
+                $motivoSaida,
+                $situacaoTurma->motivos(),
+                MatriculaSchemaHelper::statusEncerramentoManual()
+            );
             $this->db->update(
                 "UPDATE matricula SET data_saida = :data_saida, status = :status, updated_at = NOW() WHERE id = :id AND aluno_id = :aluno_id",
-                ['data_saida' => $data_saida, 'status' => $statusEncerramento, 'id' => $matricula_id, 'aluno_id' => $alunoId]
+                ['data_saida' => $data_saida, 'status' => $encerramento['status'], 'id' => $matricula_id, 'aluno_id' => $alunoId]
             );
+            if ($encerramento['motivo'] !== null) {
+                $situacaoTurma->gravarMotivo((int) $matricula_id, $encerramento['motivo']);
+            }
             $this->auditarAluno('ENCERRAR_MATRICULA', $alunoId, [
                 'matricula_id' => (int) $matricula_id,
                 'data_saida' => $data_saida,
                 'motivo' => $motivo,
+                'motivo_saida' => $encerramento['motivo'],
             ]);
             $this->syncAlunoStatusMatricula($alunoId, true);
             if ($ajax) {
@@ -2300,6 +2340,7 @@ class StudentAdminController extends AdminBaseController
                             "UPDATE matricula SET data_saida = CURDATE(), status = 'transferido', updated_at = NOW() WHERE id = :id",
                             ['id' => $row['id']]
                         );
+                        (new \App\Dominio\Pessoas\Services\SituacaoNaTurma($this->db))->gravarMotivo((int) $row['id'], 'remanejamento');
                         $this->registrarMatriculaTransferida(
                             $alunoId,
                             (int) $row['id'],
@@ -2320,6 +2361,7 @@ class StudentAdminController extends AdminBaseController
                     "UPDATE matricula SET data_saida = CURDATE(), status = 'transferido', updated_at = NOW() WHERE id = :id",
                     ['id' => $ativas[0]['id']]
                 );
+                (new \App\Dominio\Pessoas\Services\SituacaoNaTurma($this->db))->gravarMotivo((int) $ativas[0]['id'], 'remanejamento');
                 $this->registrarMatriculaTransferida(
                     $alunoId,
                     (int) $ativas[0]['id'],
@@ -4109,12 +4151,20 @@ class StudentAdminController extends AdminBaseController
 
         $listaSvc = new \App\Services\ListaChamadaService();
         $anoLetivoId = $listaSvc->resolverAnoLetivoIdParaTurma($turmaId);
+        $avisoRestaurados = '';
         if ($listaSvc->tabelaExiste() && $anoLetivoId > 0) {
             $listaSvc->removerInativos($turmaId, $anoLetivoId);
             $listaSvc->backfillTurma($turmaId, $anoLetivoId);
+            // Item 7, decisão 17: quem saiu antes volta à lista, sem número, no fim.
+            $hoje = date('Y-m-d');
+            $avisoRestaurados = \App\Services\ListaChamadaService::avisoRestaurados(
+                $listaSvc->restaurarQuemSaiu($turmaId, $anoLetivoId, $hoje),
+                $hoje
+            );
         }
         $flash = $this->getFlashMessage();
         $alunos = $listaSvc->listarPorTurma($turmaId, $anoLetivoId);
+        $configEscola = new \App\Dominio\Escola\Services\ConfigAcademicaEscola();
 
         $this->viewWithLayout('admin', 'admin/turmas/lista-chamada', [
             'title' => 'Lista de Chamada - ' . ($turma['nome'] ?? ''),
@@ -4130,7 +4180,103 @@ class StudentAdminController extends AdminBaseController
             'flash_message' => $flash['message'],
             'flash_type' => $flash['type'],
             'lista_schema_ready' => $listaSvc->tabelaExiste(),
+            'aviso_restaurados' => $avisoRestaurados,
+            'data_limite_efetiva' => $anoLetivoId > 0 ? $listaSvc->dataLimiteEfetiva($turmaId, $anoLetivoId) : null,
+            'padrao_escola' => [
+                'criterio_ordem' => $configEscola->get(\App\Dominio\Escola\Services\ConfigAcademicaEscola::LISTA_CRITERIO),
+                'data_limite' => $configEscola->get(\App\Dominio\Escola\Services\ConfigAcademicaEscola::LISTA_DATA_LIMITE),
+                'mostrar_quem_saiu' => $configEscola->mostrarQuemSaiu(),
+                'antes_da_entrada' => $configEscola->get(\App\Dominio\Escola\Services\ConfigAcademicaEscola::FREQ_ANTES_DA_ENTRADA),
+            ],
+            'motivos_saida' => (new \App\Dominio\Pessoas\Services\SituacaoNaTurma())->motivos(),
+            'destinos_censo' => \App\Dominio\Pessoas\Services\SituacaoNaTurma::DESTINOS_CENSO,
+            'pode_alterar_motivo_saida' => AdminPermissionMatrix::can(AdminPermissionMatrix::effectivePermissionsForUser($this->db, $this->auth->getUser() ?? []), 'lista_chamada', 'alterar'),
         ]);
+    }
+
+    /**
+     * Decisão 18: a escola escolhe o motivo de uma saída antiga sem motivo (pendência da
+     * Conformidade). Só grava em matrícula desta turma que já saiu e ainda não tem motivo.
+     */
+    public function salvarMotivoSaidaLista($id)
+    {
+        if (!$this->enforceAdminPermissionKey('lista_chamada', 'alterar', true)) {
+            return;
+        }
+        $turmaId = (int) $id;
+        $voltar = '/admin/turmas/' . $turmaId . '/lista-chamada';
+        if (!$this->verifyCsrfToken($_POST['_token'] ?? '')) {
+            $this->setFlashMessage('Token inválido.', 'error');
+            $this->redirect($voltar);
+            return;
+        }
+        $situacao = new \App\Dominio\Pessoas\Services\SituacaoNaTurma($this->db);
+        $motivo = (string) ($_POST['motivo_saida'] ?? '');
+        $matriculaId = (int) ($_POST['matricula_id'] ?? 0);
+        try {
+            $situacao->escolherMotivoDaSaida($turmaId, $matriculaId, $motivo);
+            $this->setFlashMessage('Motivo da saída gravado.', 'success');
+        } catch (\InvalidArgumentException $e) {
+            $this->setFlashMessage($e->getMessage(), 'error');
+        }
+        $this->redirect($voltar);
+    }
+
+    /**
+     * Item 7: padrão da escola para a lista de chamada (vale quando a turma não tem o seu), a
+     * tabela de siglas de saída (destino no Censo fixo) e o que vale para as aulas de antes da
+     * entrada sem dado da origem (decisão 15).
+     */
+    public function salvarListaChamadaPadraoEscola($id)
+    {
+        if (!$this->enforceAdminPermissionKey('lista_chamada', 'alterar', true)) {
+            return;
+        }
+        $voltar = '/admin/turmas/' . (int) $id . '/lista-chamada';
+        if (!$this->verifyCsrfToken($_POST['_token'] ?? '')) {
+            $this->setFlashMessage('Token inválido.', 'error');
+            $this->redirect($voltar);
+            return;
+        }
+        $cfg = new \App\Dominio\Escola\Services\ConfigAcademicaEscola();
+        try {
+            $criterio = (string) ($_POST['padrao_criterio_ordem'] ?? 'alfabetica');
+            if (!in_array($criterio, ['alfabetica', 'meninas_primeiro', 'meninos_primeiro'], true)) {
+                $criterio = 'alfabetica';
+            }
+            $cfg->set(\App\Dominio\Escola\Services\ConfigAcademicaEscola::LISTA_CRITERIO, $criterio);
+            $limite = trim((string) ($_POST['padrao_data_limite'] ?? ''));
+            if ($limite !== '' && $limite !== \App\Dominio\Escola\Services\ConfigAcademicaEscola::DATA_LIMITE_INICIO_DO_ANO
+                && preg_match('/^\d{4}-\d{2}-\d{2}$/', $limite) !== 1) {
+                $limite = \App\Dominio\Escola\Services\ConfigAcademicaEscola::DATA_LIMITE_INICIO_DO_ANO;
+            }
+            $cfg->set(\App\Dominio\Escola\Services\ConfigAcademicaEscola::LISTA_DATA_LIMITE, $limite !== '' ? $limite : \App\Dominio\Escola\Services\ConfigAcademicaEscola::DATA_LIMITE_INICIO_DO_ANO);
+            $cfg->set(\App\Dominio\Escola\Services\ConfigAcademicaEscola::LISTA_MOSTRAR_QUEM_SAIU, !empty($_POST['padrao_mostrar_quem_saiu']) ? '1' : '0');
+            $antes = (string) ($_POST['padrao_antes_da_entrada'] ?? '');
+            $cfg->set(
+                \App\Dominio\Escola\Services\ConfigAcademicaEscola::FREQ_ANTES_DA_ENTRADA,
+                $antes === \App\Dominio\Escola\Services\ConfigAcademicaEscola::ANTES_DA_ENTRADA_PRESENCA
+                    ? \App\Dominio\Escola\Services\ConfigAcademicaEscola::ANTES_DA_ENTRADA_PRESENCA
+                    : \App\Dominio\Escola\Services\ConfigAcademicaEscola::ANTES_DA_ENTRADA_FORA
+            );
+            $motivos = [];
+            foreach ((array) ($_POST['motivo'] ?? []) as $motivo => $def) {
+                if (is_array($def)) {
+                    $motivos[(string) $motivo] = [
+                        'sigla' => (string) ($def['sigla'] ?? ''),
+                        'nome' => (string) ($def['nome'] ?? ''),
+                        'censo' => (string) ($def['censo'] ?? ''),
+                    ];
+                }
+            }
+            if ($motivos !== []) {
+                (new \App\Dominio\Pessoas\Services\SituacaoNaTurma())->salvarMotivos($motivos);
+            }
+            $this->setFlashMessage('Padrão da escola salvo.', 'success');
+        } catch (\Throwable $e) {
+            $this->setFlashMessage('Não foi possível salvar o padrão da escola: ' . $e->getMessage(), 'error');
+        }
+        $this->redirect($voltar);
     }
 
     public function salvarListaChamadaConfig($id)

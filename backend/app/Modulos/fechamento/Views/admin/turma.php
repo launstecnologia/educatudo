@@ -136,7 +136,7 @@ $statusBadge = static function (string $status): string {
         ['Alunos', (int) ($resumo['total'] ?? 0), 'text-gray-900', 'alunos'],
         ['Homologados', (int) ($resumo['homologados'] ?? 0), 'text-green-700', ''],
         ['Aprovados', (int) ($resumo['aprovados'] ?? 0), 'text-emerald-700', ''],
-        ['Reprovados', (int) ($resumo['reprovados'] ?? 0), 'text-rose-700', ''],
+        [\App\Modulos\Fechamento\Services\ResultadoHomologacaoService::rotuloDoResultado('reprovado', 'Reprovados', $periodoTipo, $periodoNumero), (int) ($resumo['reprovados'] ?? 0), 'text-rose-700', ''],
         ['Pendências', (int) ($resumo['pendencias'] ?? 0), 'text-gray-900', ''],
     ];
     foreach ($cards as [$lab, $val, $cls, $anchor]):
@@ -223,7 +223,7 @@ $fechHomologarQs = http_build_query([
                         <div class="font-medium text-gray-900"><?= htmlspecialchars((string) ($aluno['nome'] ?? '')) ?></div>
                         <div class="text-xs text-gray-500">
                             <?= htmlspecialchars((string) ($aluno['ra'] ?? '')) ?>
-                            <?php if (!empty($aluno['transferido'])): ?> · transferido<?php endif; ?>
+                            <?php if (!empty($aluno['transferido'])): ?> · <?= htmlspecialchars(\App\Dominio\Pessoas\Services\SituacaoNaTurma::siglaNaTurma($turmaId, $aid) ?? 'saiu') ?><?php endif; ?>
                         </div>
                     </td>
                     <td class="px-4 py-3 text-sm">
@@ -233,7 +233,7 @@ $fechHomologarQs = http_build_query([
                             <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800">Incompletas</span>
                         <?php endif; ?>
                     </td>
-                    <td class="px-4 py-3 text-sm text-gray-700"><?= htmlspecialchars($freqTxt) ?><?php if (is_numeric($freq)): ?><div class="text-[11px] text-gray-400"><?= htmlspecialchars(\App\Modulos\Presenca\Services\FrequenciaOficialService::rotuloOrigem((string) ($linha['frequencia']['origem'] ?? 'diario'))) ?></div><?php endif; ?></td>
+                    <td class="px-4 py-3 text-sm text-gray-700"><?= htmlspecialchars($freqTxt) ?><?php if (is_numeric($freq)): ?><div class="text-[11px] text-gray-400"><?= htmlspecialchars(\App\Modulos\Presenca\Services\FrequenciaOficialService::rotuloOrigem((string) ($linha['frequencia']['origem'] ?? 'diario'))) ?></div><?php if (!empty($linha['frequencia']['apurada_a_partir'])): ?><div class="text-[11px] text-amber-700"><?= htmlspecialchars(\App\Modulos\Presenca\Services\FrequenciaDeOrigem::aviso((string) $linha['frequencia']['apurada_a_partir'])) ?></div><?php endif; ?><?php endif; ?></td>
                     <td class="px-4 py-3 text-sm text-gray-700"><?= htmlspecialchars((string) ($conselhoLinha['resultado'] ?? '—')) ?></td>
                     <td class="px-4 py-3">
                         <div class="text-sm font-medium text-gray-900"><?= htmlspecialchars((string) ($linha['rotulo'] ?? '—')) ?></div>

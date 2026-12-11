@@ -71,7 +71,9 @@
         + '<p style="margin:0 0 12px;font-size:13px;color:#4b5563;">A saída fica entre a data de entrada e o fim do ano letivo.</p>'
         + '<label style="display:block;font-size:13px;color:#374151;margin-bottom:10px;">Data de saída'
         + '<input data-csp-encerrar-data type="date" required style="display:block;width:100%;height:36px;margin-top:4px;border:1px solid #d1d5db;border-radius:8px;padding:0 8px;"></label>'
-        + '<label style="display:block;font-size:13px;color:#374151;margin-bottom:8px;">Motivo'
+        + '<label data-csp-encerrar-tipo-rotulo style="display:none;font-size:13px;color:#374151;margin-bottom:10px;">Motivo da saída'
+        + '<select data-csp-encerrar-tipo style="display:block;width:100%;height:36px;margin-top:4px;border:1px solid #d1d5db;border-radius:8px;padding:0 8px;background:#fff;"></select></label>'
+        + '<label style="display:block;font-size:13px;color:#374151;margin-bottom:8px;">Observação'
         + '<textarea data-csp-encerrar-motivo required rows="3" style="display:block;width:100%;margin-top:4px;border:1px solid #d1d5db;border-radius:8px;padding:8px;"></textarea></label>'
         + '<p data-csp-encerrar-erro style="display:none;margin:0 0 10px;font-size:13px;color:#b91c1c;"></p>'
         + '<div style="display:flex;justify-content:flex-end;gap:8px;">'
@@ -95,6 +97,12 @@
     data.value = limites.sugerida || '';
     motivo.value = '';
     erro.style.display = 'none';
+    var opcoesTipo = form.querySelector('[data-csp-encerrar-opcoes]');
+    var tipo = caixaEncerrar.querySelector('[data-csp-encerrar-tipo]');
+    var tipoRotulo = caixaEncerrar.querySelector('[data-csp-encerrar-tipo-rotulo]');
+    tipo.innerHTML = opcoesTipo ? opcoesTipo.innerHTML : '';
+    tipo.value = '';
+    tipoRotulo.style.display = opcoesTipo ? 'block' : 'none';
     var entradaInvalida = !!(limites.entrada && limites.fim && limites.entrada > limites.fim);
     data.disabled = entradaInvalida;
     motivo.disabled = entradaInvalida;
@@ -113,8 +121,8 @@
       }
       var saida = data.value;
       var texto = (motivo.value || '').trim();
-      if (!saida || !texto) {
-        erro.textContent = 'Informe a data de saída e o motivo.';
+      if (!saida || !texto || (opcoesTipo && !tipo.value)) {
+        erro.textContent = 'Informe a data de saída, o motivo da saída e a observação.';
         erro.style.display = 'block';
         return;
       }
@@ -132,6 +140,7 @@
       var campoMotivo = form.querySelector('[name="motivo"]');
       if (campoData) campoData.value = saida;
       if (campoMotivo) campoMotivo.value = texto;
+      if (opcoesTipo) opcoesTipo.value = tipo.value;
       caixaEncerrar.style.display = 'none';
       if (typeof form.requestSubmit === 'function') form.requestSubmit();
       else form.submit();

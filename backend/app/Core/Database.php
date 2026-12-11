@@ -17,6 +17,15 @@ class Database
     private $config;
 
     /**
+     * Tabelas já confirmadas nesta conexão (só o "existe": tabela que não existia
+     * pode ser criada logo depois). Evita repetir a ida ao information_schema na
+     * mesma requisição ou na mesma passada de cron.
+     *
+     * @var array<string,true>
+     */
+    private $tabelasConfirmadas = [];
+
+    /**
      * Retorna configuração DB_* do .env (para uso pelo bootstrap multi-tenant).
      * Carrega apenas DB_*, SEM require app.php.
      */
@@ -486,6 +495,8 @@ class Database
             // Logar queries de modificação (UPDATE, INSERT, DELETE)
             $this->logModificationQuery($sql, $params);
 
+            $this->esquecerTabelasSeDdlDestrutiva($sql);
+
             $stmt = $this->pdo->prepare($sql);
             $this->bindParamsComTipo($stmt, $params);
             $stmt->execute();
@@ -608,6 +619,7 @@ class Database
     {
         try {
             $sql = file_get_contents($sqlFile);
+            $this->tabelasConfirmadas = [];
             $this->pdo->exec($sql);
             return true;
         } catch (\PDOException $e) {
@@ -617,9 +629,41 @@ class Database
     }
     
     /**
-     * Verifica se tabela existe
+     * Verifica se tabela existe.
+     *
+     * O "existe" fica guardado nesta conexão: a pergunta ao information_schema
+     * é feita uma vez só por tabela. O "não existe" não é guardado, porque a
+     * tabela pode ser criada em seguida (migração automática).
      */
     public function tableExists($tableName)
+    {
+        $chave = strtolower((string) $tableName);
+        if (isset($this->tabelasConfirmadas[$chave])) {
+            return true;
+        }
+        $existe = $this->consultarTabelaExiste((string) $tableName);
+        if ($existe) {
+            $this->tabelasConfirmadas[$chave] = true;
+        }
+        return $existe;
+    }
+
+    /**
+     * Esquece o que foi guardado por tableExists() (ex.: depois de DROP/RENAME).
+     */
+    public function esquecerTabelasConfirmadas(): void
+    {
+        $this->tabelasConfirmadas = [];
+    }
+
+    private function esquecerTabelasSeDdlDestrutiva($sql): void
+    {
+        if ($this->tabelasConfirmadas !== [] && preg_match('/^\s*(DROP|RENAME)\s+TABLE\b/i', (string) $sql)) {
+            $this->tabelasConfirmadas = [];
+        }
+    }
+
+    private function consultarTabelaExiste(string $tableName): bool
     {
         try {
             $sql = "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?";

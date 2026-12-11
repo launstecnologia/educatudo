@@ -3,7 +3,6 @@
 namespace App\Modulos\Bancario\Servicos;
 
 use App\Dominio\Escola\Services\BeneficiarioUnidadeService;
-use App\Modulos\Bancario\Catalogo\CatalogoInstituicoes;
 use App\Modulos\Bancario\DTO\ContextoIntegracao;
 use App\Modulos\Bancario\DTO\PagadorBoleto;
 use App\Modulos\Bancario\DTO\PedidoEmissao;
@@ -11,6 +10,8 @@ use App\Modulos\Bancario\DTO\ResultadoOperacao;
 use App\Modulos\Bancario\Enums\AmbienteBancario;
 use App\Modulos\Bancario\Exceptions\BancarioException;
 use App\Modulos\Bancario\Providers\BancoDoBrasil\ProvedorCobrancaBancoDoBrasil;
+use App\Modulos\Bancario\Contracts\ProvedorCobrancaApi;
+use App\Modulos\Bancario\Catalogo\CatalogoInstituicoes;
 use App\Modulos\Bancario\Repositorios\ConfiguracaoPdo;
 use App\Modulos\Bancario\Repositorios\NucleoPdo;
 use App\Modulos\Bancario\Repositorios\NucleoWebhookPdo;
@@ -29,7 +30,7 @@ use App\Modulos\Financeiro\Services\NossoNumeroConvenio;
  */
 final class EmissaoParcelaBancaria
 {
-    /** @var (\Closure(int,string):?ProvedorCobrancaBancoDoBrasil) */
+    /** @var (\Closure(int,string):?ProvedorCobrancaApi) */
     private \Closure $provedorDe;
 
     /** @var (\Closure(int):array<string,mixed>) */
@@ -62,7 +63,7 @@ final class EmissaoParcelaBancaria
         };
         $this->beneficiarioDe = $beneficiarioDe ?? fn (int $integracaoId): ?array => $this->configuracao()->beneficiarioDaIntegracao($integracaoId);
         $this->provedorDe = $provedorDe
-            ?? fn (int $integracaoId, string $tenant): ?ProvedorCobrancaBancoDoBrasil => (new MontadorProvedorCobrancaSandbox())->montar($this->pdo, $integracaoId, $tenant);
+            ?? fn (int $integracaoId, string $tenant): ?ProvedorCobrancaApi => (new MontadorProvedorCobrancaSandbox())->montar($this->pdo, $integracaoId, $tenant);
         $this->dadosDe = $dadosDe ?? static fn (int $parcelaId): array => (new CnabTituloService())->dadosCobranca($parcelaId);
     }
 
@@ -115,7 +116,7 @@ final class EmissaoParcelaBancaria
             }
         }
         if ($rota === null || $ambiente === null) {
-            throw new BancarioException('rota_nao_encontrada', 'Cadastre a rota de mensalidade do Banco do Brasil em Financeiro › Bancário › Rotas.');
+            throw new BancarioException('rota_nao_encontrada', 'Cadastre a rota de mensalidade do banco em Financeiro › Bancário › Rotas.');
         }
         $integracaoId = (int) $rota['integracao_id'];
         $metodo = (string) $rota['modalidade'];
@@ -148,7 +149,7 @@ final class EmissaoParcelaBancaria
         $pedido = new PedidoEmissao(
             'parcela',
             $parcelaId,
-            $this->versao($parcelaId, $contexto->ambiente, $convenio),
+            $this->versao($parcelaId, $contexto->ambiente, $convenio, $provedor),
             $metodo,
             DinheiroBancario::normalizar(number_format((float) $p['valor_cobrado'], 2, '.', '')),
             DinheiroBancario::normalizar((string) $enc['valor_desconto']),
@@ -178,7 +179,7 @@ final class EmissaoParcelaBancaria
             $resultado->situacao,
             'Parcela ' . $parcelaId . ($motivo !== null ? '. Banco recusou: ' . $motivo : '')
         );
-        return ['situacao' => $resultado->situacao, 'titulo_id' => $resultado->tituloId, 'ambiente' => $ambiente, 'motivo' => $motivo];
+        return ['situacao' => $resultado->situacao, 'titulo_id' => $resultado->tituloId, 'ambiente' => $ambiente, 'motivo' => $motivo, 'banco' => $contexto->provedorCodigo];
     }
 
     /** Quantas parcelas um pedido de lote emite de uma vez (a tela manda em blocos e mostra o andamento). */
@@ -239,7 +240,7 @@ final class EmissaoParcelaBancaria
         if (!in_array(strlen($doc), [11, 14], true)) {
             throw new BancarioException(
                 'pagador_teste_ausente',
-                'Informe o pagador de teste (CPF ou CNPJ aceito pelo ambiente de teste do BB) na integração, em Financeiro › Bancário › Integrações.'
+                'Informe o pagador de teste (CPF ou CNPJ aceito pelo ambiente de teste do banco) na integração, em Financeiro › Bancário › Integrações.'
             );
         }
         return new PagadorBoleto(strlen($doc) === 14 ? 2 : 1, $doc, 'PAGADOR DE TESTE');
@@ -322,7 +323,7 @@ final class EmissaoParcelaBancaria
     {
         $antes = $this->atualizar($tituloId);
         $ambiente = (string) ($antes['ambiente'] ?? '');
-        $base = ['titulo_id' => $tituloId, 'ambiente' => $ambiente, 'motivo' => $antes['motivo'] ?? null, 'atualizacao' => $antes];
+        $base = ['titulo_id' => $tituloId, 'ambiente' => $ambiente, 'motivo' => $antes['motivo'] ?? null, 'atualizacao' => $antes, 'banco' => $this->bancoDaIntegracao((int) ($antes['integracao_id'] ?? 0))];
         $situacao = (string) ($antes['situacao_atualizacao'] ?? '');
         if ($situacao !== 'em_aberto') {
             $mapa = ['pago' => 'pago', 'ja_pago' => 'pago', 'parcial' => 'pago', 'pago_apos_baixa' => 'pago',
@@ -375,6 +376,9 @@ final class EmissaoParcelaBancaria
         }
         $integracaoId = (int) $t['integracao_id'];
         $provedor = $this->provedor($integracaoId);
+        if (!$provedor instanceof ProvedorCobrancaBancoDoBrasil) {
+            throw new BancarioException('somente_teste', 'Simular pagamento só existe no ambiente de teste do Banco do Brasil.');
+        }
         $resultado = $provedor->simularPagamentoTeste($this->contexto($integracaoId), $pix);
         $motivo = $provedor->ultimoErro();
         (new ConfiguracaoPdo($this->pdo))->registrarLog(
@@ -400,7 +404,7 @@ final class EmissaoParcelaBancaria
     {
         $teste = ($r['ambiente'] ?? '') !== 'producao' ? ' (teste)' : '';
         $texto = match ((string) ($r['situacao'] ?? '')) {
-            'baixado' => 'Boleto baixado no Banco do Brasil' . $teste . '. A parcela continua em aberto e pode receber um boleto novo.',
+            'baixado' => 'Boleto baixado no ' . self::nomeBanco($r) . $teste . '. A parcela continua em aberto e pode receber um boleto novo.',
             'ja_baixado' => 'O boleto já estava baixado no banco. Nada mudou.',
             'pago' => 'O boleto não foi baixado: ' . lcfirst(self::mensagemAtualizacao($r['atualizacao'] ?? [])),
             'sem_resposta' => 'O boleto não foi baixado: o banco não respondeu a consulta.',
@@ -415,10 +419,16 @@ final class EmissaoParcelaBancaria
      *
      * @return array{titulo:array<string,mixed>,carteira:array<string,mixed>,boleto:array<string,string>,pix:string,aluno_nome:string,descricao:string,beneficiario:array<string,mixed>,modo:string}
      */
+    /** Nome e código (com dígito) do banco no topo da ficha de compensação. */
+    private const FICHA_BANCO = [
+        'banco_do_brasil' => ['Banco do Brasil S.A.', '001-9'],
+        'itau' => ['Itaú Unibanco S.A.', '341-7'],
+    ];
+
     public function paginaBoleto(int $tituloId): array
     {
         $st = $this->pdo->prepare(
-            'SELECT t.*, i.configuracoes, c.agencia, c.digito_agencia, c.numero_conta, c.digito_conta
+            'SELECT t.*, i.configuracoes, i.provedor_codigo, c.agencia, c.digito_agencia, c.numero_conta, c.digito_conta
              FROM bancario_titulos t
              INNER JOIN bancario_integracoes i ON i.id = t.integracao_id
              INNER JOIN bancario_contas c ON c.id = i.conta_id
@@ -487,8 +497,10 @@ final class EmissaoParcelaBancaria
                 'digito_agencia' => (string) ($t['digito_agencia'] ?? ''),
                 'numero_conta' => (string) ($t['numero_conta'] ?? ''),
                 'digito_conta' => (string) ($t['digito_conta'] ?? ''),
-                'carteira_cobranca' => (string) ($cfg['numeroCarteira'] ?? ''),
+                'carteira_cobranca' => (string) ($cfg['numeroCarteira'] ?? ($cfg['codigoCarteira'] ?? '')),
                 'variacao' => (string) ($cfg['numeroVariacaoCarteira'] ?? ''),
+                'banco_nome' => self::FICHA_BANCO[(string) ($t['provedor_codigo'] ?? '')][0] ?? 'Banco do Brasil S.A.',
+                'banco_codigo' => self::FICHA_BANCO[(string) ($t['provedor_codigo'] ?? '')][1] ?? '001-9',
                 'nome_beneficiario' => (string) ($beneficiario['razao_social'] ?? ''),
                 'documento_beneficiario' => (string) ($beneficiario['documento'] ?? ''),
             ],
@@ -603,12 +615,24 @@ final class EmissaoParcelaBancaria
         return $texto . ($teste ? ' Teste: nenhuma mensalidade foi quitada.' : '');
     }
 
+    /** Nome do banco para as mensagens (o BB quando o resultado não diz). */
+    private static function nomeBanco(array $r): string
+    {
+        return CatalogoInstituicoes::nome((string) ($r['banco'] ?? 'banco_do_brasil'));
+    }
+
+    private function bancoDaIntegracao(int $integracaoId): string
+    {
+        $linha = $integracaoId > 0 ? (new ConfiguracaoPdo($this->pdo))->obterIntegracao($integracaoId) : null;
+        return $linha !== null ? (string) $linha['provedor_codigo'] : 'banco_do_brasil';
+    }
+
     /** Texto para a escola depois de Emitir. */
     public static function mensagemEmissao(array $r): string
     {
         $teste = ($r['ambiente'] ?? '') !== 'producao' ? ' Boleto de teste, não pagável.' : '';
         $texto = match ((string) ($r['situacao'] ?? '')) {
-            'emitido' => 'Boleto registrado no Banco do Brasil.' . $teste,
+            'emitido' => 'Boleto registrado no ' . self::nomeBanco($r) . '.' . $teste,
             'reutilizado' => 'Esta parcela já tinha boleto pela API. Nenhum boleto novo foi emitido.',
             'desconhecido' => 'O banco não confirmou o registro. Use Atualizar antes de emitir de novo.',
             default => 'O banco não registrou o boleto.',
@@ -631,7 +655,8 @@ final class EmissaoParcelaBancaria
         try {
             $st = $this->pdo->prepare(
                 "SELECT id, origem_id, ambiente, status, status_provedor, nosso_numero, linha_digitavel, valor_pago, pago_em,
-                        CASE WHEN pix_copia_cola IS NULL OR pix_copia_cola = '' THEN 0 ELSE 1 END AS tem_pix
+                        CASE WHEN pix_copia_cola IS NULL OR pix_copia_cola = '' THEN 0 ELSE 1 END AS tem_pix,
+                        (SELECT i.provedor_codigo FROM bancario_integracoes i WHERE i.id = bancario_titulos.integracao_id) AS provedor_codigo
                  FROM bancario_titulos
                  WHERE origem_tipo = 'parcela' AND origem_id IN (" . implode(',', array_fill(0, count($ids), '?')) . ')
                  ORDER BY id DESC'
@@ -652,7 +677,7 @@ final class EmissaoParcelaBancaria
      * Versão do título: 1 na primeira emissão e a seguinte depois de um boleto baixado ou recusado.
      * Pula a versão cujo nosso número o CNAB já usou no mesmo convênio.
      */
-    private function versao(int $parcelaId, AmbienteBancario $ambiente, string $convenio): int
+    private function versao(int $parcelaId, AmbienteBancario $ambiente, string $convenio, ProvedorCobrancaApi $provedor): int
     {
         $st = $this->pdo->prepare(
             "SELECT status, versao FROM bancario_titulos
@@ -668,13 +693,14 @@ final class EmissaoParcelaBancaria
                 $versao++;
             }
         }
-        if ($ambiente === AmbienteBancario::Producao) {
+        // O CNAB que roda hoje é o do BB: só ele pode já ter usado o mesmo nosso número no convênio.
+        if ($ambiente === AmbienteBancario::Producao && $provedor->codigo() === 'banco_do_brasil') {
             $uso = new NossoNumeroConvenio($this->pdo);
             while ($versao <= 9 && $uso->emUso($convenio, $versao * 1000000000 + $parcelaId, 'api') !== null) {
                 $versao++;
             }
         }
-        if ($versao > 9 || $versao * 1000000000 + $parcelaId > 9999999999) {
+        if ($versao > 9 || $provedor->nossoNumeroDe($versao, $parcelaId) === null) {
             throw new BancarioException('nosso_numero', 'Esta parcela não tem mais nosso número livre pela API. Fale com o suporte.');
         }
         return $versao;
@@ -685,12 +711,12 @@ final class EmissaoParcelaBancaria
     {
         $rotas = array_values(array_filter(
             (new ConfiguracaoPdo($this->pdo))->listarRotas(),
-            fn (array $r): bool => $this->integracaoBbAtiva((int) $r['integracao_id'], $ambiente)
+            fn (array $r): bool => $this->integracaoApiAtiva((int) $r['integracao_id'], $ambiente)
         ));
         foreach (['bolepix', 'boleto'] as $modalidade) {
             $pedido = new PedidoEmissao('parcela', 1, 1, $modalidade, '1.00', '0.00', '0.00', '0.00', date('Y-m-d'), 'mensalidade', $modalidade, $categoria, $unidade, null, date('Y-m-d'));
             try {
-                $resolvida = (new RoteadorCobranca())->resolver($rotas, $pedido, $ambiente, 'banco_do_brasil');
+                $resolvida = (new RoteadorCobranca())->resolver($rotas, $pedido, $ambiente, '');
                 return ['integracao_id' => $resolvida->integracaoId, 'modalidade' => $modalidade];
             } catch (BancarioException $e) {
                 if ($e->codigo !== 'rota_nao_encontrada') {
@@ -701,11 +727,14 @@ final class EmissaoParcelaBancaria
         return null;
     }
 
-    private function integracaoBbAtiva(int $integracaoId, string $ambiente): bool
+    /** Bancos que registram boleto por API pelo mesmo caminho (emitir, atualizar, baixar). */
+    public const BANCOS_API = ['banco_do_brasil', 'itau'];
+
+    private function integracaoApiAtiva(int $integracaoId, string $ambiente): bool
     {
         $linha = (new ConfiguracaoPdo($this->pdo))->obterIntegracao($integracaoId);
         return $linha !== null
-            && (string) $linha['provedor_codigo'] === 'banco_do_brasil'
+            && in_array((string) $linha['provedor_codigo'], self::BANCOS_API, true)
             && (string) $linha['ambiente'] === $ambiente
             && (string) $linha['status'] !== 'suspenso'
             && ($ambiente !== 'producao' || (string) $linha['status'] === 'ativo');
@@ -714,8 +743,8 @@ final class EmissaoParcelaBancaria
     private function contexto(int $integracaoId): ContextoIntegracao
     {
         $linha = (new ConfiguracaoPdo($this->pdo))->obterIntegracao($integracaoId);
-        if ($linha === null || (string) $linha['provedor_codigo'] !== 'banco_do_brasil') {
-            throw new BancarioException('configuracao_incompleta', 'Integração do Banco do Brasil não encontrada.');
+        if ($linha === null || !in_array((string) $linha['provedor_codigo'], self::BANCOS_API, true)) {
+            throw new BancarioException('configuracao_incompleta', 'Integração bancária por API não encontrada.');
         }
         $ambiente = AmbienteBancario::deTexto((string) $linha['ambiente']);
         if (!ProvedorCobrancaBancoDoBrasil::ambienteAtendido($ambiente)) {
@@ -727,14 +756,14 @@ final class EmissaoParcelaBancaria
         if ($ambiente === AmbienteBancario::Producao && (string) $linha['status'] !== 'ativo') {
             throw new BancarioException('configuracao_incompleta', 'Ative a integração de produção antes de emitir.');
         }
-        return new ContextoIntegracao($this->tenantRef, $integracaoId, (string) $linha['uuid'], $ambiente, (int) ($linha['versao_credencial'] ?? 1), 'banco_do_brasil');
+        return new ContextoIntegracao($this->tenantRef, $integracaoId, (string) $linha['uuid'], $ambiente, (int) ($linha['versao_credencial'] ?? 1), (string) $linha['provedor_codigo']);
     }
 
-    private function provedor(int $integracaoId): ProvedorCobrancaBancoDoBrasil
+    private function provedor(int $integracaoId): ProvedorCobrancaApi
     {
         $provedor = ($this->provedorDe)($integracaoId, $this->tenantRef);
-        if (!$provedor instanceof ProvedorCobrancaBancoDoBrasil) {
-            throw new BancarioException('configuracao_incompleta', 'A integração do Banco do Brasil não está pronta para registrar.');
+        if (!$provedor instanceof ProvedorCobrancaApi) {
+            throw new BancarioException('configuracao_incompleta', 'A integração do banco não está pronta para registrar.');
         }
         return $provedor;
     }

@@ -125,8 +125,7 @@ class ConselhoAdminController extends \App\Controllers\Admin\AdminBaseController
         $matriz = $svc->matriz($sessao);
         $filaIds = [];
         foreach ((array) ($matriz['linhas'] ?? []) as $linhaFila) {
-            $codigoFila = (string) ($linhaFila['resultado_preliminar']['codigo'] ?? '');
-            if ($codigoFila === 'recuperacao' || $codigoFila === 'baixa_frequencia') {
+            if (ConselhoService::naFila($linhaFila)) {
                 $filaIds[] = (int) ($linhaFila['aluno']['id'] ?? 0);
             }
         }
@@ -311,7 +310,7 @@ class ConselhoAdminController extends \App\Controllers\Admin\AdminBaseController
             'ata' => $ata,
             'matriz' => $svc->matriz($sessao),
             'escola' => $escola,
-            'periodo_label' => $svc->periodoLabel((int) $sessao['bimestre']),
+            'periodo_label' => $svc->periodoLabel((int) $sessao['bimestre'], (int) $sessao['ano_letivo']),
         ], EXTR_SKIP);
         require __DIR__ . '/../Views/admin/ata_pdf.php';
         $html = (string) ob_get_clean();
@@ -378,17 +377,8 @@ class ConselhoAdminController extends \App\Controllers\Admin\AdminBaseController
 
     private function periodoSelecionado(int $anoLetivo): int
     {
-        if (!class_exists('PeriodoLetivo', false)) {
-        }
-        try {
-            $quantidade = max(1, (int) \App\Core\PeriodoLetivo::doAno($anoLetivo)['quantidade']);
-            $bimestre = (int) ($_GET['bimestre'] ?? \App\Core\PeriodoLetivo::numeroPadrao($anoLetivo));
-            return max(1, min($quantidade, $bimestre));
-        } catch (Throwable $e) {
-            error_log('ConselhoAdminController::periodoSelecionado: ' . $e->getMessage());
-            $bimestre = (int) ($_GET['bimestre'] ?? 1);
-            return max(1, min(4, $bimestre > 0 ? $bimestre : 1));
-        }
+        // Item 2: o período 0 é o conselho do ano letivo.
+        return ConselhoService::periodoDaRequisicao($anoLetivo, $_GET['bimestre'] ?? null);
     }
 }
 }

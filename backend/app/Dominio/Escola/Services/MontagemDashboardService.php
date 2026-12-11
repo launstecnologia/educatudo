@@ -40,6 +40,7 @@ class MontagemDashboardService
                 ['chave' => 'pendencias', 'nome' => 'Para fazer', 'descricao' => 'Diários, ocorrências e notas pendentes.'],
                 ['chave' => 'avaliacoes', 'nome' => 'Avaliações', 'descricao' => 'Eventos de prova do período.'],
                 ['chave' => 'conselho', 'nome' => 'Conselho', 'descricao' => 'Situação do conselho de classe.'],
+                ['chave' => 'alunos_em_risco', 'nome' => 'Alunos em risco', 'descricao' => 'Quantos alunos estão em atenção ou perigo por frequência ou média parcial.'],
                 ['chave' => 'matriculas', 'nome' => 'Matrículas', 'descricao' => 'Movimento de matrículas.'],
             ],
             'aluno' => [

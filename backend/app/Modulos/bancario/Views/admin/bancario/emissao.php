@@ -22,7 +22,7 @@ include __DIR__ . '/_topo.php';
 
     <?php if ($ambiente === null): ?>
     <p class="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-        Sem rota de mensalidade do Banco do Brasil. Cadastre em Rotas antes de emitir.
+        Sem rota de mensalidade de banco por API (Banco do Brasil ou Itaú). Cadastre em Rotas antes de emitir.
     </p>
     <?php elseif ($ambiente !== 'producao'): ?>
     <p class="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
@@ -88,7 +88,7 @@ include __DIR__ . '/_topo.php';
     botao.addEventListener('click', async function () {
         var ids = Array.from(document.querySelectorAll('.marca-parcela:checked')).map(function (c) { return c.value; });
         if (ids.length === 0) { andamento.textContent = 'Nenhuma parcela marcada.'; return; }
-        if (!confirm('Emitir ' + ids.length + ' boleto(s) no Banco do Brasil?')) return;
+        if (!confirm('Emitir ' + ids.length + ' boleto(s) no banco?')) return;
         botao.disabled = true;
         var ok = 0, falhas = 0;
         for (var i = 0; i < ids.length; i += tamanho) {

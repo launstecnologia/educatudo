@@ -106,6 +106,7 @@ class FaltasLancadasFonte
                 'faltas' => $faltas,
                 'aulas' => $this->aulasPrevistas($turmaId, $intervalo['inicio'], $intervalo['fim']),
                 'alunos' => $alunos,
+                'aulas_por_aluno' => $this->aulasNaVigencia($turmaId, $intervalo['inicio'], $intervalo['fim'], array_keys($alunos)),
             ];
         }
 
@@ -192,8 +193,59 @@ class FaltasLancadasFonte
         return $out;
     }
 
+    /**
+     * Item 7: o aluno que entrou ou saiu no meio do período só tem as aulas da sua vigência na
+     * turma (entrada até a saída), como no diário. Fora da vigência, nenhuma aula.
+     *
+     * @param list<int> $alunos
+     * @return array<int,array<int,int>> aluno → matéria → aulas (só de quem não cobre o período inteiro)
+     */
+    private function aulasNaVigencia(int $turmaId, string $inicio, string $fim, array $alunos): array
+    {
+        $out = [];
+        $situacoes = (new \App\Dominio\Pessoas\Services\SituacaoNaTurma($this->db))->daTurma($turmaId);
+        $cache = [];
+        foreach ($alunos as $alunoId) {
+            $s = $situacoes[(int) $alunoId] ?? null;
+            if ($s === null) {
+                continue;
+            }
+            $janela = self::janelaNaVigencia($inicio, $fim, $s['data_entrada'] ?? null, $s['saiu'] ? ($s['data_saida'] ?? null) : null);
+            if ($janela === [$inicio, $fim]) {
+                continue;
+            }
+            if ($janela === null) {
+                $out[(int) $alunoId] = [];
+                continue;
+            }
+            $k = $janela[0] . '|' . $janela[1];
+            $out[(int) $alunoId] = $cache[$k] ??= $this->aulasPrevistas($turmaId, $janela[0], $janela[1]);
+        }
+
+        return $out;
+    }
+
+    /**
+     * Parte do período dentro da vigência do aluno na turma (função pura). Null: nenhuma.
+     *
+     * @return array{0:string,1:string}|null
+     */
+    public static function janelaNaVigencia(string $inicio, string $fim, ?string $entrada, ?string $saida): ?array
+    {
+        $ini = $inicio;
+        $f = $fim;
+        if ($entrada !== null && trim($entrada) !== '' && substr($entrada, 0, 10) > $ini) {
+            $ini = substr($entrada, 0, 10);
+        }
+        if ($saida !== null && trim($saida) !== '' && substr($saida, 0, 10) < $f) {
+            $f = substr($saida, 0, 10);
+        }
+
+        return $ini <= $f ? [$ini, $f] : null;
+    }
+
     /** @return array<int,int> matéria → aulas previstas pela grade no calendário */
-    private function aulasPrevistas(int $turmaId, string $inicio, string $fim): array
+    public function aulasPrevistas(int $turmaId, string $inicio, string $fim): array
     {
         try {
             return ($this->diario ??= new ClassDiary())->aulasPrevistas($turmaId, $inicio, $fim);

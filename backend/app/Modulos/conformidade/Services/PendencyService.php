@@ -55,6 +55,12 @@ class PendencyService
         }
         if ($area === '' || $area === 'frequencia') {
             $out = array_merge($out, $this->pendenciasFrequencia());
+            $out = array_merge($out, $this->pendenciasFaltasDeOrigem());
+        }
+        if ($area === '' || $area === 'censo') {
+            foreach ($this->anosNaoHomologados() as $anoAberto) {
+                $out = array_merge($out, $this->pendenciasSaidaSemMotivo($anoAberto));
+            }
         }
         return array_slice($out, 0, $limite);
     }
@@ -187,6 +193,106 @@ class PendencyService
                 'severidade' => ($i['situacao'] ?? '') === 'atraso' ? 'alta' : 'media',
             ];
         }
+        return $out;
+    }
+
+    /**
+     * Item 7 (decisão 11, correção 2 do parecer): aluno que chegou no meio do ano sem a origem
+     * completa. Fica aberta enquanto houver matéria de período de antes da entrada sem faltas e
+     * aulas da origem, salvo se a escola validou que não há dado ou escolheu a grade desta escola.
+     * Vale para todo ano letivo ainda não homologado na turma.
+     *
+     * @return list<array<string,mixed>>
+     */
+    public function pendenciasFaltasDeOrigem(?int $ano = null, ?\App\Modulos\Presenca\Services\FrequenciaDeOrigem $origem = null): array
+    {
+        if (!$this->tableExists('matricula')) {
+            return [];
+        }
+        $origem = $origem ?? new \App\Modulos\Presenca\Services\FrequenciaDeOrigem($this->db);
+        $out = [];
+        foreach ($this->turmasNaoHomologadas($ano) as $turma) {
+            $situacoes = $origem->situacaoDaTurma((int) $turma['id'], (int) $turma['ano_letivo']);
+            $ids = array_keys(array_filter($situacoes, static fn ($s) => $s['modo'] === \App\Modulos\Presenca\Services\FrequenciaDeOrigem::ABERTA));
+            if ($ids === []) {
+                continue;
+            }
+            $nomes = [];
+            foreach ($this->db->fetchAll(
+                'SELECT id, nome FROM alunos WHERE id IN (' . implode(',', array_map('intval', $ids)) . ')'
+            ) ?: [] as $r) {
+                $nomes[(int) $r['id']] = (string) $r['nome'];
+            }
+            foreach ($ids as $alunoId) {
+                $s = $situacoes[$alunoId];
+                $out[] = [
+                    'area' => 'frequencia',
+                    'area_label' => self::AREAS['frequencia'],
+                    'titulo' => ($nomes[$alunoId] ?? ('Aluno #' . $alunoId)) . ' (' . $turma['nome'] . ' · ' . (int) $turma['ano_letivo'] . ')',
+                    'descricao' => \App\Modulos\Presenca\Services\FrequenciaDeOrigem::textoDoProgresso((int) $s['informadas'], (int) $s['materias'])
+                        . ' Chegou em ' . date('d/m/Y', strtotime((string) $s['entrada']))
+                        . '; até resolver, essas matérias têm a frequência apurada a partir da entrada.',
+                    'link' => '/admin/students/' . (int) $alunoId . '?tab=vida-escolar&ve_aba=trajetoria&ve_origem=meio',
+                    'severidade' => 'media',
+                ];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Turmas cujo ano ainda não está homologado (o ano homologado só muda por retificação).
+     *
+     * @return list<array{id:int,nome:string,ano_letivo:int}>
+     */
+    private function turmasNaoHomologadas(?int $ano = null): array
+    {
+        try {
+            $sql = 'SELECT id, nome, ano_letivo FROM turmas WHERE ano_letivo IS NOT NULL';
+            $params = [];
+            if ($ano !== null && $ano > 0) {
+                $sql .= ' AND ano_letivo = :a';
+                $params['a'] = $ano;
+            }
+            if ($this->db->tableExists('resultado_academico')) {
+                $sql .= " AND id NOT IN (SELECT turma_id FROM resultado_academico WHERE periodo_tipo = 'ano' AND status = 'homologado')";
+            }
+            $rows = $this->db->fetchAll($sql . ' ORDER BY ano_letivo DESC, nome', $params) ?: [];
+        } catch (Throwable $e) {
+            return [];
+        }
+
+        return array_map(static fn ($r) => ['id' => (int) $r['id'], 'nome' => (string) $r['nome'], 'ano_letivo' => (int) $r['ano_letivo']], $rows);
+    }
+
+    /** @return list<int> anos com alguma turma não homologada */
+    private function anosNaoHomologados(): array
+    {
+        return array_values(array_unique(array_map(static fn ($t) => $t['ano_letivo'], $this->turmasNaoHomologadas())));
+    }
+
+    /**
+     * Decisão 18: saída antiga sem motivo em lugar nenhum. A escola escolhe o motivo na lista de
+     * chamada; o Censo (Situação do Aluno) não sai enquanto houver alguma.
+     *
+     * @return list<array<string,mixed>>
+     */
+    public function pendenciasSaidaSemMotivo(int $ano): array
+    {
+        $out = [];
+        foreach ((new \App\Dominio\Pessoas\Services\SituacaoNaTurma($this->db))->saidasSemMotivo($ano) as $s) {
+            $out[] = [
+                'area' => 'censo',
+                'area_label' => self::AREAS['censo'],
+                'titulo' => $s['aluno_nome'] . ' (' . $s['turma_nome'] . ')',
+                'descricao' => 'Saída' . ($s['data_saida'] ? ' em ' . date('d/m/Y', strtotime($s['data_saida'])) : '')
+                    . ' sem motivo informado. Escolha o motivo na lista de chamada; sem ele, a saída não vai ao Censo.',
+                'link' => '/admin/turmas/' . $s['turma_id'] . '/lista-chamada',
+                'severidade' => 'alta',
+            ];
+        }
+
         return $out;
     }
 

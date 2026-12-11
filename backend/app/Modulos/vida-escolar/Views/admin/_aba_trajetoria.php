@@ -405,6 +405,44 @@ $vePodeVerLog = is_array($user ?? null) && (string) ($user['perfil_admin'] ?? ''
             <?php endforeach; ?>
         </ul>
     <?php endif; ?>
+    <?php
+    // Item 7 (decisões 11 e 15): pendência das faltas da escola de origem.
+    $turmaMeio = (int) (is_array($aluno ?? null) ? ($aluno['turma_id'] ?? 0) : 0);
+    $situacaoOrigem = null;
+    if ($turmaMeio > 0) {
+        $situacaoOrigem = (new \App\Modulos\Presenca\Services\FrequenciaDeOrigem())->situacaoDaTurma($turmaMeio, (int) $anoPeriodo)[(int) ($aluno_id ?? 0)] ?? null;
+    }
+    ?>
+    <?php if (is_array($situacaoOrigem)): ?>
+        <?php
+        $modoOrigem = (string) $situacaoOrigem['modo'];
+        $entradaOrigem = (string) $situacaoOrigem['entrada'];
+        $progressoOrigem = \App\Modulos\Presenca\Services\FrequenciaDeOrigem::textoDoProgresso((int) $situacaoOrigem['informadas'], (int) $situacaoOrigem['materias']);
+        $textoModo = [
+            'aberta' => 'Pendente. ' . $progressoOrigem . ' Até resolver, essas matérias têm a frequência ' . \App\Modulos\Presenca\Services\FrequenciaDeOrigem::aviso($entradaOrigem) . '.',
+            'informado' => 'Origem completa. ' . $progressoOrigem . ' A frequência soma as duas escolas.',
+            'sem_dado' => 'Validado que não há dado da escola de origem para o que falta. ' . $progressoOrigem . ' Essas matérias seguem ' . \App\Modulos\Presenca\Services\FrequenciaDeOrigem::aviso($entradaOrigem) . '.',
+            'grade_desta_escola' => 'Escolhido usar a grade desta escola para o que falta da origem. ' . $progressoOrigem,
+        ][$modoOrigem] ?? '';
+        ?>
+        <div class="mb-4 rounded-lg border <?= $modoOrigem === 'aberta' ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-gray-200 bg-gray-50 text-gray-700' ?> px-4 py-3 text-sm">
+            <p><?= $esc($textoModo) ?></p>
+            <?php if ($modoOrigem === 'aberta' && !empty($admin_permissions['vida_escolar']['cadastrar'])): ?>
+                <p class="mt-2 text-xs">Resolva lançando abaixo as faltas e as aulas da escola de origem, ou:</p>
+                <div class="mt-2 flex flex-wrap gap-2">
+                    <?php foreach (['sem_dado' => 'Validar que não há esse dado', 'grade_desta_escola' => 'Usar a grade desta escola'] as $modoBtn => $rotuloBtn): ?>
+                        <form method="post" action="<?= $base ?>/frequencia-origem">
+                            <input type="hidden" name="_token" value="<?= $esc($token) ?>">
+                            <input type="hidden" name="modo" value="<?= $esc($modoBtn) ?>">
+                            <input type="hidden" name="turma_id" value="<?= $turmaMeio ?>">
+                            <input type="hidden" name="ano_letivo" value="<?= (int) $anoPeriodo ?>">
+                            <button class="px-3 py-1.5 rounded-lg border border-gray-300 bg-white text-xs font-medium text-gray-700 hover:bg-gray-50"><?= $esc($rotuloBtn) ?></button>
+                        </form>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
+        </div>
+    <?php endif; ?>
     <?php if (!empty($admin_permissions['vida_escolar']['cadastrar'])): ?>
     <?php
     $dataTransfMeio = '';
@@ -477,11 +515,11 @@ $vePodeVerLog = is_array($user ?? null) && (string) ($user['perfil_admin'] ?? ''
         $celBim = 'w-16 border border-gray-300 rounded-lg px-2 py-1.5 text-sm text-center bg-white';
         $meioPorId = [];
         $meioPorNome = [];
-        $guardarMeio = static function (int $mid, string $nome, int $periodo, string $nota, string $faltas) use (&$meioPorId, &$meioPorNome): void {
-            if ($periodo < 1 || $periodo > 4 || ($nota === '' && $faltas === '')) {
+        $guardarMeio = static function (int $mid, string $nome, int $periodo, string $nota, string $faltas, string $aulas = '') use (&$meioPorId, &$meioPorNome): void {
+            if ($periodo < 1 || $periodo > 4 || ($nota === '' && $faltas === '' && $aulas === '')) {
                 return;
             }
-            $cel = ['nota' => $nota, 'faltas' => $faltas];
+            $cel = ['nota' => $nota, 'faltas' => $faltas, 'aulas' => $aulas];
             if ($mid > 0 && !isset($meioPorId[$mid][$periodo])) {
                 $meioPorId[$mid][$periodo] = $cel;
             }
@@ -504,7 +542,8 @@ $vePodeVerLog = is_array($user ?? null) && (string) ($user['perfil_admin'] ?? ''
                     (string) ($bMeio['componente'] ?? $bMeio['componente_original'] ?? ''),
                     (int) ($bMeio['periodo_numero'] ?? $bMeio['bimestre'] ?? 0),
                     trim((string) ($bMeio['nota'] ?? '')),
-                    trim((string) ($bMeio['faltas'] ?? ''))
+                    trim((string) ($bMeio['faltas'] ?? '')),
+                    trim((string) ($bMeio['aulas'] ?? ''))
                 );
             }
         }
@@ -575,7 +614,7 @@ $vePodeVerLog = is_array($user ?? null) && (string) ($user['perfil_admin'] ?? ''
                         <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Componente</th>
                         <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Nome no documento</th>
                         <?php foreach ($periodosMeio as $rotuloP): ?>
-                        <th class="px-2 py-2 text-center text-xs font-medium text-gray-700 normal-case" colspan="2"><?= $esc($rotuloP) ?></th>
+                        <th class="px-2 py-2 text-center text-xs font-medium text-gray-700 normal-case" colspan="3"><?= $esc($rotuloP) ?></th>
                         <?php endforeach; ?>
                         <th class="px-2 py-2 w-10"></th>
                     </tr>
@@ -584,6 +623,7 @@ $vePodeVerLog = is_array($user ?? null) && (string) ($user['perfil_admin'] ?? ''
                         <?php foreach ($periodosMeio as $rotuloP): ?>
                         <th class="px-2 py-1 text-center text-[11px] font-medium text-gray-400">Nota</th>
                         <th class="px-2 py-1 text-center text-[11px] font-medium text-gray-400">Faltas</th>
+                        <th class="px-2 py-1 text-center text-[11px] font-medium text-gray-400" title="Aulas dadas na escola de origem. Vazio: o período fica fora da conta da frequência.">Aulas</th>
                         <?php endforeach; ?>
                         <th></th>
                     </tr>
@@ -604,6 +644,7 @@ $vePodeVerLog = is_array($user ?? null) && (string) ($user['perfil_admin'] ?? ''
                         ?>
                         <td class="px-2 py-2 text-center"><input type="text" name="bim_nota[<?= $i ?>][<?= (int) $p ?>]" value="<?= $esc(is_array($salvoMeio) ? ($salvoMeio['nota'] ?? '') : '') ?>" inputmode="decimal" title="Nota ou traço" class="<?= $celBim ?>"></td>
                         <td class="px-2 py-2 text-center"><input name="bim_faltas[<?= $i ?>][<?= (int) $p ?>]" value="<?= $esc(is_array($salvoMeio) ? ($salvoMeio['faltas'] ?? '') : '') ?>" inputmode="numeric" class="<?= $celBim ?>"></td>
+                        <td class="px-2 py-2 text-center"><input name="bim_aulas[<?= $i ?>][<?= (int) $p ?>]" value="<?= $esc(is_array($salvoMeio) ? ($salvoMeio['aulas'] ?? '') : '') ?>" inputmode="numeric" title="Aulas dadas na escola de origem" class="<?= $celBim ?>"></td>
                         <?php endforeach; ?>
                         <td class="px-2 py-2 text-center">
                             <button type="button" class="text-gray-400 hover:text-red-600" data-csp-click="veRemoverLinhaBim" data-csp-pass="el" aria-label="Remover componente"><i class="fa-solid fa-xmark"></i></button>
@@ -629,6 +670,7 @@ $vePodeVerLog = is_array($user ?? null) && (string) ($user['perfil_admin'] ?? ''
                 <?php foreach ($periodosMeio as $p => $rotuloP): ?>
                 <td class="px-2 py-2 text-center"><input type="text" name="bim_nota[__I__][<?= (int) $p ?>]" inputmode="decimal" title="Nota ou traço" class="<?= $celBim ?>"></td>
                 <td class="px-2 py-2 text-center"><input name="bim_faltas[__I__][<?= (int) $p ?>]" inputmode="numeric" class="<?= $celBim ?>"></td>
+                <td class="px-2 py-2 text-center"><input name="bim_aulas[__I__][<?= (int) $p ?>]" inputmode="numeric" title="Aulas dadas na escola de origem" class="<?= $celBim ?>"></td>
                 <?php endforeach; ?>
                 <td class="px-2 py-2 text-center">
                     <button type="button" class="text-gray-400 hover:text-red-600" data-csp-click="veRemoverLinhaBim" data-csp-pass="el" aria-label="Remover componente"><i class="fa-solid fa-xmark"></i></button>
@@ -715,6 +757,7 @@ $logsMeioAno = is_array(($quadro['log_meio_ano'] ?? null)) ? $quadro['log_meio_a
                                 · <?= $esc((string) ($periodosMeio[$pItem] ?? ($pItem . 'º'))) ?>
                                 · nota <?= $esc(($itemMeio['nota'] ?? '') !== '' ? (string) $itemMeio['nota'] : '—') ?>
                                 · faltas <?= $esc(($itemMeio['faltas'] ?? '') !== '' && $itemMeio['faltas'] !== null ? (string) $itemMeio['faltas'] : '—') ?>
+                                · aulas <?= $esc(isset($itemMeio['aulas']) && $itemMeio['aulas'] !== null && $itemMeio['aulas'] !== '' ? (string) $itemMeio['aulas'] : '—') ?>
                             </li>
                         <?php endforeach; ?>
                     </ul>
@@ -884,7 +927,7 @@ function veConfirmarSenhaMeio() {
         if (form.getAttribute('data-ve-senha-ok') === '1') return;
         e.preventDefault();
         var tem = false;
-        form.querySelectorAll('input[name^="bim_nota"], input[name^="bim_faltas"]').forEach(function (inp) {
+        form.querySelectorAll('input[name^="bim_nota"], input[name^="bim_faltas"], input[name^="bim_aulas"]').forEach(function (inp) {
             if ((inp.value || '').trim() !== '') tem = true;
         });
         if (!tem) {

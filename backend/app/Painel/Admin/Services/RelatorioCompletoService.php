@@ -709,7 +709,15 @@ class RelatorioCompletoService
                 $this->texto($row['ano_letivo'] ?? ''),
                 $periodo,
                 $this->texto($row['situacao'] ?? ''),
-                $this->texto($row['rotulo'] ?? ''),
+                // Ajuste 1 do Item 2: período em aberto não mostra "Reprovado"; o homologado fica como foi gravado.
+                $this->texto((string) ($row['status'] ?? '') === 'homologado'
+                    ? ($row['rotulo'] ?? '')
+                    : \App\Modulos\Fechamento\Services\ResultadoHomologacaoService::rotuloDoResultado(
+                        (string) ($row['situacao'] ?? ''),
+                        (string) ($row['rotulo'] ?? ''),
+                        (string) ($row['periodo_tipo'] ?? 'ano'),
+                        $numero
+                    )),
                 $this->numero($row['media_final'] ?? ''),
                 $this->numero($row['frequencia_percentual'] ?? ''),
                 $this->texto($row['faltas'] ?? ''),

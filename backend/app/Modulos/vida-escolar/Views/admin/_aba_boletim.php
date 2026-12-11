@@ -627,16 +627,17 @@ $rotuloAbaFicha = static function (array $f): array {
             if ($mostrarMediaFinalColagLayout) {
                 $layoutColunas += 4;
             }
-            $txtSituacao = static function ($nota, float $minima) use ($esc): string {
-                $aprovado = \App\Modulos\RegrasAcademicas\Services\EscalaNota::aprovado(
+            $txtSituacao = static function ($nota, float $minima, int $periodo = 0) use ($esc): string {
+                $sit = \App\Modulos\Fechamento\Services\CalculoResultadoService::situacaoDaNota(
                     ($nota === null || $nota === '') ? null : (float) $nota,
-                    $minima
+                    $minima,
+                    $periodo
                 );
-                if ($aprovado === null) {
+                if ($sit['aprovado'] === null) {
                     return '—';
                 }
-                $classe = $aprovado ? 'text-emerald-700' : 'text-red-700';
-                return '<span class="font-medium ' . $classe . '">' . $esc($aprovado ? 'Aprovado' : 'Reprovado') . '</span>';
+                $classe = $sit['aprovado'] ? 'text-emerald-700' : 'text-red-700';
+                return '<span class="font-medium ' . $classe . '">' . $esc($sit['texto']) . '</span>';
             };
         ?>
         <div class="overflow-x-auto border border-gray-200 rounded-lg">
@@ -820,7 +821,7 @@ $rotuloAbaFicha = static function (array $f): array {
                                     ?>
                                     <?php endif; ?>
                                 <?php elseif ($peca === 'situacao' && $periodoCol > 0): ?>
-                                    <?= $txtSituacao($mediasPeriodo[$periodoCol] ?? null, $layoutMinima) ?>
+                                    <?= $txtSituacao($mediasPeriodo[$periodoCol] ?? null, $layoutMinima, (int) $periodoCol) ?>
                                 <?php elseif ($peca === 'media' && $periodoCol === 0): ?>
                                     <span class="font-medium text-gray-900"><?= $finalMedia === null ? '—' : $esc(number_format($finalMedia, 1, ',', '')) ?></span>
                                 <?php elseif ($peca === 'faltas' && $periodoCol === 0): ?>

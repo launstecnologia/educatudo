@@ -7,6 +7,7 @@ use App\Modulos\Bancario\Contracts\AutenticacaoBancariaInterface;
 use App\Modulos\Bancario\Contracts\ProvedorBancarioInterface;
 use App\Modulos\Bancario\Contracts\ProvedorBolePixInterface;
 use App\Modulos\Bancario\Contracts\ProvedorBoletoInterface;
+use App\Modulos\Bancario\Contracts\ProvedorCobrancaApi;
 use App\Modulos\Bancario\Contracts\TransporteApiBancario;
 use App\Modulos\Bancario\DTO\CapacidadesProvedor;
 use App\Modulos\Bancario\DTO\ContextoIntegracao;
@@ -21,7 +22,7 @@ use App\Modulos\Bancario\Servicos\LeitorDecimalJson;
 /**
  * Registra boleto ou BolePix no sandbox com um único POST /boletos.
  */
-final class ProvedorCobrancaBancoDoBrasil implements ProvedorBancarioInterface, AutenticacaoBancariaInterface, ProvedorBoletoInterface, ProvedorBolePixInterface
+final class ProvedorCobrancaBancoDoBrasil implements ProvedorCobrancaApi, AutenticacaoBancariaInterface
 {
     private readonly DescritorBancoDoBrasil $descritor;
 
@@ -93,6 +94,22 @@ final class ProvedorCobrancaBancoDoBrasil implements ProvedorBancarioInterface, 
     public function numeroConvenio(): string
     {
         return preg_replace('/\D+/', '', (string) ($this->configuracao['numeroConvenio'] ?? '')) ?? '';
+    }
+
+    /** numeroTituloCliente: 000 + convênio (7) + versão × 10⁹ + id da origem (10). */
+    public function nossoNumeroDe(int $versao, int $origemId): ?string
+    {
+        $convenio = $this->numeroConvenio();
+        $sequencia = $versao * 1000000000 + $origemId;
+        if ($versao < 1 || $origemId < 1 || $sequencia > 9999999999 || $convenio === '' || strlen($convenio) > 7) {
+            return null;
+        }
+        return '000' . str_pad($convenio, 7, '0', STR_PAD_LEFT) . str_pad((string) $sequencia, 10, '0', STR_PAD_LEFT);
+    }
+
+    public function nossoNumeroValido(string $nossoNumero): bool
+    {
+        return (bool) preg_match('/^\d{20}$/', $nossoNumero);
     }
 
     public function temPagador(): bool

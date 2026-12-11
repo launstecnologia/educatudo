@@ -467,6 +467,13 @@
         ]) + (proximas ? '<p class="mt-4 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Próximas</p><ul>' + proximas + '</ul>' : '');
     }
 
+    function renderRisco(el, data) {
+        el.innerHTML = titulo('Alunos em risco', linkAcao(data.href, 'Ver alunos')) + metricas([
+            { label: data.rotulo_perigo || 'Perigo', valor: fmtNum(data.perigo) },
+            { label: data.rotulo_atencao || 'Atenção', valor: fmtNum(data.atencao) }
+        ]);
+    }
+
     function renderConselho(el, data) {
         if (!data.disponivel) {
             el.innerHTML = titulo('Conselho de Classe') + vazio(data.motivo);
@@ -553,6 +560,7 @@
         atencao_pedagogica: renderAtencao,
         avaliacoes: renderAvaliacoes,
         conselho: renderConselho,
+        alunos_em_risco: renderRisco,
         ocorrencias: renderOcorrencias,
         calendario: renderCalendario,
         matriculas: renderMatriculas
@@ -566,16 +574,37 @@
         el.innerHTML = '<p class="text-sm text-slate-500">Não foi possível carregar este bloco.</p>';
     }
 
-    function carregarWidget(el) {
+    // Blocos que refazem o cálculo oficial do ano (resultado, conselho, risco): entram depois dos rápidos.
+    var BLOCOS_LENTOS = ['atencao_pedagogica', 'conselho', 'alunos_em_risco'];
+    // Cada carga tem um número. Resposta de uma carga antiga (outro filtro) é descartada, nunca desenhada.
+    var cargaAtual = 0;
+    var controleAtual = null;
+    var ultimaConsulta = null;
+
+    function marcarCarregando(el) {
+        el.setAttribute('aria-busy', 'true');
+        el.classList.add('opacity-60');
+    }
+
+    function desmarcarCarregando(el) {
+        el.removeAttribute('aria-busy');
+        el.classList.remove('opacity-60');
+    }
+
+    function carregarWidget(el, qs, carga, sinal, atualizar) {
         var chave = el.dataset.widget;
-        if (!chave) return;
-        var qs = queryFiltros();
-        fetch(widgetUrl + '/' + encodeURIComponent(chave) + (qs ? '?' + qs : ''), {
+        if (!chave) return Promise.resolve();
+        var params = qs + (atualizar ? (qs ? '&' : '') + 'atualizar=1' : '');
+        marcarCarregando(el);
+        return fetch(widgetUrl + '/' + encodeURIComponent(chave) + (params ? '?' + params : ''), {
             credentials: 'same-origin',
-            headers: { Accept: 'application/json' }
+            headers: { Accept: 'application/json' },
+            signal: sinal
         })
             .then(function (r) { return r.json(); })
             .then(function (data) {
+                if (carga !== cargaAtual) return;
+                desmarcarCarregando(el);
                 if (!data || data.ok === false) {
                     falha(el);
                     return;
@@ -583,11 +612,41 @@
                 var fn = renderers[chave];
                 if (fn) fn(el, data);
             })
-            .catch(function () { falha(el); });
+            .catch(function () {
+                if (carga !== cargaAtual) return;
+                desmarcarCarregando(el);
+                falha(el);
+            });
     }
 
-    function carregarTodos() {
-        root.querySelectorAll('[data-widget]').forEach(carregarWidget);
+    /**
+     * Carrega os blocos visíveis com o filtro do formulário.
+     * - Mesmo filtro já carregado ou em carga: não repete (o "change" e o "Aplicar" chegavam juntos).
+     * - Filtro novo: cancela a carga anterior, para um bloco lento do filtro antigo não sobrescrever o novo.
+     * - Rápidos primeiro; os lentos só começam quando os rápidos terminam.
+     * opcoes.forcar: recarrega mesmo com o filtro igual. opcoes.atualizar: pede ao servidor para recalcular.
+     */
+    function carregarTodos(opcoes) {
+        opcoes = opcoes || {};
+        var qs = queryFiltros();
+        if (!opcoes.forcar && !opcoes.atualizar && qs === ultimaConsulta) return;
+        ultimaConsulta = qs;
+        if (controleAtual && typeof controleAtual.abort === 'function') controleAtual.abort();
+        controleAtual = typeof AbortController === 'function' ? new AbortController() : null;
+        var sinal = controleAtual ? controleAtual.signal : undefined;
+        var carga = ++cargaAtual;
+        var rapidos = [];
+        var lentos = [];
+        root.querySelectorAll('[data-widget]').forEach(function (el) {
+            (BLOCOS_LENTOS.indexOf(el.dataset.widget) >= 0 ? lentos : rapidos).push(el);
+        });
+        lentos.forEach(marcarCarregando);
+        Promise.all(rapidos.map(function (el) {
+            return carregarWidget(el, qs, carga, sinal, opcoes.atualizar);
+        })).then(function () {
+            if (carga !== cargaAtual) return;
+            lentos.forEach(function (el) { carregarWidget(el, qs, carga, sinal, opcoes.atualizar); });
+        });
     }
 
     function preencherSelect(sel, itens, valueKey, labelKey, atual) {
@@ -613,6 +672,10 @@
             carregarTodos();
             return;
         }
+        // O filtro mudou: a carga do filtro anterior para já, mesmo antes de as opções chegarem.
+        if (controleAtual && typeof controleAtual.abort === 'function') controleAtual.abort();
+        cargaAtual++;
+        ultimaConsulta = null;
         var qs = queryFiltros();
         fetch(filtrosUrl + (qs ? '?' + qs : ''), { credentials: 'same-origin', headers: { Accept: 'application/json' } })
             .then(function (r) { return r.json(); })
@@ -653,6 +716,13 @@
             ev.preventDefault();
             carregarTodos();
         });
+        var btnAtualizar = document.getElementById('dash-atualizar');
+        if (btnAtualizar) {
+            btnAtualizar.addEventListener('click', function (ev) {
+                ev.preventDefault();
+                carregarTodos({ atualizar: true });
+            });
+        }
         var btnMais = document.getElementById('dash-mais-filtros');
         var extra = document.getElementById('dash-filtros-extra');
         if (btnMais && extra) {

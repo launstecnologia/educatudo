@@ -15,7 +15,10 @@ $agenciaConta = trim(($carteira['agencia'] ?? '') . (!empty($carteira['digito_ag
     . trim(($carteira['numero_conta'] ?? '') . (!empty($carteira['digito_conta']) ? '-' . $carteira['digito_conta'] : ''));
 $instrucoes = $ctx['instrucoes'] ?? [];
 $logoData = $ctx['logo_data_uri'] ?? '';
-$logoBb = $ctx['logo_bb_data_uri'] ?? '';
+$bancoNome = (string) ($carteira['banco_nome'] ?? 'Banco do Brasil S.A.');
+$bancoCodigo = (string) ($carteira['banco_codigo'] ?? '001-9');
+// O logo guardado é o do BB: outro banco sai com o nome por extenso.
+$logoBb = $bancoCodigo === '001-9' ? ($ctx['logo_bb_data_uri'] ?? '') : '';
 $aluno = $ctx['aluno_nome'] ?? '';
 $competencia = $ctx['competencia'] ?? '';
 $descricao = $ctx['descricao'] ?? '';
@@ -44,11 +47,11 @@ $hCarne = $formato === 'carne';
           <?php if ($logoBb !== ''): ?>
           <img src="<?= $esc($logoBb) ?>" alt="Banco do Brasil" style="height:28px;width:auto;max-width:190px;vertical-align:middle">
           <?php else: ?>
-          <strong style="font-size:12px">Banco do Brasil S.A.</strong>
+          <strong style="font-size:12px"><?= $esc($bancoNome) ?></strong>
           <?php endif; ?>
         </td>
         <td style="width:12%;border:none;border-bottom:2px solid #000;border-left:2px solid #000;border-right:2px solid #000;text-align:center;font-size:16px;font-weight:bold;vertical-align:middle;padding:2px 4px">
-          001-9
+          <?= $esc($bancoCodigo) ?>
         </td>
         <td class="linha-dig" style="width:50%;border:none;border-bottom:2px solid #000;font-size:11px;font-weight:bold;letter-spacing:0.3px;padding-left:8px;vertical-align:middle">
           <?= $esc($linha) ?>
@@ -89,11 +92,11 @@ $hCarne = $formato === 'carne';
           <?php if ($logoBb !== ''): ?>
           <img src="<?= $esc($logoBb) ?>" alt="Banco do Brasil" style="height:28px;width:auto;max-width:190px;vertical-align:middle">
           <?php else: ?>
-          <strong style="font-size:12px">Banco do Brasil S.A.</strong>
+          <strong style="font-size:12px"><?= $esc($bancoNome) ?></strong>
           <?php endif; ?>
         </td>
         <td style="width:12%;border:none;border-bottom:2px solid #000;border-left:2px solid #000;border-right:2px solid #000;text-align:center;font-size:16px;font-weight:bold;vertical-align:middle;padding:2px 4px">
-          001-9
+          <?= $esc($bancoCodigo) ?>
         </td>
         <td class="linha-dig" style="width:50%;border:none;border-bottom:2px solid #000;font-size:12px;font-weight:bold;letter-spacing:0.4px;padding-left:8px;vertical-align:middle">
           <?= $esc($linha) ?>

@@ -202,7 +202,9 @@ if (!class_exists('AlunoLancamentoNotaHelper', false)) {
                             <td class="px-3 py-2 text-gray-900">
                                 <?= htmlspecialchars(\App\Helpers\AlunoLancamentoNotaHelper::rotuloNomeComTransferencia(
                                     (string) ($ln['aluno_nome'] ?? ''),
-                                    $tr
+                                    $tr,
+                                    (int) ($ln['aluno_id'] ?? 0),
+                                    (int) ($ln['turma_id'] ?? 0)
                                 )) ?>
                             </td>
                             <td class="px-3 py-2 font-semibold <?= $temNota ? 'text-gray-900' : 'text-amber-700' ?>">

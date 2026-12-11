@@ -51,7 +51,7 @@ $urlNovaOc = URL . '/admin/ocorrencias/nova?aluno_id=' . $alunoId;
                 <h2 class="text-2xl font-bold text-gray-900 mb-2"><?= htmlspecialchars($nomeAluno) ?></h2>
                 <p class="text-gray-600">
                     Ficha no Conselho · <?= htmlspecialchars((string) ($sessao['turma_nome'] ?? '')) ?>
-                    · <?= htmlspecialchars(class_exists('PeriodoLetivo') ? (\App\Core\PeriodoLetivo::rotulo((int) ($sessao['ano_letivo'] ?? 0), (int) ($sessao['bimestre'] ?? 0)) ?: ((int) ($sessao['bimestre'] ?? 0) . 'º período')) : ((int) ($sessao['bimestre'] ?? 0) . 'º período')) ?> / <?= (int) ($sessao['ano_letivo'] ?? 0) ?>
+                    · <?= htmlspecialchars(\App\Modulos\ConselhoClasse\Services\ConselhoService::rotuloPeriodo((int) ($sessao['ano_letivo'] ?? 0), (int) ($sessao['bimestre'] ?? 0))) ?> / <?= (int) ($sessao['ano_letivo'] ?? 0) ?>
                 </p>
             </div>
         </div>
@@ -91,8 +91,8 @@ $urlNovaOc = URL . '/admin/ocorrencias/nova?aluno_id=' . $alunoId;
     </div>
     <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
         <p class="text-xs font-medium text-gray-500 uppercase mb-2">Homologado</p>
-        <?php $homolog = $linha['resultado_homologado'] ?? null; ?>
-        <p class="text-lg font-semibold text-gray-900"><?= $homolog ? htmlspecialchars(\App\Modulos\ConselhoClasse\Models\ConselhoSessao::RESULTADOS[$homolog] ?? $homolog) : 'Ainda sem deliberação' ?></p>
+        <?php $homolog = $linha['resultado_homologado'] ?? null; $bimSessao = (int) ($sessao['bimestre'] ?? 0); ?>
+        <p class="text-lg font-semibold text-gray-900"><?= $homolog ? htmlspecialchars(ConselhoService::rotuloDaDecisao((string) $homolog, $bimSessao)) : 'Ainda sem deliberação' ?></p>
     </div>
 </div>
 
@@ -113,15 +113,9 @@ $urlNovaOc = URL . '/admin/ocorrencias/nova?aluno_id=' . $alunoId;
                 <tr><td colspan="2" class="px-6 py-8 text-center text-gray-500 text-sm">Sem boletim gerado neste período.</td></tr>
                 <?php else: ?>
                 <?php foreach ($componentesAluno as $comp):
-                    $mediaComp = isset($comp['media']) && is_numeric($comp['media']) ? (float) $comp['media'] : null;
-                    $recComp = isset($comp['recuperacao']) && is_numeric($comp['recuperacao']) ? (float) $comp['recuperacao'] : null;
-                    $notaEfetiva = $mediaComp;
-                    $textoNota = $mediaComp !== null ? number_format($mediaComp, 1, ',', '.') : '—';
-                    if ($mediaComp !== null && $recComp !== null && abs($recComp - $mediaComp) >= 0.05) {
-                        $notaEfetiva = $recComp;
-                        $textoNota = number_format($mediaComp, 1, ',', '.') . ' → ' . number_format($recComp, 1, ',', '.');
-                    }
-                    $abaixo = $notaEfetiva !== null && $notaEfetiva < $notaMinima;
+                    $notaCartao = \App\Modulos\ConselhoClasse\Services\ConselhoService::notaDoCartao(is_array($comp) ? $comp : null, $notaMinima);
+                    $textoNota = $notaCartao['texto'];
+                    $abaixo = $notaCartao['abaixo'];
                 ?>
                 <tr>
                     <td class="px-6 py-3 text-sm text-gray-900"><?= htmlspecialchars((string) $comp['nome']) ?></td>
@@ -140,7 +134,10 @@ $urlNovaOc = URL . '/admin/ocorrencias/nova?aluno_id=' . $alunoId;
     <div class="bg-white rounded-xl shadow-lg p-6">
         <h3 class="text-base font-semibold text-gray-900 mb-1">Deliberação</h3>
         <p class="text-sm text-gray-500 mb-4">Registra a decisão colegiada. A nota original do evento de prova permanece intacta.</p>
-        <?php if ($podeRegistrar): ?>
+        <?php $decisoesAluno = is_array($linha['decisoes'] ?? null) ? $linha['decisoes'] : null; ?>
+        <?php if ($podeRegistrar && $decisoesAluno === null): ?>
+        <p class="text-sm text-gray-600"><?= htmlspecialchars(ConselhoService::ERRO_PERIODO) ?></p>
+        <?php elseif ($podeRegistrar): ?>
         <form method="POST" action="<?= URL ?>/admin/conselhos/<?= $sid ?>/deliberar">
             <input type="hidden" name="_token" value="<?= htmlspecialchars((string) $csrf_token) ?>">
             <input type="hidden" name="aluno_id" value="<?= $alunoId ?>">
@@ -148,10 +145,15 @@ $urlNovaOc = URL . '/admin/ocorrencias/nova?aluno_id=' . $alunoId;
                 <label class="block text-sm font-medium text-gray-700 mb-2">Decisão <span class="text-red-500">*</span></label>
                 <select name="resultado_decisao" required class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent">
                     <option value="">Selecione</option>
-                    <?php foreach (\App\Modulos\ConselhoClasse\Models\ConselhoSessao::RESULTADOS as $valor => $rotulo): ?>
-                        <option value="<?= htmlspecialchars($valor) ?>"><?= htmlspecialchars($rotulo) ?></option>
+                    <?php foreach ($decisoesAluno['opcoes'] as $valor => $rotulo): ?>
+                        <option value="<?= htmlspecialchars($valor) ?>"><?= htmlspecialchars($rotulo . (in_array($valor, $decisoesAluno['contraria_lei'], true) ? ' (contraria a LDB)' : '')) ?></option>
                     <?php endforeach; ?>
                 </select>
+                <?php if ($decisoesAluno['aviso'] !== ''): ?>
+                <p class="mt-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900"><?= htmlspecialchars($decisoesAluno['aviso']) ?> A escola liberou esta aprovação na Regra de Aprovação; a justificativa é obrigatória e fica registrada.</p>
+                <?php elseif (!empty($decisoesAluno['abaixo_da_lei'])): ?>
+                <p class="mt-2 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-700">Frequência geral abaixo de <?= htmlspecialchars(\App\Modulos\Fechamento\Services\CalculoResultadoService::minimoLegalTexto()) ?>: pela LDB (art. 24, VI), o conselho só mantém o resultado.</p>
+                <?php endif; ?>
             </div>
             <div class="mb-4">
                 <label class="block text-sm font-medium text-gray-700 mb-2">Justificativa <span class="text-red-500">*</span></label>
@@ -176,7 +178,8 @@ $urlNovaOc = URL . '/admin/ocorrencias/nova?aluno_id=' . $alunoId;
             <?php else: ?>
                 <?php foreach ($deliberacoes as $d): ?>
                 <div class="text-sm border border-gray-100 rounded-lg p-3">
-                    <div class="font-medium text-gray-900"><?= htmlspecialchars(\App\Modulos\ConselhoClasse\Models\ConselhoSessao::RESULTADOS[$d['resultado_decisao']] ?? $d['resultado_decisao']) ?></div>
+                    <div class="font-medium text-gray-900"><?= htmlspecialchars(ConselhoService::rotuloDaDecisao((string) $d['resultado_decisao'], $bimSessao)) ?></div>
+                    <?php if (!empty($d['contraria_lei'])): ?><div class="mt-1 text-xs font-medium text-amber-800"><?= htmlspecialchars(\App\Modulos\Fechamento\Services\CalculoResultadoService::AVISO_LDB) ?></div><?php endif; ?>
                     <div class="text-xs text-gray-500 mt-1">Antes: <?= htmlspecialchars((string) $d['resultado_anterior']) ?> · <?= date('d/m/Y H:i', strtotime((string) $d['created_at'])) ?></div>
                     <p class="text-gray-700 mt-2 whitespace-pre-wrap"><?= htmlspecialchars((string) $d['justificativa']) ?></p>
                 </div>

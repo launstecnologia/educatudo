@@ -319,6 +319,23 @@ function voltarDetalheAluno() {
 }
 </script>
 
+<?php $riscoAluno = is_array($risco_aluno ?? null) ? $risco_aluno : null; ?>
+<?php if ($riscoAluno !== null): $riscoPerigo = $riscoAluno['nivel'] === 'perigo'; ?>
+<details class="mb-4 rounded-lg border <?= $riscoPerigo ? 'border-red-200 bg-red-50' : 'border-amber-200 bg-amber-50' ?> px-4 py-2" id="aluno-selo-risco">
+    <summary class="cursor-pointer text-sm font-semibold <?= $riscoPerigo ? 'text-red-800' : 'text-amber-800' ?>">
+        <i class="fa-solid fa-triangle-exclamation mr-1"></i>
+        Em risco: <?= safe_htmlspecialchars(\App\Modulos\Fechamento\Services\RiscoAcademicoService::NIVEIS[$riscoAluno['nivel']] ?? $riscoAluno['nivel']) ?>
+        <span class="font-normal text-gray-600">· <?= count($riscoAluno['motivos']) ?> motivo(s). Ver detalhe</span>
+    </summary>
+    <ul class="mt-2 space-y-1 text-sm">
+        <?php foreach ($riscoAluno['motivos'] as $motivoRisco): ?>
+        <li class="<?= $motivoRisco['nivel'] === 'perigo' ? 'text-red-800' : 'text-amber-800' ?>"><?= safe_htmlspecialchars($motivoRisco['texto']) ?></li>
+        <?php endforeach; ?>
+    </ul>
+    <p class="mt-2 text-xs text-gray-500">Aviso para a coordenação e a direção; não vai à família. <a class="underline" href="<?= URL ?>/admin/fechamento/risco?ano_letivo=<?= (int) ($riscoAluno['ano_letivo'] ?? 0) ?>&turma_id=<?= (int) $riscoAluno['turma_id'] ?>">Alunos em risco da turma</a></p>
+</details>
+<?php endif; ?>
+
 <div class="aluno-ficha-shell mb-5">
     <?php
     $alunoCardModo = 'full';

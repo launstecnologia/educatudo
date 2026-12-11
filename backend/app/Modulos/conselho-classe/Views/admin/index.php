@@ -72,8 +72,8 @@ include __DIR__ . '/../../../../Views/admin/_partials/flash_message.php';
             </div>
             <div>
                 <label for="filtro_bimestre" class="block text-sm font-medium text-gray-700 mb-1.5">Período</label>
-                <select id="filtro_bimestre" name="bimestre" class="<?= $selectCls ?>" data-periodo-letivo-select data-periodo-selecionado="<?= (int) $bimestre ?>">
-                    <?= \App\Core\PeriodoLetivo::optionsHtml($anoLetivo, $bimestre) ?>
+                <select id="filtro_bimestre" name="bimestre" class="<?= $selectCls ?>" data-periodo-letivo-select <?= ConselhoService::atributosDoSeletor($anoLetivo) ?> data-periodo-selecionado="<?= (int) $bimestre ?>">
+                    <?= ConselhoService::periodosOptionsHtml($anoLetivo, $bimestre) ?>
                 </select>
             </div>
             <div>
@@ -161,7 +161,7 @@ document.addEventListener('keydown', function (e) {
                         <div class="font-medium"><?= htmlspecialchars((string) $linha['turma_nome']) ?></div>
                         <div class="text-xs text-gray-500"><?= htmlspecialchars((string) ($linha['turma_serie'] ?? '')) ?></div>
                     </td>
-                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-700"><?= htmlspecialchars(class_exists('PeriodoLetivo') ? \App\Core\PeriodoLetivo::rotulo($anoLetivo, $bimestre) : ($bimestre . 'º período')) ?> / <?= (int) $anoLetivo ?></td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-700"><?= htmlspecialchars(ConselhoService::rotuloPeriodo($anoLetivo, $bimestre)) ?> / <?= (int) $anoLetivo ?></td>
                     <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-700"><?= (int) ($linha['total_alunos'] ?? 0) ?></td>
                     <td class="px-6 py-4 whitespace-nowrap text-sm <?= $pend > 0 ? 'text-amber-700 font-medium' : 'text-gray-700' ?>"><?= $pend ?></td>
                     <td class="px-6 py-4 whitespace-nowrap">
@@ -178,6 +178,10 @@ document.addEventListener('keydown', function (e) {
                            class="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
                             <i class="fa-solid fa-table text-gray-400 w-4 text-center"></i> Abrir matriz
                         </a>
+                        <?php elseif (!\App\Modulos\ConselhoClasse\Services\ConselhoService::podeIniciar($linha)): ?>
+                        <span class="flex items-center gap-2 px-4 py-2 text-sm text-gray-500">
+                            <i class="fa-solid fa-lock text-gray-400 w-4 text-center"></i> Só por retificação
+                        </span>
                         <?php else: ?>
                         <a href="<?= URL ?>/admin/conselhos/novo?turma_id=<?= (int) $linha['turma_id'] ?>&ano_letivo=<?= $anoLetivo ?>&bimestre=<?= $bimestre ?>"
                            class="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">

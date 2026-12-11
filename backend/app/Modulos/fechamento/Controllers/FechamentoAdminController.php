@@ -82,6 +82,33 @@ class FechamentoAdminController extends \App\Controllers\Admin\AdminBaseControll
         ]);
     }
 
+    /** Decisão 21: alunos em risco no ano (só coordenação e direção, permissão de Resultados Finais). */
+    public function alunosEmRisco(): void
+    {
+        if (!$this->enforceAdminPermissionKey('resultados_finais', 'visualizar', false)) {
+            return;
+        }
+        $svc = $this->service();
+        $anos = $svc->homologacao()->model()->anosLetivosTurmas();
+        $anoLetivo = $this->anoDaRequest($anos);
+        $turmaId = (int) ($_GET['turma_id'] ?? 0);
+        $motivo = (string) ($_GET['motivo'] ?? '');
+        $turmas = $svc->homologacao()->model()->turmasAtivas($anoLetivo);
+        $risco = new \App\Modulos\Fechamento\Services\RiscoAcademicoService($svc->homologacao());
+
+        $this->viewWithLayout('admin', 'admin/fechamento/risco', [
+            'title' => 'Alunos em risco - EducaTudo',
+            'user' => $this->auth->getUser(),
+            'current_page' => 'fechamento',
+            'anos' => $anos,
+            'ano_letivo' => $anoLetivo,
+            'turmas' => $turmas,
+            'turma_id' => $turmaId,
+            'motivo' => $motivo,
+            'alunos' => $risco->doAno($anoLetivo, $turmaId > 0 ? [$turmaId] : [], $motivo),
+        ]);
+    }
+
     public function painelLista(): void
     {
         if (!$this->enforceAdminPermissionKey('resultados_finais', 'visualizar', true)) {
@@ -413,8 +440,9 @@ class FechamentoAdminController extends \App\Controllers\Admin\AdminBaseControll
         $this->setFlashMessage(
             $result['success']
                 ? 'Retificação registrada. O snapshot homologado foi preservado; o período vigente está aberto para correção oficial.'
+                    . (!empty($result['aviso']) ? ' ' . $result['aviso'] : '')
                 : ($result['error'] ?? 'Falha'),
-            $result['success'] ? 'success' : 'error'
+            $result['success'] ? (!empty($result['aviso']) ? 'warning' : 'success') : 'error'
         );
         $this->redirect($voltar);
     }
