@@ -156,6 +156,61 @@ class JornadaProvaUsabilidadeTest extends TestCase
         $this->assertSame('', $this->letraMarcada($saida[0]));
     }
 
+    // ── Questão sem gabarito ────────────────────────────────────────────────
+
+    private function provaComQuestoes(array $questoes): \App\Modulos\Provas\Models\Exam
+    {
+        $pdo = new \PDO('sqlite::memory:');
+        $pdo->setAttribute(\PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION);
+        $pdo->exec('CREATE TABLE provas_questoes (id INTEGER PRIMARY KEY, prova_id INT, tipo TEXT, invalidada INT DEFAULT 0, ordem INT)');
+        $pdo->exec('CREATE TABLE provas_alternativas (id INTEGER PRIMARY KEY AUTOINCREMENT, questao_id INT, correta INT, ordem INT)');
+        foreach ($questoes as $i => [$id, $tipo, $correta, $invalidada]) {
+            $pdo->exec("INSERT INTO provas_questoes VALUES ($id, 9, '$tipo', $invalidada, $i)");
+            for ($a = 0; $a < 4; $a++) {
+                $c = $correta === $a ? 1 : 0;
+                $pdo->exec("INSERT INTO provas_alternativas (questao_id, correta, ordem) VALUES ($id, $c, $a)");
+            }
+        }
+        $db = $this->createMock(\App\Core\Database::class);
+        $db->method('fetchAll')->willReturnCallback(static function (string $sql, array $p = []) use ($pdo) {
+            $st = $pdo->prepare($sql);
+            $st->execute($p);
+
+            return $st->fetchAll(\PDO::FETCH_ASSOC);
+        });
+        $model = (new \ReflectionClass(\App\Modulos\Provas\Models\Exam::class))->newInstanceWithoutConstructor();
+        $prop = new \ReflectionProperty($model, 'db');
+        $prop->setValue($model, $db);
+
+        return $model;
+    }
+
+    public function testQuestoesSemGabaritoBloqueiamEnvioEAprovacao(): void
+    {
+        // (a) Prova 9: as duas transcritas (posições 4 e 5) entraram sem alternativa correta.
+        $model = $this->provaComQuestoes([
+            [88, 'multipla_escolha', 1, 0], [89, 'multipla_escolha', 3, 0], [91, 'multipla_escolha', 2, 0],
+            [92, 'multipla_escolha', null, 0], [93, 'multipla_escolha', null, 0],
+        ]);
+        $sem = $model->questoesSemGabarito(9);
+        $this->assertSame([['id' => 92, 'numero' => 4], ['id' => 93, 'numero' => 5]], $sem);
+        $this->assertSame('As questões 4 e 5 estão sem gabarito.', \App\Modulos\Provas\Models\Exam::fraseSemGabarito($sem));
+
+        $controller = $this->arquivo('app/Modulos/provas/Controllers/ExamController.php');
+        $this->assertSame(2, substr_count($controller, '$semGabarito = $this->provaModel->questoesSemGabarito($id);'), 'envio e aprovação');
+    }
+
+    public function testDissertativaEInvalidadaNaoContamComoSemGabarito(): void
+    {
+        // (b) Dissertativa não tem alternativa; questão invalidada não entra na nota.
+        $model = $this->provaComQuestoes([
+            [1, 'dissertativa', null, 0], [2, 'verdadeiro_falso', null, 0], [3, 'multipla_escolha', null, 1],
+        ]);
+        $sem = $model->questoesSemGabarito(9);
+        $this->assertSame([['id' => 2, 'numero' => 2]], $sem);
+        $this->assertSame('A questão 2 está sem gabarito.', \App\Modulos\Provas\Models\Exam::fraseSemGabarito($sem));
+    }
+
     // ── Diálogo único ───────────────────────────────────────────────────────
 
     public function testDialogoUnicoOfereceConfirmarAvisarEPedirTextoComEsc(): void

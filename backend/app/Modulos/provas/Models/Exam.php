@@ -257,6 +257,56 @@ class Exam
     }
     
     /**
+     * Questões objetivas (múltipla escolha, V/F) sem alternativa correta marcada, fora as
+     * invalidadas. Fonte única do aviso no editor, na tela da coordenação e do bloqueio no
+     * envio e na aprovação: sem gabarito a correção e o leitor dão nota errada.
+     *
+     * @return list<array{id:int,numero:int}> numero = posição da questão na prova (1, 2...)
+     */
+    public function questoesSemGabarito($provaId): array
+    {
+        $questoes = $this->getQuestoes($provaId);
+        if ($questoes === []) {
+            return [];
+        }
+        $comGabarito = [];
+        foreach ($this->db->fetchAll(
+            "SELECT DISTINCT a.questao_id
+               FROM provas_alternativas a
+               INNER JOIN provas_questoes q ON q.id = a.questao_id
+              WHERE q.prova_id = :prova_id AND a.correta = 1",
+            ['prova_id' => $provaId]
+        ) as $linha) {
+            $comGabarito[(int) $linha['questao_id']] = true;
+        }
+        $sem = [];
+        foreach (array_values($questoes) as $indice => $questao) {
+            $objetiva = in_array((string) ($questao['tipo'] ?? 'multipla_escolha'), ['multipla_escolha', 'verdadeiro_falso'], true);
+            if (!$objetiva || !empty($questao['invalidada']) || isset($comGabarito[(int) $questao['id']])) {
+                continue;
+            }
+            $sem[] = ['id' => (int) $questao['id'], 'numero' => $indice + 1];
+        }
+
+        return $sem;
+    }
+
+    /** Frase para o usuário: "A questão 3 está sem gabarito." / "As questões 3 e 5 estão sem gabarito." */
+    public static function fraseSemGabarito(array $semGabarito): string
+    {
+        $numeros = array_map(static fn ($q) => (int) $q['numero'], $semGabarito);
+        if ($numeros === []) {
+            return '';
+        }
+        if (count($numeros) === 1) {
+            return 'A questão ' . $numeros[0] . ' está sem gabarito.';
+        }
+        $ultimo = array_pop($numeros);
+
+        return 'As questões ' . implode(', ', $numeros) . ' e ' . $ultimo . ' estão sem gabarito.';
+    }
+
+    /**
      * Busca questão por ID
      */
     public function getQuestaoById($questaoId)

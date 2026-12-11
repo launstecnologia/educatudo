@@ -49,6 +49,13 @@
     </div>
 </div>
 
+<?php if (!empty($questoes_sem_gabarito)): ?>
+<div class="bg-red-50 border border-red-300 rounded-xl p-4 mb-6 text-red-900" role="alert">
+    <strong><?= htmlspecialchars(\App\Modulos\Provas\Models\Exam::fraseSemGabarito($questoes_sem_gabarito)) ?></strong>
+    Marque a alternativa correta em "Editar" antes de enviar para aprovação.
+</div>
+<?php endif; ?>
+
 <?php if (($prova['status'] ?? '') === 'reprovada' && !empty($prova['motivo_reprovacao'])): ?>
 <!-- Prova reprovada pela coordenação: o motivo orienta a correção -->
 <div class="bg-red-50 border-2 border-red-300 rounded-xl p-6 mb-6">
@@ -751,6 +758,25 @@
                                         <?= htmlspecialchars($nivelLabel) ?>
                                     </span>
                                 <?php endif; ?>
+                                <?php
+                                $idsSemGabarito = array_column($questoes_sem_gabarito ?? [], 'id');
+                                $letraGabarito = '';
+                                foreach (($questao['alternativas'] ?? []) as $ordemAlt => $altGab) {
+                                    if (is_array($altGab) && !empty($altGab['correta'])) {
+                                        $letraGabarito = chr(65 + (int) $ordemAlt);
+                                        break;
+                                    }
+                                }
+                                ?>
+                                <?php if (in_array((int) $questao['id'], $idsSemGabarito, true)): ?>
+                                    <span class="px-2 py-1 text-xs bg-red-100 text-red-800 rounded font-semibold" data-sem-gabarito>
+                                        Sem gabarito
+                                    </span>
+                                <?php elseif ($letraGabarito !== ''): ?>
+                                    <span class="px-2 py-1 text-xs bg-green-100 text-green-800 rounded font-medium">
+                                        Gabarito: <?= $letraGabarito ?>
+                                    </span>
+                                <?php endif; ?>
                             </div>
                             <?php
                             $enunc = $questao['enunciado'] ?? '';
@@ -760,6 +786,9 @@
                             $srcCard = static function (?string $bruto): string {
                                 $src = html_entity_decode(trim((string) $bruto), ENT_QUOTES | ENT_HTML5, 'UTF-8');
                                 $src = str_replace('/public/uploads/provas/questoes/', '/uploads/provas/questoes/', $src);
+                                if (\App\Utils\HtmlSanitizer::dataUriImagemRaster($src)) {
+                                    return $src;
+                                }
                                 if ($src === '' || preg_match('#^(javascript|data|vbscript):#i', $src) === 1 || strpos($src, '//') === 0) {
                                     return '';
                                 }

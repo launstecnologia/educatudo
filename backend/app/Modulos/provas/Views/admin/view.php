@@ -105,6 +105,12 @@ $btnCabecalho = 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border 
 <!-- Questões -->
 <div class="bg-white rounded-xl shadow-lg p-6 mb-6">
     <h3 class="text-lg font-semibold text-gray-900 mb-4">Questões (<?= count($questoes) ?>)</h3>
+    <?php if (!empty($questoes_sem_gabarito)): ?>
+    <div class="bg-red-50 border border-red-300 rounded-lg p-3 mb-4 text-sm text-red-900" role="alert">
+        <strong><?= htmlspecialchars(\App\Modulos\Provas\Models\Exam::fraseSemGabarito($questoes_sem_gabarito)) ?></strong>
+        Sem gabarito a correção e o leitor dão nota errada; a aprovação fica bloqueada até marcar.
+    </div>
+    <?php endif; ?>
     
     <?php if (empty($questoes)): ?>
         <p class="text-gray-500 text-center py-8">Nenhuma questão adicionada.</p>
@@ -125,6 +131,9 @@ $btnCabecalho = 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border 
                             ?>
                             <?php if (!empty($questao['invalidada'])): ?>
                                 <span class="ml-2 inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">Questão inválida</span>
+                            <?php endif; ?>
+                            <?php if (in_array((int) $questao['id'], array_column($questoes_sem_gabarito ?? [], 'id'), true)): ?>
+                                <span class="ml-2 inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-red-100 text-red-800">Sem gabarito</span>
                             <?php endif; ?>
                         </h4>
                         <?php if (!empty($isAdmin)): ?>
