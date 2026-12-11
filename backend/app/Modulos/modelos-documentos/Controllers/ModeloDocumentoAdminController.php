@@ -316,15 +316,11 @@ class ModeloDocumentoAdminController extends \App\Controllers\Admin\AdminBaseCon
             if (!is_string($slug) || $slug === '') {
                 $slug = 'tenant';
             }
-            $base = (defined('BASE_PATH') ? BASE_PATH : dirname(__DIR__, 4)) . '/storage/tmp/modelos_documentos_ia/' . $slug;
-            if (!is_dir($base) && !mkdir($base, 0700, true) && !is_dir($base)) {
-                throw new \RuntimeException('Não foi possível preparar o envio da imagem.');
-            }
-            $path = $base . '/doc-' . (int) ($user['id'] ?? 0) . '-' . bin2hex(random_bytes(8)) . '.' . $allowed[$mime];
-            if (!move_uploaded_file((string) $file['tmp_name'], $path)) {
+            // A IA roda na fila (pode ser outra VM): a imagem vai para o bucket, não para o disco.
+            $path = 'storage/tmp/modelos_documentos_ia/' . $slug . '/doc-' . (int) ($user['id'] ?? 0) . '-' . bin2hex(random_bytes(8)) . '.' . $allowed[$mime];
+            if (!\App\Infra\Services\MediaStorageService::doApp()->putCaminho($path, (string) $file['tmp_name'], $mime)) {
                 throw new \RuntimeException('Não foi possível salvar a imagem para processamento.');
             }
-            @chmod($path, 0600);
 
             $payloadJob = [
                 'arquivo' => [
@@ -364,8 +360,8 @@ class ModeloDocumentoAdminController extends \App\Controllers\Admin\AdminBaseCon
                     error_log('Reproduzir modelo por imagem estorno: ' . $estornoErro->getMessage());
                 }
             }
-            if (is_string($path) && is_file($path)) {
-                @unlink($path);
+            if (is_string($path) && $path !== '') {
+                \App\Infra\Services\MediaStorageService::doApp()->deleteCaminho($path);
             }
             error_log('Reproduzir modelo por imagem: ' . $e->getMessage());
             $avisos = [
@@ -654,22 +650,18 @@ class ModeloDocumentoAdminController extends \App\Controllers\Admin\AdminBaseCon
         $key = $slug . '/modelos_documentos/' . $nome;
 
         $media = new \App\Services\MediaStorageService($this->config);
-        if ($media->isS3() && $media->put('arquivos', $key, $file['tmp_name'], $mime)) {
+        if ($media->isS3()) {
+            // Com bucket, não cai para o disco da VM (a outra VM não veria a imagem).
+            if (!$media->put('arquivos', $key, $file['tmp_name'], $mime)) {
+                throw new \RuntimeException('Falha ao gravar a imagem. Tente de novo.');
+            }
             return $key;
         }
-
-        $base = defined('BASE_PATH') ? BASE_PATH : dirname(__DIR__, 4);
-        $dir = $base . '/storage/modelos_documentos/' . $slug;
-        if (!is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) {
-            throw new \RuntimeException('Não foi possível criar pasta de imagens.');
+        $relativo = 'storage/modelos_documentos/' . $slug . '/' . $nome;
+        if (!$media->putCaminho($relativo, (string) $file['tmp_name'], $mime)) {
+            throw new \RuntimeException('Falha ao gravar imagem localmente.');
         }
-        $dest = $dir . '/' . $nome;
-        if (!move_uploaded_file($file['tmp_name'], $dest)) {
-            if (!copy($file['tmp_name'], $dest)) {
-                throw new \RuntimeException('Falha ao gravar imagem localmente.');
-            }
-        }
-        return 'storage/modelos_documentos/' . $slug . '/' . $nome;
+        return $relativo;
     }
 
     private function persistirEstrutura(int $id): void

@@ -64,12 +64,8 @@ class DocumentoFamiliaService
         }
         $tenant = defined('TENANT_SLUG') ? preg_replace('/[^a-z0-9_-]/i', '', (string) TENANT_SLUG) : 'default';
         $relative = 'storage/uploads/documentos-familia/' . ($tenant !== '' ? $tenant : 'default') . '/' . $alunoId;
-        $absolute = dirname(__DIR__, 4) . '/' . $relative;
-        if (!is_dir($absolute) && !@mkdir($absolute, 0775, true) && !is_dir($absolute)) {
-            return null;
-        }
         $filename = bin2hex(random_bytes(16)) . '.' . $mapa[$mime];
-        if (!move_uploaded_file($tmp, $absolute . '/' . $filename)) {
+        if (!\App\Infra\Services\MediaStorageService::doApp()->putCaminho($relative . '/' . $filename, $tmp, $mime)) {
             return null;
         }
         $nome = basename((string) ($file['name'] ?? 'documento'));
@@ -115,9 +111,9 @@ class DocumentoFamiliaService
         if ($relativo === '' || str_contains($relativo, '..') || !str_starts_with($relativo, 'storage/uploads/documentos-familia/')) {
             return null;
         }
-        $base = realpath(dirname(__DIR__, 4) . '/storage/uploads/documentos-familia');
-        $full = realpath(dirname(__DIR__, 4) . '/' . $relativo);
-        if ($base === false || $full === false || !is_file($full) || !str_starts_with($full, $base . DIRECTORY_SEPARATOR)) {
+        // Bucket ou disco antigo (cópia temporária quando vem do bucket).
+        $full = \App\Infra\Services\MediaStorageService::doApp()->arquivoLocalCaminho($relativo);
+        if ($full === null) {
             return null;
         }
         $mime = (string) ($row['tipo_arquivo'] ?? '');

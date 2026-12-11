@@ -395,10 +395,7 @@ class MatriculaProcessoService
 
         $tenant = defined('TENANT_SLUG') ? preg_replace('/[^a-z0-9_-]/i', '_', (string) TENANT_SLUG) : 'escola';
         $relDir = 'storage/enrollments/' . $tenant . '/docs/';
-        $absDir = dirname(__DIR__, 4) . '/' . $relDir;
-        if (!is_dir($absDir) && !mkdir($absDir, 0775, true) && !is_dir($absDir)) {
-            throw new \RuntimeException('Não foi possível criar a pasta de documentos.');
-        }
+        $midia = \App\Infra\Services\MediaStorageService::doApp();
 
         $pendentes = [];
         $maxArquivos = 15;
@@ -445,7 +442,7 @@ class MatriculaProcessoService
                 default => 'jpg',
             };
             $filename = 'doc_' . $enrollmentId . '_' . time() . '_' . $item['i'] . '.' . $ext;
-            if (!move_uploaded_file($item['tmp'], $absDir . $filename)) {
+            if (!$midia->putCaminho($relDir . $filename, $item['tmp'], $item['mime'])) {
                 throw new \RuntimeException('Falha ao salvar documento.');
             }
             $this->model->adicionarDocumento($enrollmentId, [
@@ -1361,22 +1358,13 @@ class MatriculaProcessoService
             }
             return null;
         }
-        $base = defined('BASE_PATH') ? BASE_PATH : dirname(__DIR__, 4);
-        $candidates = [
-            $base . '/' . ltrim($path, '/'),
-            $base . '/storage/' . ltrim($path, '/'),
-        ];
-        if (str_starts_with($path, 'storage/')) {
-            $candidates[] = $base . '/' . $path;
-        }
-        foreach ($candidates as $c) {
-            if (!is_file($c)) {
-                continue;
-            }
-            $real = realpath($c);
-            $storage = realpath($base . '/storage');
-            if ($real && $storage && str_starts_with($real, $storage)) {
-                return $real;
+        // Bucket ou disco antigo (cópia temporária quando vem do bucket).
+        $midia = \App\Infra\Services\MediaStorageService::doApp();
+        $rel = ltrim($path, '/');
+        foreach (str_starts_with($rel, 'storage/') ? [$rel] : ['storage/' . $rel] as $c) {
+            $local = $midia->arquivoLocalCaminho($c);
+            if ($local !== null) {
+                return $local;
             }
         }
         return null;
@@ -1482,16 +1470,13 @@ class MatriculaProcessoService
         $slug = preg_replace('/[^a-z0-9]/i', '_', substr((string) ($enrollment['aluno_nome'] ?? 'aluno'), 0, 30));
         $tenant = defined('TENANT_SLUG') ? preg_replace('/[^a-z0-9_-]/i', '_', TENANT_SLUG) : 'escola';
         $tipoSlug = preg_replace('/[^a-z0-9_]+/i', '_', (string) ($tipoProduto ?: 'matricula'));
-        $dir = dirname(__DIR__, 4) . '/storage/enrollments/' . $tenant . '/';
-        if (!is_dir($dir)) {
-            mkdir($dir, 0775, true);
-        }
         $filename = 'contrato_' . $tipoSlug . '_' . $enrollment['id'] . '_' . $slug . '_' . date('Ymd_His') . '.pdf';
-        $path = $dir . $filename;
-        $pdfBin = $dompdf->output();
-        file_put_contents($path, $pdfBin);
-        $hash = hash('sha256', $pdfBin);
+        $pdfBin = (string) $dompdf->output();
         $relative = 'storage/enrollments/' . $tenant . '/' . $filename;
+        if (!\App\Infra\Services\MediaStorageService::doApp()->putConteudoCaminho($relative, $pdfBin, 'application/pdf')) {
+            throw new \RuntimeException('Falha ao gravar o contrato.');
+        }
+        $hash = hash('sha256', $pdfBin);
 
         // Só o contrato principal (matrícula) atualiza campos legados do processo.
         if ($tipoProduto === null || $tipoProduto === '' || $tipoProduto === 'matricula') {
@@ -2073,13 +2058,9 @@ class MatriculaProcessoService
             return null;
         }
 
-        $base = defined('BASE_PATH') ? BASE_PATH : dirname(__DIR__, 4);
-        $storageRoot = realpath($base . '/storage');
-        $full = realpath($base . '/' . $rel);
-        if ($storageRoot === false || $full === false || !is_file($full) || !is_readable($full)) {
-            return null;
-        }
-        if (!str_starts_with($full, $storageRoot . DIRECTORY_SEPARATOR)) {
+        // Bucket ou disco antigo (cópia temporária quando vem do bucket).
+        $full = \App\Infra\Services\MediaStorageService::doApp()->arquivoLocalCaminho(ltrim($rel, '/'));
+        if ($full === null) {
             return null;
         }
         if (filesize($full) > 2 * 1024 * 1024) {

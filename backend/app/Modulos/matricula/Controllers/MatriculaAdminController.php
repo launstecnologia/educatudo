@@ -958,12 +958,8 @@ class MatriculaAdminController extends \App\Core\BaseController
             default => 'jpg',
         };
         $relDir = 'storage/enrollments/' . $tenant . '/docs/';
-        $absDir = dirname(__DIR__, 4) . '/' . $relDir;
-        if (!is_dir($absDir)) {
-            mkdir($absDir, 0775, true);
-        }
         $filename = 'doc_' . $id . '_' . time() . '.' . $ext;
-        if (!move_uploaded_file($tmp, $absDir . $filename)) {
+        if (!\App\Infra\Services\MediaStorageService::doApp()->putCaminho($relDir . $filename, $tmp)) {
             $this->redirectWithMsg('/admin/enrollment/' . $id, 'Falha ao salvar arquivo.', 'error');
             return;
         }
@@ -994,10 +990,7 @@ class MatriculaAdminController extends \App\Core\BaseController
         }
         $doc = $this->model->removerDocumento($id, $docId);
         if ($doc && !empty($doc['path'])) {
-            $abs = dirname(__DIR__, 4) . '/' . ltrim((string) $doc['path'], '/');
-            if (is_file($abs)) {
-                @unlink($abs);
-            }
+            \App\Infra\Services\MediaStorageService::doApp()->deleteCaminho((string) $doc['path']);
         }
         $this->redirectWithMsg('/admin/enrollment/' . $id, 'Documento removido.', 'success');
     }
@@ -1058,12 +1051,8 @@ class MatriculaAdminController extends \App\Core\BaseController
             default => 'jpg',
         };
         $relDir = 'storage/enrollments/' . $tenant . '/docs/';
-        $absDir = dirname(__DIR__, 4) . '/' . $relDir;
-        if (!is_dir($absDir)) {
-            mkdir($absDir, 0775, true);
-        }
         $filename = 'contrato_assinado_' . $id . '_' . time() . '.' . $ext;
-        if (!move_uploaded_file($tmp, $absDir . $filename)) {
+        if (!\App\Infra\Services\MediaStorageService::doApp()->putCaminho($relDir . $filename, $tmp)) {
             $this->redirectWithMsg('/admin/enrollment/' . $id . '?foco=contrato', 'Falha ao salvar arquivo.', 'error');
             return;
         }
@@ -1290,12 +1279,8 @@ class MatriculaAdminController extends \App\Core\BaseController
         if ($relative === '' || !str_starts_with($relative, 'storage/')) {
             return null;
         }
-        $base = realpath(dirname(__DIR__, 4) . '/storage');
-        $abs = realpath(dirname(__DIR__, 4) . '/' . $relative);
-        if ($base === false || $abs === false || !str_starts_with($abs, $base) || !is_file($abs)) {
-            return null;
-        }
-        return $abs;
+        // Bucket ou disco antigo (cópia temporária quando vem do bucket).
+        return \App\Infra\Services\MediaStorageService::doApp()->arquivoLocalCaminho($relative);
     }
 }
 }

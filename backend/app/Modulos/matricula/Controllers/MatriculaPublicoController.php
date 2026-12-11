@@ -261,9 +261,8 @@ class MatriculaPublicoController extends \App\Core\BaseController
             $this->renderError('Arquivo não encontrado.');
             return;
         }
-        $base = realpath(dirname(__DIR__, 4) . '/storage');
-        $path = realpath(dirname(__DIR__, 4) . '/' . $relative);
-        if ($base === false || $path === false || !str_starts_with($path, $base) || !is_file($path)) {
+        $path = \App\Infra\Services\MediaStorageService::doApp()->arquivoLocalCaminho($relative);
+        if ($path === null) {
             $this->renderError('Arquivo não encontrado.');
             return;
         }

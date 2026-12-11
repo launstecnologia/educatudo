@@ -3164,6 +3164,15 @@ HTML;
             }
         }
 
+        // Caminho guardado (storage/modelos_documentos/...): bucket ou disco antigo.
+        if (str_starts_with($ref, 'storage/modelos_documentos/')) {
+            $conteudo = \App\Infra\Services\MediaStorageService::doApp()->getContentsCaminho($ref);
+            $mimeConteudo = is_string($conteudo) && class_exists('finfo') ? (string) ((new \finfo(FILEINFO_MIME_TYPE))->buffer($conteudo) ?: '') : '';
+            if (in_array($mimeConteudo, ['image/png', 'image/jpeg', 'image/gif', 'image/webp'], true)) {
+                return 'data:' . $mimeConteudo . ';base64,' . base64_encode((string) $conteudo);
+            }
+        }
+
         foreach ($localCandidates as $path) {
             if ($path === '' || !is_file($path) || !is_readable($path)) {
                 continue;

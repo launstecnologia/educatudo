@@ -102,10 +102,6 @@ class CensoExportacaoService
             'criado_por' => $usuarioId,
         ]);
 
-        $dir = $this->diretorioArquivos((int) $edicao['id']);
-        if ($dir === '') {
-            return ['success' => false, 'error' => 'Não foi possível criar a pasta de arquivos do Censo.'];
-        }
         $versao = $this->model->proximaVersaoExportacao((int) $edicao['id']);
         $ano = (int) $edicao['ano'];
         $nome = sprintf('mi%d_v%d.txt', $ano, $versao);
@@ -113,11 +109,10 @@ class CensoExportacaoService
             $nome = sprintf('mi%d.txt', $ano);
         }
         $relativo = $this->caminhoRelativo((int) $edicao['id'], $nome);
-        $absoluto = $dir . '/' . $nome;
-        if (file_put_contents($absoluto, $conteudo) === false) {
+        if (!\App\Infra\Services\MediaStorageService::doApp()->putConteudoCaminho($relativo, $conteudo, 'text/plain')) {
             return ['success' => false, 'error' => 'Falha ao gravar o arquivo TXT.'];
         }
-        $hash = hash_file('sha256', $absoluto);
+        $hash = hash('sha256', $conteudo);
         $tipos = array_values(array_unique(array_map(static fn ($i) => (string) $i['tipo'], $registros)));
         $id = $this->model->salvarExportacao([
             'edicao_id' => (int) $edicao['id'],
@@ -128,7 +123,7 @@ class CensoExportacaoService
             'arquivo' => $relativo,
             'nome_original' => $nome,
             'hash_sha256' => $hash ?: '',
-            'tamanho_bytes' => (int) filesize($absoluto),
+            'tamanho_bytes' => strlen($conteudo),
             'total_linhas' => count($linhas),
             'resumo_json' => json_encode(['tipos' => $tipos, 'linhas' => count($linhas)], JSON_UNESCAPED_UNICODE),
             'status' => 'gerado',
@@ -153,7 +148,7 @@ class CensoExportacaoService
                 }
             }
             $nomeId = sprintf('id%d_v%d.txt', $ano, $versao);
-            file_put_contents($dir . '/' . $nomeId, $conteudoId);
+            \App\Infra\Services\MediaStorageService::doApp()->putConteudoCaminho($this->caminhoRelativo((int) $edicao['id'], $nomeId), $conteudoId, 'text/plain');
             $this->model->salvarExportacao([
                 'edicao_id' => (int) $edicao['id'],
                 'snapshot_id' => $snapshotId,
@@ -162,8 +157,8 @@ class CensoExportacaoService
                 'tipo' => 'identificacao',
                 'arquivo' => $this->caminhoRelativo((int) $edicao['id'], $nomeId),
                 'nome_original' => $nomeId,
-                'hash_sha256' => hash_file('sha256', $dir . '/' . $nomeId) ?: '',
-                'tamanho_bytes' => (int) filesize($dir . '/' . $nomeId),
+                'hash_sha256' => hash('sha256', $conteudoId),
+                'tamanho_bytes' => strlen($conteudoId),
                 'total_linhas' => count($linhasId),
                 'resumo_json' => json_encode(['tipo' => 'identificacao', 'linhas' => count($linhasId)], JSON_UNESCAPED_UNICODE),
                 'status' => 'gerado',
@@ -211,18 +206,14 @@ class CensoExportacaoService
         if (!in_array($mime, $mimesOk, true)) {
             return ['success' => false, 'error' => 'Tipo de arquivo não aceito para retorno do Educacenso.'];
         }
-        $dir = $this->diretorioArquivos((int) $edicao['id']);
-        if ($dir === '') {
-            return ['success' => false, 'error' => 'Não foi possível gravar o retorno.'];
-        }
         $nome = 'retorno_' . date('Ymd_His') . '_' . $nomeOrig;
-        $absoluto = $dir . '/' . $nome;
-        if (!move_uploaded_file($tmp, $absoluto)) {
-            return ['success' => false, 'error' => 'Falha ao armazenar o arquivo de retorno.'];
-        }
+        $hashRetorno = hash_file('sha256', $tmp) ?: null;
         $conteudo = '';
         if ($tamanho <= 1024 * 1024) {
-            $conteudo = (string) file_get_contents($absoluto);
+            $conteudo = (string) file_get_contents($tmp);
+        }
+        if (!\App\Infra\Services\MediaStorageService::doApp()->putCaminho($this->caminhoRelativo((int) $edicao['id'], $nome), $tmp, $mime)) {
+            return ['success' => false, 'error' => 'Falha ao armazenar o arquivo de retorno.'];
         }
         $linhas = preg_split("/\r\n|\n|\r/", $conteudo) ?: [];
         $linhas = array_values(array_filter($linhas, static fn ($l) => trim((string) $l) !== ''));
@@ -238,7 +229,7 @@ class CensoExportacaoService
             'arquivo' => $this->caminhoRelativo((int) $edicao['id'], $nome),
             'nome_original' => $nomeOrig,
             'tipo' => 'retorno',
-            'hash_sha256' => hash_file('sha256', $absoluto) ?: null,
+            'hash_sha256' => $hashRetorno,
             'resumo_json' => json_encode($resumo, JSON_UNESCAPED_UNICODE),
             'importado_por' => $usuarioId,
         ]);
@@ -261,14 +252,8 @@ class CensoExportacaoService
         if (str_contains($relativo, '..') || !str_starts_with($relativo, 'storage/files/')) {
             return null;
         }
-        $base = dirname(__DIR__, 4);
-        $abs = $base . '/' . $relativo;
-        $real = realpath($abs);
-        $root = realpath($base . '/storage/files');
-        if ($real === false || $root === false || !str_starts_with($real, $root)) {
-            return null;
-        }
-        return $real;
+        // Bucket ou disco antigo (cópia temporária quando vem do bucket).
+        return \App\Infra\Services\MediaStorageService::doApp()->arquivoLocalCaminho($relativo);
     }
 
     private function coletarDto(array $edicao): array
@@ -283,16 +268,6 @@ class CensoExportacaoService
             'matriculas' => $this->model->listarEntidade('matriculas', $id),
             'vinculos' => $this->model->listarEntidade('vinculos', $id),
         ];
-    }
-
-    private function diretorioArquivos(int $edicaoId): string
-    {
-        $slug = defined('TENANT_SLUG') && TENANT_SLUG !== '' ? preg_replace('/[^a-zA-Z0-9_-]/', '', TENANT_SLUG) : 'default';
-        $base = dirname(__DIR__, 4) . '/storage/files/' . $slug . '/censo/' . $edicaoId;
-        if (!is_dir($base) && !mkdir($base, 0755, true) && !is_dir($base)) {
-            return '';
-        }
-        return $base;
     }
 
     private function caminhoRelativo(int $edicaoId, string $nome): string

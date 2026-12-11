@@ -131,8 +131,8 @@ class BoletimModeloIaController extends AdminBaseController
                     error_log('BoletimModeloIaController estorno: ' . $estornoErro->getMessage());
                 }
             }
-            if (isset($upload['path']) && is_string($upload['path']) && is_file($upload['path'])) {
-                @unlink($upload['path']);
+            if (isset($upload['path']) && is_string($upload['path']) && $upload['path'] !== '') {
+                \App\Infra\Services\MediaStorageService::doApp()->deleteCaminho($upload['path']);
             }
             $this->setFlashMessage('Não foi possível iniciar a leitura por IA: ' . $e->getMessage(), 'error');
             $this->redirect('/admin/boletins/importar-modelo');

@@ -832,6 +832,24 @@ class AIJobService
         return self::montarPreviewGradeHoraria($itens, (int) ($payload['turma_id'] ?? 0));
     }
 
+    /**
+     * Caminho guardado ("storage/...") de um arquivo enviado para a fila, dentro da pasta esperada.
+     * Aceita o formato antigo (caminho absoluto no disco da VM), para jobs que já estavam na fila.
+     */
+    private static function caminhoArquivoDaFila(string $path, string $prefixo): string
+    {
+        $path = str_replace('\\', '/', trim($path));
+        $raiz = rtrim(str_replace('\\', '/', dirname(__DIR__, 3)), '/') . '/';
+        if (str_starts_with($path, $raiz)) {
+            $path = substr($path, strlen($raiz));
+        }
+        $path = ltrim($path, '/');
+        if (str_contains($path, '..') || !str_starts_with($path, $prefixo) || strlen($path) <= strlen($prefixo)) {
+            return '';
+        }
+        return $path;
+    }
+
     private static function dispatchBoletimLerModelo(array $payload): array
     {
         $path = (string) ($payload['arquivo']['path'] ?? '');
@@ -848,9 +866,10 @@ class AIJobService
             throw new \RuntimeException('Arquivo do boletim não encontrado.');
         }
 
-        $base = realpath(dirname(__DIR__, 3) . '/storage/tmp/boletim_modelo_ia/' . $slug);
-        $real = $path !== '' ? realpath($path) : false;
-        if ($base === false || $real === false || !is_file($real) || !str_starts_with($real, $base . DIRECTORY_SEPARATOR)) {
+        $caminho = self::caminhoArquivoDaFila($path, 'storage/tmp/boletim_modelo_ia/' . $slug . '/');
+        $midia = \App\Infra\Services\MediaStorageService::doApp();
+        $real = $caminho !== '' ? $midia->arquivoLocalCaminho($caminho) : null;
+        if ($real === null) {
             throw new \RuntimeException('Arquivo do boletim não encontrado.');
         }
 
@@ -858,7 +877,7 @@ class AIJobService
             $service = new \App\Modulos\Boletins\Services\BoletimModeloLeituraService();
             $rascunho = $service->processarArquivo($real, $mime, $nomeOriginal);
         } finally {
-            @unlink($real);
+            $midia->deleteCaminho($caminho);
         }
 
         return ['rascunho' => $rascunho];
@@ -878,13 +897,11 @@ class AIJobService
         if (!preg_match('/^[a-z0-9_-]+$/', $slug)) {
             throw new \RuntimeException('Arquivo da imagem não encontrado.');
         }
-        $base = realpath(dirname(__DIR__, 3) . '/storage/tmp/modelos_documentos_ia/' . $slug);
-        $real = $path !== '' ? realpath($path) : false;
-        if ($base === false || $real === false || !is_file($real) || !str_starts_with($real, $base . DIRECTORY_SEPARATOR)) {
+        $caminho = self::caminhoArquivoDaFila($path, 'storage/tmp/modelos_documentos_ia/' . $slug . '/');
+        $bytes = $caminho !== '' ? \App\Infra\Services\MediaStorageService::doApp()->getContentsCaminho($caminho) : null;
+        if ($bytes === null) {
             throw new \RuntimeException('Arquivo da imagem não encontrado.');
         }
-
-        $bytes = file_get_contents($real);
         if ($bytes === false || $bytes === '') {
             throw new \RuntimeException('Não foi possível ler a imagem do documento.');
         }
@@ -919,7 +936,7 @@ class AIJobService
                 }
             }
             if ($apagar) {
-                @unlink($real);
+                \App\Infra\Services\MediaStorageService::doApp()->deleteCaminho($caminho);
             }
         }
 
