@@ -20,7 +20,7 @@ final class TransporteCurlCobrancaBancoDoBrasil implements TransporteApiBancario
     public function enviar(string $metodo, string $url, ?string $corpo, array $cabecalhos): array
     {
         if (!self::urlPermitida($url, $metodo) || !in_array($metodo, ['GET', 'POST'], true)) {
-            throw new BancarioException('host_recusado', 'Host fora dos servidores de cobrança do contrato.');
+            throw new BancarioException('host_recusado', 'Endereço fora das operações de cobrança permitidas (servidor ou caminho).');
         }
         if (!function_exists('curl_init')) {
             throw new BancarioException('comunicacao_indisponivel', 'cURL não está disponível. Nenhuma cobrança foi emitida.');
@@ -74,7 +74,9 @@ final class TransporteCurlCobrancaBancoDoBrasil implements TransporteApiBancario
         }
         $caminho = (string) ($partes['path'] ?? '');
         if ($metodo === 'POST') {
-            return $caminho === '/cobrancas/v2/boletos';
+            // Registrar e baixar (RequisicaoBaixaBoleto) são os únicos POST do contrato que o sistema usa.
+            return $caminho === '/cobrancas/v2/boletos'
+                || (bool) preg_match('#^/cobrancas/v2/boletos/\d{20}/baixar$#', $caminho);
         }
         if ($metodo === 'GET') {
             return (bool) preg_match('#^/cobrancas/v2/boletos/\d{20}$#', $caminho);
