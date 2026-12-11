@@ -3,7 +3,8 @@ name: Deploy homologação
 # Só a homologação: push no branch homologacao atualiza as VMs da hml (Oracle), uma por job.
 # Cada VM tem um runner com os rótulos "homologacao" e o nome da VM (sem self-hosted/Linux/X64),
 # então nunca pega o deploy da produção, e a produção nunca pega este.
-# VM nova atrás do balanceador: registrar o runner dela e acrescentar o nome na lista abaixo.
+# VM nova (atrás do balanceador ou worker): registrar o runner dela e acrescentar o nome na lista abaixo.
+# A hml-worker não tem Nginx: o script reconhece PAPEL_VM=worker e confere o PHP em vez de /master.
 on:
   push:
     branches:
@@ -19,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        vm: [hml-educatudo, hml-educatudo-2]
+        vm: [hml-educatudo, hml-educatudo-2, hml-worker]
     name: deploy (${{ matrix.vm }})
     runs-on: [homologacao, "${{ matrix.vm }}"]
     timeout-minutes: 15

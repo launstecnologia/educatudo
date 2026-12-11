@@ -23,6 +23,17 @@ if ! git diff --quiet "$ANTES" "$DEPOIS" -- backend/composer.lock backend/compos
 fi
 
 docker restart php_app_educatudo >/dev/null
+
+# VM worker (PAPEL_VM=worker): só o PHP, sem Nginx. Saúde = o PHP do contêiner responde e o papel é worker.
+if grep -qE '^PAPEL_VM=worker' backend/.env; then
+  for i in $(seq 1 20); do
+    P=$(docker exec php_app_educatudo php -r 'require "/var/www/html/vendor/autoload.php"; echo \App\Core\PapelDaVm::papel();' 2>/dev/null || true)
+    [ "$P" = "worker" ] && { echo "saúde: PHP da worker respondeu (papel worker)"; exit 0; }
+    sleep 3
+  done
+  echo "saúde: PHP da worker não respondeu"; exit 1
+fi
+
 for i in $(seq 1 20); do
   C=$(curl -sk -o /dev/null -w '%{http_code}' --resolve hml-master.educatudo.com:443:127.0.0.1 https://hml-master.educatudo.com/master || true)
   [ "$C" = "200" ] && { echo "saúde: /master respondeu 200"; exit 0; }
