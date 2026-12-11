@@ -576,12 +576,18 @@ class ConselhoAnualTest extends TestCase
     }
 
     /**
-     * Defeito 7 (decisão 10): na 121, 2º trimestre, a Mariana (DS) aparecia "Incompletas" na coluna Notas.
-     * A matrícula que saiu mostra a saída e não tem pendência de notas. (b) TR num bimestre reaberto.
+     * Defeito 7 (decisão 10): na 145, 3º trimestre de 2019, o 6782 (FA) aparecia "Falecido" com
+     * "Incompletas" na coluna Notas. A matrícula que saiu mostra a saída e não tem pendência de notas.
+     * (b) DS num trimestre e TR num bimestre reaberto.
      */
     public function testColunaNotasDeQuemSaiuMostraASaida(): void
     {
         [$regraA, $recs] = $this->regraA();
+        $fa = $this->fechamentoDoPeriodo([$regraA, $recs], 0.0, 80.0, '', '', false, ['tipo' => 'trimestre', 'numero' => 3], 'falecimento');
+        self::assertSame('falecido', $fa['situacao']);
+        self::assertSame('Falecido', $fa['notas_saida']);
+        self::assertNotContains('notas', $fa['pendencias_criticas'] ?? []);
+
         $mariana = $this->fechamentoDoPeriodo([$regraA, $recs], 4.0, 95.5, 'reprovado_rendimento', 'Reprovado por rendimento', false, ['tipo' => 'trimestre', 'numero' => 2], 'desistencia');
         self::assertSame('Deixou de frequentar', $mariana['notas_saida']);
         self::assertNotContains('notas', $mariana['pendencias_criticas'] ?? []);

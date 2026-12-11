@@ -2043,18 +2043,18 @@ class ResultadoHomologacaoService
      * "Saída sem motivo informado" (decisão 18), com pendência.
      */
     /**
-     * Defeito 7 (decisão 10): o que a coluna "Notas" mostra para a matrícula que saiu.
-     * Transferência → "Transferido"; desistência, abandono e cancelamento → "Deixou de frequentar".
+     * Defeito 7 (decisão 10): o que a coluna "Notas" mostra para a matrícula que saiu, no lugar de
+     * "Notas incompletas": o nome da situação da saída (Transferido, Falecido, Não compareceu, Saída
+     * sem motivo informado). Desistência, abandono e cancelamento aparecem como "Deixou de frequentar".
      */
     public static function notasDaSaida(?string $situacaoSaida): ?string
     {
         if ($situacaoSaida === null || $situacaoSaida === '') {
             return null;
         }
+        $situacao = $situacaoSaida === 'desistente' ? 'deixou_de_frequentar' : $situacaoSaida;
 
-        return $situacaoSaida === 'transferido'
-            ? ResultadoAcademicoService::SITUACOES['transferido'] ?? 'Transferido'
-            : ResultadoAcademicoService::SITUACOES['deixou_de_frequentar'];
+        return ResultadoAcademicoService::SITUACOES[$situacao] ?? ResultadoAcademicoService::SITUACOES['deixou_de_frequentar'];
     }
 
     private function situacaoDaSaida(int $turmaId, int $alunoId): string
