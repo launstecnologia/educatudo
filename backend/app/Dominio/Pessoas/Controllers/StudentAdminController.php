@@ -1038,6 +1038,33 @@ class StudentAdminController extends AdminBaseController
         $this->viewWithLayout('admin', 'admin/students/auditoria', $data);
     }
 
+    /**
+     * Decisão 21 (C1): o selo de risco do perfil do aluno, na turma da matrícula ativa. Só para
+     * quem tem Resultados Finais (coordenação e direção); a família e o professor não veem.
+     *
+     * @param list<array<string,mixed>> $matriculas
+     * @param array<string,mixed> $user
+     */
+    private function riscoDoAluno(int $alunoId, array $matriculas, array $user): ?array
+    {
+        try {
+            $permissoes = AdminPermissionMatrix::effectivePermissionsForUser($this->db, $user);
+            if (!AdminPermissionMatrix::can($permissoes, 'resultados_finais', 'visualizar')) {
+                return null;
+            }
+            foreach ($matriculas as $m) {
+                if (($m['status'] ?? '') === 'ativa' && (int) ($m['turma_id'] ?? 0) > 0 && (int) ($m['ano_letivo_ano'] ?? 0) > 0) {
+                    return (new \App\Modulos\Fechamento\Services\RiscoAcademicoService())
+                        ->doAluno($alunoId, (int) $m['turma_id'], (int) $m['ano_letivo_ano']);
+                }
+            }
+        } catch (\Throwable $e) {
+            Logger::error('Aviso de risco do aluno ' . $alunoId . ': ' . $e->getMessage());
+        }
+
+        return null;
+    }
+
     public function mostrarAluno($id)
     {
         $user = $this->auth->getUser();
@@ -1072,6 +1099,7 @@ class StudentAdminController extends AdminBaseController
         $data['flash_type'] = $flash['type'] ?? '';
         $data['current_page'] = 'students';
         $data['csrf_token'] = $this->generateCsrfToken();
+        $data['risco_aluno'] = $this->riscoDoAluno((int) $id, is_array($data['matriculas'] ?? null) ? $data['matriculas'] : [], $user ?? []);
 
         try {
             $this->viewWithLayout('admin', 'admin/students/show', $data);

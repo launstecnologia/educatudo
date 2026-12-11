@@ -1327,6 +1327,9 @@ class ResultadoHomologacaoService
                 'usar_frequencia' => (int) ($regra['usar_frequencia'] ?? 0),
                 'conselho_abaixo_ldb' => (int) ($regra['conselho_abaixo_ldb'] ?? 0),
                 'situacoes_json' => $regra['situacoes_json'] ?? null,
+                // Aviso de risco (decisão 21): a conta da média parcial e os limites da escola.
+                'calculo' => CalculoResultadoService::regraDoCadastro(is_array($regra) ? $regra : []),
+                'risco' => RiscoAcademicoService::limites(is_array($regra) ? $regra : []),
             ],
             'nota_minima' => is_numeric($notas['nota_minima'] ?? null) ? (float) $notas['nota_minima'] : null,
             'situacao' => $avaliado['situacao'],

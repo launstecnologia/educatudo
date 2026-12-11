@@ -467,6 +467,13 @@
         ]) + (proximas ? '<p class="mt-4 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Próximas</p><ul>' + proximas + '</ul>' : '');
     }
 
+    function renderRisco(el, data) {
+        el.innerHTML = titulo('Alunos em risco', linkAcao(data.href, 'Ver alunos')) + metricas([
+            { label: data.rotulo_perigo || 'Perigo', valor: fmtNum(data.perigo) },
+            { label: data.rotulo_atencao || 'Atenção', valor: fmtNum(data.atencao) }
+        ]);
+    }
+
     function renderConselho(el, data) {
         if (!data.disponivel) {
             el.innerHTML = titulo('Conselho de Classe') + vazio(data.motivo);
@@ -553,6 +560,7 @@
         atencao_pedagogica: renderAtencao,
         avaliacoes: renderAvaliacoes,
         conselho: renderConselho,
+        alunos_em_risco: renderRisco,
         ocorrencias: renderOcorrencias,
         calendario: renderCalendario,
         matriculas: renderMatriculas

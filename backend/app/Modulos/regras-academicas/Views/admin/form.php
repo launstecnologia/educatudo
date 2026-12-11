@@ -260,6 +260,23 @@ include __DIR__ . '/../../../../Views/admin/_partials/flash_message.php';
                     <textarea name="conselho_abaixo_ldb_motivo" rows="2" class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"><?= htmlspecialchars((string) ($item['conselho_abaixo_ldb_motivo'] ?? '')) ?></textarea>
                 </label>
             </div>
+            <?php $limRisco = \App\Modulos\Fechamento\Services\RiscoAcademicoService::limites([]); ?>
+            <div class="rounded-lg border border-gray-200 p-3 md:col-span-2">
+                <span class="block text-sm font-medium text-gray-900">Aviso de risco durante o ano</span>
+                <span class="block text-xs text-gray-500 mt-0.5">Só a coordenação e a direção veem o aviso (Fechamento, painel e perfil do aluno). Vazio = padrão. Exemplo com o padrão: um aluno com 78% de frequência fica em "atenção"; com 70%, em "perigo"; com 2 matérias abaixo da média parcial, "atenção"; com 3, "perigo".</span>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-3">
+                    <label class="block"><span class="block text-xs font-medium text-gray-700">Atenção abaixo de (% de frequência)</span>
+                        <input type="number" step="0.1" min="0" max="100" name="risco_freq_atencao" placeholder="<?= htmlspecialchars((string) $limRisco['freq_atencao']) ?>" value="<?= htmlspecialchars((string) ($item['risco_freq_atencao'] ?? '')) ?>" class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"></label>
+                    <label class="block"><span class="block text-xs font-medium text-gray-700">Perigo abaixo de (% de frequência)</span>
+                        <input type="number" step="0.1" min="0" max="100" name="risco_freq_perigo" placeholder="<?= htmlspecialchars((string) $limRisco['freq_perigo']) ?>" value="<?= htmlspecialchars((string) ($item['risco_freq_perigo'] ?? '')) ?>" class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"></label>
+                    <label class="block"><span class="block text-xs font-medium text-gray-700">Perigo a partir de (matérias abaixo da média)</span>
+                        <input type="number" step="1" min="1" name="risco_materias_perigo" placeholder="<?= htmlspecialchars((string) $limRisco['materias_perigo']) ?>" value="<?= htmlspecialchars((string) ($item['risco_materias_perigo'] ?? '')) ?>" class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"></label>
+                </div>
+                <label class="block mt-3">
+                    <span class="block text-xs font-medium text-gray-700">Motivo da mudança dos limites (obrigatório ao mudar; fica na versão da regra)</span>
+                    <textarea name="risco_motivo" rows="2" class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"><?= htmlspecialchars((string) ($item['risco_motivo'] ?? '')) ?></textarea>
+                </label>
+            </div>
         </div>
         </div>
     </div>

@@ -199,7 +199,7 @@ foreach ($anos as $anoRow) {
     </div>
     <?php endif; ?>
 
-    <?php if ($tem('avaliacoes') || $tem('conselho') || $tem('matriculas')): ?>
+    <?php if ($tem('avaliacoes') || $tem('conselho') || $tem('matriculas') || $tem('alunos_em_risco')): ?>
     <div class="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4 mb-4">
         <?php if ($tem('avaliacoes')): ?>
         <div data-widget="avaliacoes" class="<?= $card ?> min-h-[180px]"><?php include __DIR__ . '/_skeleton_bloco.php'; ?></div>
@@ -210,13 +210,16 @@ foreach ($anos as $anoRow) {
         <?php if ($tem('matriculas')): ?>
         <div data-widget="matriculas" class="<?= $card ?> min-h-[180px]"><?php include __DIR__ . '/_skeleton_bloco.php'; ?></div>
         <?php endif; ?>
+        <?php if ($tem('alunos_em_risco')): ?>
+        <div data-widget="alunos_em_risco" class="<?= $card ?> min-h-[180px]"><?php include __DIR__ . '/_skeleton_bloco.php'; ?></div>
+        <?php endif; ?>
     </div>
     <?php endif; ?>
 <?php endif; ?>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
-<script src="<?= URL ?>/public/static/js/dashboard-gestao.js?v=12"></script>
+<script src="<?= URL ?>/public/static/js/dashboard-gestao.js?v=13"></script>
 <script>
 (() => {
     const countEl = document.getElementById('alunos-online-count');
