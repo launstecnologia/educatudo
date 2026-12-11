@@ -40,14 +40,19 @@ final class EmissaoParcelaBancaria
 
     private \Closure $unidadesDe;
 
+    /** @var (\Closure(int):array<string,mixed>) leitura sem as travas de emissão (PDF de boleto já emitido) */
+    private \Closure $leituraDe;
+
     public function __construct(
         private readonly \PDO $pdo,
         private readonly string $tenantRef,
         ?\Closure $provedorDe = null,
         ?\Closure $dadosDe = null,
         ?\Closure $beneficiarioDe = null,
-        ?\Closure $unidadesDe = null
+        ?\Closure $unidadesDe = null,
+        ?\Closure $leituraDe = null
     ) {
+        $this->leituraDe = $leituraDe ?? static fn (int $parcelaId): array => (new CnabTituloService())->dadosDaParcela($parcelaId);
         $this->unidadesDe = $unidadesDe ?? static function (int $parcelaId): array {
             try {
                 return (new CnabBeneficiarioService())->unidadesDaParcela($parcelaId);
@@ -360,7 +365,7 @@ final class EmissaoParcelaBancaria
         $beneficiario = is_array($snap) && is_array($snap['beneficiario'] ?? null) ? $snap['beneficiario'] : [];
         $producao = (string) $t['ambiente'] === 'producao';
 
-        $dados = ($this->dadosDe)((int) $t['origem_id']);
+        $dados = ($this->leituraDe)((int) $t['origem_id']);
         $p = $dados['parcela'] ?? [];
         $vencimento = substr((string) $t['data_vencimento'], 0, 10);
         // Desconto até X dias antes do vencimento do boleto, como na parcela (o boleto de teste tem vencimento movido).

@@ -152,6 +152,50 @@ class CnabTituloService
      */
     public function dadosCobranca(int $parcelaId): array
     {
+        $p = $this->parcela($parcelaId);
+        if (!in_array($p['status'], ['pendente', 'vencido'], true)) {
+            throw new \InvalidArgumentException('Parcela não está aberta.');
+        }
+        // Um boleto ativo por parcela, somando CNAB e API do banco.
+        $existente = (new BoletoAtivoParcela($this->db->getPdo()))->existente($parcelaId);
+        if ($existente !== null) {
+            throw new \InvalidArgumentException(BoletoAtivoParcela::motivo($existente));
+        }
+
+        $dados = $this->completar($p);
+        $doc = $dados['documento'];
+        // O BB recusa CPF/CNPJ com dígito errado: barra aqui, antes de gastar um nosso número.
+        if (!CnabDigito::documentoValido($doc)) {
+            throw new \InvalidArgumentException(
+                $doc === '' ? 'CPF/CNPJ do responsável financeiro não informado no contrato.'
+                    : 'CPF/CNPJ do responsável financeiro inválido no contrato (' . $doc . '): confira os dígitos.'
+            );
+        }
+        if ($dados['nome'] === '') {
+            throw new \InvalidArgumentException('Nome do pagador ausente.');
+        }
+        // Endereço é exigido pelo BB no Segmento Q: valida antes de gastar um nosso número.
+        if ($dados['endereco']['faltando'] !== []) {
+            throw new \InvalidArgumentException(
+                'Endereço do responsável incompleto no cadastro (' . implode(', ', $dados['endereco']['faltando']) . ').'
+            );
+        }
+        return $dados;
+    }
+
+    /**
+     * Os mesmos dados de dadosCobranca, só para ler (boleto já emitido, PDF): sem as travas de emissão.
+     *
+     * @return array{parcela:array<string,mixed>,documento:string,nome:string,endereco:array<string,mixed>,encargos:array<string,mixed>}
+     */
+    public function dadosDaParcela(int $parcelaId): array
+    {
+        return $this->completar($this->parcela($parcelaId));
+    }
+
+    /** @return array<string,mixed> */
+    private function parcela(int $parcelaId): array
+    {
         $p = $this->db->fetch(
             'SELECT fi.*, fc.aluno_id, fc.responsavel_id, fc.responsavel_nome, fc.responsavel_cpf,
                     fc.responsavel_email, a.nome AS aluno_nome
@@ -164,45 +208,24 @@ class CnabTituloService
         if (!$p) {
             throw new \InvalidArgumentException('Parcela não encontrada.');
         }
-        if (!in_array($p['status'], ['pendente', 'vencido'], true)) {
-            throw new \InvalidArgumentException('Parcela não está aberta.');
-        }
-        // Um boleto ativo por parcela, somando CNAB e API do banco.
-        $existente = (new BoletoAtivoParcela($this->db->getPdo()))->existente($parcelaId);
-        if ($existente !== null) {
-            throw new \InvalidArgumentException(BoletoAtivoParcela::motivo($existente));
-        }
+        return $p;
+    }
 
+    /**
+     * @param array<string,mixed> $p
+     * @return array{parcela:array<string,mixed>,documento:string,nome:string,endereco:array<string,mixed>,encargos:array<string,mixed>}
+     */
+    private function completar(array $p): array
+    {
         $doc = CnabDigito::normalizarDocumento((string) ($p['responsavel_cpf'] ?? ''));
-        $nome = trim((string) ($p['responsavel_nome'] ?? ''));
-        // O BB recusa CPF/CNPJ com dígito errado: barra aqui, antes de gastar um nosso número.
-        if (!CnabDigito::documentoValido($doc)) {
-            throw new \InvalidArgumentException(
-                $doc === '' ? 'CPF/CNPJ do responsável financeiro não informado no contrato.'
-                    : 'CPF/CNPJ do responsável financeiro inválido no contrato (' . $doc . '): confira os dígitos.'
-            );
-        }
-        if ($nome === '') {
-            throw new \InvalidArgumentException('Nome do pagador ausente.');
-        }
-
-        // Endereço é exigido pelo BB no Segmento Q: valida antes de gastar um nosso número.
-        $endereco = $this->enderecoResponsavel((int) ($p['responsavel_id'] ?? 0), $doc);
-        $checagem = GeradorCnab240Bb::enderecoPagador($endereco);
-        if ($checagem['faltando'] !== []) {
-            throw new \InvalidArgumentException(
-                'Endereço do responsável incompleto no cadastro (' . implode(', ', $checagem['faltando']) . ').'
-            );
-        }
-
+        $endereco = GeradorCnab240Bb::enderecoPagador($this->enderecoResponsavel((int) ($p['responsavel_id'] ?? 0), $doc));
         // valor_cobrado já tem o desconto do contrato aplicado: não reenviar valor_desconto da parcela.
         $encargos = self::encargos(
             (string) $p['valor_cobrado'],
             (string) $p['data_vencimento'],
             (new FinanceConfig($this->db))->get()
         );
-
-        return ['parcela' => $p, 'documento' => $doc, 'nome' => $nome, 'endereco' => $checagem, 'encargos' => $encargos];
+        return ['parcela' => $p, 'documento' => $doc, 'nome' => trim((string) ($p['responsavel_nome'] ?? '')), 'endereco' => $endereco, 'encargos' => $encargos];
     }
 
     /**

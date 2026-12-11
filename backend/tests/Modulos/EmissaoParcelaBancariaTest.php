@@ -333,6 +333,25 @@ final class EmissaoParcelaBancariaTest extends TestCase
     private function servico(array $unidades = []): EmissaoParcelaBancaria
     {
         $banco = $this->banco;
+        $pdo = $this->pdo;
+        $parcela = static fn (int $parcelaId): array => [
+            'parcela' => ['id' => $parcelaId, 'valor_cobrado' => '812.45', 'data_vencimento' => '2027-01-10', 'categoria' => 'mensalidade',
+                'responsavel_email' => 'resp@exemplo.com'],
+            'documento' => '52998224725',
+            'nome' => 'Responsável Teste',
+            'endereco' => ['logradouro' => 'Rua das Flores 10', 'bairro' => 'Centro', 'cidade' => 'São Paulo', 'uf' => 'SP', 'cep' => '01310100'],
+            'encargos' => ['valor_desconto' => '40.62', 'data_desconto' => '2027-01-05', 'valor_multa' => '16.25', 'data_multa' => '2027-01-11',
+                'valor_juros_dia' => '0.54', 'data_juros' => '2027-01-11'],
+        ];
+        // Como CnabTituloService::dadosCobranca: recusa parcela com boleto ativo em produção (trava de emissão).
+        $cobranca = static function (int $parcelaId) use ($pdo, $parcela): array {
+            $ativo = $pdo->query("SELECT COUNT(*) FROM bancario_titulos WHERE origem_tipo = 'parcela' AND origem_id = " . $parcelaId
+                . " AND ambiente = 'producao' AND status IN ('emitido','vencido','processando','desconhecido')")->fetchColumn();
+            if ((int) $ativo > 0) {
+                throw new \InvalidArgumentException('Já existe boleto ativo pela API do banco para esta parcela.');
+            }
+            return $parcela($parcelaId);
+        };
         return new EmissaoParcelaBancaria(
             $this->pdo,
             'escola-teste',
@@ -344,17 +363,10 @@ final class EmissaoParcelaBancariaTest extends TestCase
                 'client_secret' => 'segredo-bb',
                 'gw-dev-app-key' => '0021239456d80136bebf00505689bed',
             ], new ClienteOAuthBancoDoBrasil(new TokenEmissaoParcela(), new CacheTokenMemoria()), $banco),
-            static fn (int $parcelaId): array => [
-                'parcela' => ['id' => $parcelaId, 'valor_cobrado' => '812.45', 'data_vencimento' => '2027-01-10', 'categoria' => 'mensalidade',
-                    'responsavel_email' => 'resp@exemplo.com'],
-                'documento' => '52998224725',
-                'nome' => 'Responsável Teste',
-                'endereco' => ['logradouro' => 'Rua das Flores 10', 'bairro' => 'Centro', 'cidade' => 'São Paulo', 'uf' => 'SP', 'cep' => '01310100'],
-                'encargos' => ['valor_desconto' => '40.62', 'data_desconto' => '2027-01-05', 'valor_multa' => '16.25', 'data_multa' => '2027-01-11',
-                    'valor_juros_dia' => '0.54', 'data_juros' => '2027-01-11'],
-            ],
+            $cobranca,
             static fn (int $integracaoId): ?array => null,
-            static fn (int $parcelaId): array => $unidades
+            static fn (int $parcelaId): array => $unidades,
+            $parcela
         );
     }
 

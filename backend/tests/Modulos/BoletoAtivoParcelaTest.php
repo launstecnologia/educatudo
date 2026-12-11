@@ -79,6 +79,29 @@ final class BoletoAtivoParcelaTest extends TestCase
         }
     }
 
+    public function testLeituraDaParcelaParaOPdfNaoPassaPelaTravaDeEmissao(): void
+    {
+        $this->pdo->exec('ALTER TABLE finance_installments ADD COLUMN valor_cobrado TEXT');
+        $this->pdo->exec('ALTER TABLE finance_installments ADD COLUMN data_vencimento TEXT');
+        $this->pdo->exec('CREATE TABLE finance_config (id INTEGER PRIMARY KEY, juros_mensal REAL, multa_atraso REAL)');
+        $this->pdo->exec("INSERT INTO finance_contracts VALUES (1, 1, 0, 'Responsável', '52998224725', 'r@x.com')");
+        $this->pdo->exec("INSERT INTO alunos VALUES (1, 'Aluno')");
+        $this->pdo->exec("INSERT INTO finance_installments VALUES (21, 1, 'pendente', '450.00', '2027-04-10'), (22, 1, 'pago', '450.00', '2027-05-10')");
+        $this->pdo->exec("INSERT INTO bancario_titulos VALUES (1, 'parcela', 21, 'producao', 'emitido', '00031285570000000021')");
+        $servico = new CnabTituloService();
+
+        foreach ([21 => 'Já existe boleto ativo pela API do banco', 22 => 'Parcela não está aberta'] as $parcela => $motivo) {
+            try {
+                $servico->dadosCobranca($parcela);
+                $this->fail('Emissão passou pela trava.');
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString($motivo, $e->getMessage());
+            }
+            $dados = $servico->dadosDaParcela($parcela);
+            $this->assertSame(['Responsável', '52998224725', 'Aluno'], [$dados['nome'], $dados['documento'], $dados['parcela']['aluno_nome']]);
+        }
+    }
+
     public function testApiEmProducaoNaoEmiteQuandoOCnabJaTemBoletoMasSandboxEmite(): void
     {
         $nucleo = new NucleoMemoria();
