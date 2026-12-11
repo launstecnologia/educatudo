@@ -614,6 +614,39 @@ class VidaEscolarAdminController extends \App\Controllers\Admin\AdminBaseControl
         $this->aluno($id);
     }
 
+    /**
+     * Item 7 (decisões 11 e 15): a escola resolve a pendência "faltas da escola de origem não
+     * informadas" sem lançar as faltas: valida que não há esse dado, ou escolhe de propósito usar
+     * a grade desta escola para as aulas de antes da entrada. A escolha fica registrada.
+     */
+    public function frequenciaOrigem($id): void
+    {
+        if (!$this->exigirPermissao('cadastrar')) {
+            return;
+        }
+        if (!$this->verifyCsrfToken($_POST['_token'] ?? '')) {
+            $this->setFlashMessage('Token inválido.', 'error');
+            $this->redirectAluno($id, 'trajetoria');
+            return;
+        }
+        $modo = (string) ($_POST['modo'] ?? '');
+        $turmaId = (int) ($_POST['turma_id'] ?? 0);
+        $ano = (int) ($_POST['ano_letivo'] ?? 0);
+        try {
+            $user = $this->auth->getUser();
+            (new \App\Modulos\Presenca\Services\FrequenciaDeOrigem())->registrar((int) $id, $turmaId, $ano, $modo, isset($user['id']) ? (int) $user['id'] : null);
+            $this->setFlashMessage(
+                $modo === \App\Modulos\Presenca\Services\FrequenciaDeOrigem::SEM_DADO
+                    ? 'Registrado: não há faltas da escola de origem. A frequência continua apurada a partir da entrada.'
+                    : 'Registrado: as aulas de antes da entrada seguem a grade desta escola.',
+                'success'
+            );
+        } catch (\Throwable $e) {
+            $this->setFlashMessage($e->getMessage(), 'error');
+        }
+        $this->redirectAluno($id, 'trajetoria', 0, 0, ['ve_origem' => 'meio']);
+    }
+
     public function salvarImportacao($id): void
     {
         if (!$this->exigirPermissao('cadastrar')) {
@@ -753,10 +786,13 @@ class VidaEscolarAdminController extends \App\Controllers\Admin\AdminBaseControl
                 }
                 $notas = is_array($post['bim_nota'][$i] ?? null) ? $post['bim_nota'][$i] : [];
                 $faltas = is_array($post['bim_faltas'][$i] ?? null) ? $post['bim_faltas'][$i] : [];
+                $aulasPost = is_array($post['bim_aulas'][$i] ?? null) ? $post['bim_aulas'][$i] : [];
                 for ($p = 1; $p <= 4; $p++) {
                     $nota = $txt($notas[$p] ?? '');
                     $falta = $txt($faltas[$p] ?? '');
-                    if ($nota === '' && $falta === '') {
+                    // Item 7 (decisão 15): aulas dadas na escola de origem; vazia = período fora da conta.
+                    $aulasP = $txt($aulasPost[$p] ?? '');
+                    if ($nota === '' && $falta === '' && $aulasP === '') {
                         continue;
                     }
                     $bims[] = [
@@ -765,6 +801,7 @@ class VidaEscolarAdminController extends \App\Controllers\Admin\AdminBaseControl
                         'periodo_numero' => $p,
                         'nota' => $nota,
                         'faltas' => $falta,
+                        'aulas' => $aulasP,
                     ];
                 }
             }

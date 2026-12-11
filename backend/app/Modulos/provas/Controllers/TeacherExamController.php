@@ -2990,6 +2990,7 @@ class TeacherExamController extends BaseController
                     'codigo_aluno' => trim((string) ($al['codigo_aluno'] ?? '')),
                     'ra' => trim((string) ($al['ra'] ?? '')),
                     'transferido' => !empty($al['transferido']) ? 1 : 0,
+                    'rotulo_saida' => (string) ($al['rotulo_saida'] ?? ''),
                     'nota' => $ant['nota'] ?? null,
                     'observacao' => (string) ($ant['observacao'] ?? ''),
                 ];
@@ -5241,7 +5242,7 @@ class TeacherExamController extends BaseController
                 $params
             );
             return $this->restringirAlunosConvocados(
-                $this->filtrarAlunosLancamentoNota(is_array($rows) ? $rows : []),
+                $this->travarPorDataDaAvaliacao($this->filtrarAlunosLancamentoNota(is_array($rows) ? $rows : []), $blocoId),
                 $blocoId,
                 $materiaId
             );
@@ -5467,6 +5468,61 @@ class TeacherExamController extends BaseController
      * @param list<array<string,mixed>> $alunos
      * @return list<array<string,mixed>>
      */
+    /**
+     * Item 7 (decisão 13): a nota de quem saiu fica editável nas avaliações até a data da saída e
+     * travada nas de depois. "transferido" continua sendo a marca de linha travada, lida pelas
+     * telas e pelo salvamento; "rotulo_saida" leva a sigla do motivo e a data ("TR 15/05").
+     *
+     * @param list<array<string,mixed>> $alunos
+     */
+    private function travarPorDataDaAvaliacao(array $alunos, int $blocoId): array
+    {
+        if ($alunos === []) {
+            return $alunos;
+        }
+        $dataProva = null;
+        if ($blocoId > 0) {
+            try {
+                $b = $this->db->fetch('SELECT data_prova FROM provas_blocos WHERE id = :id', ['id' => $blocoId]);
+                $dataProva = is_array($b) && trim((string) ($b['data_prova'] ?? '')) !== '' ? substr((string) $b['data_prova'], 0, 10) : null;
+            } catch (\Throwable $e) {
+                $dataProva = null;
+            }
+        }
+        $situacao = new \App\Dominio\Pessoas\Services\SituacaoNaTurma($this->db);
+        $porTurma = [];
+        foreach ($alunos as $al) {
+            $tid = (int) ($al['turma_id'] ?? 0);
+            if ($tid > 0 && !isset($porTurma[$tid])) {
+                $porTurma[$tid] = $situacao->daTurma($tid, (string) $dataProva);
+            }
+        }
+
+        return self::travarPorData($alunos, $porTurma, $dataProva);
+    }
+
+    /**
+     * @param list<array<string,mixed>> $alunos
+     * @param array<int,array<int,array<string,mixed>>> $situacoesPorTurma turma → aluno → SituacaoNaTurma::linha
+     * @return list<array<string,mixed>>
+     */
+    public static function travarPorData(array $alunos, array $situacoesPorTurma, ?string $dataProva): array
+    {
+        foreach ($alunos as $i => $al) {
+            $l = $situacoesPorTurma[(int) ($al['turma_id'] ?? 0)][(int) ($al['id'] ?? 0)] ?? null;
+            if ($l === null || empty($l['saiu'])) {
+                continue;
+            }
+            $alunos[$i]['saiu'] = 1;
+            $alunos[$i]['rotulo_saida'] = (string) $l['rotulo'];
+            $alunos[$i]['data_saida'] = $l['data_saida'];
+            // Sem data na avaliação, não há como saber se foi antes da saída: fica travada, como antes.
+            $alunos[$i]['transferido'] = ($dataProva === null || $dataProva === '' || $l['travado']) ? 1 : 0;
+        }
+
+        return $alunos;
+    }
+
     private function filtrarAlunosLancamentoNota(array $alunos): array
     {
         return AlunoLancamentoNotaHelper::filtrarAlunosExibicao($alunos, 'nome');

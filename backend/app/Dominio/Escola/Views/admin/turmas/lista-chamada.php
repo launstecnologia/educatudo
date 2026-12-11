@@ -73,6 +73,13 @@ $flash_status = (($flash_type ?? '') === 'success') ? 'success' : ((($flash_mess
 include \App\Core\ViewPaths::adminPartial('flash_message.php');
 ?>
 
+<?php if (!empty($aviso_restaurados)): ?>
+<div class="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+    <i class="fa-solid fa-circle-info mr-1"></i><?= htmlspecialchars((string) $aviso_restaurados) ?>
+    A escola pode definir o número de cada um, se quiser.
+</div>
+<?php endif; ?>
+
 <?php if (!$lista_schema_ready): ?>
 <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
     <div class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
@@ -133,6 +140,11 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                     <label for="data_corte" class="block text-sm font-medium text-gray-700 mb-2">Data limite (na reorganização, entrada tardia vai ao final)</label>
                     <input type="date" id="data_corte" name="data_corte" value="<?= htmlspecialchars($config['data_corte'] ?? '') ?>"
                            class="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent">
+                    <?php if (empty($config['data_corte'])): ?>
+                        <p class="text-xs text-gray-500 mt-1">
+                            Sem data aqui, vale o padrão da escola<?= !empty($data_limite_efetiva) ? ': ' . htmlspecialchars(date('d/m/Y', strtotime((string) $data_limite_efetiva))) : '' ?>.
+                        </p>
+                    <?php endif; ?>
                 </div>
 
                 <button type="submit" class="btn-primary-custom w-full px-4 py-2.5 rounded-lg text-sm font-semibold hover:opacity-90">
@@ -151,10 +163,62 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                         <i class="fa-solid fa-arrows-rotate mr-2 text-gray-500"></i>
                         Reorganizar numeração
                     </button>
-                    <p class="text-xs text-gray-500 mt-2">Pede a sua senha. Inativo não entra. Aluno novo permanece no final até esta reorganização.</p>
+                    <p class="text-xs text-gray-500 mt-2">Pede a sua senha. Quem saiu guarda o número, e ninguém recebe o número dele. Aluno novo permanece no final até esta reorganização.</p>
                 </form>
             </div>
         </div>
+
+        <?php $padrao = $padrao_escola ?? []; ?>
+        <details class="bg-white rounded-xl shadow-sm border border-gray-200">
+            <summary class="px-6 py-4 cursor-pointer text-lg font-semibold text-gray-900">Padrão da escola</summary>
+            <form method="POST" action="<?= URL ?>/admin/turmas/<?= $turmaId ?>/lista-chamada/padrao-escola" class="px-6 pb-6 space-y-4">
+                <input type="hidden" name="_token" value="<?= htmlspecialchars($csrf_token) ?>">
+                <p class="text-xs text-gray-500">Vale para toda turma que não tem configuração própria.</p>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Critério de ordem</label>
+                    <select name="padrao_criterio_ordem" class="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white">
+                        <?php foreach (['alfabetica' => 'Alfabética', 'meninas_primeiro' => 'Meninas primeiro', 'meninos_primeiro' => 'Meninos primeiro'] as $v => $l): ?>
+                            <option value="<?= $v ?>" <?= ($padrao['criterio_ordem'] ?? '') === $v ? 'selected' : '' ?>><?= $l ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Data limite sem data na turma</label>
+                    <?php $dl = (string) ($padrao['data_limite'] ?? 'inicio_do_ano'); ?>
+                    <select name="padrao_data_limite" class="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white">
+                        <option value="inicio_do_ano" <?= $dl === 'inicio_do_ano' ? 'selected' : '' ?>>Início do ano letivo (quem chegou depois fica no final)</option>
+                        <?php if ($dl !== 'inicio_do_ano'): ?><option value="<?= htmlspecialchars($dl) ?>" selected><?= htmlspecialchars($dl) ?></option><?php endif; ?>
+                    </select>
+                </div>
+                <label class="flex items-center gap-2 text-sm text-gray-700">
+                    <input type="checkbox" name="padrao_mostrar_quem_saiu" value="1" <?= !empty($padrao['mostrar_quem_saiu']) ? 'checked' : '' ?>>
+                    Mostrar quem saiu, com a sigla e a data
+                </label>
+                <div>
+                    <p class="text-sm font-medium text-gray-700 mb-1">Siglas de saída</p>
+                    <p class="text-xs text-gray-500 mb-2">A escola muda o nome e a sigla. O destino no Censo de cada motivo é fixo.</p>
+                    <table class="w-full text-sm">
+                        <?php foreach (($motivos_saida ?? []) as $motivo => $def): ?>
+                            <tr>
+                                <td class="py-1 pr-2"><input name="motivo[<?= htmlspecialchars((string) $motivo) ?>][sigla]" value="<?= htmlspecialchars($def['sigla']) ?>" maxlength="5" class="w-14 px-2 py-1 border border-gray-300 rounded"></td>
+                                <td class="py-1 pr-2"><input name="motivo[<?= htmlspecialchars((string) $motivo) ?>][nome]" value="<?= htmlspecialchars($def['nome']) ?>" maxlength="60" class="w-full px-2 py-1 border border-gray-300 rounded"></td>
+                                <td class="py-1 text-xs text-gray-500 whitespace-nowrap"><?= htmlspecialchars((string) (($destinos_censo ?? [])[$def['censo']] ?? $def['censo'])) ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </table>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Frequência de quem chega sem dado da escola de origem</label>
+                    <?php $ae = (string) ($padrao['antes_da_entrada'] ?? 'fora'); ?>
+                    <select name="padrao_antes_da_entrada" class="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white">
+                        <option value="fora" <?= $ae !== 'presenca' ? 'selected' : '' ?>>Aulas de antes da entrada ficam fora da conta (padrão)</option>
+                        <option value="presenca" <?= $ae === 'presenca' ? 'selected' : '' ?>>Contar como presença</option>
+                    </select>
+                    <p class="text-xs text-amber-700 mt-1">"Contar como presença" pode aprovar por frequência quem não veio às aulas.</p>
+                </div>
+                <button type="submit" class="btn-primary-custom w-full px-4 py-2.5 rounded-lg text-sm font-semibold hover:opacity-90">Salvar padrão da escola</button>
+            </form>
+        </details>
 
         <div class="bg-white rounded-xl shadow-sm border border-gray-200">
             <div class="px-6 py-4 border-b border-gray-200">
@@ -239,7 +303,7 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
         <div class="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
             <div>
                 <h3 class="text-lg font-semibold text-gray-900">Alunos</h3>
-                <p class="text-xs text-gray-500 mt-0.5">Inativo e o aluno de teste não aparecem e não recebem número.</p>
+                <p class="text-xs text-gray-500 mt-0.5">Quem saiu continua na lista, em cinza, com a sigla e a data da saída. O aluno de teste não aparece.</p>
             </div>
             <span class="text-sm text-gray-500"><?= count($alunos) ?> na lista</span>
         </div>
@@ -274,7 +338,8 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                                 default => '—',
                             };
                             ?>
-                            <tr class="hover:bg-gray-50">
+                            <?php $saiu = !empty($a['saiu']); ?>
+                            <tr class="<?= $saiu ? 'bg-gray-50 text-gray-400' : 'hover:bg-gray-50' ?>">
                                 <td class="px-4 py-3 whitespace-nowrap">
                                     <form method="POST" action="<?= URL ?>/admin/turmas/<?= $turmaId ?>/lista-chamada/numero"
                                           class="js-form-senha-lista flex items-center gap-1.5"
@@ -285,7 +350,8 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                                         <input type="hidden" name="para_ultimo" value="0" class="js-para-ultimo">
                                         <input type="hidden" name="senha_confirmacao" value="" class="js-senha-lista">
                                         <input type="number" name="numero_chamada" min="1" required
-                                               value="<?= (int) ($a['numero_chamada'] ?? 0) ?>"
+                                               value="<?= ($a['numero_chamada'] ?? null) === null ? '' : (int) $a['numero_chamada'] ?>"
+                                               placeholder="—"
                                                aria-label="Número de <?= htmlspecialchars($a['nome'] ?? 'aluno') ?>"
                                                class="w-16 px-2 py-1.5 border border-gray-300 rounded-lg bg-white text-sm font-semibold text-gray-900 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent">
                                         <button type="submit" title="Salvar este número" aria-label="Salvar número"
@@ -299,15 +365,22 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                                     </form>
                                 </td>
                                 <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                                    <?= htmlspecialchars($a['nome'] ?? '') ?>
-                                    <?php if (!empty($a['marcado_tr'])): ?>
+                                    <?php if ($saiu): ?>
+                                        <span class="mr-1 inline-flex px-2 py-0.5 text-xs font-semibold rounded-full bg-gray-200 text-gray-700"><?= htmlspecialchars((string) ($a['rotulo_saida'] ?? '')) ?></span>
+                                        <span class="text-gray-500"><?= htmlspecialchars($a['nome'] ?? '') ?></span>
+                                    <?php else: ?>
+                                        <?= htmlspecialchars($a['nome'] ?? '') ?>
+                                    <?php endif; ?>
+                                    <?php if (!$saiu && !empty($a['marcado_tr'])): ?>
                                         <span class="ml-1 inline-flex px-2 py-0.5 text-xs font-semibold rounded-full bg-red-100 text-red-800">TR</span>
                                     <?php endif; ?>
                                 </td>
                                 <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-600"><?= htmlspecialchars($a['ra'] ?? '') ?></td>
                                 <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-600"><?= htmlspecialchars($sexoTexto) ?></td>
                                 <td class="px-6 py-4 whitespace-nowrap text-sm">
-                                    <?php if (!empty($a['entrada_tardia'])): ?>
+                                    <?php if (!empty($a['restaurado_em']) && ($a['numero_chamada'] ?? null) === null): ?>
+                                        <span class="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-gray-100 text-gray-700">Sem o número original</span>
+                                    <?php elseif (!empty($a['entrada_tardia'])): ?>
                                         <span class="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-amber-100 text-amber-800">Entrada tardia</span>
                                     <?php else: ?>
                                         <span class="text-gray-400">—</span>

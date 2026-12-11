@@ -163,7 +163,13 @@ class SchoolAbsenceController extends BaseController
         $matrizLinhasAlunos = [];
 
         $anoEvento = (int) ($eventoAtual['ano_letivo'] ?? 0);
-        $alunos = $this->absence->listAlunosByTurmas((array) ($eventoAtual['turmas_ids'] ?? []), $anoEvento);
+        // Item 7: quem saiu aparece com a sigla e a data; período que começa depois da saída fica travado.
+        $alunos = $this->absence->listAlunosComQuemSaiu(
+            (array) ($eventoAtual['turmas_ids'] ?? []),
+            $anoEvento,
+            null,
+            $this->inicioDoPeriodoDoEvento($eventoAtual)
+        );
         if ($turmaFiltroIds !== []) {
             $setTurma = array_fill_keys($turmaFiltroIds, true);
             $alunos = array_values(array_filter($alunos, static function (array $a) use ($setTurma): bool {
@@ -202,7 +208,9 @@ class SchoolAbsenceController extends BaseController
                 }
                 $matrizLinhasAlunos[] = [
                     'aluno_id' => $aid,
-                    'nome' => (string) ($a['nome'] ?? ''),
+                    'nome' => $this->nomeNaLista($a),
+                    'bloqueado' => !empty($a['bloqueado']),
+                    'saiu' => !empty($a['saiu']),
                     'turma_nome' => (string) ($a['turma_nome'] ?? ''),
                     'numero_chamada' => isset($a['numero_chamada']) ? (int) $a['numero_chamada'] : null,
                 ];
@@ -240,7 +248,9 @@ class SchoolAbsenceController extends BaseController
                 if ($mats === []) {
                     $linhasFaltas[] = [
                         'aluno_id' => $aid,
-                        'nome' => (string) ($a['nome'] ?? ''),
+                        'nome' => $this->nomeNaLista($a),
+                        'bloqueado' => !empty($a['bloqueado']),
+                        'saiu' => !empty($a['saiu']),
                         'turma_nome' => (string) ($a['turma_nome'] ?? ''),
                         'numero_chamada' => isset($a['numero_chamada']) ? (int) $a['numero_chamada'] : null,
                         'materia_id' => 0,
@@ -250,7 +260,9 @@ class SchoolAbsenceController extends BaseController
                     foreach ($mats as $m) {
                         $linhasFaltas[] = [
                             'aluno_id' => $aid,
-                            'nome' => (string) ($a['nome'] ?? ''),
+                            'nome' => $this->nomeNaLista($a),
+                            'bloqueado' => !empty($a['bloqueado']),
+                            'saiu' => !empty($a['saiu']),
                             'turma_nome' => (string) ($a['turma_nome'] ?? ''),
                             'numero_chamada' => isset($a['numero_chamada']) ? (int) $a['numero_chamada'] : null,
                             'materia_id' => (int) ($m['id'] ?? 0),
@@ -868,6 +880,57 @@ class SchoolAbsenceController extends BaseController
         }
     }
 
+    /**
+     * Tira do POST quem não pode receber lançamento (Item 7).
+     *
+     * @param array<int|string,mixed> $faltas
+     * @param array<int|string,mixed> $observacoes
+     * @param array<int,true> $editaveis
+     * @return array{0:array<int,mixed>,1:array<int,mixed>}
+     */
+    public static function somenteEditaveis(array $faltas, array $observacoes, array $editaveis): array
+    {
+        $f = [];
+        foreach ($faltas as $aid => $v) {
+            if (isset($editaveis[(int) $aid])) {
+                $f[(int) $aid] = $v;
+            }
+        }
+        $o = [];
+        foreach ($observacoes as $aid => $v) {
+            if (isset($editaveis[(int) $aid])) {
+                $o[(int) $aid] = $v;
+            }
+        }
+
+        return [$f, $o];
+    }
+
+    /** Início do período do evento de faltas (para travar quem saiu antes dele). */
+    private function inicioDoPeriodoDoEvento(array $evento): ?string
+    {
+        $ano = (int) ($evento['ano_letivo'] ?? 0);
+        $numero = \App\Modulos\Presenca\Services\FaltasLancadasFonte::numeroDoPeriodo((string) ($evento['bimestre'] ?? ''));
+        if ($ano <= 0 || $numero < 1) {
+            return null;
+        }
+        try {
+            return (string) \App\Core\PeriodoLetivo::intervalo($ano, $numero)['inicio'];
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+
+    /** "TR 15/05 · Nome" para quem saiu. */
+    private function nomeNaLista(array $a): string
+    {
+        $nome = (string) ($a['nome'] ?? '');
+
+        return !empty($a['saiu'])
+            ? \App\Dominio\Pessoas\Services\SituacaoNaTurma::nomeComSigla($nome, (string) ($a['rotulo_saida'] ?? ''))
+            : $nome;
+    }
+
     public function salvarLancamentos(): void
     {
         $entrada = $this->entradaLancamentoFaltas();
@@ -922,6 +985,16 @@ class SchoolAbsenceController extends BaseController
         }
         $user = $this->auth->getUser();
         $createdBy = isset($user['id']) ? (int) $user['id'] : null;
+
+        // Item 7: o servidor só grava aluno das turmas do evento e linha não travada (decisão 13).
+        $eventoSalvar = $this->absence->getEventoById($eventoId) ?: [];
+        $editaveis = SchoolAbsence::idsEditaveis($this->absence->listAlunosComQuemSaiu(
+            (array) ($eventoSalvar['turmas_ids'] ?? []),
+            (int) ($eventoSalvar['ano_letivo'] ?? 0),
+            null,
+            $this->inicioDoPeriodoDoEvento($eventoSalvar)
+        ));
+        [$faltas, $observacoes] = self::somenteEditaveis($faltas, $observacoes, $editaveis);
 
         $this->absence->upsertLancamentos($eventoId, $faltas, $observacoes, $createdBy);
         $_SESSION['faltas_flash'] = 'Faltas lançadas com sucesso.';

@@ -412,6 +412,8 @@ class AlunoMovimentacaoService
                         "UPDATE matricula SET data_saida = CURDATE(), status = 'transferido', updated_at = NOW() WHERE id = :id",
                         ['id' => $row['id']]
                     );
+                    // Item 7: continua na lista da turma de origem com RM (decisão 14).
+                    (new SituacaoNaTurma($this->db))->gravarMotivo((int) $row['id'], 'remanejamento');
                     $this->registrarMatriculaTransferidaLog(
                         $alunoId,
                         (int) $row['id'],

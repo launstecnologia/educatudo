@@ -238,7 +238,7 @@ class CalculoResultadoService
     }
 
     /** Situações do ano sem cálculo de nota: o aluno não cursou aqui (ou saiu). */
-    public const SITUACOES_SEM_CALCULO = ['transferido', 'transferencia', 'nao_compareceu', 'deixou_de_frequentar'];
+    public const SITUACOES_SEM_CALCULO = ['transferido', 'transferencia', 'nao_compareceu', 'deixou_de_frequentar', 'falecido'];
 
     public static function situacaoSemCalculo(?string $codigo): bool
     {

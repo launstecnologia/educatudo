@@ -108,12 +108,15 @@ $eventoAtual = (int) ($aula['evento_bloco_id'] ?? 0);
                             $freq = $frequencias[$aid] ?? [];
                             $sit  = $freq['situacao'] ?? 'presente';
                             $obs  = (string) ($freq['observacao'] ?? '');
+                            // Item 7: quem saiu aparece em cinza com a sigla e a data; depois da saída, travado.
+                            $travado = !empty($aluno['bloqueado']);
+                            $nomeTela = !empty($aluno['saiu']) ? \App\Dominio\Pessoas\Services\SituacaoNaTurma::nomeComSigla((string) $aluno['nome'], (string) ($aluno['rotulo_saida'] ?? '')) : (string) $aluno['nome'];
                         ?>
-                            <tr>
+                            <tr class="<?= !empty($aluno['saiu']) ? 'bg-gray-50 text-gray-400' : '' ?>"<?= $travado ? ' title="Saiu da turma antes desta aula: a linha está travada."' : '' ?>>
                                 <td class="px-4 py-3 text-gray-500"><?= isset($aluno['numero_chamada']) ? (int) $aluno['numero_chamada'] : '—' ?></td>
-                                <td class="px-4 py-3 font-medium text-gray-900"><?= htmlspecialchars($aluno['nome']) ?></td>
+                                <td class="px-4 py-3 font-medium <?= !empty($aluno['saiu']) ? 'text-gray-400' : 'text-gray-900' ?>"><?= htmlspecialchars($nomeTela) ?></td>
                                 <td class="px-4 py-3">
-                                    <select name="frequencias[<?= $aid ?>][situacao]" class="diario-select diario-select--situacao situacao-aluno" aria-label="Situação de <?= htmlspecialchars($aluno['nome']) ?>">
+                                    <select name="frequencias[<?= $aid ?>][situacao]"<?= $travado ? ' disabled' : '' ?> class="diario-select diario-select--situacao situacao-aluno" aria-label="Situação de <?= htmlspecialchars($aluno['nome']) ?>">
                                         <?php foreach ($situacoes as $value => $label): ?>
                                         <option value="<?= $value ?>" <?= $sit === $value ? 'selected' : '' ?>><?= $label ?></option>
                                         <?php endforeach; ?>
@@ -121,7 +124,7 @@ $eventoAtual = (int) ($aula['evento_bloco_id'] ?? 0);
                                 </td>
                                 <td class="px-4 py-3">
                                     <!-- Hidden textarea para submit -->
-                                    <textarea name="frequencias[<?= $aid ?>][observacao]" id="obsHidden_<?= $aid ?>" class="hidden"><?= htmlspecialchars($obs) ?></textarea>
+                                    <textarea name="frequencias[<?= $aid ?>][observacao]" id="obsHidden_<?= $aid ?>" class="hidden"<?= $travado ? ' disabled' : '' ?>><?= htmlspecialchars($obs) ?></textarea>
                                     <button type="button"
                                         data-csp-click="abrirObs" data-csp-arg="<?= $aid ?>, <?= json_encode(htmlspecialchars($aluno['nome'])) ?>, <?= json_encode($obs) ?>"
                                         class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-sm font-medium transition-colors <?= $obs !== '' ? 'border-indigo-300 text-indigo-700 bg-indigo-50 hover:bg-indigo-100' : 'border-gray-300 text-gray-500 bg-white hover:bg-gray-50' ?>">

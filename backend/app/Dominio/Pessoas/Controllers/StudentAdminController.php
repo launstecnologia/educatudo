@@ -2300,6 +2300,7 @@ class StudentAdminController extends AdminBaseController
                             "UPDATE matricula SET data_saida = CURDATE(), status = 'transferido', updated_at = NOW() WHERE id = :id",
                             ['id' => $row['id']]
                         );
+                        (new \App\Dominio\Pessoas\Services\SituacaoNaTurma($this->db))->gravarMotivo((int) $row['id'], 'remanejamento');
                         $this->registrarMatriculaTransferida(
                             $alunoId,
                             (int) $row['id'],
@@ -2320,6 +2321,7 @@ class StudentAdminController extends AdminBaseController
                     "UPDATE matricula SET data_saida = CURDATE(), status = 'transferido', updated_at = NOW() WHERE id = :id",
                     ['id' => $ativas[0]['id']]
                 );
+                (new \App\Dominio\Pessoas\Services\SituacaoNaTurma($this->db))->gravarMotivo((int) $ativas[0]['id'], 'remanejamento');
                 $this->registrarMatriculaTransferida(
                     $alunoId,
                     (int) $ativas[0]['id'],
@@ -4109,12 +4111,20 @@ class StudentAdminController extends AdminBaseController
 
         $listaSvc = new \App\Services\ListaChamadaService();
         $anoLetivoId = $listaSvc->resolverAnoLetivoIdParaTurma($turmaId);
+        $avisoRestaurados = '';
         if ($listaSvc->tabelaExiste() && $anoLetivoId > 0) {
             $listaSvc->removerInativos($turmaId, $anoLetivoId);
             $listaSvc->backfillTurma($turmaId, $anoLetivoId);
+            // Item 7, decisão 17: quem saiu antes volta à lista, sem número, no fim.
+            $hoje = date('Y-m-d');
+            $avisoRestaurados = \App\Services\ListaChamadaService::avisoRestaurados(
+                $listaSvc->restaurarQuemSaiu($turmaId, $anoLetivoId, $hoje),
+                $hoje
+            );
         }
         $flash = $this->getFlashMessage();
         $alunos = $listaSvc->listarPorTurma($turmaId, $anoLetivoId);
+        $configEscola = new \App\Dominio\Escola\Services\ConfigAcademicaEscola();
 
         $this->viewWithLayout('admin', 'admin/turmas/lista-chamada', [
             'title' => 'Lista de Chamada - ' . ($turma['nome'] ?? ''),
@@ -4130,7 +4140,74 @@ class StudentAdminController extends AdminBaseController
             'flash_message' => $flash['message'],
             'flash_type' => $flash['type'],
             'lista_schema_ready' => $listaSvc->tabelaExiste(),
+            'aviso_restaurados' => $avisoRestaurados,
+            'data_limite_efetiva' => $anoLetivoId > 0 ? $listaSvc->dataLimiteEfetiva($turmaId, $anoLetivoId) : null,
+            'padrao_escola' => [
+                'criterio_ordem' => $configEscola->get(\App\Dominio\Escola\Services\ConfigAcademicaEscola::LISTA_CRITERIO),
+                'data_limite' => $configEscola->get(\App\Dominio\Escola\Services\ConfigAcademicaEscola::LISTA_DATA_LIMITE),
+                'mostrar_quem_saiu' => $configEscola->mostrarQuemSaiu(),
+                'antes_da_entrada' => $configEscola->get(\App\Dominio\Escola\Services\ConfigAcademicaEscola::FREQ_ANTES_DA_ENTRADA),
+            ],
+            'motivos_saida' => (new \App\Dominio\Pessoas\Services\SituacaoNaTurma())->motivos(),
+            'destinos_censo' => \App\Dominio\Pessoas\Services\SituacaoNaTurma::DESTINOS_CENSO,
         ]);
+    }
+
+    /**
+     * Item 7: padrão da escola para a lista de chamada (vale quando a turma não tem o seu), a
+     * tabela de siglas de saída (destino no Censo fixo) e o que vale para as aulas de antes da
+     * entrada sem dado da origem (decisão 15).
+     */
+    public function salvarListaChamadaPadraoEscola($id)
+    {
+        if (!$this->enforceAdminPermissionKey('lista_chamada', 'alterar', true)) {
+            return;
+        }
+        $voltar = '/admin/turmas/' . (int) $id . '/lista-chamada';
+        if (!$this->verifyCsrfToken($_POST['_token'] ?? '')) {
+            $this->setFlashMessage('Token inválido.', 'error');
+            $this->redirect($voltar);
+            return;
+        }
+        $cfg = new \App\Dominio\Escola\Services\ConfigAcademicaEscola();
+        try {
+            $criterio = (string) ($_POST['padrao_criterio_ordem'] ?? 'alfabetica');
+            if (!in_array($criterio, ['alfabetica', 'meninas_primeiro', 'meninos_primeiro'], true)) {
+                $criterio = 'alfabetica';
+            }
+            $cfg->set(\App\Dominio\Escola\Services\ConfigAcademicaEscola::LISTA_CRITERIO, $criterio);
+            $limite = trim((string) ($_POST['padrao_data_limite'] ?? ''));
+            if ($limite !== '' && $limite !== \App\Dominio\Escola\Services\ConfigAcademicaEscola::DATA_LIMITE_INICIO_DO_ANO
+                && preg_match('/^\d{4}-\d{2}-\d{2}$/', $limite) !== 1) {
+                $limite = \App\Dominio\Escola\Services\ConfigAcademicaEscola::DATA_LIMITE_INICIO_DO_ANO;
+            }
+            $cfg->set(\App\Dominio\Escola\Services\ConfigAcademicaEscola::LISTA_DATA_LIMITE, $limite !== '' ? $limite : \App\Dominio\Escola\Services\ConfigAcademicaEscola::DATA_LIMITE_INICIO_DO_ANO);
+            $cfg->set(\App\Dominio\Escola\Services\ConfigAcademicaEscola::LISTA_MOSTRAR_QUEM_SAIU, !empty($_POST['padrao_mostrar_quem_saiu']) ? '1' : '0');
+            $antes = (string) ($_POST['padrao_antes_da_entrada'] ?? '');
+            $cfg->set(
+                \App\Dominio\Escola\Services\ConfigAcademicaEscola::FREQ_ANTES_DA_ENTRADA,
+                $antes === \App\Dominio\Escola\Services\ConfigAcademicaEscola::ANTES_DA_ENTRADA_PRESENCA
+                    ? \App\Dominio\Escola\Services\ConfigAcademicaEscola::ANTES_DA_ENTRADA_PRESENCA
+                    : \App\Dominio\Escola\Services\ConfigAcademicaEscola::ANTES_DA_ENTRADA_FORA
+            );
+            $motivos = [];
+            foreach ((array) ($_POST['motivo'] ?? []) as $motivo => $def) {
+                if (is_array($def)) {
+                    $motivos[(string) $motivo] = [
+                        'sigla' => (string) ($def['sigla'] ?? ''),
+                        'nome' => (string) ($def['nome'] ?? ''),
+                        'censo' => (string) ($def['censo'] ?? ''),
+                    ];
+                }
+            }
+            if ($motivos !== []) {
+                (new \App\Dominio\Pessoas\Services\SituacaoNaTurma())->salvarMotivos($motivos);
+            }
+            $this->setFlashMessage('Padrão da escola salvo.', 'success');
+        } catch (\Throwable $e) {
+            $this->setFlashMessage('Não foi possível salvar o padrão da escola: ' . $e->getMessage(), 'error');
+        }
+        $this->redirect($voltar);
     }
 
     public function salvarListaChamadaConfig($id)

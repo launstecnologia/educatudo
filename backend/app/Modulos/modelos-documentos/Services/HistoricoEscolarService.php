@@ -1125,6 +1125,7 @@ class HistoricoEscolarService
             'recuperacao', 'exame_final', 'resultado_pendente', 'dependencia' => 'Retido',
             'transferido' => 'Transferido',
             'desistente' => 'Evadido',
+            'falecido' => 'Falecido',
             default => 'Cursando',
         };
         if (!$homologado && $rotulo === 'Retido') {

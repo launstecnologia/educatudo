@@ -172,6 +172,16 @@ final class ReguaCobrancaService
      * @param array{id:int,tipo:string,dias:int} $etapa
      * @return list<array<string,mixed>>
      */
+    /** Item 7 (decisão 16): sem lembrete de cobrança para a família de aluno falecido. */
+    private function semComunicacaoAFamilia(string $coluna): string
+    {
+        try {
+            return (new \App\Dominio\Pessoas\Services\SituacaoNaTurma($this->db))->sqlSemComunicacaoAFamilia($coluna);
+        } catch (\Throwable $e) {
+            return '';
+        }
+    }
+
     private function parcelasPendentes(array $etapa, string $canal, \DateTimeImmutable $hoje): array
     {
         return $this->db->fetchAll(
@@ -182,7 +192,7 @@ final class ReguaCobrancaService
              JOIN finance_contracts fc ON fc.id = fi.contract_id AND fc.status = 'ativo'
              LEFT JOIN alunos a ON a.id = fc.aluno_id
              WHERE fi.data_vencimento = :alvo
-               AND fi.status IN ('pendente', 'vencido')
+               AND fi.status IN ('pendente', 'vencido'){$this->semComunicacaoAFamilia('fc.aluno_id')}
                AND NOT EXISTS (
                    SELECT 1 FROM billing_message_log bml
                    WHERE bml.installment_id = fi.id AND bml.canal = :canal AND bml.etapa_id = :etapa

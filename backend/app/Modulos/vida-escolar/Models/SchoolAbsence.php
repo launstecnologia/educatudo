@@ -307,6 +307,101 @@ class SchoolAbsence
      *
      * @param int $anoLetivoEvento ano numérico do evento de faltas (ex.: 2026); 0 = usa ano da turma
      */
+    /**
+     * Item 7: alunos da turma para o diário e as faltas por evento, com quem saiu. Quem saiu
+     * aparece (em cinza) com a sigla e a data; "bloqueado" diz se a linha está travada: aula depois
+     * da saída (com $dataAula) ou período que começa depois da saída (com $inicioPeriodo). Na aula
+     * de antes da entrada o aluno não aparece.
+     *
+     * @return list<array<string,mixed>>
+     */
+    public function listAlunosComQuemSaiu(array $turmasIds, int $anoLetivoEvento = 0, ?string $dataAula = null, ?string $inicioPeriodo = null): array
+    {
+        $ids = $this->normalizeIds($turmasIds);
+        if ($ids === []) {
+            return [];
+        }
+        $situacao = new \App\Dominio\Pessoas\Services\SituacaoNaTurma($this->db);
+        $porId = [];
+        foreach ($this->listAlunosByTurmas($ids, $anoLetivoEvento, $dataAula) as $a) {
+            $a['saiu'] = false;
+            $a['bloqueado'] = false;
+            $a['rotulo_saida'] = '';
+            $porId[(int) $a['id']] = $a;
+        }
+        if ($this->db->tableExists('matricula')) {
+            $ph = implode(',', array_fill(0, count($ids), '?'));
+            $temChamada = $this->db->fetch("SHOW TABLES LIKE 'alunos_turma_chamada'") !== false;
+            $rows = $this->db->fetchAll(
+                "SELECT a.id, a.nome, m.turma_id, t.nome AS turma_nome, "
+                . ($temChamada ? '(SELECT MIN(c.numero_chamada) FROM alunos_turma_chamada c WHERE c.aluno_id = a.id AND c.turma_id = m.turma_id)' : 'NULL')
+                . " AS numero_chamada, m.status, m.data_entrada, m.data_saida, " . $situacao->sqlMotivo('m') . " AS motivo_saida
+                 FROM matricula m
+                 INNER JOIN alunos a ON a.id = m.aluno_id
+                 INNER JOIN turmas t ON t.id = m.turma_id
+                 WHERE m.turma_id IN ($ph)
+                   AND m.data_saida IS NOT NULL
+                   AND m.status <> 'ativa' AND m.status <> 'concluido'
+                 ORDER BY m.id ASC",
+                $ids
+            ) ?: [];
+            $motivos = $situacao->motivos();
+            foreach ($rows as $r) {
+                $id = (int) $r['id'];
+                if (isset($porId[$id]) && !$porId[$id]['saiu']) {
+                    continue;
+                }
+                if (\App\Helpers\AlunoLancamentoNotaHelper::ehAlunoTesteOcultar((string) ($r['nome'] ?? ''))) {
+                    continue;
+                }
+                $data = $dataAula ?? $inicioPeriodo ?? '';
+                $l = \App\Dominio\Pessoas\Services\SituacaoNaTurma::linha($r, (string) $data, $motivos);
+                if (!$l['saiu'] || ($dataAula !== null && $l['antes_da_entrada'])) {
+                    continue;
+                }
+                $porId[$id] = [
+                    'id' => $id,
+                    'nome' => (string) $r['nome'],
+                    'turma_id' => (int) $r['turma_id'],
+                    'turma_nome' => (string) $r['turma_nome'],
+                    'numero_chamada' => $r['numero_chamada'] !== null ? (int) $r['numero_chamada'] : null,
+                    'saiu' => true,
+                    'sigla_saida' => $l['sigla'],
+                    'rotulo_saida' => $l['rotulo'],
+                    'motivo_saida' => $l['motivo'],
+                    'data_entrada' => $l['data_entrada'],
+                    'data_saida' => $l['data_saida'],
+                    'bloqueado' => $data !== '' && $l['travado'],
+                ];
+            }
+        }
+        $out = array_values($porId);
+        usort($out, static function ($a, $b) {
+            return [$a['turma_nome'] ?? '', $a['numero_chamada'] === null ? 1 : 0, (int) ($a['numero_chamada'] ?? 0), $a['nome']]
+                <=> [$b['turma_nome'] ?? '', $b['numero_chamada'] === null ? 1 : 0, (int) ($b['numero_chamada'] ?? 0), $b['nome']];
+        });
+
+        return $out;
+    }
+
+    /**
+     * Ids que podem receber lançamento: o servidor recusa linha travada (Item 7, decisão 13).
+     *
+     * @param list<array<string,mixed>> $alunos de listAlunosComQuemSaiu
+     * @return array<int,true>
+     */
+    public static function idsEditaveis(array $alunos): array
+    {
+        $out = [];
+        foreach ($alunos as $a) {
+            if (empty($a['bloqueado'])) {
+                $out[(int) $a['id']] = true;
+            }
+        }
+
+        return $out;
+    }
+
     public function listAlunosByTurmas(array $turmasIds, int $anoLetivoEvento = 0, ?string $dataAula = null): array
     {
         $ids = $this->normalizeIds($turmasIds);

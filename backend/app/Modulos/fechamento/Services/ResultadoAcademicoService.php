@@ -33,6 +33,7 @@ class ResultadoAcademicoService
         'nao_compareceu' => 'Não compareceu',
         'deixou_de_frequentar' => 'Deixou de frequentar',
         'desistente' => 'Desistente/Cancelado',
+        'falecido' => 'Falecido',
         'nao_avaliado' => 'Não avaliado',
         'notas_incompletas' => 'Notas incompletas',
         'resultado_pendente' => 'Resultado pendente',
@@ -278,6 +279,10 @@ class ResultadoAcademicoService
         }
         if (in_array($matricula, ['desistente', 'cancelado', 'evadido'], true)) {
             return $this->montarRetorno('desistente', $entrada, $regra, null, null);
+        }
+        // Item 7 (decisões 12 e 16): a saída com o motivo dá a situação própria, sem cálculo.
+        if (in_array($matricula, ['falecido', 'nao_compareceu'], true)) {
+            return $this->montarRetorno($matricula, $entrada, $regra, null, null);
         }
 
         $especial = strtolower(trim((string) ($entrada['situacao_especial'] ?? '')));

@@ -359,6 +359,7 @@ $router->get('/admin/turmas/by-ano-letivo', 'Education/ClassController@getByAnoL
 $router->get('/admin/turmas/by-serie', 'Education/ClassController@getBySerie');
 $router->get('/admin/turmas/{id}/lista-chamada', 'Admin/StudentAdminController@listaChamadaTurma');
 $router->post('/admin/turmas/{id}/lista-chamada/config', 'Admin/StudentAdminController@salvarListaChamadaConfig');
+$router->post('/admin/turmas/{id}/lista-chamada/padrao-escola', 'Admin/StudentAdminController@salvarListaChamadaPadraoEscola');
 $router->post('/admin/turmas/{id}/lista-chamada/recalcular', 'Admin/StudentAdminController@recalcularListaChamada');
 $router->post('/admin/turmas/{id}/lista-chamada/numero', 'Admin/StudentAdminController@definirNumeroListaChamada');
 $router->get('/admin/turmas/{id}/lista-chamada/exportar', 'Admin/StudentAdminController@listaChamadaExportar');

@@ -797,6 +797,8 @@ class ResultadoHomologacaoService
     ): array {
         $alunoId = (int) $aluno['id'];
         $transferido = !empty($aluno['transferido']);
+        // Item 7 (decisões 12 e 16): a situação de quem saiu vem do motivo da saída.
+        $situacaoSaida = $transferido ? $this->situacaoDaSaida((int) $turma['id'], $alunoId) : null;
         $semCalculo = $transferido || CalculoResultadoService::situacaoSemCalculo($this->especialGeral($especiais));
         $homolog = $homologados[$alunoId] ?? null;
         $usarSnapshot = $this->periodoUsaSnapshot($turma, $anoLetivo, $periodo);
@@ -928,7 +930,7 @@ class ResultadoHomologacaoService
                 'tem_nota' => $media !== null,
                 'periodo_intermediario' => $this->periodoNumerado((string) ($periodo['tipo'] ?? ''), (int) ($periodo['numero'] ?? 0)),
                 'frequencia_percentual' => $freq['percentual'],
-                'situacao_matricula' => $transferido ? 'transferido' : null,
+                'situacao_matricula' => $situacaoSaida,
                 'situacao_especial' => $esp,
                 'conselho' => $conselhoResultado === 'aprovado_conselho' && Boletim26ColagService::ativo(),
                 'aluno_id' => $alunoId,
@@ -1069,7 +1071,7 @@ class ResultadoHomologacaoService
             'tem_nota' => $temNota,
             'periodo_intermediario' => $this->periodoNumerado((string) ($periodo['tipo'] ?? ''), (int) ($periodo['numero'] ?? 0)),
             'frequencia_percentual' => $freq['percentual'],
-            'situacao_matricula' => $transferido ? 'transferido' : null,
+            'situacao_matricula' => $situacaoSaida,
             'situacao_especial' => $especialGeral,
             'conselho' => $conselhoResultado === 'aprovado_conselho' && Boletim26ColagService::ativo(),
             'aluno_id' => $alunoId,
@@ -1894,6 +1896,29 @@ class ResultadoHomologacaoService
      * resultado calculado; aproveitamento sem nota, transferido, "Não compareceu" e
      * "Deixou de frequentar" ficam em "outros".
      */
+    /** @var array<int,array<int,array<string,mixed>>> turma → aluno → situação na turma */
+    private array $saidasPorTurma = [];
+
+    /**
+     * Situação do resultado para quem saiu da turma, pelo motivo da matrícula (TR/RM: transferido;
+     * AB/DS/CA: desistente; FA: falecido; NC: não compareceu). Sem motivo gravado: transferido,
+     * como antes do Item 7.
+     */
+    private function situacaoDaSaida(int $turmaId, int $alunoId): string
+    {
+        if (!isset($this->saidasPorTurma[$turmaId])) {
+            try {
+                $this->saidasPorTurma[$turmaId] = (new \App\Dominio\Pessoas\Services\SituacaoNaTurma())->daTurma($turmaId);
+            } catch (\Throwable $e) {
+                $this->saidasPorTurma[$turmaId] = [];
+            }
+        }
+
+        return \App\Dominio\Pessoas\Services\SituacaoNaTurma::situacaoDoResultado(
+            $this->saidasPorTurma[$turmaId][$alunoId]['motivo'] ?? null
+        );
+    }
+
     public static function grupoDoResumo(string $situacao): string
     {
         return match ($situacao) {
@@ -2915,6 +2940,8 @@ class ResultadoHomologacaoService
                 'total_aulas' => (int) ($item['total_aulas'] ?? 0),
                 // Item 6: de onde veio o número (diário, lançamento do período ou os dois).
                 'origem' => (string) ($item['origem'] ?? 'diario'),
+                // Item 7 (decisão 15): quem chegou sem dado da origem tem a frequência só daqui.
+                'apurada_a_partir' => $item['apurada_a_partir'] ?? null,
             ];
         }
         return $out;

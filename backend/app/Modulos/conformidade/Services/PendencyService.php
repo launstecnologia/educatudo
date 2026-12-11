@@ -55,6 +55,7 @@ class PendencyService
         }
         if ($area === '' || $area === 'frequencia') {
             $out = array_merge($out, $this->pendenciasFrequencia());
+            $out = array_merge($out, $this->pendenciasFaltasDeOrigem((int) date('Y')));
         }
         return array_slice($out, 0, $limite);
     }
@@ -187,6 +188,58 @@ class PendencyService
                 'severidade' => ($i['situacao'] ?? '') === 'atraso' ? 'alta' : 'media',
             ];
         }
+        return $out;
+    }
+
+    /**
+     * Item 7 (decisão 11): aluno que chegou no meio do ano sem as faltas da escola de origem.
+     * Fecha quando a escola lança as faltas e aulas da origem, valida que não há esse dado ou
+     * escolhe usar a grade desta escola.
+     *
+     * @return list<array<string,mixed>>
+     */
+    public function pendenciasFaltasDeOrigem(int $ano, ?\App\Modulos\Presenca\Services\FrequenciaDeOrigem $origem = null): array
+    {
+        if (!$this->tableExists('matricula')) {
+            return [];
+        }
+        $origem = $origem ?? new \App\Modulos\Presenca\Services\FrequenciaDeOrigem($this->db);
+        try {
+            $turmas = $this->db->fetchAll('SELECT id, nome FROM turmas WHERE ano_letivo = :a ORDER BY nome', ['a' => $ano]) ?: [];
+        } catch (Throwable $e) {
+            return [];
+        }
+        $out = [];
+        foreach ($turmas as $turma) {
+            $situacoes = $origem->situacaoDaTurma((int) $turma['id'], $ano);
+            if ($situacoes === []) {
+                continue;
+            }
+            $ids = array_keys(array_filter($situacoes, static fn ($s) => $s['modo'] === \App\Modulos\Presenca\Services\FrequenciaDeOrigem::ABERTA));
+            if ($ids === []) {
+                continue;
+            }
+            $nomes = [];
+            foreach ($this->db->fetchAll(
+                'SELECT id, nome FROM alunos WHERE id IN (' . implode(',', array_map('intval', $ids)) . ')'
+            ) ?: [] as $r) {
+                $nomes[(int) $r['id']] = (string) $r['nome'];
+            }
+            foreach ($ids as $alunoId) {
+                $entrada = (string) $situacoes[$alunoId]['entrada'];
+                $out[] = [
+                    'area' => 'frequencia',
+                    'area_label' => self::AREAS['frequencia'],
+                    'titulo' => ($nomes[$alunoId] ?? ('Aluno #' . $alunoId)) . ' (' . $turma['nome'] . ')',
+                    'descricao' => 'Faltas da escola de origem não informadas. Chegou em '
+                        . date('d/m/Y', strtotime($entrada))
+                        . '; até resolver, a frequência é apurada a partir da entrada.',
+                    'link' => '/admin/students/' . (int) $alunoId . '?tab=vida-escolar&ve_aba=trajetoria&ve_origem=meio',
+                    'severidade' => 'media',
+                ];
+            }
+        }
+
         return $out;
     }
 

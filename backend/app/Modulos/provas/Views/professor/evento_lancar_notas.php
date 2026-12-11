@@ -74,6 +74,10 @@ $ajaxUrl = URL . '/professor/provas/evento-lancar-notas/' . $eventoId . '/ajax';
                                 (string) ($al['nome'] ?? ''),
                                 $transferido
                             );
+                            if (!empty($al['rotulo_saida'])) {
+                                // Item 7: sigla do motivo e data da saída; editável até a saída.
+                                $nomeAluno = \App\Dominio\Pessoas\Services\SituacaoNaTurma::nomeComSigla((string) ($al['nome'] ?? ''), (string) $al['rotulo_saida']);
+                            }
                         ?>
                             <tr class="<?= $transferido ? 'bg-gray-100 text-gray-500' : 'hover:bg-gray-50' ?>">
                                 <td class="px-4 py-3 font-medium <?= $transferido ? 'text-gray-500' : 'text-gray-900' ?>"><?= htmlspecialchars($nomeAluno) ?></td>

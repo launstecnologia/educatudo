@@ -227,6 +227,7 @@ if ($periodo === '') {
                 <div class="rounded-lg border <?= $baixaFreq ? 'border-amber-200 bg-amber-50' : 'border-gray-200 bg-gray-50' ?> px-3 py-2">
                     <div class="text-xs text-gray-500">Frequência</div>
                     <div class="text-base font-semibold <?= $baixaFreq ? 'text-amber-800' : 'text-gray-900' ?>"><?= $pct !== null ? number_format((float) $pct, 1, ',', '.') . '%' : '—' ?></div>
+                    <?php if (!empty($freq['apurada_a_partir'])): ?><div class="text-[11px] text-amber-700"><?= htmlspecialchars(\App\Modulos\Presenca\Services\FrequenciaDeOrigem::aviso((string) $freq['apurada_a_partir'])) ?></div><?php endif; ?>
                     <div class="text-xs text-gray-500"><?= (int) ($freq['faltas'] ?? 0) ?> falta(s)</div>
                 </div>
             </div>

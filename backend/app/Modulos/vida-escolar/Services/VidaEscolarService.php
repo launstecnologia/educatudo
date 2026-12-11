@@ -2014,7 +2014,8 @@ class VidaEscolarService
                 $mid = (int) ($b['materia_id'] ?? 0);
                 $nota = trim((string) ($b['nota'] ?? ''));
                 $faltas = trim((string) ($b['faltas'] ?? ''));
-                if ($periodo < 1 || $periodo > 4 || ($nota === '' && $faltas === '')) {
+                $aulas = trim((string) ($b['aulas'] ?? ''));
+                if ($periodo < 1 || $periodo > 4 || ($nota === '' && $faltas === '' && $aulas === '')) {
                     continue;
                 }
                 $chave = $mid . '|' . self::chaveOrdemAlfabetica($nome) . '|' . $periodo;
@@ -2028,6 +2029,7 @@ class VidaEscolarService
                     'periodo_numero' => $periodo,
                     'nota' => $nota,
                     'faltas' => $faltas,
+                    'aulas' => $aulas,
                     'escola' => $escola,
                     'documento_id' => $doc,
                     'ano_letivo' => (int) ($payload['ano_letivo'] ?? 0),
@@ -2065,6 +2067,39 @@ class VidaEscolarService
                 continue;
             }
             $out[$mid][$periodo] = $nota;
+        }
+
+        return $out;
+    }
+
+    /**
+     * Item 7 (decisões 11 e 15): faltas e aulas da escola de origem por matéria e período, das
+     * importações validadas de "Chegou no meio do ano". Aulas vazias = período fora da conta.
+     *
+     * @return array<int, array<int, array{faltas:?float,aulas:?int}>>
+     */
+    public function faltasExternasPorMateria(int $alunoId, int $anoLetivo = 0): array
+    {
+        $out = [];
+        foreach ($this->notasMeioAnoValidadas($alunoId) as $item) {
+            $ano = (int) ($item['ano_letivo'] ?? 0);
+            if ($anoLetivo >= 2000 && $ano >= 2000 && $ano !== $anoLetivo) {
+                continue;
+            }
+            $mid = (int) ($item['materia_id'] ?? 0);
+            $periodo = (int) ($item['periodo_numero'] ?? 0);
+            if ($mid <= 0 || $periodo < 1 || $periodo > 4 || isset($out[$mid][$periodo])) {
+                continue;
+            }
+            $faltas = trim((string) ($item['faltas'] ?? ''));
+            $aulas = trim((string) ($item['aulas'] ?? ''));
+            if ($faltas === '' && $aulas === '') {
+                continue;
+            }
+            $out[$mid][$periodo] = [
+                'faltas' => is_numeric(str_replace(',', '.', $faltas)) ? (float) str_replace(',', '.', $faltas) : null,
+                'aulas' => ctype_digit($aulas) ? (int) $aulas : null,
+            ];
         }
 
         return $out;
@@ -2593,6 +2628,7 @@ class VidaEscolarService
             'dependencia' => 'Dependência',
             'transferido' => 'Transferido',
             'desistente' => 'Desistente',
+            'falecido' => 'Falecido',
             'nao_compareceu' => 'Não compareceu',
             'deixou_de_frequentar' => 'Deixou de frequentar',
             'nao_avaliado' => 'Não avaliado',

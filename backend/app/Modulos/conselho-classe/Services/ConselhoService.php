@@ -712,6 +712,8 @@ class ConselhoService
                 'percentual' => $item['percentual'],
                 'faltas' => (int) ($item['faltas'] ?? 0),
                 'total_aulas' => (int) ($item['total_aulas'] ?? 0),
+                // Item 7 (decisão 15): quem chegou sem dado da origem tem a frequência só daqui.
+                'apurada_a_partir' => $item['apurada_a_partir'] ?? null,
             ];
         }
         return $out;

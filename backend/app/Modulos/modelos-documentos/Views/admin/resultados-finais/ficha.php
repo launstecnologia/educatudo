@@ -119,6 +119,7 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
         <div>
             <span class="text-gray-500">Frequência geral</span>
             <div class="font-medium"><?= $esc($freqGeral) ?><?php if ($faltasGerais !== null): ?> <span class="text-gray-500 font-normal">(<?= (int) $faltasGerais ?> faltas)</span><?php endif; ?></div>
+            <?php if (!empty($freq['apurada_a_partir'])): ?><div class="text-xs text-amber-700"><?= $esc(\App\Modulos\Presenca\Services\FrequenciaDeOrigem::aviso((string) $freq['apurada_a_partir'])) ?></div><?php endif; ?>
         </div>
         <div>
             <span class="text-gray-500">Média geral</span>

@@ -35,6 +35,7 @@ $router->post('/admin/students/{id}/vida-escolar/documento-ficha/{fichaDocId}/le
 $router->post('/admin/students/{id}/vida-escolar/documento/{documentoId}/ler', 'Modulos/vida-escolar/VidaEscolarAdminController@lerHistorico');
 $router->get('/admin/students/{id}/vida-escolar/importar', 'Modulos/vida-escolar/VidaEscolarAdminController@importar');
 $router->post('/admin/students/{id}/vida-escolar/importar', 'Modulos/vida-escolar/VidaEscolarAdminController@salvarImportacao');
+$router->post('/admin/students/{id}/vida-escolar/frequencia-origem', 'Modulos/vida-escolar/VidaEscolarAdminController@frequenciaOrigem');
 $router->post('/admin/students/{id}/vida-escolar/importar/{importacaoId}/validar', 'Modulos/vida-escolar/VidaEscolarAdminController@validarImportacao');
 
 $router->get('/admin/faltas', 'Admin/SchoolAbsenceController@index');
