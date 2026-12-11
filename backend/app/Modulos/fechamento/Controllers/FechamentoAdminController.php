@@ -161,7 +161,7 @@ class FechamentoAdminController extends \App\Controllers\Admin\AdminBaseControll
         $periodos = [];
         for ($n = 1, $q = \App\Core\PeriodoLetivo::quantidade((string) $info['tipo']); $n <= $q; $n++) {
             $periodos[$n] = \App\Core\PeriodoLetivo::prazo($anoLetivo, $n) + [
-                'rotulo' => ResultadoHomologacaoService::rotuloDoPeriodo((string) $info['tipo'], $n),
+                'rotulo' => \App\Modulos\Fechamento\Services\ResultadoHomologacaoService::rotuloDoPeriodo((string) $info['tipo'], $n),
             ];
         }
         $db = \App\Core\Database::getInstance();
