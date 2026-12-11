@@ -305,6 +305,8 @@ class EntradaSaidaTurmaTest extends TestCase
         self::assertSame('DS 15/05 · Helena', SituacaoNaTurma::nomeComSigla('Helena', $l['rotulo']));
         // Antes da saída: editável.
         self::assertFalse(SituacaoNaTurma::linha(['data_entrada' => '2025-02-03', 'data_saida' => '2025-05-15', 'status' => 'transferido', 'motivo_saida' => 'desistencia'], '2025-05-15')['travado']);
+        // A data de saída é o fato, mesmo com o status ainda "ativa".
+        self::assertSame('TR 15/09', SituacaoNaTurma::linha(['data_entrada' => '2025-02-03', 'data_saida' => '2025-09-15', 'status' => 'ativa'], '2025-10-01')['rotulo']);
         // Saída antiga, sem motivo gravado: TR (como antes).
         self::assertSame('TR', SituacaoNaTurma::linha(['data_saida' => '2024-04-10', 'status' => 'transferido'], '2024-05-01')['sigla']);
     }
@@ -417,17 +419,19 @@ class EntradaSaidaTurmaTest extends TestCase
         $pdo->exec("CREATE TABLE alunos(id INTEGER, nome TEXT);
             CREATE TABLE matricula(id INTEGER, aluno_id INTEGER, turma_id INTEGER, ano_letivo_id INTEGER, data_entrada TEXT, data_saida TEXT, status TEXT, motivo_saida TEXT);
             CREATE TABLE alunos_turma_chamada(id INTEGER PRIMARY KEY, aluno_id INTEGER, turma_id INTEGER, ano_letivo_id INTEGER, numero_chamada INTEGER NULL, entrada_tardia INTEGER, data_entrada_turma TEXT, restaurado_em TEXT, marcado_tr INTEGER DEFAULT 0);
-            INSERT INTO alunos VALUES (1,'Ana'),(47,'Saiu A'),(48,'Saiu B'),(49,'Saiu depois');
+            INSERT INTO alunos VALUES (1,'Ana'),(47,'Saiu A'),(48,'Saiu B'),(49,'Saiu depois'),(50,'Saiu com status ativa');
             INSERT INTO matricula VALUES (1,1,121,3,'2025-02-03',NULL,'ativa',NULL),
               (2,47,121,3,'2025-02-03','2025-04-10','transferido',NULL),
               (3,48,121,3,'2025-02-03','2025-06-20','transferido',NULL),
-              (4,49,121,3,'2025-02-03','2026-12-12','transferido','transferencia');
+              (4,49,121,3,'2025-02-03','2026-12-12','transferido','transferencia'),
+              -- Visto em produção (escolaeduca, turma 121): saída gravada e status ainda ativa.
+              (6,50,121,3,'2025-02-03','2025-09-15','ativa',NULL);
             INSERT INTO alunos_turma_chamada (aluno_id, turma_id, ano_letivo_id, numero_chamada, entrada_tardia) VALUES (1,121,3,1,0),(49,121,3,2,0);");
         $svc = new ListaChamadaService($this->banco($pdo));
 
-        self::assertSame(2, $svc->restaurarQuemSaiu(121, 3, '2026-12-13'));
+        self::assertSame(3, $svc->restaurarQuemSaiu(121, 3, '2026-12-13'));
         $linhas = $pdo->query('SELECT aluno_id, numero_chamada, restaurado_em FROM alunos_turma_chamada WHERE turma_id = 121 ORDER BY numero_chamada IS NULL, numero_chamada, aluno_id')->fetchAll(PDO::FETCH_ASSOC);
-        self::assertSame([1, 49, 47, 48], array_map('intval', array_column($linhas, 'aluno_id')), 'Quem saiu depois do Item 7 mantém o número; os restaurados vão para o fim.');
+        self::assertSame([1, 49, 47, 48, 50], array_map('intval', array_column($linhas, 'aluno_id')), 'Quem saiu depois do Item 7 mantém o número; os restaurados vão para o fim.');
         self::assertNull($linhas[2]['numero_chamada']);
         self::assertSame('2026-12-13', $linhas[3]['restaurado_em']);
         self::assertSame(0, $svc->restaurarQuemSaiu(121, 3, '2026-12-14'), 'Só uma vez.');

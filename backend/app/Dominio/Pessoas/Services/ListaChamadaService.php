@@ -195,14 +195,14 @@ class ListaChamadaService
              FROM matricula m
              INNER JOIN alunos a ON a.id = m.aluno_id
              WHERE m.turma_id = :t
-               AND m.data_saida IS NOT NULL
-               AND m.status <> 'ativa' AND m.status <> 'concluido'
+               AND m.data_saida IS NOT NULL AND m.data_saida <= :hoje_saida
+               AND m.status <> 'concluido'
                AND {$this->sqlExcluiAlunoTeste('a')}
                AND m.aluno_id NOT IN (
                    SELECT c.aluno_id FROM alunos_turma_chamada c WHERE c.turma_id = :t2 AND c.ano_letivo_id = :a
                )
              GROUP BY m.aluno_id",
-            ['t' => $turmaId, 't2' => $turmaId, 'a' => $anoLetivoId]
+            ['t' => $turmaId, 't2' => $turmaId, 'a' => $anoLetivoId, 'hoje_saida' => $hoje]
         ) ?: [];
         foreach ($rows as $r) {
             $this->db->insert(

@@ -340,10 +340,10 @@ class SchoolAbsence
                  INNER JOIN alunos a ON a.id = m.aluno_id
                  INNER JOIN turmas t ON t.id = m.turma_id
                  WHERE m.turma_id IN ($ph)
-                   AND m.data_saida IS NOT NULL
-                   AND m.status <> 'ativa' AND m.status <> 'concluido'
+                   AND m.data_saida IS NOT NULL AND m.data_saida <= ?
+                   AND m.status <> 'concluido'
                  ORDER BY m.id ASC",
-                $ids
+                array_merge($ids, [date('Y-m-d')])
             ) ?: [];
             $motivos = $situacao->motivos();
             foreach ($rows as $r) {

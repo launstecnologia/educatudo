@@ -98,7 +98,9 @@ class SituacaoNaTurma
         }
         $status = strtolower(trim((string) ($m['status'] ?? $m['matricula_status'] ?? '')));
         $saida = trim((string) ($m['data_saida'] ?? ''));
-        if ($status === 'transferido' || ($saida !== '' && $status !== 'concluido' && $status !== 'ativa')) {
+        // A data de saída é o fato: matrícula com saída (e não concluída) saiu, mesmo com o
+        // status ainda "ativa" (dado antigo inconsistente, visto em produção em 11/12).
+        if ($status === 'transferido' || ($saida !== '' && $status !== 'concluido')) {
             return 'transferencia';
         }
 
