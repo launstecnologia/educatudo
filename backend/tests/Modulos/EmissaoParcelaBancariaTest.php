@@ -357,6 +357,40 @@ final class EmissaoParcelaBancariaTest extends TestCase
             'A mesma diferença não vira pendência nova a cada clique.');
     }
 
+    public function testResponsavelSoVeBoletoDeProducaoEmAbertoDoProprioFilho(): void
+    {
+        $this->pdo->exec('CREATE TABLE finance_contracts (id INTEGER PRIMARY KEY, aluno_id INT)');
+        $this->pdo->exec('INSERT INTO finance_contracts VALUES (1, 7), (2, 8)');
+        $this->pdo->exec("INSERT INTO finance_installments (id, contract_id, status) VALUES (50, 1, 'pendente'), (51, 1, 'pendente'), (52, 1, 'pendente'), (53, 2, 'pendente')");
+        $barras = '00190000090312855700000000500000100000045000';
+        foreach ([
+            [1, 'producao', 50, 'cancelado', $barras, null],   // baixado: não aparece
+            [2, 'producao', 50, 'emitido', $barras, '000201pix'], // o atual
+            [3, 'sandbox', 51, 'emitido', $barras, '000201pix'],  // teste: nunca chega aos pais
+            [4, 'producao', 52, 'pago', $barras, null],        // pago: nada a pagar
+            [5, 'producao', 53, 'vencido', $barras, null],     // de outro aluno
+        ] as [$id, $amb, $parcela, $status, $cb, $pix]) {
+            $st = $this->pdo->prepare("INSERT INTO bancario_titulos (id, ambiente, origem_tipo, origem_id, status, codigo_barras, pix_copia_cola) VALUES (?, ?, 'parcela', ?, ?, ?, ?)");
+            $st->execute([$id, $amb, $parcela, $status, $cb, $pix]);
+        }
+        $servico = $this->servico();
+
+        $vistos = $servico->boletosDoResponsavel([50, 51, 52, 53]);
+        $chaves = array_keys($vistos);
+        sort($chaves);
+        $this->assertSame([50, 53], $chaves);
+        $this->assertSame(2, $vistos[50]['id']);
+        $this->assertSame('000201pix', $vistos[50]['pix_copia_cola']);
+        $this->assertSame(\App\Modulos\Cnab\Bb\Util\CnabBoletoCodigo::linhaDigitavel($barras), $vistos[50]['linha_digitavel']);
+        $this->assertNull($vistos[53]['pix_copia_cola'], 'Boleto sem Pix: só a linha.');
+
+        $this->assertTrue($servico->boletoDoAluno(2, 7));
+        $this->assertFalse($servico->boletoDoAluno(1, 7), 'Boleto baixado não abre.');
+        $this->assertFalse($servico->boletoDoAluno(3, 7), 'Boleto de teste não abre para os pais.');
+        $this->assertFalse($servico->boletoDoAluno(5, 7), 'Boleto de outro aluno não abre.');
+        $this->assertTrue($servico->boletoDoAluno(5, 8));
+    }
+
     public function testLoteEmiteCadaParcelaEUmaRecusaNaoParaAsOutras(): void
     {
         $this->rota('producao', 2, 'boleto');

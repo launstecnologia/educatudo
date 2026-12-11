@@ -460,6 +460,73 @@ final class EmissaoParcelaBancaria
         ];
     }
 
+    /**
+     * Boletos da API que o responsável pode pagar (portal e app): só de produção e em aberto.
+     * Boleto de teste nunca chega aos pais.
+     *
+     * @param list<int> $parcelaIds
+     * @return array<int,array{id:int,linha_digitavel:string,codigo_barras:string,pix_copia_cola:?string}> por parcela
+     */
+    public function boletosDoResponsavel(array $parcelaIds): array
+    {
+        $ids = array_values(array_filter(array_map('intval', $parcelaIds), static fn (int $id): bool => $id > 0));
+        if ($ids === []) {
+            return [];
+        }
+        try {
+            $st = $this->pdo->prepare(
+                "SELECT id, origem_id, linha_digitavel, codigo_barras, pix_copia_cola
+                 FROM bancario_titulos
+                 WHERE origem_tipo = 'parcela' AND ambiente = 'producao' AND status IN ('emitido','vencido')
+                   AND codigo_barras IS NOT NULL AND origem_id IN (" . implode(',', array_fill(0, count($ids), '?')) . ')
+                 ORDER BY id DESC'
+            );
+            $st->execute($ids);
+            $linhas = $st->fetchAll(\PDO::FETCH_ASSOC) ?: [];
+        } catch (\Throwable $e) {
+            return [];
+        }
+        $saida = [];
+        foreach ($linhas as $l) {
+            $parcela = (int) $l['origem_id'];
+            if (isset($saida[$parcela])) {
+                continue;
+            }
+            $barras = preg_replace('/\D+/', '', (string) $l['codigo_barras']) ?? '';
+            if (strlen($barras) !== 44) {
+                continue;
+            }
+            $saida[$parcela] = [
+                'id' => (int) $l['id'],
+                'linha_digitavel' => CnabBoletoCodigo::linhaDigitavel($barras),
+                'codigo_barras' => $barras,
+                'pix_copia_cola' => ($l['pix_copia_cola'] ?? '') !== '' ? (string) $l['pix_copia_cola'] : null,
+            ];
+        }
+        return $saida;
+    }
+
+    /** O boleto é de uma parcela deste aluno e o responsável pode vê-lo (produção, em aberto)? */
+    public function boletoDoAluno(int $tituloId, int $alunoId): bool
+    {
+        try {
+            $st = $this->pdo->prepare(
+                "SELECT t.origem_id FROM bancario_titulos t
+                 INNER JOIN finance_installments fi ON fi.id = t.origem_id
+                 INNER JOIN finance_contracts fc ON fc.id = fi.contract_id
+                 WHERE t.id = ? AND t.origem_tipo = 'parcela' AND fc.aluno_id = ?"
+            );
+            $st->execute([$tituloId, $alunoId]);
+            $parcela = $st->fetchColumn();
+        } catch (\Throwable $e) {
+            return false;
+        }
+        if ($parcela === false) {
+            return false;
+        }
+        return (int) (($this->boletosDoResponsavel([(int) $parcela])[(int) $parcela]['id'] ?? 0)) === $tituloId;
+    }
+
     /** Texto para a escola depois de Atualizar (mesmo texto em todas as telas). */
     public static function mensagemAtualizacao(array $titulo): string
     {

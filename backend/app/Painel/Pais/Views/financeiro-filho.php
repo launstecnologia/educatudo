@@ -104,11 +104,25 @@ $totalGeral  = array_sum(array_column($faturas, 'valor_total'));
                         <?php if (!empty($f['cnab_linha_digitavel'])): ?>
                         <button type="button"
                                 class="text-xs text-gray-500 hover:text-gray-800"
-                                data-linha="<?= $esc($f['cnab_linha_digitavel']) ?>"
-                                onclick="navigator.clipboard.writeText(this.dataset.linha); this.textContent='Copiado!'; setTimeout(()=>this.textContent='Copiar linha',1500)">
+                                data-copiar="<?= $esc($f['cnab_linha_digitavel']) ?>" data-rotulo="Copiar linha">
                             Copiar linha
                         </button>
                         <?php endif; ?>
+                    </div>
+                    <?php elseif (!empty($f['api_titulo_id'])): ?>
+                    <div class="flex flex-col items-end gap-1">
+                        <a href="<?= URL ?>/pais/filhos/<?= (int)$filho['id'] ?>/boletos-banco/<?= (int)$f['api_titulo_id'] ?>.pdf"
+                           class="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:underline"
+                           target="_blank" rel="noopener">
+                            <i class="fa-solid fa-barcode"></i> Ver boleto
+                        </a>
+                        <?php foreach (['Copiar linha' => $f['api_linha_digitavel'] ?? '', 'Copiar Pix' => $f['api_pix_copia_cola'] ?? ''] as $rotulo => $valor): if ($valor === '') continue; ?>
+                        <button type="button"
+                                class="text-xs text-gray-500 hover:text-gray-800"
+                                data-copiar="<?= $esc($valor) ?>" data-rotulo="<?= $esc($rotulo) ?>">
+                            <?= $esc($rotulo) ?>
+                        </button>
+                        <?php endforeach; ?>
                     </div>
                     <?php endif; ?>
                 </div>
@@ -150,3 +164,13 @@ $totalGeral  = array_sum(array_column($faturas, 'valor_total'));
 
     <?php endif; ?>
 </div>
+<script <?= \App\Core\CspPolitica::attrNonce() ?>>
+document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-copiar]');
+    if (!b) return;
+    navigator.clipboard.writeText(b.dataset.copiar).then(function () {
+        b.textContent = 'Copiado!';
+        setTimeout(function () { b.textContent = b.dataset.rotulo; }, 1500);
+    });
+});
+</script>

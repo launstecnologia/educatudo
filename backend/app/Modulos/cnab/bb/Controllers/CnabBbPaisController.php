@@ -77,6 +77,52 @@ class CnabBbPaisController extends \App\Core\BaseController
         exit;
     }
 
+    /** Boleto registrado pela API do banco: só o de produção em aberto, de um filho deste responsável financeiro. */
+    public function boletoBancoPdf($alunoId, $tituloId): void
+    {
+        $alunoId = (int) $alunoId;
+        $tituloId = (int) $tituloId;
+        try {
+            $servico = new \App\Modulos\Bancario\Servicos\EmissaoParcelaBancaria(
+                $this->db->getPdo(),
+                \App\Modulos\Bancario\Seguranca\CofreBancario::referenciaTenant()
+            );
+            if ($tituloId <= 0 || !$this->responsavelFinanceiro($alunoId) || !$servico->boletoDoAluno($tituloId, $alunoId)) {
+                http_response_code(404);
+                echo 'Boleto indisponível.';
+                exit;
+            }
+            $pdf = (new CnabBoletoService())->pdfDaApi($servico->paginaBoleto($tituloId));
+            header('Content-Type: application/pdf');
+            header('Content-Disposition: inline; filename="boleto-' . $tituloId . '.pdf"');
+            echo $pdf;
+        } catch (\Throwable $e) {
+            error_log('[CnabBbPaisController::boletoBancoPdf] ' . $e->getMessage());
+            http_response_code(422);
+            echo 'Não foi possível abrir o boleto agora. Tente de novo em alguns minutos.';
+        }
+        exit;
+    }
+
+    private function responsavelFinanceiro(int $alunoId): bool
+    {
+        $paiId = (int) ($this->auth->getUser()['id'] ?? 0);
+        if ($paiId <= 0 || $alunoId <= 0) {
+            return false;
+        }
+        // Mesmo critério de ParentController::canAccessFinanceiroFilho.
+        return (bool) $this->db->fetch(
+            'SELECT ar.id
+             FROM alunos_responsaveis ar
+             WHERE ar.aluno_id = :filho_id
+               AND ar.responsavel_id = :pai_id
+               AND ar.ativo = 1
+               AND ar.is_financeiro = 1
+             LIMIT 1',
+            ['filho_id' => $alunoId, 'pai_id' => $paiId]
+        );
+    }
+
     /** @return array<string,mixed>|null */
     private function tituloDoFilho(int $alunoId, int $tituloId): ?array
     {

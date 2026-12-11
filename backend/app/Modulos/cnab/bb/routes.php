@@ -44,4 +44,5 @@ $router->post('/admin/finance/cnab/titulos/boletos-lote', "{$base}@boletoLote");
 
 // Portal do responsável — somente após registro bancário confirmado.
 $router->get('/pais/filhos/{alunoId}/boletos/{tituloId}.pdf', 'Modulos/cnab/bb/CnabBbPaisController@boletoPdf');
+$router->get('/pais/filhos/{alunoId}/boletos-banco/{tituloId}.pdf', 'Modulos/cnab/bb/CnabBbPaisController@boletoBancoPdf');
 $router->get('/pais/filhos/{alunoId}/boletos/{tituloId}/linha', 'Modulos/cnab/bb/CnabBbPaisController@linhaDigitavel');

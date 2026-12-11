@@ -181,8 +181,12 @@ class MobileFinanceController extends BaseController
             ['student_id' => $studentId]
         ) ?: [];
 
-        return array_map(function (array $row): array {
+        $banco = $this->boletosDoBanco(array_column($rows, 'id'));
+
+        return array_map(function (array $row) use ($banco): array {
+            $b = $banco[(int) $row['id']] ?? null;
             return [
+                'bank_boleto' => $b === null ? null : ['line' => $b['linha_digitavel'], 'barcode' => $b['codigo_barras'], 'pix_copy_paste' => $b['pix_copia_cola']],
                 'id' => (int) $row['id'],
                 'source' => 'contract_installment',
                 'contract_id' => (int) $row['contract_id'],
@@ -269,6 +273,29 @@ class MobileFinanceController extends BaseController
 
         $amount = (float) $invoice['amount'];
         $dueDate = (string) ($invoice['due_date'] ?: date('Y-m-d'));
+
+        // Boleto registrado no banco: é este que o responsável paga, não o simulado.
+        $banco = $source === 'contract_installment' ? ($this->boletosDoBanco([(int) $invoiceId])[(int) $invoiceId] ?? null) : null;
+        if ($banco !== null) {
+            $this->json([
+                'data' => [
+                    'invoice' => $invoice,
+                    'payment' => [
+                        'simulation' => false,
+                        'amount' => $amount,
+                        'due_date' => $dueDate,
+                        'boleto' => ['barcode' => $banco['codigo_barras'], 'line' => $banco['linha_digitavel']],
+                        'pix' => $banco['pix_copia_cola'] === null ? null : [
+                            'key' => null,
+                            'copy_paste' => $banco['pix_copia_cola'],
+                            'qr_payload' => $banco['pix_copia_cola'],
+                        ],
+                        'notice' => null,
+                    ],
+                ],
+            ]);
+            return;
+        }
         $barcode = (string) ($invoice['barcode'] ?? '');
 
         if ($barcode === '') {
@@ -301,6 +328,27 @@ class MobileFinanceController extends BaseController
                 ],
             ],
         ]);
+    }
+
+    /**
+     * Boleto da API do banco em aberto (produção), por parcela. Mesma fonte do portal dos pais.
+     *
+     * @param list<int|string> $parcelaIds
+     * @return array<int,array{id:int,linha_digitavel:string,codigo_barras:string,pix_copia_cola:?string}>
+     */
+    private function boletosDoBanco(array $parcelaIds): array
+    {
+        if ($parcelaIds === [] || !$this->hasTable('bancario_titulos')) {
+            return [];
+        }
+        try {
+            return (new \App\Modulos\Bancario\Servicos\EmissaoParcelaBancaria(
+                $this->db->getPdo(),
+                \App\Modulos\Bancario\Seguranca\CofreBancario::referenciaTenant()
+            ))->boletosDoResponsavel(array_map('intval', $parcelaIds));
+        } catch (\Throwable $e) {
+            return [];
+        }
     }
 
     private function findInstallmentPayment(int $studentId, int $invoiceId): ?array

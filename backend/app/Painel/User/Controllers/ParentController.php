@@ -1628,6 +1628,25 @@ class ParentController extends BaseController
             ) ?: [];
         }
 
+        // Boleto registrado pela API do banco (produção, em aberto): mesma fonte do app.
+        if ($parcelas !== [] && $this->hasTable('bancario_titulos')) {
+            try {
+                $api = (new \App\Modulos\Bancario\Servicos\EmissaoParcelaBancaria(
+                    $this->db->getPdo(),
+                    \App\Modulos\Bancario\Seguranca\CofreBancario::referenciaTenant()
+                ))->boletosDoResponsavel(array_column($parcelas, 'id'));
+            } catch (\Throwable $e) {
+                $api = [];
+            }
+            foreach ($parcelas as &$p) {
+                $b = $api[(int) $p['id']] ?? null;
+                $p['api_titulo_id'] = $b['id'] ?? null;
+                $p['api_linha_digitavel'] = $b['linha_digitavel'] ?? null;
+                $p['api_pix_copia_cola'] = $b['pix_copia_cola'] ?? null;
+            }
+            unset($p);
+        }
+
         // Cobranças avulsas (passeios, uniformes, eventos, etc.)
         $cobranças = [];
         if ($this->hasTable('finance_charges')) {
