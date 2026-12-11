@@ -3,6 +3,7 @@
 namespace App\Modulos\Cnab\Bb\Services;
 
 use App\Modulos\Financeiro\Services\BoletoAtivoParcela;
+use App\Modulos\Financeiro\Services\NossoNumeroConvenio;
 use App\Core\Database;
 use App\Modulos\Cnab\Bb\Layout\GeradorCnab240Bb;
 use App\Modulos\Cnab\Bb\Models\CnabCarteira;
@@ -210,7 +211,12 @@ class CnabTituloService
             (new FinanceConfig($this->db))->get()
         );
 
-        $nosso = $this->sequencias->reservarNossoNumero((int) $carteira['id']);
+        // O mesmo convênio pode emitir pela API: pula número que a API já usou em produção.
+        $nosso = (new NossoNumeroConvenio($this->db->getPdo()))->proximoLivre(
+            (string) ($carteira['convenio'] ?? ''),
+            'cnab',
+            fn (): int => $this->sequencias->reservarNossoNumero((int) $carteira['id'])
+        );
         $seu = 'P' . $parcelaId;
         $snapshot = [
             'parcela_id' => $parcelaId,
