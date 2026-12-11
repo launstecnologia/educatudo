@@ -22,6 +22,8 @@ $router->post('/admin/finance/contracts/{contractId}/discounts/{discountId}/remo
 $router->get('/admin/finance/installments/{id}',                    'Modulos/financeiro/FinanceController@installmentShow');
 $router->post('/admin/finance/installments/{id}/pay',               'Modulos/financeiro/FinanceController@installmentPay');
 $router->get('/admin/finance/installments/{id}/boleto',             'Modulos/financeiro/FinanceController@installmentBoleto');
+$router->post('/admin/finance/installments/{id}/boleto-api/emitir',  'Modulos/financeiro/FinanceController@installmentBoletoApiEmitir');
+$router->post('/admin/finance/installments/{id}/boleto-api/atualizar', 'Modulos/financeiro/FinanceController@installmentBoletoApiAtualizar');
 $router->get('/admin/finance/price-table',                          'Modulos/financeiro/FinanceController@priceTable');
 $router->post('/admin/finance/price-table',                         'Modulos/financeiro/FinanceController@priceTableStore');
 $router->post('/admin/finance/price-table/{id}/delete',             'Modulos/financeiro/FinanceController@priceTableDelete');

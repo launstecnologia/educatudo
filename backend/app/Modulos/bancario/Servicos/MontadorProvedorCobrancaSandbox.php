@@ -21,7 +21,8 @@ final class MontadorProvedorCobrancaSandbox
         if ($linha === null || (string) ($linha['provedor_codigo'] ?? '') !== 'banco_do_brasil') {
             return null;
         }
-        if ((string) ($linha['ambiente'] ?? '') !== AmbienteBancario::Sandbox->value) {
+        $ambiente = AmbienteBancario::tryFrom((string) ($linha['ambiente'] ?? ''));
+        if ($ambiente === null || !ProvedorCobrancaBancoDoBrasil::ambienteAtendido($ambiente)) {
             return null;
         }
         $config = [];
@@ -36,7 +37,7 @@ final class MontadorProvedorCobrancaSandbox
         $cofre = CofreBancario::doAmbiente();
         foreach ($repositorio->lerSegredos($integracaoId) as $pacote) {
             $proposito = (string) ($pacote['proposito'] ?? '');
-            $aad = CofreBancario::aad($tenantRef, $integracaoId, AmbienteBancario::Sandbox->value, $proposito);
+            $aad = CofreBancario::aad($tenantRef, $integracaoId, $ambiente->value, $proposito);
             $config[$proposito] = $cofre->decifrar($pacote, $aad);
         }
         return new ProvedorCobrancaBancoDoBrasil(

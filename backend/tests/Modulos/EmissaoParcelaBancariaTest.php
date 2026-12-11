@@ -1,0 +1,218 @@
+<?php
+
+namespace Tests\Modulos;
+
+use App\Core\Database;
+use App\Modulos\Bancario\Contracts\TransporteApiBancario;
+use App\Modulos\Bancario\Contracts\TransporteHttpBancario;
+use App\Modulos\Bancario\Exceptions\BancarioException;
+use App\Modulos\Bancario\Providers\BancoDoBrasil\ClienteOAuthBancoDoBrasil;
+use App\Modulos\Bancario\Providers\BancoDoBrasil\ProvedorCobrancaBancoDoBrasil;
+use App\Modulos\Bancario\Servicos\CacheTokenMemoria;
+use App\Modulos\Bancario\Servicos\EmissaoParcelaBancaria;
+use PDO;
+use PHPUnit\Framework\TestCase;
+
+final class TokenEmissaoParcela implements TransporteHttpBancario
+{
+    public function postFormulario(string $url, array $campos, array $cabecalhos): array
+    {
+        return ['status' => 200, 'corpo' => '{"access_token":"t","expires_in":3600,"token_type":"Bearer"}'];
+    }
+}
+
+/** Banco falso: registra o POST e responde a consulta com o estado configurado. */
+final class BancoEmissaoParcela implements TransporteApiBancario
+{
+    /** @var list<array{metodo:string,url:string,corpo:?string}> */
+    public array $pedidos = [];
+    public string $consulta = '{"codigoEstadoTituloCobranca":1,"valorPagoSacado":0}';
+
+    public function enviar(string $metodo, string $url, ?string $corpo, array $cabecalhos): array
+    {
+        $this->pedidos[] = ['metodo' => $metodo, 'url' => $url, 'corpo' => $corpo];
+        if ($metodo === 'POST') {
+            $numero = (string) (json_decode((string) $corpo, true)['numeroTituloCliente'] ?? '');
+            return ['status' => 201, 'timeout' => null, 'corpo' => json_encode([
+                'numero' => $numero,
+                'linhaDigitavel' => '00190000090312855725764876225174616680000001234',
+                'codigoBarraNumerico' => '00196166800000012340000003128557256487622517',
+                'qrCode' => ['emv' => '00020101021226pix'],
+            ])];
+        }
+        return ['status' => 200, 'timeout' => null, 'corpo' => $this->consulta];
+    }
+}
+
+/**
+ * Boleto da parcela pela API: dados do CNAB, rota da escola, produção quita pelo serviço único.
+ */
+final class EmissaoParcelaBancariaTest extends TestCase
+{
+    private PDO $pdo;
+    private BancoEmissaoParcela $banco;
+
+    protected function setUp(): void
+    {
+        if (!in_array('sqlite', PDO::getAvailableDrivers(), true)) {
+            $this->markTestSkipped('SQLite indisponível.');
+        }
+        $pdo = class_exists(\Pdo\Sqlite::class) ? new \Pdo\Sqlite('sqlite::memory:') : new PDO('sqlite::memory:');
+        $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+        $agora = static fn () => date('Y-m-d H:i:s');
+        $pdo instanceof \Pdo\Sqlite ? $pdo->createFunction('NOW', $agora, 0) : $pdo->sqliteCreateFunction('NOW', $agora, 0);
+        foreach ([
+            'CREATE TABLE bancario_contas (id INTEGER PRIMARY KEY, agencia TEXT, digito_agencia TEXT, numero_conta TEXT, digito_conta TEXT, documento_beneficiario TEXT, metadados TEXT)',
+            'CREATE TABLE bancario_integracoes (id INTEGER PRIMARY KEY, uuid TEXT, nome TEXT, provedor_codigo TEXT, ambiente TEXT, status TEXT, configuracoes TEXT, capacidades TEXT,
+                versao_credencial INT, ultima_conexao_em TEXT, ultimo_sucesso_em TEXT, ultimo_erro_em TEXT, conta_id INT)',
+            'CREATE TABLE bancario_rotas (id INTEGER PRIMARY KEY, finalidade TEXT, categoria TEXT, unidade_id INT, modalidade TEXT, ambiente TEXT, integracao_id INT,
+                prioridade INT, vigencia_inicio TEXT, vigencia_fim TEXT, ativo INT)',
+            'CREATE TABLE bancario_operacoes (id INTEGER PRIMARY KEY, integracao_id INT, ambiente TEXT, origem_tipo TEXT, origem_id INT, versao INT, operacao TEXT,
+                chave_idempotencia TEXT UNIQUE, status TEXT, titulo_id INT, UNIQUE (integracao_id, ambiente, origem_tipo, origem_id, versao, operacao))',
+            'CREATE TABLE bancario_titulos (id INTEGER PRIMARY KEY, integracao_id INT, ambiente TEXT, origem_tipo TEXT, origem_id INT, versao INT, metodo TEXT,
+                id_externo TEXT, nosso_numero TEXT, seu_numero TEXT, txid TEXT, valor_original TEXT, valor_desconto TEXT, valor_multa TEXT, valor_juros TEXT,
+                valor_pago TEXT, data_vencimento TEXT, expira_em TEXT, codigo_barras TEXT, linha_digitavel TEXT, pix_copia_cola TEXT, status TEXT,
+                status_provedor TEXT, emitido_em TEXT, pago_em TEXT, cancelado_em TEXT, snapshot_regras TEXT)',
+            'CREATE TABLE bancario_logs (id INTEGER PRIMARY KEY, integracao_id INT, ambiente TEXT, ator TEXT, acao TEXT, resultado TEXT, detalhe TEXT)',
+            'CREATE TABLE bancario_titulo_eventos (id INTEGER PRIMARY KEY, titulo_id INT, evento TEXT, status_anterior TEXT, status_novo TEXT)',
+            'CREATE TABLE bancario_conciliacoes (id INTEGER PRIMARY KEY, titulo_id INT, origem_tipo TEXT, origem_id INT, tipo_divergencia TEXT, evidencia TEXT)',
+            'CREATE TABLE cnab_carteiras (id INTEGER PRIMARY KEY, convenio TEXT)',
+            'CREATE TABLE cnab_titulos (id INTEGER PRIMARY KEY, carteira_id INT, origem_tipo TEXT, origem_id INT, status_bancario TEXT, nosso_numero TEXT)',
+            'CREATE TABLE finance_installments (id INTEGER PRIMARY KEY, contract_id INT, status TEXT, valor_cobrado REAL, valor_pago REAL, data_pagamento TEXT, updated_at TEXT)',
+            'CREATE TABLE finance_payments (id INTEGER PRIMARY KEY, installment_id INT UNIQUE, valor TEXT, data_pagamento TEXT, forma_pagamento TEXT, referencia TEXT, observacoes TEXT, registrado_por INT)',
+            'CREATE TABLE finance_audit (id INTEGER PRIMARY KEY, entidade TEXT, entidade_id INT, acao TEXT, dados_antes TEXT, dados_depois TEXT, usuario_id INT, usuario_nome TEXT, ip TEXT)',
+        ] as $ddl) {
+            $pdo->exec($ddl);
+        }
+        $pdo->exec("INSERT INTO bancario_contas (id) VALUES (1)");
+        $pdo->exec("INSERT INTO bancario_integracoes (id, uuid, nome, provedor_codigo, ambiente, status, versao_credencial, conta_id) VALUES
+            (1, '11111111-1111-4111-8111-111111111111', 'teste', 'banco_do_brasil', 'sandbox', 'validando', 1, 1),
+            (2, '22222222-2222-4222-8222-222222222222', 'producao', 'banco_do_brasil', 'producao', 'ativo', 1, 1)");
+        $pdo->exec("INSERT INTO cnab_carteiras VALUES (1, '3128557')");
+        $this->pdo = $pdo;
+        $this->banco = new BancoEmissaoParcela();
+        Database::setCurrentInstance(Database::createFromPdo($pdo));
+    }
+
+    protected function tearDown(): void
+    {
+        Database::setCurrentInstance(null);
+    }
+
+    public function testSemRotaPedeParaCadastrar(): void
+    {
+        $this->assertNull($this->servico()->ambienteDisponivel());
+        $this->expectException(BancarioException::class);
+        $this->expectExceptionMessage('Rotas');
+        $this->servico()->emitir(15);
+    }
+
+    public function testEmiteNoTesteComDadosDoCnabEncargosEEndereco(): void
+    {
+        $this->rota('sandbox', 1, 'bolepix');
+        $r = $this->servico()->emitir(15);
+
+        $this->assertSame(['emitido', 'sandbox'], [$r['situacao'], $r['ambiente']]);
+        $corpo = json_decode((string) $this->banco->pedidos[0]['corpo'], true);
+        $this->assertStringStartsWith('https://api.hm.bb.com.br/cobrancas/v2/boletos?', $this->banco->pedidos[0]['url']);
+        $this->assertSame('00031285571000000015', $corpo['numeroTituloCliente']);
+        $this->assertSame('S', $corpo['indicadorPix']);
+        $this->assertSame(812.45, $corpo['valorOriginal']);
+        $this->assertSame('10.01.2027', $corpo['dataVencimento']);
+        $this->assertSame(['tipo' => 1, 'dataExpiracao' => '05.01.2027', 'valor' => 40.62], $corpo['desconto']);
+        $this->assertSame(['tipo' => 1, 'valor' => 0.54], $corpo['jurosMora']);
+        $this->assertSame(['tipo' => 1, 'data' => '11.01.2027', 'valor' => 16.25], $corpo['multa']);
+        $this->assertSame('Rua das Flores 10', $corpo['pagador']['endereco']);
+        $this->assertSame(1310100, $corpo['pagador']['cep']);
+        $this->assertSame('SP', $corpo['pagador']['uf']);
+        $this->assertSame('sandbox', $this->linha('SELECT ambiente FROM bancario_titulos')['ambiente']);
+    }
+
+    public function testProducaoEmiteEAtualizarQuitaAParcelaUmaVezSo(): void
+    {
+        $this->rota('sandbox', 1, 'bolepix');
+        $this->rota('producao', 2, 'boleto');
+        $this->pdo->exec("INSERT INTO finance_installments (id, contract_id, status, valor_cobrado) VALUES (15, 1, 'pendente', 812.45)");
+        $this->assertSame('producao', $this->servico()->ambienteDisponivel());
+
+        $r = $this->servico()->emitir(15);
+        $this->assertSame(['emitido', 'producao'], [$r['situacao'], $r['ambiente']]);
+        $this->assertStringStartsWith('https://api.bb.com.br/cobrancas/v2/boletos?', $this->banco->pedidos[0]['url']);
+        $this->assertSame('N', json_decode((string) $this->banco->pedidos[0]['corpo'], true)['indicadorPix']);
+
+        $this->banco->consulta = '{"codigoEstadoTituloCobranca":6,"valorPagoSacado":812.45,"dataCreditoLiquidacao":"10.01.2027"}';
+        $titulo = $this->servico()->atualizar((int) $r['titulo_id']);
+        $this->assertSame('pago', $titulo['situacao_atualizacao']);
+        $this->assertTrue($titulo['quitou_parcela']);
+        $parcela = $this->linha('SELECT status, valor_pago, data_pagamento FROM finance_installments WHERE id = 15');
+        $this->assertSame('pago', $parcela['status']);
+        $this->assertSame('2027-01-10', substr((string) $parcela['data_pagamento'], 0, 10));
+        $this->assertSame('boleto', $this->linha('SELECT forma_pagamento FROM finance_payments WHERE installment_id = 15')['forma_pagamento']);
+
+        $this->assertSame('ja_pago', $this->servico()->atualizar((int) $r['titulo_id'])['situacao_atualizacao']);
+        $this->assertSame(1, (int) $this->linha('SELECT COUNT(*) AS n FROM finance_payments')['n']);
+    }
+
+    public function testProducaoPulaNossoNumeroQueOCnabJaUsou(): void
+    {
+        $this->rota('producao', 2, 'boleto');
+        $this->pdo->exec("INSERT INTO cnab_titulos VALUES (1, 1, 'parcela', 999, 'liquidado', '1000000015')");
+        $this->servico()->emitir(15);
+        $corpo = json_decode((string) $this->banco->pedidos[0]['corpo'], true);
+        $this->assertSame('00031285572000000015', $corpo['numeroTituloCliente']);
+    }
+
+    public function testProducaoRecusaQuandoOCnabTemBoletoAtivo(): void
+    {
+        $this->rota('producao', 2, 'boleto');
+        $this->pdo->exec("INSERT INTO cnab_titulos VALUES (1, 1, 'parcela', 15, 'registrado', '0000000500')");
+        try {
+            $this->servico()->emitir(15);
+            $this->fail('Emitiu com boleto CNAB ativo.');
+        } catch (BancarioException $e) {
+            $this->assertSame('boleto_em_outro_canal', $e->codigo);
+        }
+        $this->assertSame([], $this->banco->pedidos);
+    }
+
+    private function servico(): EmissaoParcelaBancaria
+    {
+        $banco = $this->banco;
+        return new EmissaoParcelaBancaria(
+            $this->pdo,
+            'escola-teste',
+            static fn (int $integracaoId, string $tenant): ProvedorCobrancaBancoDoBrasil => new ProvedorCobrancaBancoDoBrasil([
+                'numeroConvenio' => '3128557',
+                'numeroCarteira' => '17',
+                'numeroVariacaoCarteira' => '35',
+                'client_id' => 'cliente-bb',
+                'client_secret' => 'segredo-bb',
+                'gw-dev-app-key' => '0021239456d80136bebf00505689bed',
+            ], new ClienteOAuthBancoDoBrasil(new TokenEmissaoParcela(), new CacheTokenMemoria()), $banco),
+            static fn (int $parcelaId): array => [
+                'parcela' => ['id' => $parcelaId, 'valor_cobrado' => '812.45', 'data_vencimento' => '2027-01-10', 'categoria' => 'mensalidade',
+                    'responsavel_email' => 'resp@exemplo.com'],
+                'documento' => '52998224725',
+                'nome' => 'Responsável Teste',
+                'endereco' => ['logradouro' => 'Rua das Flores 10', 'bairro' => 'Centro', 'cidade' => 'São Paulo', 'uf' => 'SP', 'cep' => '01310100'],
+                'encargos' => ['valor_desconto' => '40.62', 'data_desconto' => '2027-01-05', 'valor_multa' => '16.25', 'data_multa' => '2027-01-11',
+                    'valor_juros_dia' => '0.54', 'data_juros' => '2027-01-11'],
+            ],
+            static fn (int $integracaoId): ?array => null
+        );
+    }
+
+    private function rota(string $ambiente, int $integracaoId, string $modalidade): void
+    {
+        $st = $this->pdo->prepare("INSERT INTO bancario_rotas (finalidade, categoria, unidade_id, modalidade, ambiente, integracao_id, prioridade, vigencia_inicio, vigencia_fim, ativo)
+            VALUES ('mensalidade', NULL, NULL, ?, ?, ?, 100, '2026-01-01', NULL, 1)");
+        $st->execute([$modalidade, $ambiente, $integracaoId]);
+    }
+
+    /** @return array<string,mixed> */
+    private function linha(string $sql): array
+    {
+        return $this->pdo->query($sql)->fetch(PDO::FETCH_ASSOC) ?: [];
+    }
+}

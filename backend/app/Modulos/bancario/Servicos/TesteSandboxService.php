@@ -11,7 +11,6 @@ use App\Modulos\Bancario\Exceptions\BancarioException;
 use App\Modulos\Bancario\Providers\BancoDoBrasil\ProvedorCobrancaBancoDoBrasil;
 use App\Modulos\Bancario\Repositorios\ConfiguracaoPdo;
 use App\Modulos\Bancario\Repositorios\NucleoPdo;
-use App\Modulos\Bancario\Repositorios\NucleoWebhookPdo;
 
 /**
  * Emissão avulsa no sandbox, a partir do painel. Não quita parcela nem pedido.
@@ -114,40 +113,11 @@ final class TesteSandboxService
     /** @return array<string,mixed> */
     public function consultar(int $tituloId, \PDO $pdo, string $tenantRef): array
     {
-        $nucleo = new NucleoPdo($pdo);
-        $titulo = $nucleo->titulo($tituloId);
-        if ($titulo === null || (string) $titulo['ambiente'] !== 'sandbox') {
+        if ($this->tituloSandbox($tituloId, $pdo) === null) {
             throw new BancarioException('operacao_ausente', 'Título de sandbox não encontrado.');
         }
-        $contexto = $this->contexto($pdo, (int) $titulo['integracao_id'], $tenantRef);
-        $provedor = $this->provedor($pdo, (int) $titulo['integracao_id'], $tenantRef);
-        $pedido = new PedidoEmissao(
-            (string) $titulo['origem_tipo'],
-            (int) $titulo['origem_id'],
-            (int) $titulo['versao'],
-            (string) $titulo['metodo'],
-            DinheiroBancario::normalizar((string) $titulo['valor_original']),
-            DinheiroBancario::normalizar((string) $titulo['valor_desconto']),
-            DinheiroBancario::normalizar((string) $titulo['valor_multa']),
-            DinheiroBancario::normalizar((string) $titulo['valor_juros']),
-            substr((string) $titulo['data_vencimento'], 0, 10),
-            'teste_sandbox',
-            (string) $titulo['metodo']
-        );
-        // Registro sem resposta: a consulta completa traz linha digitável, código de barras e Pix.
-        if (in_array((string) $titulo['status'], ['pendente', 'processando', 'desconhecido'], true) || empty($titulo['linha_digitavel'])) {
-            (new EmissaoBoletoSandbox())->consultar($nucleo, $provedor, $contexto, $pedido);
-        }
-        $conciliacao = new NucleoWebhookPdo($pdo);
-        $atual = $conciliacao->titulo($tituloId);
-        if ($atual === null) {
-            throw new BancarioException('operacao_ausente', 'Título de sandbox não encontrado.');
-        }
-        $resultado = (new AtualizadorTituloBancario($conciliacao, new LiquidacaoParcelaFinanceira()))->atualizar($contexto, $atual, $provedor);
-        $final = $nucleo->titulo($tituloId) ?? $atual;
-        $final['situacao_atualizacao'] = $resultado->situacao;
-        $final['motivo'] = $resultado->situacao === 'sem_resposta' ? ($provedor->ultimoErro() ?? $resultado->codigoErro) : null;
-        return $final;
+        // Mesmo caminho do botão Atualizar da parcela.
+        return (new EmissaoParcelaBancaria($pdo, $tenantRef))->atualizar($tituloId);
     }
 
     /** @return array<string,mixed> */

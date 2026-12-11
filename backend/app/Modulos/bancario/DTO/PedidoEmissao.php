@@ -24,7 +24,11 @@ final class PedidoEmissao
         public readonly ?string $cenario = null,
         public readonly string $dataReferencia = '2026-12-04',
         /** @var array<string,mixed>|null */
-        public readonly ?array $beneficiario = null
+        public readonly ?array $beneficiario = null,
+        /** Último dia do desconto (AAAA-MM-DD). Sem data, vale até o vencimento. */
+        public readonly ?string $dataLimiteDesconto = null,
+        /** Primeiro dia de multa e juros (AAAA-MM-DD). Sem data, o dia seguinte ao vencimento. */
+        public readonly ?string $dataInicioEncargos = null
     ) {
     }
 
@@ -47,7 +51,9 @@ final class PedidoEmissao
             $this->unidadeId,
             $this->cenario,
             $this->dataReferencia,
-            $beneficiario
+            $beneficiario,
+            $this->dataLimiteDesconto,
+            $this->dataInicioEncargos
         );
     }
 }

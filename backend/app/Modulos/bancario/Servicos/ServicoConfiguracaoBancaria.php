@@ -2,6 +2,7 @@
 
 namespace App\Modulos\Bancario\Servicos;
 
+use App\Modulos\Bancario\Providers\BancoDoBrasil\ProvedorCobrancaBancoDoBrasil;
 use App\Dominio\Escola\Services\BeneficiarioUnidadeService;
 use App\Modulos\Bancario\Catalogo\CatalogoInstituicoes;
 use App\Modulos\Bancario\DTO\ContextoIntegracao;
@@ -295,7 +296,7 @@ final class ServicoConfiguracaoBancaria
             (string) $linha['provedor_codigo']
         );
         try {
-            if ((string) $linha['provedor_codigo'] === 'banco_do_brasil' && $ambiente === AmbienteBancario::Sandbox) {
+            if ((string) $linha['provedor_codigo'] === 'banco_do_brasil' && ProvedorCobrancaBancoDoBrasil::ambienteAtendido($ambiente)) {
                 $cliente = $this->oauth ?? ClienteOAuthBancoDoBrasil::padrao();
                 $cliente->obterToken(
                     $ambiente,
@@ -306,7 +307,7 @@ final class ServicoConfiguracaoBancaria
                     (string) ($config['client_secret'] ?? '')
                 );
                 $config = [];
-                $mensagem = 'Token de sandbox obtido. Nenhuma cobrança foi emitida.';
+                $mensagem = ($ambiente === AmbienteBancario::Producao ? 'Token de produção obtido.' : 'Token de sandbox obtido.') . ' Nenhuma cobrança foi emitida.';
                 $this->repositorio->atualizarStatus($id, (string) $linha['status'], 'ultimo_sucesso_em');
                 $this->repositorio->registrarLog($id, $ambiente->value, $this->ator($atorId), 'testar_conexao', 'ok', $mensagem);
                 return ['ok' => true, 'mensagem' => $mensagem];

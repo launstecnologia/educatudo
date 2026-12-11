@@ -144,10 +144,13 @@ class CnabTituloService
     }
 
     /**
-     * @param array<string,mixed> $carteira
-     * @param list<int>|null $unidadesCobranca já resolvidas pelo chamador
+     * Dados de cobrança da parcela, iguais para o CNAB e para a API do banco: parcela aberta,
+     * sem boleto ativo em nenhum canal, pagador com CPF/CNPJ válido, nome e endereço completos,
+     * e encargos (multa, juros, desconto) pela configuração do Financeiro.
+     *
+     * @return array{parcela:array<string,mixed>,documento:string,nome:string,endereco:array<string,mixed>,encargos:array<string,mixed>}
      */
-    public function criarDeParcela(array $carteira, int $parcelaId, ?array $unidadesCobranca = null): int
+    public function dadosCobranca(int $parcelaId): array
     {
         $p = $this->db->fetch(
             'SELECT fi.*, fc.aluno_id, fc.responsavel_id, fc.responsavel_nome, fc.responsavel_cpf,
@@ -183,18 +186,6 @@ class CnabTituloService
             throw new \InvalidArgumentException('Nome do pagador ausente.');
         }
 
-        $snapshotBeneficiario = null;
-        $unidadeCobranca = null;
-        if ((int) ($carteira['unidade_id'] ?? 0) > 0) {
-            $unidadesCobranca ??= $this->unidadesDaParcela($parcelaId);
-            $this->beneficiarios()->exigirCompatibilidade($carteira, $unidadesCobranca);
-            $this->beneficiarios()->exigirCompleto($carteira);
-            $unidadeCobranca = count($unidadesCobranca) === 1 ? $unidadesCobranca[0] : null;
-            $snapshotBeneficiario = $this->beneficiarios()->snapshot($carteira);
-        } elseif (!empty($carteira['documento_beneficiario'])) {
-            $snapshotBeneficiario = $this->beneficiarios()->snapshot($carteira);
-        }
-
         // Endereço é exigido pelo BB no Segmento Q: valida antes de gastar um nosso número.
         $endereco = $this->enderecoResponsavel((int) ($p['responsavel_id'] ?? 0), $doc);
         $checagem = GeradorCnab240Bb::enderecoPagador($endereco);
@@ -210,6 +201,34 @@ class CnabTituloService
             (string) $p['data_vencimento'],
             (new FinanceConfig($this->db))->get()
         );
+
+        return ['parcela' => $p, 'documento' => $doc, 'nome' => $nome, 'endereco' => $checagem, 'encargos' => $encargos];
+    }
+
+    /**
+     * @param array<string,mixed> $carteira
+     * @param list<int>|null $unidadesCobranca já resolvidas pelo chamador
+     */
+    public function criarDeParcela(array $carteira, int $parcelaId, ?array $unidadesCobranca = null): int
+    {
+        $dados = $this->dadosCobranca($parcelaId);
+        $p = $dados['parcela'];
+        $doc = $dados['documento'];
+        $nome = $dados['nome'];
+        $checagem = $dados['endereco'];
+        $encargos = $dados['encargos'];
+
+        $snapshotBeneficiario = null;
+        $unidadeCobranca = null;
+        if ((int) ($carteira['unidade_id'] ?? 0) > 0) {
+            $unidadesCobranca ??= $this->unidadesDaParcela($parcelaId);
+            $this->beneficiarios()->exigirCompatibilidade($carteira, $unidadesCobranca);
+            $this->beneficiarios()->exigirCompleto($carteira);
+            $unidadeCobranca = count($unidadesCobranca) === 1 ? $unidadesCobranca[0] : null;
+            $snapshotBeneficiario = $this->beneficiarios()->snapshot($carteira);
+        } elseif (!empty($carteira['documento_beneficiario'])) {
+            $snapshotBeneficiario = $this->beneficiarios()->snapshot($carteira);
+        }
 
         // O mesmo convênio pode emitir pela API: pula número que a API já usou em produção.
         $nosso = (new NossoNumeroConvenio($this->db->getPdo()))->proximoLivre(

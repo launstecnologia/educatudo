@@ -17,6 +17,20 @@ final class ContratosBancoDoBrasil
      */
     public const HOST_TESTE_COBRANCAS = 'https://api.hm.bb.com.br/cobrancas/v2';
     public const TOKEN_TESTE = 'https://oauth.hm.bb.com.br/oauth/token';
+    /** Produção, como declarado em servers e securitySchemes.OAuth2 do contrato. */
+    public const HOST_PRODUCAO_COBRANCAS = 'https://api.bb.com.br/cobrancas/v2';
+    public const TOKEN_PRODUCAO = 'https://oauth.bb.com.br/oauth/token';
+
+    /** Host de cobrança do ambiente. Homologação do BB é o mesmo servidor de teste (sandbox). */
+    public static function hostCobrancas(\App\Modulos\Bancario\Enums\AmbienteBancario $ambiente): string
+    {
+        return $ambiente === \App\Modulos\Bancario\Enums\AmbienteBancario::Producao ? self::HOST_PRODUCAO_COBRANCAS : self::HOST_TESTE_COBRANCAS;
+    }
+
+    public static function urlToken(\App\Modulos\Bancario\Enums\AmbienteBancario $ambiente): string
+    {
+        return $ambiente === \App\Modulos\Bancario\Enums\AmbienteBancario::Producao ? self::TOKEN_PRODUCAO : self::TOKEN_TESTE;
+    }
 
     public const SHA_PIX = '9a9eb678cffb604ff4de7e8c0512fe32dd36e955d2ee00afadab8846f285cfe1';
 

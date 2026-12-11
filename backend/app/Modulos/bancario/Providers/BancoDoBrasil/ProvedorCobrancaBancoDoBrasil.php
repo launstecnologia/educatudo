@@ -89,6 +89,12 @@ final class ProvedorCobrancaBancoDoBrasil implements ProvedorBancarioInterface, 
         return $this->ultimoErro;
     }
 
+    /** Convênio configurado (só dígitos), sem expor credenciais. */
+    public function numeroConvenio(): string
+    {
+        return preg_replace('/\D+/', '', (string) ($this->configuracao['numeroConvenio'] ?? '')) ?? '';
+    }
+
     public function temPagador(): bool
     {
         return $this->pagador instanceof PagadorBoleto;
@@ -106,14 +112,14 @@ final class ProvedorCobrancaBancoDoBrasil implements ProvedorBancarioInterface, 
 
     public function consultarBoleto(ContextoIntegracao $contexto, string $chaveIdempotencia): ResultadoProvedor
     {
-        if ($contexto->ambiente !== AmbienteBancario::Sandbox) {
+        if (!self::ambienteAtendido($contexto->ambiente)) {
             return new ResultadoProvedor(false, 'recusado', false);
         }
         if (!preg_match('/^\d{20}$/', $chaveIdempotencia)) {
             throw new BancarioException('consulta_sem_identificador', 'A consulta de sandbox precisa do nosso número de 20 dígitos.');
         }
         try {
-            $url = TransporteCurlCobrancaBancoDoBrasil::host() . '/boletos/' . $chaveIdempotencia . '?' . $this->query([
+            $url = TransporteCurlCobrancaBancoDoBrasil::host($contexto->ambiente) . '/boletos/' . $chaveIdempotencia . '?' . $this->query([
                 'numeroConvenio' => $this->convenio(),
             ]);
             $resposta = $this->transporte->enviar('GET', $url, null, [
@@ -151,14 +157,14 @@ final class ProvedorCobrancaBancoDoBrasil implements ProvedorBancarioInterface, 
 
     public function detalhar(ContextoIntegracao $contexto, string $nossoNumero): DetalheBoletoConsultado
     {
-        if ($contexto->ambiente !== AmbienteBancario::Sandbox) {
+        if (!self::ambienteAtendido($contexto->ambiente)) {
             return new DetalheBoletoConsultado(false, null, null, 'recusado');
         }
         if (!preg_match('/^\d{20}$/', $nossoNumero)) {
             return new DetalheBoletoConsultado(false, null, null, 'consulta_sem_identificador');
         }
         try {
-            $url = TransporteCurlCobrancaBancoDoBrasil::host() . '/boletos/' . $nossoNumero . '?' . $this->query([
+            $url = TransporteCurlCobrancaBancoDoBrasil::host($contexto->ambiente) . '/boletos/' . $nossoNumero . '?' . $this->query([
                 'numeroConvenio' => $this->convenio(),
             ]);
             $resposta = $this->transporte->enviar('GET', $url, null, [
@@ -204,6 +210,12 @@ final class ProvedorCobrancaBancoDoBrasil implements ProvedorBancarioInterface, 
         return null;
     }
 
+    /** Teste (sandbox) e produção. Homologação do BB é o próprio sandbox. */
+    public static function ambienteAtendido(AmbienteBancario $ambiente): bool
+    {
+        return $ambiente === AmbienteBancario::Sandbox || $ambiente === AmbienteBancario::Producao;
+    }
+
     public function alterarBoleto(ContextoIntegracao $contexto, string $idExterno): ResultadoProvedor
     {
         throw new BancarioException('comunicacao_indisponivel', 'Alteração de boleto fica fora desta fase. Nenhuma cobrança nova foi emitida.');
@@ -216,7 +228,7 @@ final class ProvedorCobrancaBancoDoBrasil implements ProvedorBancarioInterface, 
 
     private function registrar(ContextoIntegracao $contexto, PedidoEmissao $pedido, bool $bolepix): ResultadoProvedor
     {
-        if ($contexto->ambiente !== AmbienteBancario::Sandbox) {
+        if (!self::ambienteAtendido($contexto->ambiente)) {
             return new ResultadoProvedor(false, 'recusado', false);
         }
         if (!$this->pagador instanceof PagadorBoleto) {
@@ -225,7 +237,7 @@ final class ProvedorCobrancaBancoDoBrasil implements ProvedorBancarioInterface, 
         try {
             $montado = $this->montador->montar($pedido, $this->pagador, $this->configuracao, $bolepix);
             $json = $this->montador->json($montado['corpo'], $montado['decimais']);
-            $url = TransporteCurlCobrancaBancoDoBrasil::host() . '/boletos?' . $this->query();
+            $url = TransporteCurlCobrancaBancoDoBrasil::host($contexto->ambiente) . '/boletos?' . $this->query();
             $resposta = $this->transporte->enviar('POST', $url, $json, [
                 'Authorization' => $this->autorizacao($contexto),
                 'Content-Type' => 'application/json',

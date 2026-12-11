@@ -70,7 +70,7 @@ final class DescritorBancoDoBrasil implements ProvedorBancarioInterface, Autenti
             if ($ambiente === AmbienteBancario::Homologacao && str_contains($url, 'oauth.hm.bb.com.br')) {
                 return $url;
             }
-            if ($ambiente === AmbienteBancario::Producao && $url === 'https://oauth.bb.com.br/oauth/token') {
+            if ($ambiente === AmbienteBancario::Producao && $url === ContratosBancoDoBrasil::TOKEN_PRODUCAO) {
                 return $url;
             }
         }

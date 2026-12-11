@@ -423,8 +423,26 @@ class FinanceController extends \App\Controllers\Admin\AdminBaseController
                 ->mapearPorParcelas(array_map(static fn($i) => (int) ($i['id'] ?? 0), $installments));
         }
 
+        // Boleto pela API do banco (Financeiro › Bancário): título por parcela e ambiente disponível.
+        $emissaoApi = null;
+        $titulosApi = [];
+        $ambienteApi = null;
+        if (class_exists(\App\Modulos\Bancario\Servicos\EmissaoParcelaBancaria::class)) {
+            try {
+                $emissaoApi = new \App\Modulos\Bancario\Servicos\EmissaoParcelaBancaria(
+                    $this->db->getPdo(),
+                    \App\Modulos\Bancario\Seguranca\CofreBancario::referenciaTenant()
+                );
+                $titulosApi = $emissaoApi->titulosPorParcela(array_map(static fn($i) => (int) ($i['id'] ?? 0), $installments));
+                $ambienteApi = $emissaoApi->ambienteDisponivel();
+            } catch (\Throwable $e) {
+                $ambienteApi = null;
+            }
+        }
+
         // Encargos por parcela + vínculo CNAB (boleto BB).
         foreach ($installments as &$inst) {
+            $inst['titulo_api'] = $titulosApi[(int) ($inst['id'] ?? 0)] ?? null;
             $inst['encargos'] = $this->svc->calcularEncargos($inst);
             $tid = (int) ($inst['id'] ?? 0);
             $titulo = $titulosCnab[$tid] ?? null;
@@ -450,8 +468,64 @@ class FinanceController extends \App\Controllers\Admin\AdminBaseController
             'summary'        => $summary,
             'discount_rules' => $discRules,
             'audit'          => $audit,
+            'ambiente_api'   => $ambienteApi,
             'csrf_token'     => $this->generateCsrfToken(),
         ]);
+    }
+
+    // ── Boleto pela API do banco ─────────────────────────────────────────────
+
+    public function installmentBoletoApiEmitir(int $id): void
+    {
+        $inst = $this->installments->findById($id);
+        $volta = $inst ? '/admin/finance/contracts/' . (int) $inst['contract_id'] : '/admin/finance/contracts';
+        if (!$this->verifyCsrfToken($_POST['_token'] ?? '') || !$inst) {
+            $this->redirect($volta);
+            return;
+        }
+        try {
+            $r = (new \App\Modulos\Bancario\Servicos\EmissaoParcelaBancaria(
+                $this->db->getPdo(),
+                \App\Modulos\Bancario\Seguranca\CofreBancario::referenciaTenant()
+            ))->emitir($id);
+            $this->setFlashMessage(
+                'Parcela ' . (int) $inst['num_parcela'] . ': ' . \App\Modulos\Bancario\Servicos\EmissaoParcelaBancaria::mensagemEmissao($r),
+                in_array($r['situacao'], ['emitido', 'reutilizado'], true) ? 'success' : 'error'
+            );
+        } catch (\App\Modulos\Bancario\Exceptions\BancarioException $e) {
+            $this->setFlashMessage('Parcela ' . (int) $inst['num_parcela'] . ': ' . $e->getMessage(), 'error');
+        }
+        $this->redirect($volta);
+    }
+
+    public function installmentBoletoApiAtualizar(int $id): void
+    {
+        $inst = $this->installments->findById($id);
+        $volta = $inst ? '/admin/finance/contracts/' . (int) $inst['contract_id'] : '/admin/finance/contracts';
+        if (!$this->verifyCsrfToken($_POST['_token'] ?? '') || !$inst) {
+            $this->redirect($volta);
+            return;
+        }
+        $tituloId = (int) ($_POST['titulo_id'] ?? 0);
+        try {
+            $servico = new \App\Modulos\Bancario\Servicos\EmissaoParcelaBancaria(
+                $this->db->getPdo(),
+                \App\Modulos\Bancario\Seguranca\CofreBancario::referenciaTenant()
+            );
+            // O título precisa ser desta parcela.
+            $doParcela = $servico->titulosPorParcela([$id])[$id] ?? null;
+            if ($doParcela === null || (int) $doParcela['id'] !== $tituloId) {
+                throw new \App\Modulos\Bancario\Exceptions\BancarioException('operacao_ausente', 'Boleto não encontrado para esta parcela.');
+            }
+            $titulo = $servico->atualizar($tituloId);
+            $this->setFlashMessage(
+                'Parcela ' . (int) $inst['num_parcela'] . ': ' . \App\Modulos\Bancario\Servicos\EmissaoParcelaBancaria::mensagemAtualizacao($titulo),
+                ($titulo['situacao_atualizacao'] ?? '') === 'sem_resposta' ? 'error' : 'success'
+            );
+        } catch (\App\Modulos\Bancario\Exceptions\BancarioException $e) {
+            $this->setFlashMessage('Parcela ' . (int) $inst['num_parcela'] . ': ' . $e->getMessage(), 'error');
+        }
+        $this->redirect($volta);
     }
 
     // ── Ativar/cancelar contrato ─────────────────────────────────────────────

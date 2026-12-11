@@ -100,11 +100,14 @@ final class BancarioFase05Test extends TestCase
         $this->assertSame(1500.0, $json['valorOriginal']);
         $this->assertSame('04.12.2026', $json['dataVencimento']);
         $this->assertSame(20, strlen($json['numeroTituloCliente']));
-        $this->assertSame(1, $json['desconto']['tipoPrimeiroDesconto']);
+        $this->assertSame(1, $json['desconto']['tipo']);
+        $this->assertSame('04.12.2026', $json['desconto']['dataExpiracao']);
+        $this->assertArrayNotHasKey('tipoPrimeiroDesconto', $json['desconto']);
         $this->assertIsString($json['pagador']['numeroInscricao']);
         $this->assertSame('12345678909', $json['pagador']['numeroInscricao']);
-        $this->assertArrayNotHasKey('jurosMora', $json);
-        $this->assertArrayNotHasKey('multa', $json);
+        // Juros por dia e multa fixa a partir do dia seguinte ao vencimento, nos campos do registro.
+        $this->assertSame(['tipo' => 1, 'valor' => 5.0], $json['jurosMora']);
+        $this->assertSame(['tipo' => 1, 'data' => '05.12.2026', 'valor' => 30.0], $json['multa']);
         $this->assertStringNotContainsString('token-fase-05', (string) $api->pedidos[0]['corpo']);
         $this->assertStringNotContainsString('segredo-bb', (string) $api->pedidos[0]['corpo']);
         $this->assertStringNotContainsString('0021239456d80136bebf00505689bed', (string) $api->pedidos[0]['corpo']);
@@ -128,7 +131,10 @@ final class BancarioFase05Test extends TestCase
             $this->assertSame('oauth_apenas_sandbox', $e->codigo);
         }
         $this->assertSame(0, $api->chamadas);
-        $this->assertFalse(TransporteCurlCobrancaBancoDoBrasil::urlPermitida('https://api.bb.com.br/cobrancas/v2/boletos', 'POST'));
+        // Etapa 3: produção abre só no host do contrato; outro host continua recusado.
+        $this->assertTrue(TransporteCurlCobrancaBancoDoBrasil::urlPermitida('https://api.bb.com.br/cobrancas/v2/boletos', 'POST'));
+        $this->assertFalse(TransporteCurlCobrancaBancoDoBrasil::urlPermitida('https://api.bb.com.br.exemplo.com/cobrancas/v2/boletos', 'POST'));
+        $this->assertFalse(TransporteCurlCobrancaBancoDoBrasil::urlPermitida('https://api.sandbox.bb.com.br/cobrancas/v2/boletos', 'POST'));
         $this->assertFalse(TransporteCurlCobrancaBancoDoBrasil::urlPermitida('https://api.hm.bb.com.br/cobrancas/v2/boletos/00012345671000000015/gerar-pix', 'POST'));
         $this->assertTrue(TransporteCurlCobrancaBancoDoBrasil::urlPermitida('https://api.hm.bb.com.br/cobrancas/v2/boletos', 'POST'));
     }
@@ -202,7 +208,7 @@ final class BancarioFase05Test extends TestCase
             true
         );
         $this->assertSame(
-            ['numeroConvenio', 'dataVencimento', 'valorOriginal', 'indicadorPix', 'numeroTituloCliente', 'pagador', 'desconto'],
+            ['numeroConvenio', 'dataVencimento', 'valorOriginal', 'indicadorPix', 'numeroTituloCliente', 'pagador', 'desconto', 'jurosMora', 'multa'],
             array_keys($montado['corpo'])
         );
     }

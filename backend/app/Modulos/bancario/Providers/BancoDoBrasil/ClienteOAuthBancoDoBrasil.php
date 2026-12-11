@@ -34,7 +34,7 @@ final class ClienteOAuthBancoDoBrasil
         if (!is_array($partes) || ($partes['scheme'] ?? '') !== 'https' || isset($partes['user']) || isset($partes['query']) || isset($partes['port'])) {
             return false;
         }
-        if ($url !== ContratosBancoDoBrasil::TOKEN_TESTE) {
+        if ($url !== ContratosBancoDoBrasil::TOKEN_TESTE && $url !== ContratosBancoDoBrasil::TOKEN_PRODUCAO) {
             return false;
         }
         return in_array($url, ContratosBancoDoBrasil::urlsDeToken(), true);
@@ -58,8 +58,8 @@ final class ClienteOAuthBancoDoBrasil
         string $clientId,
         string $clientSecret
     ): array {
-        if ($ambiente !== AmbienteBancario::Sandbox) {
-            throw new BancarioException('oauth_apenas_sandbox', 'OAuth do Banco do Brasil nesta fase só roda em sandbox. Nenhuma cobrança foi emitida.');
+        if ($ambiente === AmbienteBancario::Homologacao) {
+            throw new BancarioException('oauth_apenas_sandbox', 'O teste do Banco do Brasil usa o ambiente sandbox. Nenhuma cobrança foi emitida.');
         }
         if (trim($clientId) === '' || trim($clientSecret) === '') {
             throw new BancarioException('configuracao_incompleta', 'Client id e client secret são obrigatórios. Nenhuma cobrança foi emitida.');
@@ -68,7 +68,7 @@ final class ClienteOAuthBancoDoBrasil
         $descritor = new DescritorBancoDoBrasil();
         $url = $descritor->urlDoToken($ambiente);
         if (!self::urlPermitidaNestaFase($url)) {
-            throw new BancarioException('host_recusado', 'A URL de token não é a do ambiente de teste do contrato.');
+            throw new BancarioException('host_recusado', 'A URL de token não é a do contrato.');
         }
         $escopos = $descritor->escopos($ambiente);
         sort($escopos);

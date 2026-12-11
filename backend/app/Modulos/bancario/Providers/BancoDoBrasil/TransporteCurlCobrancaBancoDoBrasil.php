@@ -4,14 +4,14 @@ namespace App\Modulos\Bancario\Providers\BancoDoBrasil;
 
 use App\Modulos\Bancario\Catalogo\ContratosBancoDoBrasil;
 use App\Modulos\Bancario\Contracts\TransporteApiBancario;
+use App\Modulos\Bancario\Enums\AmbienteBancario;
 use App\Modulos\Bancario\Exceptions\BancarioException;
 
 /**
- * HTTPS só para o servidor de testes de cobrança do contrato. Sem redirecionar.
+ * HTTPS só para os servidores de cobrança do contrato (teste e produção). Sem redirecionar.
  */
 final class TransporteCurlCobrancaBancoDoBrasil implements TransporteApiBancario
 {
-    private const HOST = ContratosBancoDoBrasil::HOST_TESTE_COBRANCAS;
 
     public function __construct(private readonly int $timeoutSegundos = 20)
     {
@@ -20,7 +20,7 @@ final class TransporteCurlCobrancaBancoDoBrasil implements TransporteApiBancario
     public function enviar(string $metodo, string $url, ?string $corpo, array $cabecalhos): array
     {
         if (!self::urlPermitida($url, $metodo) || !in_array($metodo, ['GET', 'POST'], true)) {
-            throw new BancarioException('host_recusado', 'Host fora do ambiente de teste de cobrança do contrato.');
+            throw new BancarioException('host_recusado', 'Host fora dos servidores de cobrança do contrato.');
         }
         if (!function_exists('curl_init')) {
             throw new BancarioException('comunicacao_indisponivel', 'cURL não está disponível. Nenhuma cobrança foi emitida.');
@@ -65,7 +65,11 @@ final class TransporteCurlCobrancaBancoDoBrasil implements TransporteApiBancario
         if (!is_array($partes) || ($partes['scheme'] ?? '') !== 'https' || isset($partes['user']) || isset($partes['port'])) {
             return false;
         }
-        if (($partes['host'] ?? '') !== parse_url(self::HOST, PHP_URL_HOST)) {
+        $hosts = [
+            parse_url(ContratosBancoDoBrasil::HOST_TESTE_COBRANCAS, PHP_URL_HOST),
+            parse_url(ContratosBancoDoBrasil::HOST_PRODUCAO_COBRANCAS, PHP_URL_HOST),
+        ];
+        if (!in_array($partes['host'] ?? '', $hosts, true)) {
             return false;
         }
         $caminho = (string) ($partes['path'] ?? '');
@@ -78,8 +82,8 @@ final class TransporteCurlCobrancaBancoDoBrasil implements TransporteApiBancario
         return false;
     }
 
-    public static function host(): string
+    public static function host(AmbienteBancario $ambiente = AmbienteBancario::Sandbox): string
     {
-        return self::HOST;
+        return ContratosBancoDoBrasil::hostCobrancas($ambiente);
     }
 }

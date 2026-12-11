@@ -9,7 +9,9 @@ use App\Modulos\Bancario\Servicos\DinheiroBancario;
 
 /**
  * Monta RequisicaoRegistroBoletos só com campos do contrato.
- * Não envia jurosMora nem multa: no OpenAPI a descrição desses campos não corresponde ao nome.
+ * Desconto, juros e multa seguem os campos de RequisicaoRegistroBoletos (tipo, valor, data);
+ * os nomes tipoPrimeiroDesconto/valorPrimeiroDesconto são de outro schema (alteração) e o BB não os lê no registro.
+ * Juros: tipo 1 = valor por dia de atraso. Multa: tipo 1 = valor fixo a partir da data.
  */
 final class MontadorRegistroBoleto
 {
@@ -60,11 +62,37 @@ final class MontadorRegistroBoleto
         $desconto = DinheiroBancario::centavos($pedido->valorDesconto);
         if ($desconto > 0) {
             $corpo['desconto'] = [
-                'tipoPrimeiroDesconto' => 1,
-                'valorPrimeiroDesconto' => DinheiroBancario::normalizar($pedido->valorDesconto),
-                'dataPrimeiroDesconto' => $vencimento,
+                'tipo' => 1,
+                'dataExpiracao' => $pedido->dataLimiteDesconto !== null ? $this->dataContrato($pedido->dataLimiteDesconto) : $vencimento,
+                'valor' => DinheiroBancario::normalizar($pedido->valorDesconto),
             ];
-            $decimais[] = 'desconto.valorPrimeiroDesconto';
+            $decimais[] = 'desconto.valor';
+        }
+        $inicio = $pedido->dataInicioEncargos !== null
+            ? $this->dataContrato($pedido->dataInicioEncargos)
+            : (new \DateTimeImmutable($pedido->dataVencimento))->modify('+1 day')->format('d.m.Y');
+        if (DinheiroBancario::centavos($pedido->valorJuros) > 0) {
+            $corpo['jurosMora'] = ['tipo' => 1, 'valor' => DinheiroBancario::normalizar($pedido->valorJuros)];
+            $decimais[] = 'jurosMora.valor';
+        }
+        if (DinheiroBancario::centavos($pedido->valorMulta) > 0) {
+            $corpo['multa'] = ['tipo' => 1, 'data' => $inicio, 'valor' => DinheiroBancario::normalizar($pedido->valorMulta)];
+            $decimais[] = 'multa.valor';
+        }
+        $end = $pagador->endereco;
+        foreach (['endereco' => 60, 'bairro' => 30, 'cidade' => 30, 'email' => 100] as $campo => $max) {
+            $texto = trim((string) ($end[$campo] ?? ''));
+            if ($texto !== '') {
+                $corpo['pagador'][$campo] = mb_substr($texto, 0, $max);
+            }
+        }
+        $uf = strtoupper(trim((string) ($end['uf'] ?? '')));
+        if (preg_match('/^[A-Z]{2}$/', $uf)) {
+            $corpo['pagador']['uf'] = $uf;
+        }
+        $cep = preg_replace('/\D+/', '', (string) ($end['cep'] ?? '')) ?? '';
+        if (strlen($cep) === 8) {
+            $corpo['pagador']['cep'] = (int) $cep;
         }
 
         return ['corpo' => $corpo, 'decimais' => $decimais];

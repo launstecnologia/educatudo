@@ -141,6 +141,36 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
                            aria-label="<?= $esc($tituloBoleto) ?>">
                             <?php include __DIR__ . '/../_icone_bb.php'; ?>
                         </a>
+                        <?php
+                        // Boleto pela API do BB: Atualizar consulta o banco; Emitir registra quando a parcela não tem boleto ativo.
+                        $tApi = $inst['titulo_api'] ?? null;
+                        $apiAtivo = $tApi !== null && !in_array((string) $tApi['status'], ['cancelado', 'falhou', 'expirado'], true);
+                        $aberta = !in_array((string) $inst['status'], ['pago', 'cancelado', 'renegociado'], true);
+                        ?>
+                        <?php if ($tApi !== null): ?>
+                        <form method="post" action="<?= URL ?>/admin/finance/installments/<?= (int)$inst['id'] ?>/boleto-api/atualizar" class="inline-flex">
+                            <input type="hidden" name="_token" value="<?= $esc($csrf_token ?? '') ?>">
+                            <input type="hidden" name="titulo_id" value="<?= (int)$tApi['id'] ?>">
+                            <button type="submit"
+                                    class="inline-flex items-center gap-1 h-9 px-2 rounded-lg border border-sky-200 bg-white text-xs text-sky-800 hover:bg-sky-50 transition-colors"
+                                    title="Atualizar situação no banco (API<?= $tApi['ambiente'] !== 'producao' ? ', teste' : '' ?>): <?= $esc($tApi['status']) ?><?= !empty($tApi['status_provedor']) ? ' · ' . $esc($tApi['status_provedor']) : '' ?>"
+                                    aria-label="Atualizar situação do boleto no banco">
+                                <i class="fa-solid fa-rotate text-sm" aria-hidden="true"></i>
+                                <span><?= $esc($tApi['status']) ?><?= $tApi['ambiente'] !== 'producao' ? ' · teste' : '' ?></span>
+                            </button>
+                        </form>
+                        <?php endif; ?>
+                        <?php if (!$apiAtivo && $aberta && !empty($ambiente_api) && empty($inst['cnab_titulo'])): ?>
+                        <form method="post" action="<?= URL ?>/admin/finance/installments/<?= (int)$inst['id'] ?>/boleto-api/emitir" class="inline-flex">
+                            <input type="hidden" name="_token" value="<?= $esc($csrf_token ?? '') ?>">
+                            <button type="submit"
+                                    class="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-amber-200 bg-white text-amber-700 hover:bg-amber-50 transition-colors"
+                                    title="Emitir boleto pela API do Banco do Brasil<?= $ambiente_api !== 'producao' ? ' (teste, não pagável)' : '' ?>"
+                                    aria-label="Emitir boleto pela API do Banco do Brasil">
+                                <i class="fa-solid fa-file-invoice-dollar text-sm" aria-hidden="true"></i>
+                            </button>
+                        </form>
+                        <?php endif; ?>
                     </div>
                 </td>
             </tr>
