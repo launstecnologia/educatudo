@@ -27,6 +27,11 @@ final class VigenciaEHomologacaoTest extends TestCase
             $consulta->execute($params);
             return $consulta->fetch(PDO::FETCH_ASSOC);
         });
+        $db->method('fetchAll')->willReturnCallback(static function ($sql, $params = []) use ($pdo) {
+            $consulta = $pdo->prepare($sql);
+            $consulta->execute($params);
+            return $consulta->fetchAll(PDO::FETCH_ASSOC);
+        });
         return $db;
     }
 
