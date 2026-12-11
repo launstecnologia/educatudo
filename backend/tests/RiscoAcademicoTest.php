@@ -48,15 +48,17 @@ class RiscoAcademicoTest extends TestCase
         self::assertStringContainsString('65,5%', $r['motivos'][0]['texto']);
     }
 
-    public function testJulianaSemAviso(): void
+    public function testJulianaSemAvisoDeFrequencia(): void
     {
+        // Parecer da volta (11/12): o "sem aviso" da Juliana é só da frequência (94,8%).
+        // Com 3 matérias abaixo da média ela fica em perigo por nota, e nenhum motivo é de frequência.
         $r = RiscoAcademicoService::classificar([
             'frequencia' => ['aulas' => 654, 'faltas' => 34, 'restantes' => 0],
-            'medias' => ['Física' => 7.5, 'Biologia' => 6.0],
+            'medias' => ['Física' => 4.5, 'Biologia' => 5.0, 'Química' => 5.5, 'Arte' => 7.0],
             'nota_minima' => 6.0,
         ], $this->padrao());
-        self::assertNull($r['nivel']);
-        self::assertSame([], $r['motivos']);
+        self::assertSame('perigo', $r['nivel']);
+        self::assertSame(['nota'], array_values(array_unique(array_column($r['motivos'], 'tipo'))));
     }
 
     public function test78PorCentoEmAtencaoComAsFaltasQueCabem(): void
@@ -225,5 +227,57 @@ class RiscoAcademicoTest extends TestCase
         self::assertNull(RiscoAcademicoService::filtrarMotivo($alunos[0], 'nota'), 'filtro por motivo');
         self::assertNotNull($svc->doAluno(6727, 145, 2019, '2019-10-01'));
         self::assertNull($svc->doAluno(6781, 145, 2019, '2019-10-01'));
+    }
+
+    /**
+     * Defeito 3 (parecer da volta, 11/12): num ano encerrado, a data de referência é o último dia
+     * do ano, que é o fim do último período. O período conta como encerrado no próprio dia.
+     */
+    public function testPeriodoEncerraNoProprioDia(): void
+    {
+        $fins2019 = [1 => '2019-05-10', 2 => '2019-08-30', 3 => '2019-12-15'];
+        self::assertSame([1, 2, 3], RiscoAcademicoService::encerradosPelasDatas($fins2019, '2019-12-15'));
+        self::assertSame([1, 2], RiscoAcademicoService::encerradosPelasDatas($fins2019, '2019-12-14'));
+        self::assertSame([1], RiscoAcademicoService::encerradosPelasDatas($fins2019, '2019-08-29'));
+        // Cenário (b): bimestral, período sem data de fim não conta.
+        $bim = [1 => '2025-04-30', 2 => '2025-07-04', 3 => '', 4 => '2025-12-12'];
+        self::assertSame([1, 2, 4], RiscoAcademicoService::encerradosPelasDatas($bim, '2025-12-12'));
+    }
+
+    /** Defeito 3: num ano encerrado a média parcial é a MA do fechamento (oráculo kamila-2019.csv, regra 18). */
+    public function testAnoEncerradoMediaParcialIgualAMaDoOraculo(): void
+    {
+        $regra = CalculoResultadoService::regraDoCadastro(['media_minima' => 6, 'periodos' => 3, 'decimal_places' => 1]);
+        $comps = [
+            // MF de cada trimestre, do oráculo: Química 5,7 · 5,5 · 6,0 → MA 5,7; Inglês 5,5 · 5,5 · 6,0 → MA 5,7.
+            ['materia_nome' => 'Química', 'situacao' => 'cursando', 'medias_periodo' => [1 => 5.7, 2 => 5.5, 3 => 6.0]],
+            ['materia_nome' => 'Língua Inglesa', 'situacao' => 'cursando', 'medias_periodo' => [1 => 5.5, 2 => 5.5, 3 => 6.0]],
+        ];
+        $encerrados = RiscoAcademicoService::encerradosPelasDatas([1 => '2019-05-10', 2 => '2019-08-30', 3 => '2019-12-15'], '2019-12-15');
+        self::assertSame(['Química' => 5.7, 'Língua Inglesa' => 5.7], RiscoAcademicoService::mediasParciais($comps, $encerrados, $regra));
+    }
+
+    /**
+     * Defeito 4: a média parcial é arredondada como a regra manda antes de comparar, e o texto
+     * mostra as casas da regra. Se mostra 6,0, não está abaixo de 6,0.
+     */
+    public function testArredondaPelaRegraAntesDeComparar(): void
+    {
+        // Regra de 1 casa, half_up, arredondando só a final: a MA bruta não é arredondada no cálculo.
+        $umaCasa = CalculoResultadoService::regraDoCadastro(['media_minima' => 6, 'periodos' => 2, 'decimal_places' => 1, 'escopo_arredondamento' => 'so_final']);
+        $quase = [['materia_nome' => 'História', 'situacao' => 'cursando', 'medias_periodo' => [1 => 5.92, 2 => 6.0]]];
+        self::assertSame(['História' => 6.0], RiscoAcademicoService::mediasParciais($quase, [1, 2], $umaCasa), '5,96 vira 6,0');
+        $semAviso = RiscoAcademicoService::classificar(['medias' => RiscoAcademicoService::mediasParciais($quase, [1, 2], $umaCasa), 'nota_minima' => 6.0, 'casas' => 1], $this->padrao());
+        self::assertNull($semAviso['nivel']);
+
+        $abaixo = [['materia_nome' => 'História', 'situacao' => 'cursando', 'medias_periodo' => [1 => 5.88, 2 => 6.0]]];
+        $comAviso = RiscoAcademicoService::classificar(['medias' => RiscoAcademicoService::mediasParciais($abaixo, [1, 2], $umaCasa), 'nota_minima' => 6.0, 'casas' => 1], $this->padrao());
+        self::assertSame('atencao', $comAviso['nivel']);
+        self::assertSame('Média parcial 5,9 em História (mínima 6,0)', $comAviso['motivos'][0]['texto'], '5,94 vira 5,9');
+
+        // Cenário (b): regra de 2 casas (como a de 2025). 5,96 está abaixo de 6,00 e o texto mostra 5,96.
+        $duasCasas = CalculoResultadoService::regraDoCadastro(['media_minima' => 6, 'periodos' => 2, 'decimal_places' => 2]);
+        $r = RiscoAcademicoService::classificar(['medias' => RiscoAcademicoService::mediasParciais($quase, [1, 2], $duasCasas), 'nota_minima' => 6.0, 'casas' => 2], $this->padrao());
+        self::assertSame('Média parcial 5,96 em História (mínima 6,00)', $r['motivos'][0]['texto']);
     }
 }

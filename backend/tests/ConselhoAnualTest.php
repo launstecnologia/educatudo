@@ -476,7 +476,10 @@ class ConselhoAnualTest extends TestCase
         self::assertSame('Abaixo da média no período', ResultadoHomologacaoService::rotuloDoResultado('reprovado_rendimento', 'Reprovado por rendimento', 'trimestre', 3, $regra));
         self::assertSame('Abaixo da média no período', ResultadoHomologacaoService::rotuloDoResultado('retido', 'Retido', 'bimestre', 2, $regra));
         self::assertSame('Frequência abaixo do mínimo no período', ResultadoHomologacaoService::rotuloDoResultado('reprovado_frequencia', 'Reprovado por frequência', 'semestre', 1, $regra));
-        self::assertSame('Aprovado', ResultadoHomologacaoService::rotuloDoResultado('aprovado', 'Aprovado', 'trimestre', 3, $regra));
+        // Decisão 23: no período, as telas internas dizem se o aluno atingiu a média.
+        self::assertSame('Atingiu a média no período', ResultadoHomologacaoService::rotuloDoResultado('aprovado', 'Aprovado', 'trimestre', 3, $regra));
+        self::assertSame('Atingiu a média após recuperação', ResultadoHomologacaoService::rotuloDoResultado('aprovado_recuperacao', 'Aprovado após recuperação', 'bimestre', 1, $regra));
+        self::assertSame('Aprovado', ResultadoHomologacaoService::rotuloDoResultado('aprovado', 'Aprovado', 'ano', 0, $regra));
         // Conferência na tela (11/12, Kamila, 145, 3º trimestre): a recuperação do período feita e a
         // nota ainda abaixo ("segue_periodo", "Recuperação concluída") é o mesmo "abaixo da média".
         self::assertSame('Abaixo da média no período', ResultadoHomologacaoService::rotuloDoResultado('segue_periodo', 'Recuperação concluída', 'trimestre', 3, $regra));
@@ -497,6 +500,72 @@ class ConselhoAnualTest extends TestCase
         }
         $falta = $this->fechamentoDoPeriodo([$regraA, $recs], 8.0, 60.0, 'reprovado_frequencia', 'Reprovado por frequência');
         self::assertSame('Frequência abaixo do mínimo no período', $falta['rotulo']);
+    }
+
+    /**
+     * Defeito 1 (parecer da volta, 11/12): no 3º trimestre da 145, em aberto, o cartão dizia 1 e a
+     * lista tinha 4 "Abaixo da média no período" (segue_periodo e reprovado) e 1 por frequência.
+     * O cartão conta pelo mesmo grupo que dá o nome da linha, no período aberto, no reaberto e no ano.
+     */
+    public function testCartaoContaAsMesmasLinhasDoPeriodo(): void
+    {
+        $linhas145 = ['segue_periodo', 'segue_periodo', 'reprovado_rendimento', 'segue_periodo', 'reprovado_frequencia', 'aprovado', 'aprovado_recuperacao'];
+        foreach ([['trimestre', 3], ['bimestre', 2], ['semestre', 1]] as [$tipo, $n]) {
+            $cartoes = ['aprovados' => 0, 'reprovados' => 0, 'frequencia_periodo' => 0];
+            $nomes = [];
+            foreach ($linhas145 as $codigo) {
+                $cartoes[ResultadoHomologacaoService::grupoDoResumo($codigo, $tipo, $n)]++;
+                $nome = ResultadoHomologacaoService::rotuloDoResultado($codigo, $codigo, $tipo, $n, ['situacoes_json' => null]);
+                $nomes[$nome] = ($nomes[$nome] ?? 0) + 1;
+            }
+            self::assertSame(4, $cartoes['reprovados'], $tipo);
+            self::assertSame($nomes['Abaixo da média no período'], $cartoes['reprovados'], 'o cartão é a contagem das linhas');
+            self::assertSame($nomes['Frequência abaixo do mínimo no período'], $cartoes['frequencia_periodo']);
+            self::assertSame($nomes['Atingiu a média no período'] + $nomes['Atingiu a média após recuperação'], $cartoes['aprovados']);
+        }
+        // No ano, os grupos continuam como estavam.
+        self::assertSame('outros', ResultadoHomologacaoService::grupoDoResumo('segue_periodo'));
+        self::assertSame('reprovados', ResultadoHomologacaoService::grupoDoResumo('reprovado_frequencia', 'ano', 0));
+        self::assertSame('recuperacao', ResultadoHomologacaoService::grupoDoResumo('recuperacao', 'trimestre', 3), 'recuperação pendente segue travando a homologação');
+    }
+
+    /**
+     * Defeito 2: Gabriel Fernando (121, 2º trimestre de 2025, reaberto) tinha "aprovado_conselho"
+     * gravado pelo conselho de período. Decisão 19: o conselho de período não muda o período; o
+     * reaberto mostra o calculado, e a decisão antiga é só registro, sem efeito.
+     * Cenário (b): bimestre, com a nota acima da média (o calculado é "Atingiu a média").
+     */
+    public function testConselhoGravadoNoPeriodoNaoDecideOPeriodo(): void
+    {
+        [$regraA, $recs] = $this->regraA();
+        // Nota do período abaixo da média (as células do período não trazem os outros períodos).
+        $calculado = $this->fechamentoDoPeriodo([$regraA, $recs], 4.0, 90.0, '', '', false);
+        $gabriel = $this->fechamentoDoPeriodo([$regraA, $recs], 4.0, 90.0, 'aprovado_conselho', 'Aprovado pelo Conselho', false);
+        self::assertNotSame('aprovado_conselho', $gabriel['situacao']);
+        self::assertSame($calculado['situacao'], $gabriel['situacao'], 'o nome vem do cálculo, não da situação gravada');
+        self::assertSame($calculado['rotulo'], $gabriel['rotulo']);
+        self::assertStringNotContainsString('Conselho', $gabriel['rotulo']);
+        self::assertContains('Registro anterior: sem efeito no resultado (Aprovado pelo Conselho)', $gabriel['avisos']);
+
+        $acima = $this->fechamentoDoPeriodo([$regraA, $recs], 8.0, 90.0, 'aprovado_conselho', 'Aprovado pelo Conselho', false, ['tipo' => 'bimestre', 'numero' => 2]);
+        self::assertSame('Atingiu a média no período', $acima['rotulo']);
+        // A situação gravada que não é do conselho continua valendo no reaberto (caminho da 121).
+        $gravada = $this->fechamentoDoPeriodo([$regraA, $recs], 4.0, 90.0, 'reprovado_rendimento', 'Reprovado por rendimento', false);
+        self::assertSame('reprovado_rendimento', $gravada['situacao']);
+    }
+
+    /**
+     * Na mesma tela (145, 3º trimestre): todas as matérias do Fábio apareciam "Frequência abaixo do
+     * mínimo no período", inclusive Matemática com 7,45. A matéria mostra o status dela; a frequência
+     * geral fica na linha, como no ano. Com a regra que reprova por matéria, vale a frequência da matéria.
+     */
+    public function testMateriaNoPeriodoNaoHerdaAFrequenciaDaLinha(): void
+    {
+        [$regraA, $recs] = $this->regraA();
+        $regraA['usar_frequencia'] = 1;
+        $fabio = $this->fechamentoDoPeriodo([$regraA, $recs], 7.45, 65.4, '', '', false);
+        self::assertSame('Frequência abaixo do mínimo no período', $fabio['rotulo']);
+        self::assertSame('Atingiu a média no período', $fabio['componentes'][0]['rotulo']);
     }
 
     /**
@@ -658,8 +727,13 @@ class ConselhoAnualTest extends TestCase
      * @param array{0:array<string,mixed>,1:list<array<string,mixed>>} $regraERecs
      * @return array<string,mixed>
      */
-    private function fechamentoDoPeriodo(array $regraERecs, float $media, float $frequencia, string $gravada, string $rotuloGravado): array
+    private function fechamentoDoPeriodo(array $regraERecs, float $media, float $frequencia, string $gravada, string $rotuloGravado, bool $comPeriodos = true, array $periodo = []): array
     {
+        $periodo += ['tipo' => 'trimestre', 'numero' => 3];
+        $cel = ['materia_id' => 1, 'media' => $media, 'recuperacao' => null];
+        if ($comPeriodos) {
+            $cel['periodos'] = [1 => ['mt' => $media, 'rec' => null], 2 => ['mt' => $media, 'rec' => null], 3 => ['mt' => $media, 'rec' => null]];
+        }
         [$regra, $recs] = $regraERecs;
         $motor = $this->getMockBuilder(ResultadoAcademicoService::class)->disableOriginalConstructor()->onlyMethods(['resolverRegra'])->getMock();
         $motor->method('resolverRegra')->willReturn($regra);
@@ -676,12 +750,11 @@ class ConselhoAnualTest extends TestCase
             ['id' => 9001, 'nome' => 'Aluno'],
             ['id' => 77, 'nome' => 'Turma de teste', 'matriz_curricular_id' => 0],
             2019,
-            ['tipo' => 'trimestre', 'numero' => 3, 'label' => '3º Trimestre', 'inicio' => '2019-09-01', 'fim' => '2019-12-13'],
-            ['componentes' => [['id' => 1, 'nome' => 'Física']], 'por_aluno' => [9001 => ['física' => ['materia_id' => 1, 'media' => $media, 'recuperacao' => null,
-                'periodos' => [1 => ['mt' => $media, 'rec' => null], 2 => ['mt' => $media, 'rec' => null], 3 => ['mt' => $media, 'rec' => null]]]]], 'nota_minima' => 6],
+            ['tipo' => $periodo['tipo'], 'numero' => $periodo['numero'], 'label' => 'Período', 'inicio' => '2019-09-01', 'fim' => '2019-12-13'],
+            ['componentes' => [['id' => 1, 'nome' => 'Física']], 'por_aluno' => [9001 => ['física' => $cel]], 'nota_minima' => 6],
             [9001 => ['percentual' => $frequencia, 'faltas' => 0, 'total_aulas' => 0]],
             ['sessao' => null, 'sessao_finalizada' => false, 'por_aluno' => []],
-            [9001 => ['id' => 1, 'status' => 'reaberto', 'versao' => 1, 'situacao' => $gravada, 'rotulo' => $rotuloGravado, 'media_final' => $media]],
+            $gravada === '' ? [] : [9001 => ['id' => 1, 'status' => 'reaberto', 'versao' => 1, 'situacao' => $gravada, 'rotulo' => $rotuloGravado, 'media_final' => $media]],
             [],
             ['exigir_notas' => true, 'exigir_conselho' => false, 'exigir_frequencia' => false],
             true,

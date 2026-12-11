@@ -1175,6 +1175,15 @@ class ClassDiary
         return $row ?: null;
     }
 
+    /** @return list<array{turma_id:int,materia_id:int}> pares turma e matéria do professor na grade */
+    public function paresDoProfessor(int $professorId): array
+    {
+        return array_map(static fn (array $r): array => ['turma_id' => (int) $r['turma_id'], 'materia_id' => (int) $r['materia_id']], $this->db->fetchAll(
+            "SELECT DISTINCT gh.turma_id, gh.materia_id FROM grade_horaria gh WHERE gh.professor_id = :professor_id",
+            ['professor_id' => $professorId]
+        ) ?: []);
+    }
+
     /** @return list<array{id:int,nome:string}> */
     public function turmasDoProfessor(int $professorId): array
     {

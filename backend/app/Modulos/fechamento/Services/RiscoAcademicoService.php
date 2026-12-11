@@ -39,6 +39,11 @@ class RiscoAcademicoService
 
     private const CACHE_TTL = 600;
 
+    /** Decisão 25: permissão própria do aviso (matriz de perfis); padrão coordenação e direção. */
+    public const PERMISSAO = 'alunos_em_risco';
+    /** Decisão 25: a escola libera o aviso ao professor (só as turmas e matérias dele). Padrão: desligado. */
+    public const CHAVE_PROFESSOR = 'module_professor_alunos_risco';
+
     private ?ResultadoHomologacaoService $homologacao;
     private ?FrequenciaOficialService $frequencia;
     /** @var null|callable(int,string,string):array<int,int> */
@@ -118,6 +123,8 @@ class RiscoAcademicoService
     public static function classificar(array $aluno, array $limites): array
     {
         $motivos = [];
+        // Decisão 25: cada motivo de matéria leva o id dela, para o professor ver só as matérias dele.
+        $ids = is_array($aluno['materia_ids'] ?? null) ? $aluno['materia_ids'] : [];
         $freq = $aluno['frequencia'] ?? null;
         if (is_array($freq)) {
             $m = self::motivoDeFrequencia('frequencia', 'Frequência geral', $freq, $limites);
@@ -132,12 +139,15 @@ class RiscoAcademicoService
                 }
                 $m = self::motivoDeFrequencia('frequencia_materia', 'Frequência em ' . $nome, $f, $limites);
                 if ($m !== null) {
+                    $m['materia_id'] = (int) ($ids[$nome] ?? 0);
                     $motivos[] = $m;
                 }
             }
         }
 
         $minima = $aluno['nota_minima'] ?? null;
+        // O texto mostra as casas da regra: o valor comparado é o mesmo que aparece.
+        $casas = isset($aluno['casas']) && is_numeric($aluno['casas']) ? (int) $aluno['casas'] : 1;
         if (is_numeric($minima)) {
             $abaixo = [];
             foreach ((array) ($aluno['medias'] ?? []) as $nome => $media) {
@@ -150,9 +160,10 @@ class RiscoAcademicoService
                 foreach ($abaixo as $nome => $media) {
                     $motivos[] = [
                         'tipo' => 'nota',
+                        'materia_id' => (int) ($ids[$nome] ?? 0),
                         'nivel' => $nivel,
-                        'texto' => 'Média parcial ' . self::fmt($media) . ' em ' . $nome
-                            . ' (mínima ' . self::fmt((float) $minima) . ')',
+                        'texto' => 'Média parcial ' . self::fmt($media, $casas) . ' em ' . $nome
+                            . ' (mínima ' . self::fmt((float) $minima, $casas) . ')',
                     ];
                 }
             }
@@ -253,7 +264,8 @@ class RiscoAcademicoService
             }
             $regraParcial = $regraCalc;
             $regraParcial['periodos'] = max(array_keys($periodos));
-            $ma = CalculoResultadoService::fecharMedias($regraParcial, $periodos, null)['ma'];
+            // Defeito 4: arredonda como a regra manda antes de comparar (D1), pela mesma função do cálculo.
+            $ma = CalculoResultadoService::arredondarMedia(CalculoResultadoService::fecharMedias($regraParcial, $periodos, null)['ma'], $regraCalc);
             if ($ma !== null) {
                 $out[(string) ($c['materia_nome'] ?? 'Componente')] = (float) $ma;
             }
@@ -270,11 +282,28 @@ class RiscoAcademicoService
     public static function periodosEncerrados(int $ano, string $data): array
     {
         $tipo = (string) (\App\Core\PeriodoLetivo::doAno($ano)['tipo'] ?? \App\Core\PeriodoLetivo::tipoPadrao());
-        $out = [];
+        $fins = [];
         for ($n = 1, $q = \App\Core\PeriodoLetivo::quantidade($tipo); $n <= $q; $n++) {
-            $p = \App\Core\PeriodoLetivo::intervalo($ano, $n, $tipo);
-            if ((string) ($p['fim'] ?? '') !== '' && (string) $p['fim'] < $data) {
-                $out[] = $n;
+            $fins[$n] = (string) (\App\Core\PeriodoLetivo::intervalo($ano, $n, $tipo)['fim'] ?? '');
+        }
+
+        return self::encerradosPelasDatas($fins, $data);
+    }
+
+    /**
+     * Defeito 3: o período conta como encerrado a partir do próprio dia do fim. Num ano já
+     * encerrado a data de referência é o último dia do ano, e o último período entra.
+     * (A decisão 24 troca o fim pelo corte ou pela homologação; até lá, vale o fim.)
+     *
+     * @param array<int,string> $fimPorPeriodo
+     * @return list<int>
+     */
+    public static function encerradosPelasDatas(array $fimPorPeriodo, string $data): array
+    {
+        $out = [];
+        foreach ($fimPorPeriodo as $n => $fim) {
+            if ((string) $fim !== '' && (string) $fim <= $data) {
+                $out[] = (int) $n;
             }
         }
 
@@ -353,6 +382,8 @@ class RiscoAcademicoService
                 'reprova_por_materia' => !empty($regraLinha['usar_frequencia']) && (string) ($calc['frequencia_modo'] ?? 'total') === 'componente',
                 'medias' => self::mediasParciais((array) ($linha['componentes'] ?? []), $encerrados, $calc),
                 'nota_minima' => is_numeric($minima) ? (float) $minima : null,
+                'casas' => (int) ($calc['casas'] ?? 1),
+                'materia_ids' => array_flip(array_filter($nomes, static fn ($n): bool => $n !== '')),
             ], self::limites(is_array($regraLinha['risco'] ?? null) ? $regraLinha['risco'] : []));
             if ($r['nivel'] === null) {
                 continue;
@@ -421,6 +452,40 @@ class RiscoAcademicoService
         return $aluno;
     }
 
+    /**
+     * Decisão 25: o professor com a permissão vê só os alunos das turmas e matérias dele.
+     * Fica o motivo de frequência geral (é do aluno na turma) e os motivos das matérias dele;
+     * o nível é o do aluno, que não depende de quem olha.
+     *
+     * @param list<array<string,mixed>> $alunos saída de doAno/daTurma
+     * @param list<array{turma_id:int,materia_id:int}> $pares turma e matéria do professor (grade horária)
+     * @return list<array<string,mixed>>
+     */
+    public static function doProfessor(array $alunos, array $pares): array
+    {
+        $materias = [];
+        foreach ($pares as $p) {
+            $materias[(int) $p['turma_id']][(int) $p['materia_id']] = true;
+        }
+        $out = [];
+        foreach ($alunos as $aluno) {
+            $daTurma = $materias[(int) ($aluno['turma_id'] ?? 0)] ?? null;
+            if ($daTurma === null) {
+                continue;
+            }
+            $motivos = array_values(array_filter((array) ($aluno['motivos'] ?? []), static function (array $m) use ($daTurma): bool {
+                return ($m['tipo'] ?? '') === 'frequencia' || isset($daTurma[(int) ($m['materia_id'] ?? 0)]);
+            }));
+            if ($motivos === []) {
+                continue;
+            }
+            $aluno['motivos'] = $motivos;
+            $out[] = $aluno;
+        }
+
+        return $out;
+    }
+
     /** Selo do perfil do aluno: o aviso do aluno na turma da matrícula do ano. */
     public function doAluno(int $alunoId, int $turmaId, int $ano, ?string $data = null): ?array
     {
@@ -469,9 +534,9 @@ class RiscoAcademicoService
         }
     }
 
-    private static function fmt(float $v): string
+    private static function fmt(float $v, int $casas = 1): string
     {
-        return number_format($v, 1, ',', '.');
+        return number_format($v, max(0, $casas), ',', '.');
     }
 
     private static function fmtPct(float $v): string

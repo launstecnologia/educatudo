@@ -10,6 +10,8 @@ $router->post('/admin/fechamento/homologar-todos', 'Modulos/fechamento/Fechament
 $router->get('/admin/fechamento/painel', 'Modulos/fechamento/FechamentoAdminController@painelLista');
 $router->get('/admin/fechamento/notas-incompletas', 'Modulos/fechamento/FechamentoAdminController@notasIncompletas');
 $router->get('/admin/fechamento/risco', 'Modulos/fechamento/FechamentoAdminController@alunosEmRisco');
+$router->post('/admin/fechamento/risco/professores', 'Modulos/fechamento/FechamentoAdminController@liberarRiscoProfessor');
+$router->get('/professor/alunos-em-risco', 'Modulos/fechamento/TeacherRiscoController@index');
 $router->get('/admin/fechamento/impressao-lote', 'Modulos/fechamento/FechamentoAdminController@impressaoLote');
 $router->get('/admin/fechamento/impressao-lote/pacote-colag', 'Modulos/fechamento/FechamentoAdminController@pacoteColag');
 $router->get('/admin/fechamento/apoio-digitacao', 'Modulos/fechamento/FechamentoAdminController@apoioDigitacao');

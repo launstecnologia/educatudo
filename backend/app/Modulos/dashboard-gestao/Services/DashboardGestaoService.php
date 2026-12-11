@@ -52,7 +52,7 @@ class DashboardGestaoService
         'diarios' => 'diario_classe',
         'avaliacoes' => 'provas_online',
         'conselho' => 'conselho_classe',
-        'alunos_em_risco' => 'resultados_finais',
+        'alunos_em_risco' => 'alunos_em_risco',
         'ocorrencias' => 'ocorrencias',
         'calendario' => 'calendario_escolar',
         'matriculas' => 'alunos',
@@ -128,6 +128,11 @@ class DashboardGestaoService
 
         $filtro = DashboardFiltro::deInput($input, $this->db);
         $cacheKey = $this->cacheKey($chave, $filtro);
+        // Decisão 25: as linhas de risco da "Atenção pedagógica" seguem a permissão "Ver alunos em risco".
+        $veRisco = $chave === 'atencao_pedagogica' && $this->podeVer('alunos_em_risco', $user);
+        if ($chave === 'atencao_pedagogica') {
+            $cacheKey .= $veRisco ? ':risco' : ':sem_risco';
+        }
         $cached = RedisCache::get($cacheKey);
         if ($cached !== null) {
             $decoded = json_decode($cached, true);
@@ -139,6 +144,9 @@ class DashboardGestaoService
 
         try {
             $widget = $this->instanciar($chave);
+            if ($widget instanceof AtencaoPedagogicaWidget) {
+                $widget->comPermissaoDeRisco($veRisco);
+            }
             $payload = $widget->montar($filtro);
         } catch (\Throwable $e) {
             return [

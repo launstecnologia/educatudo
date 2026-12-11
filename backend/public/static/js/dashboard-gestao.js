@@ -451,7 +451,8 @@
         el.innerHTML = titulo('Atenção pedagógica', linkAcao(data.href, 'Ver todos')) +
             '<div class="overflow-x-auto"><table class="min-w-full"><thead><tr class="text-left text-[11px] font-semibold uppercase tracking-wide text-slate-400">' +
             '<th class="px-2 py-2">Aluno</th><th class="px-2 py-2">Turma</th><th class="px-2 py-2">Indicador</th><th class="px-2 py-2">Situação</th></tr></thead><tbody>' +
-            rows + '</tbody></table></div>';
+            rows + '</tbody></table></div>' +
+            (data.nota ? '<p class="mt-2 text-xs text-slate-500">' + esc(data.nota) + '</p>' : '');
     }
 
     function renderAvaliacoes(el, data) {

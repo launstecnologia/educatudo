@@ -578,6 +578,16 @@ if (isset($user['avatar_url']) && is_string($user['avatar_url'])) {
                     </a>
                     <?php endif; ?>
 
+                    <?php if (\App\Core\LayoutHelper::get(\App\Modulos\Fechamento\Services\RiscoAcademicoService::CHAVE_PROFESSOR, '0') === '1'): ?>
+                    <a href="<?= URL ?>/professor/alunos-em-risco"
+                       class="flex items-center px-4 py-2 <?= ($current_page ?? '') === 'alunos-em-risco' ? 'text-white bg-white/20' : 'text-purple-100 hover:bg-white/20 hover:text-white' ?> rounded-lg transition-all duration-200">
+                        <svg class="w-4 h-4 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"></path>
+                        </svg>
+                        <span class="sidebar-text text-sm">Alunos em risco</span>
+                    </a>
+                    <?php endif; ?>
+
                     <?php if (\App\Core\LayoutHelper::get('module_professor_comunicacao_pais', '0') === '1'): ?>
                     <a href="<?= URL ?>/professor/comunicacao-pais"
                        class="flex items-center px-4 py-2 <?= ($current_page ?? '') === 'comunicacao-pais' ? 'text-white bg-white/20' : 'text-purple-100 hover:bg-white/20 hover:text-white' ?> rounded-lg transition-all duration-200">

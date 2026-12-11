@@ -82,12 +82,13 @@ class FechamentoAdminController extends \App\Controllers\Admin\AdminBaseControll
         ]);
     }
 
-    /** Decisão 21: alunos em risco no ano (só coordenação e direção, permissão de Resultados Finais). */
+    /** Decisões 21 e 25: alunos em risco no ano (permissão "Ver alunos em risco"). */
     public function alunosEmRisco(): void
     {
-        if (!$this->enforceAdminPermissionKey('resultados_finais', 'visualizar', false)) {
+        if (!$this->enforceAdminPermissionKey(\App\Modulos\Fechamento\Services\RiscoAcademicoService::PERMISSAO, 'visualizar', false)) {
             return;
         }
+        $permissoes = \App\Core\AdminPermissionMatrix::effectivePermissionsForUser(\App\Core\Database::getInstance(), (array) $this->auth->getUser());
         $svc = $this->service();
         $anos = $svc->homologacao()->model()->anosLetivosTurmas();
         $anoLetivo = $this->anoDaRequest($anos);
@@ -106,7 +107,34 @@ class FechamentoAdminController extends \App\Controllers\Admin\AdminBaseControll
             'turma_id' => $turmaId,
             'motivo' => $motivo,
             'alunos' => $risco->doAno($anoLetivo, $turmaId > 0 ? [$turmaId] : [], $motivo),
+            'professor_liberado' => \App\Core\LayoutHelper::get(\App\Modulos\Fechamento\Services\RiscoAcademicoService::CHAVE_PROFESSOR, '0') === '1',
+            'pode_alterar' => \App\Core\AdminPermissionMatrix::can($permissoes, \App\Modulos\Fechamento\Services\RiscoAcademicoService::PERMISSAO, 'alterar'),
+            'csrf_token' => $this->generateCsrfToken(),
+            'flash' => $this->getFlashMessage(),
         ]);
+    }
+
+    /** Decisão 25: a escola liga ou desliga o aviso para os professores (só as turmas e matérias de cada um). */
+    public function liberarRiscoProfessor(): void
+    {
+        if (!$this->enforceAdminPermissionKey(\App\Modulos\Fechamento\Services\RiscoAcademicoService::PERMISSAO, 'alterar', false)) {
+            return;
+        }
+        if (!$this->validateCsrf((string) ($_POST['csrf_token'] ?? ''))) {
+            $this->setFlashMessage('Sessão expirada. Tente de novo.', 'error');
+            $this->redirect(URL . '/admin/fechamento/risco');
+            return;
+        }
+        $valor = isset($_POST['professor_alunos_risco']) ? '1' : '0';
+        \App\Core\Database::getInstance()->query(
+            'INSERT INTO config_layout (config_key, config_value) VALUES (:chave, :valor)
+             ON DUPLICATE KEY UPDATE config_value = VALUES(config_value)',
+            ['chave' => \App\Modulos\Fechamento\Services\RiscoAcademicoService::CHAVE_PROFESSOR, 'valor' => $valor]
+        );
+        \App\Core\LayoutHelper::invalidateCache();
+        \App\Core\Logger::info('Aviso de risco para professores ' . ($valor === '1' ? 'ligado' : 'desligado') . ' pelo usuário ' . (int) ($this->auth->getUser()['id'] ?? 0));
+        $this->setFlashMessage($valor === '1' ? 'Professores passam a ver os alunos em risco das turmas e matérias deles.' : 'Aviso de risco desligado para os professores.', 'success');
+        $this->redirect(URL . '/admin/fechamento/risco');
     }
 
     public function painelLista(): void

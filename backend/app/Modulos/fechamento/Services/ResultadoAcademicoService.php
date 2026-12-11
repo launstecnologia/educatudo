@@ -327,7 +327,10 @@ class ResultadoAcademicoService
         $freq = isset($entrada['frequencia_percentual']) && is_numeric($entrada['frequencia_percentual'])
             ? (float) $entrada['frequencia_percentual']
             : null;
-        if ($freq === null && !empty($regra['usar_frequencia'])) {
+        if (!empty($entrada['frequencia_na_linha'])) {
+            // A frequência geral decide a linha do aluno, não cada matéria.
+            $freq = null;
+        } elseif ($freq === null && !empty($regra['usar_frequencia'])) {
             $freq = $this->obterFrequencia($entrada);
         }
 

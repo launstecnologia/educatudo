@@ -118,7 +118,13 @@ class DesempenhoWidget implements WidgetDashboard
             'periodo_rotulo' => \App\Core\PeriodoLetivo::rotulo($filtro->anoCivil, $filtro->bimestre),
             'href' => '/admin/resultados-finais?' . $qs,
             'rotulos' => [
-                'dentro_criterio' => 'Aprovados',
+                // Decisão 23: no período, "Atingiu a média no período" no lugar de "Aprovados".
+                'dentro_criterio' => \App\Modulos\Fechamento\Services\ResultadoHomologacaoService::rotuloDoResultado(
+                    'aprovado',
+                    'Aprovados',
+                    $this->tipoPeriodo($filtro->anoCivil),
+                    (int) $filtro->bimestre
+                ),
                 'recuperacao' => 'Em recuperação',
                 'atencao' => 'Em atenção',
                 // Ajuste 1 do Item 2: o painel é de período, e no período não existe "Reprovado".
