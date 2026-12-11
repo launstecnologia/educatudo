@@ -79,7 +79,7 @@ class TranscricaoQuestaoArquivoService
                 $urls[] = $figuras[$indice - 1];
             }
             $questao['enunciado'] = $this->montarEnunciado((string) ($questao['enunciado'] ?? ''), $urls);
-            unset($questao['figura'], $questao['tem_figura']);
+            unset($questao['figura'], $questao['tem_figura'], $questao['numero']);
             $lista[] = $questao;
         }
         if ($lista === []) {
@@ -939,7 +939,8 @@ class TranscricaoQuestaoArquivoService
             . 'Copie esse texto na ordem, sem resumir e sem deixar só a última frase. Separe os parágrafos com uma linha em branco. '
             . 'Não inclua as alternativas no enunciado. A página de gabarito não é uma questão nova. '
             . 'Neste passo o gabarito fica sempre vazio: não resolva a questão e não marque a alternativa correta. '
-            . 'Devolva somente JSON: {"questoes":[{"enunciado":"parágrafos completos do contexto e o comando","tipo":"multipla_escolha|verdadeiro_falso|dissertativa","valor":2,"gabarito":"","explicacao":"","figura":0,"tem_figura":false,"alternativas":[{"texto":"..."}]}]}. '
+            . 'Devolva somente JSON: {"questoes":[{"numero":4,"enunciado":"parágrafos completos do contexto e o comando","tipo":"multipla_escolha|verdadeiro_falso|dissertativa","valor":2,"gabarito":"","explicacao":"","figura":0,"tem_figura":false,"alternativas":[{"texto":"..."}]}]}. '
+            . 'numero é o número impresso da questão no arquivo (ex.: 4 em "4." ou "Questão 4"), ou 0 se não houver. '
             . 'O texto da alternativa é só o conteúdo, sem a letra A), B), C), D) ou E). figura é o número da figura do arquivo (1 a ' . $quantidadeFiguras . ') que pertence à questão, ou 0. '
             . 'No máximo 40 questões.';
         $trecho = $this->trechoParaModelo($texto);
@@ -1038,6 +1039,7 @@ class TranscricaoQuestaoArquivoService
         }
 
         return [
+            'numero' => max(0, (int) ($questao['numero'] ?? 0)),
             'enunciado' => trim((string) ($questao['enunciado'] ?? '')),
             'tipo' => $tipo,
             'valor' => is_numeric($questao['valor'] ?? null) && (float) $questao['valor'] > 0 ? (float) $questao['valor'] : 1.0,
@@ -1398,11 +1400,102 @@ class TranscricaoQuestaoArquivoService
         return $objetivas > 0 && $marcadas === $objetivas;
     }
 
+    /**
+     * Número da questão no arquivo: o impresso ("4.", "Questão 4"), ou a posição na lista quando
+     * o arquivo não numera. O gabarito do arquivo fala desse número, não da posição.
+     *
+     * @param list<array<string,mixed>> $questoes
+     * @return list<int>
+     */
+    private function numerosDasQuestoes(array $questoes): array
+    {
+        $numeros = [];
+        foreach ($questoes as $indice => $questao) {
+            $numeros[] = (int) ($questao['numero'] ?? 0);
+        }
+        $validos = array_filter($numeros, static fn (int $n): bool => $n > 0);
+        if (count($validos) !== count($numeros) || count(array_unique($validos)) !== count($validos)) {
+            return range(1, max(1, count($questoes)));
+        }
+
+        return $numeros;
+    }
+
+    /**
+     * Chave de respostas compacta escrita no arquivo, depois da palavra "gabarito"
+     * ("Gabarito: 4-B, 5-C", "GABARITO\n1. C\n2) A", "12 – E"). Número impresso => letra.
+     *
+     * @return array<int,string>
+     */
+    public function gabaritoCompacto(string $texto): array
+    {
+        $mapa = [];
+        if (!preg_match_all('/gabarito|respostas\s+corretas|chave\s+de\s+(?:corre[çc][ãa]o|respostas)/iu', $texto, $marcas, PREG_OFFSET_CAPTURE)) {
+            return [];
+        }
+        foreach ($marcas[0] as $marca) {
+            $resto = substr($texto, (int) $marca[1] + strlen($marca[0]), 2000);
+            // A letra fecha o par: depois dela só vírgula, ponto e vírgula, fim de linha ou o próximo
+            // número. Assim "2. A fotossíntese..." (artigo) não vira resposta.
+            $fimDoPar = '(?=[ \t]*(?:[,;|\/]|\r?\n|$|\d))';
+            $padrao = '/(?<![\p{L}\p{N}])(\d{1,3})(?:\s*[-–—.:)=]\s*(?:letra\s+)?\(?([A-Ea-e])\)?|[ \t]+\(?([A-E])\)?)' . $fimDoPar . '/u';
+            if (!preg_match_all($padrao, $resto, $pares, PREG_SET_ORDER)) {
+                continue;
+            }
+            foreach ($pares as $par) {
+                $numero = (int) $par[1];
+                $letra = ($par[2] ?? '') !== '' ? $par[2] : ($par[3] ?? '');
+                if ($numero > 0 && $letra !== '' && !isset($mapa[$numero])) {
+                    $mapa[$numero] = strtoupper($letra);
+                }
+            }
+        }
+
+        return $mapa;
+    }
+
+    /**
+     * Marca a alternativa certa pela chave compacta, casando pelo número impresso da questão.
+     *
+     * @param list<array<string,mixed>> $questoes
+     * @return list<array<string,mixed>>
+     */
+    public function aplicarGabaritoCompacto(string $texto, array $questoes): array
+    {
+        $chave = $this->gabaritoCompacto($texto);
+        if ($chave === []) {
+            return $questoes;
+        }
+        $numeros = $this->numerosDasQuestoes($questoes);
+        $casados = array_intersect($numeros, array_keys($chave));
+        if ($casados === [] && count($chave) === count($questoes)) {
+            // O arquivo não deixou ler a numeração, mas a chave tem uma resposta por questão: vale a ordem.
+            $numeros = array_keys($chave);
+            sort($numeros);
+        }
+        foreach ($questoes as $indice => &$questao) {
+            $letra = $chave[$numeros[$indice]] ?? '';
+            $posicao = $letra !== '' ? ord($letra) - 65 : -1;
+            if (($questao['tipo'] ?? '') !== 'multipla_escolha' || !isset($questao['alternativas'][$posicao])) {
+                continue;
+            }
+            foreach ($questao['alternativas'] as $ordem => &$alternativa) {
+                $alternativa['correta'] = $ordem === $posicao ? 1 : 0;
+            }
+            unset($alternativa);
+        }
+        unset($questao);
+
+        return $questoes;
+    }
+
     private function atribuirGabarito(string $texto, array $questoes): array
     {
+        $questoes = $this->aplicarGabaritoCompacto($texto, $questoes);
         if ($questoes === [] || $this->gabaritoJaMarcado($questoes)) {
             return $questoes;
         }
+        $numeros = $this->numerosDasQuestoes($questoes);
         $resumo = [];
         foreach ($questoes as $indice => $questao) {
             $alternativas = [];
@@ -1410,7 +1503,7 @@ class TranscricaoQuestaoArquivoService
                 $alternativas[] = chr(65 + $ordem) . ') ' . mb_substr((string) $alternativa['texto'], 0, 180);
             }
             $resumo[] = [
-                'numero' => $indice + 1,
+                'numero' => $numeros[$indice],
                 'enunciado' => mb_substr((string) $questao['enunciado'], 0, 400),
                 'alternativas' => $alternativas,
             ];
@@ -1438,13 +1531,14 @@ class TranscricaoQuestaoArquivoService
             return $questoes;
         }
         $mapa = [];
+        $indicePorNumero = array_flip($numeros);
         foreach ((array) ($decodificado['gabaritos'] ?? []) as $item) {
             if (!is_array($item)) {
                 continue;
             }
             $numero = (int) ($item['numero'] ?? 0);
-            if ($numero >= 1 && $numero <= count($questoes)) {
-                $mapa[$numero - 1] = $item;
+            if (isset($indicePorNumero[$numero])) {
+                $mapa[$indicePorNumero[$numero]] = $item;
             }
         }
         foreach ($questoes as $indice => &$questao) {
@@ -1452,7 +1546,10 @@ class TranscricaoQuestaoArquivoService
             if (!is_array($item)) {
                 continue;
             }
-            $escolhida = $this->indiceComprovado($questao['alternativas'], $indice + 1, $item, $texto);
+            if ($this->questaoJaTemGabarito($questao)) {
+                continue;
+            }
+            $escolhida = $this->indiceComprovado($questao['alternativas'], $numeros[$indice], $item, $texto);
             if ($escolhida === null) {
                 continue;
             }
@@ -1464,6 +1561,18 @@ class TranscricaoQuestaoArquivoService
         unset($questao);
 
         return $questoes;
+    }
+
+    /** @param array<string,mixed> $questao */
+    private function questaoJaTemGabarito(array $questao): bool
+    {
+        foreach ((array) ($questao['alternativas'] ?? []) as $alternativa) {
+            if (!empty($alternativa['correta'])) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function trechoParaModelo(string $texto): string

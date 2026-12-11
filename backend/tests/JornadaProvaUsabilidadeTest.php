@@ -103,6 +103,59 @@ class JornadaProvaUsabilidadeTest extends TestCase
         $this->assertFalse(\App\Utils\HtmlSanitizer::dataUriImagemRaster('data:text/html;base64,PGI+'));
     }
 
+    // ── Gabarito na transcrição ─────────────────────────────────────────────
+
+    private function transcricao(): \App\Modulos\provas\Services\TranscricaoQuestaoArquivoService
+    {
+        return (new \ReflectionClass(\App\Modulos\provas\Services\TranscricaoQuestaoArquivoService::class))
+            ->newInstanceWithoutConstructor();
+    }
+
+    private function questao(int $numero, int $alternativas = 5): array
+    {
+        $alts = [];
+        for ($i = 0; $i < $alternativas; $i++) {
+            $alts[] = ['texto' => 'opção ' . chr(65 + $i), 'correta' => 0, 'ordem' => $i];
+        }
+
+        return ['numero' => $numero, 'enunciado' => 'Questão ' . $numero, 'tipo' => 'multipla_escolha', 'alternativas' => $alts];
+    }
+
+    private function letraMarcada(array $questao): string
+    {
+        foreach ($questao['alternativas'] as $i => $a) {
+            if (!empty($a['correta'])) {
+                return chr(65 + $i);
+            }
+        }
+
+        return '';
+    }
+
+    public function testTranscricaoCasaOGabaritoPeloNumeroImpressoDaQuestao(): void
+    {
+        // (a) A imagem do teste: questões 4 e 5 da prova original e "Gabarito: 4-B, 5-C".
+        $texto = "4. Qual organela realiza a fotossíntese?\nA) ...\n5. Qual é a função da mitocôndria?\nA) ...\nGabarito: 4-B, 5-C";
+        $saida = $this->transcricao()->aplicarGabaritoCompacto($texto, [$this->questao(4), $this->questao(5)]);
+
+        $this->assertSame(['B', 'C'], array_map([$this, 'letraMarcada'], $saida));
+    }
+
+    public function testTranscricaoSemNumeracaoLidaUsaAOrdemDaChaveENaoConfundeArtigo(): void
+    {
+        $servico = $this->transcricao();
+        // (b) Numeração não lida (0) e chave da 11 à 13 numa folha à parte, com formatos variados.
+        $texto = "GABARITO\n11. C\n12) a\n13 – E\n";
+        $saida = $servico->aplicarGabaritoCompacto($texto, [$this->questao(0), $this->questao(0), $this->questao(0)]);
+        $this->assertSame(['C', 'A', 'E'], array_map([$this, 'letraMarcada'], $saida));
+
+        // "A" artigo no começo do enunciado não é resposta.
+        $this->assertSame([], $servico->gabaritoCompacto("Marque no gabarito.\n1. A fotossíntese ocorre\n2. A respiração"));
+        // Questão dissertativa ou letra que não existe fica sem marcação.
+        $saida = $servico->aplicarGabaritoCompacto('Gabarito: 1-E', [$this->questao(1, 4)]);
+        $this->assertSame('', $this->letraMarcada($saida[0]));
+    }
+
     // ── Diálogo único ───────────────────────────────────────────────────────
 
     public function testDialogoUnicoOfereceConfirmarAvisarEPedirTextoComEsc(): void
