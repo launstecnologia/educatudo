@@ -86,9 +86,9 @@ final class EmissaoParcelaBancariaTest extends TestCase
             $pdo->exec($ddl);
         }
         $pdo->exec("INSERT INTO bancario_contas (id) VALUES (1)");
-        $pdo->exec("INSERT INTO bancario_integracoes (id, uuid, nome, provedor_codigo, ambiente, status, versao_credencial, conta_id) VALUES
-            (1, '11111111-1111-4111-8111-111111111111', 'teste', 'banco_do_brasil', 'sandbox', 'validando', 1, 1),
-            (2, '22222222-2222-4222-8222-222222222222', 'producao', 'banco_do_brasil', 'producao', 'ativo', 1, 1)");
+        $pdo->exec("INSERT INTO bancario_integracoes (id, uuid, configuracoes, nome, provedor_codigo, ambiente, status, versao_credencial, conta_id) VALUES
+            (1, '11111111-1111-4111-8111-111111111111', '{\"pagadorTeste\":\"111.444.777-35\"}', 'teste', 'banco_do_brasil', 'sandbox', 'validando', 1, 1),
+            (2, '22222222-2222-4222-8222-222222222222', NULL, 'producao', 'banco_do_brasil', 'producao', 'ativo', 1, 1)");
         $pdo->exec("INSERT INTO cnab_carteiras VALUES (1, '3128557')");
         $this->pdo = $pdo;
         $this->banco = new BancoEmissaoParcela();
@@ -108,25 +108,66 @@ final class EmissaoParcelaBancariaTest extends TestCase
         $this->servico()->emitir(15);
     }
 
-    public function testEmiteNoTesteComDadosDoCnabEncargosEEndereco(): void
+    /** Teste: vai o pagador de teste da integração, sem nenhum dado do responsável real. */
+    public function testEmiteNoTesteComPagadorDeTesteSemDadoReal(): void
     {
         $this->rota('sandbox', 1, 'bolepix');
         $r = $this->servico()->emitir(15);
 
         $this->assertSame(['emitido', 'sandbox'], [$r['situacao'], $r['ambiente']]);
-        $corpo = json_decode((string) $this->banco->pedidos[0]['corpo'], true);
         $this->assertStringStartsWith('https://api.hm.bb.com.br/cobrancas/v2/boletos?', $this->banco->pedidos[0]['url']);
-        $this->assertSame('00031285571000000015', $corpo['numeroTituloCliente']);
-        $this->assertSame('S', $corpo['indicadorPix']);
+        $corpo = (string) $this->banco->pedidos[0]['corpo'];
+        $json = json_decode($corpo, true);
+        $this->assertSame('00031285571000000015', $json['numeroTituloCliente']);
+        $this->assertSame('S', $json['indicadorPix']);
+        $this->assertSame('10.01.2027', $json['dataVencimento'], 'Vencimento futuro fica como está.');
+        $this->assertSame(11144477735, (int) $json['pagador']['numeroInscricao']);
+        $this->assertSame('PAGADOR DE TESTE', $json['pagador']['nome']);
+        foreach (['52998224725', 'Responsável Teste', 'Rua das Flores', 'resp@exemplo.com', '01310100'] as $real) {
+            $this->assertStringNotContainsString($real, $corpo, 'Dado real no boleto de teste.');
+        }
+    }
+
+    public function testTesteSemPagadorConfiguradoNaoEmite(): void
+    {
+        $this->pdo->exec("UPDATE bancario_integracoes SET configuracoes = '{}' WHERE id = 1");
+        $this->rota('sandbox', 1, 'bolepix');
+        try {
+            $this->servico()->emitir(15);
+            $this->fail('Emitiu teste sem pagador de teste.');
+        } catch (BancarioException $e) {
+            $this->assertSame('pagador_teste_ausente', $e->codigo);
+        }
+        $this->assertSame([], $this->banco->pedidos);
+    }
+
+    /** Parcela vencida: no teste o vencimento vai para daqui a 7 dias e desconto/encargos andam junto. */
+    public function testDatasDoTesteParaParcelaVencida(): void
+    {
+        $this->assertSame(
+            ['2026-12-17', '2026-12-12', '2026-12-18'],
+            EmissaoParcelaBancaria::datasDeTeste('2025-09-10', '2025-09-05', '2025-09-11', '2026-12-10')
+        );
+        $this->assertSame(['2026-12-17', null, '2026-12-18'], EmissaoParcelaBancaria::datasDeTeste('2025-09-10', '2025-01-01', '2025-09-11', '2026-12-10'),
+            'Desconto que cairia no passado sai.');
+        $this->assertSame(['2027-01-10', '2027-01-05', null], EmissaoParcelaBancaria::datasDeTeste('2027-01-10', '2027-01-05', null, '2026-12-10'));
+    }
+
+    /** Produção: responsável, endereço e encargos da parcela (os mesmos do CNAB), datas reais. */
+    public function testProducaoLevaResponsavelEnderecoEEncargos(): void
+    {
+        $this->rota('producao', 2, 'boleto');
+        $this->servico()->emitir(15);
+        $corpo = json_decode((string) $this->banco->pedidos[0]['corpo'], true);
         $this->assertSame(812.45, $corpo['valorOriginal']);
         $this->assertSame('10.01.2027', $corpo['dataVencimento']);
         $this->assertSame(['tipo' => 1, 'dataExpiracao' => '05.01.2027', 'valor' => 40.62], $corpo['desconto']);
         $this->assertSame(['tipo' => 1, 'valor' => 0.54], $corpo['jurosMora']);
         $this->assertSame(['tipo' => 1, 'data' => '11.01.2027', 'valor' => 16.25], $corpo['multa']);
+        $this->assertSame(52998224725, (int) $corpo['pagador']['numeroInscricao']);
         $this->assertSame('Rua das Flores 10', $corpo['pagador']['endereco']);
         $this->assertSame(1310100, $corpo['pagador']['cep']);
         $this->assertSame('SP', $corpo['pagador']['uf']);
-        $this->assertSame('sandbox', $this->linha('SELECT ambiente FROM bancario_titulos')['ambiente']);
     }
 
     public function testProducaoEmiteEAtualizarQuitaAParcelaUmaVezSo(): void

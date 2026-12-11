@@ -41,6 +41,8 @@ final class DescritorBancoDoBrasil implements ProvedorBancarioInterface, Autenti
             ['nome' => 'client_id', 'tipo' => 'texto', 'segredo' => true, 'obrigatorio' => true, 'origem' => 'oauth2'],
             ['nome' => 'client_secret', 'tipo' => 'texto', 'segredo' => true, 'obrigatorio' => true, 'origem' => 'oauth2'],
             ['nome' => 'gw-dev-app-key', 'tipo' => 'texto', 'segredo' => true, 'obrigatorio' => true, 'origem' => 'securitySchemes.ApiKey'],
+            // Só no ambiente de teste: pagador que o sandbox do BB aceita. Produção usa o responsável da parcela.
+            ['nome' => 'pagadorTeste', 'tipo' => 'texto', 'segredo' => false, 'obrigatorio' => false, 'origem' => 'educa'],
         ];
     }
 
@@ -51,6 +53,10 @@ final class DescritorBancoDoBrasil implements ProvedorBancarioInterface, Autenti
             if (trim((string) ($configuracao[$campo] ?? '')) === '') {
                 $erros[] = $campo;
             }
+        }
+        $teste = preg_replace('/\D+/', '', (string) ($configuracao['pagadorTeste'] ?? '')) ?? '';
+        if ($teste !== '' && !in_array(strlen($teste), [11, 14], true)) {
+            $erros[] = 'pagadorTeste (CPF com 11 ou CNPJ com 14 dígitos)';
         }
         return $erros;
     }

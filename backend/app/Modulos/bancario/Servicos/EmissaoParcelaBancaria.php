@@ -117,16 +117,26 @@ final class EmissaoParcelaBancaria
         $provedor = $this->provedor($integracaoId);
 
         $enc = $dados['encargos'];
-        $end = $dados['endereco'];
-        $doc = (string) $dados['documento'];
-        $pagador = new PagadorBoleto(strlen($doc) > 11 ? 2 : 1, $doc, (string) $dados['nome'], [
-            'endereco' => (string) ($end['logradouro'] ?? ''),
-            'bairro' => (string) ($end['bairro'] ?? ''),
-            'cidade' => (string) ($end['cidade'] ?? ''),
-            'uf' => (string) ($end['uf'] ?? ''),
-            'cep' => (string) ($end['cep'] ?? ''),
-            'email' => (string) ($p['responsavel_email'] ?? ''),
-        ]);
+        $vencimento = substr((string) $p['data_vencimento'], 0, 10);
+        $dataDesconto = $enc['data_desconto'] ?? null;
+        $dataEncargos = $enc['data_multa'] ?? ($enc['data_juros'] ?? null);
+        if ($ambiente === 'producao') {
+            $end = $dados['endereco'];
+            $doc = (string) $dados['documento'];
+            $pagador = new PagadorBoleto(strlen($doc) > 11 ? 2 : 1, $doc, (string) $dados['nome'], [
+                'endereco' => (string) ($end['logradouro'] ?? ''),
+                'bairro' => (string) ($end['bairro'] ?? ''),
+                'cidade' => (string) ($end['cidade'] ?? ''),
+                'uf' => (string) ($end['uf'] ?? ''),
+                'cep' => (string) ($end['cep'] ?? ''),
+                'email' => (string) ($p['responsavel_email'] ?? ''),
+            ]);
+        } else {
+            // Teste: o boleto não é pagável. Vai o pagador de teste da integração (o ambiente de teste do BB só aceita
+            // os dele) e nenhum dado real de aluno ou responsável sai da escola. Parcela vencida ganha vencimento futuro.
+            $pagador = $this->pagadorDeTeste($integracaoId);
+            [$vencimento, $dataDesconto, $dataEncargos] = self::datasDeTeste($vencimento, $dataDesconto, $dataEncargos, date('Y-m-d'));
+        }
         $convenio = $provedor->numeroConvenio();
         $provedor = $provedor->comPagador($pagador);
         $pedido = new PedidoEmissao(
@@ -138,7 +148,7 @@ final class EmissaoParcelaBancaria
             DinheiroBancario::normalizar((string) $enc['valor_desconto']),
             DinheiroBancario::normalizar((string) $enc['valor_multa']),
             DinheiroBancario::normalizar((string) $enc['valor_juros_dia']),
-            substr((string) $p['data_vencimento'], 0, 10),
+            $vencimento,
             'mensalidade',
             $metodo,
             $categoria,
@@ -146,8 +156,8 @@ final class EmissaoParcelaBancaria
             null,
             date('Y-m-d'),
             ($this->beneficiarioDe)($integracaoId),
-            $enc['data_desconto'] ?? null,
-            $enc['data_multa'] ?? ($enc['data_juros'] ?? null)
+            $dataDesconto,
+            $dataEncargos
         );
 
         $registro = new RegistroProvedores();
@@ -163,6 +173,43 @@ final class EmissaoParcelaBancaria
             'Parcela ' . $parcelaId . ($motivo !== null ? '. Banco recusou: ' . $motivo : '')
         );
         return ['situacao' => $resultado->situacao, 'titulo_id' => $resultado->tituloId, 'ambiente' => $ambiente, 'motivo' => $motivo];
+    }
+
+    /**
+     * Datas do boleto de teste: vencimento no passado vira daqui a 7 dias, e desconto e encargos andam junto,
+     * mantendo a distância até o vencimento. Vencimento futuro fica como está.
+     *
+     * @return array{0:string,1:?string,2:?string}
+     */
+    public static function datasDeTeste(string $vencimento, ?string $desconto, ?string $encargos, string $hoje): array
+    {
+        if ($vencimento > $hoje) {
+            return [$vencimento, $desconto, $encargos];
+        }
+        $novo = (new \DateTimeImmutable($hoje))->modify('+7 days');
+        $dias = (int) (new \DateTimeImmutable($vencimento))->diff($novo)->format('%r%a');
+        $mover = static function (?string $data) use ($dias, $hoje): ?string {
+            if ($data === null || $data === '') {
+                return null;
+            }
+            $movida = (new \DateTimeImmutable(substr($data, 0, 10)))->modify(($dias >= 0 ? '+' : '') . $dias . ' days')->format('Y-m-d');
+            return $movida >= $hoje ? $movida : null;
+        };
+        return [$novo->format('Y-m-d'), $mover($desconto), $mover($encargos)];
+    }
+
+    private function pagadorDeTeste(int $integracaoId): PagadorBoleto
+    {
+        $linha = (new ConfiguracaoPdo($this->pdo))->obterIntegracao($integracaoId);
+        $config = json_decode((string) ($linha['configuracoes'] ?? ''), true);
+        $doc = preg_replace('/\D+/', '', (string) (is_array($config) ? ($config['pagadorTeste'] ?? '') : '')) ?? '';
+        if (!in_array(strlen($doc), [11, 14], true)) {
+            throw new BancarioException(
+                'pagador_teste_ausente',
+                'Informe o pagador de teste (CPF ou CNPJ aceito pelo ambiente de teste do BB) na integração, em Financeiro › Bancário › Integrações.'
+            );
+        }
+        return new PagadorBoleto(strlen($doc) === 14 ? 2 : 1, $doc, 'PAGADOR DE TESTE');
     }
 
     /**

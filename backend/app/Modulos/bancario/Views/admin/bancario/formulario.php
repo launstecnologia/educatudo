@@ -192,6 +192,10 @@ include __DIR__ . '/_topo.php';
                     <label class="block text-sm"><span class="font-medium text-gray-700">Developer application key</span>
                         <input type="password" name="gw-dev-app-key" autocomplete="new-password" placeholder="<?= in_array('gw-dev-app-key', $segredos, true) ? 'Gravado. Deixe em branco para manter.' : '' ?>" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white">
                     </label>
+                    <label class="block text-sm md:col-span-2"><span class="font-medium text-gray-700">Pagador de teste (CPF ou CNPJ)</span>
+                        <input name="pagadorTeste" inputmode="numeric" maxlength="18" value="<?= $esc($valor('pagadorTeste')) ?>" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white">
+                        <span class="mt-1 block text-xs text-gray-500">Só no ambiente de teste: todo boleto de teste sai em nome deste pagador, aceito pelo sandbox do BB. Em produção vai o responsável da parcela.</span>
+                    </label>
                 </div>
                 <p class="mt-4 text-xs text-gray-500">O certificado mTLS do Banco do Brasil entra na fase de conexão. Esta tela não recebe arquivo.</p>
             </div>
