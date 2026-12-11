@@ -32,6 +32,7 @@ include __DIR__ . '/_topo.php';
 <style>
 .bancario-form:not(:has(select[name="provedor_codigo"] option[value="banco_do_brasil"]:checked)):not(:has(input[name="provedor_codigo"][value="banco_do_brasil"])) .campo-banco_do_brasil { display: none; }
 .bancario-form:not(:has(select[name="provedor_codigo"] option[value="asaas"]:checked)):not(:has(input[name="provedor_codigo"][value="asaas"])) .campo-asaas { display: none; }
+.bancario-form:not(:has(select[name="provedor_codigo"] option[value="itau"]:checked)):not(:has(input[name="provedor_codigo"][value="itau"])) .campo-itau { display: none; }
 </style>
 <form method="post" action="<?= URL ?>/admin/finance/bancario/salvar" class="bancario-form w-full space-y-6 mt-6" autocomplete="off">
     <input type="hidden" name="_token" value="<?= $esc($csrf_token) ?>">
@@ -132,6 +133,7 @@ include __DIR__ . '/_topo.php';
             <div>
                 <p class="text-sm font-semibold text-gray-900">Conta de recebimento</p>
                 <p class="campo-banco_do_brasil text-sm text-gray-500 mt-0.5">Agência e conta da escola. No teste de sandbox, qualquer número serve.</p>
+                <p class="campo-itau text-sm text-gray-500 mt-0.5">Agência e conta da escola no Itaú (as mesmas do ID do beneficiário).</p>
                 <p class="campo-asaas text-sm text-gray-500 mt-0.5">Use a identificação da conta Asaas da escola na agência e na conta.</p>
             </div>
         </div>
@@ -198,6 +200,39 @@ include __DIR__ . '/_topo.php';
                     </label>
                 </div>
                 <p class="mt-4 text-xs text-gray-500">O certificado mTLS do Banco do Brasil entra na fase de conexão. Esta tela não recebe arquivo.</p>
+            </div>
+            <div class="campo-itau">
+                <p class="text-sm font-medium text-gray-900 mb-3">Itaú</p>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <label class="block text-sm"><span class="font-medium text-gray-700">ID do beneficiário</span>
+                        <input name="itau[idBeneficiario]" inputmode="numeric" maxlength="20" value="<?= $esc($valor('idBeneficiario')) ?>" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white">
+                        <span class="mt-1 block text-xs text-gray-500">Agência + conta + dígito, só números (ex.: 1500 + 0012345 + 6).</span>
+                    </label>
+                    <label class="block text-sm"><span class="font-medium text-gray-700">Carteira</span>
+                        <input name="itau[codigoCarteira]" inputmode="numeric" maxlength="3" placeholder="109" value="<?= $esc($valor('codigoCarteira')) ?>" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white">
+                    </label>
+                    <label class="block text-sm md:col-span-2"><span class="font-medium text-gray-700">Chave Pix da conta</span>
+                        <input name="itau[chavePix]" maxlength="77" value="<?= $esc($valor('chavePix')) ?>" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white">
+                        <span class="mt-1 block text-xs text-gray-500">Obrigatória para boleto com Pix (bolecode). Sem ela, só boleto comum.</span>
+                    </label>
+                    <label class="block text-sm"><span class="font-medium text-gray-700">Client ID</span>
+                        <input type="password" name="itau[client_id]" autocomplete="new-password" placeholder="<?= in_array('client_id', $segredos, true) ? 'Gravado. Deixe em branco para manter.' : '' ?>" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white">
+                    </label>
+                    <label class="block text-sm"><span class="font-medium text-gray-700">Client secret</span>
+                        <input type="password" name="itau[client_secret]" autocomplete="new-password" placeholder="<?= in_array('client_secret', $segredos, true) ? 'Gravado. Deixe em branco para manter.' : '' ?>" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white">
+                    </label>
+                    <label class="block text-sm md:col-span-2"><span class="font-medium text-gray-700">Certificado (PEM, só produção)</span>
+                        <textarea name="itau[certificado]" rows="3" placeholder="<?= in_array('certificado', $segredos, true) ? 'Gravado. Deixe em branco para manter.' : '-----BEGIN CERTIFICATE-----' ?>" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white font-mono text-xs"></textarea>
+                    </label>
+                    <label class="block text-sm md:col-span-2"><span class="font-medium text-gray-700">Chave privada do certificado (PEM, só produção)</span>
+                        <textarea name="itau[chave_privada]" rows="3" placeholder="<?= in_array('chave_privada', $segredos, true) ? 'Gravada. Deixe em branco para manter.' : '-----BEGIN PRIVATE KEY-----' ?>" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white font-mono text-xs"></textarea>
+                    </label>
+                    <label class="block text-sm md:col-span-2"><span class="font-medium text-gray-700">Pagador de teste (CPF ou CNPJ)</span>
+                        <input name="itau[pagadorTeste]" inputmode="numeric" maxlength="18" value="<?= $esc($valor('pagadorTeste')) ?>" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white">
+                        <span class="mt-1 block text-xs text-gray-500">Só no ambiente de teste. Em produção vai o responsável da parcela.</span>
+                    </label>
+                </div>
+                <p class="mt-4 text-xs text-gray-500">Em produção o Itaú só aceita chamada com o certificado da escola (mTLS). Certificado e chave ficam cifrados no cofre.</p>
             </div>
             <div class="campo-asaas">
                 <p class="text-sm font-medium text-gray-900 mb-3">Asaas da escola</p>

@@ -51,22 +51,58 @@ final class BancarioUnidadeTest extends TestCase
             array_keys($porCodigo)
         );
         $this->assertSame('nao_configurada', $porCodigo['banco_do_brasil']['api']);
-        foreach (['itau', 'sicredi', 'sicoob', 'bradesco', 'santander', 'ksi_pay', 'lineacash'] as $codigo) {
+        $this->assertTrue($porCodigo['itau']['suportada'], 'Itaú tem adaptador de API.');
+        foreach (['sicredi', 'sicoob', 'bradesco', 'santander', 'ksi_pay', 'lineacash'] as $codigo) {
             $this->assertFalse($porCodigo[$codigo]['suportada']);
             $this->assertSame('indisponivel', $porCodigo[$codigo]['api']);
             $this->assertSame('indisponivel', $porCodigo[$codigo]['cnab']);
             $this->assertFalse($porCodigo[$codigo]['habilitado']);
             $this->assertStringStartsWith('/static/images/bancos/', $porCodigo[$codigo]['logo']);
         }
-        $this->assertSame(['banco_do_brasil', 'asaas'], array_column($servico->instituicoesNaTela(), 'codigo'));
+        $this->assertSame(['banco_do_brasil', 'asaas', 'itau'], array_column($servico->instituicoesNaTela(), 'codigo'));
 
         $payload = $this->conta(1);
-        $payload['provedor_codigo'] = 'itau';
+        $payload['provedor_codigo'] = 'sicredi';
         try {
             $servico->gravar($payload, $this->cofre(), 'escola-a', 7);
-            $this->fail('Itaú ainda não tem adaptador.');
+            $this->fail('Sicredi ainda não tem adaptador.');
         } catch (BancarioException $e) {
             $this->assertSame('provedor_ausente', $e->codigo);
+        }
+    }
+
+    /** Itaú: campos agrupados (itau[...]) não se misturam com os do BB; segredos vão para o cofre, não para a tela. */
+    public function testItauGravaCamposDoProprioGrupoESegredoNoCofre(): void
+    {
+        $repo = new ConfiguracaoMemoria();
+        $servico = $this->servico($repo);
+        $payload = $this->conta(1, 'Itaú da sede');
+        unset($payload['api_key']);
+        $payload['provedor_codigo'] = 'itau';
+        // O formulário também manda os campos do BB (escondidos): os do grupo do Itaú valem.
+        $payload['client_id'] = 'id-do-bb';
+        $payload['pagadorTeste'] = '';
+        $payload['itau'] = ['idBeneficiario' => '1500 0012345-6', 'codigoCarteira' => '109', 'chavePix' => '', 'client_id' => 'id-itau-xyz',
+            'client_secret' => 'segredo-itau-xyz', 'certificado' => '', 'chave_privada' => '', 'pagadorTeste' => '529.982.247-25'];
+        $gravado = $servico->gravar($payload, $this->cofre(), 'escola-a', 7);
+
+        $form = $servico->formulario($gravado['id']);
+        $this->assertSame('itau', $form['provedor_codigo']);
+        $this->assertSame('1500 0012345-6', $form['configuracoes']['idBeneficiario']);
+        $this->assertSame('529.982.247-25', $form['configuracoes']['pagadorTeste']);
+        $this->assertEqualsCanonicalizing(['client_id', 'client_secret'], $form['segredos']);
+        $tela = (string) json_encode([$servico->listar(), $form]);
+        $this->assertStringNotContainsString('segredo-itau-xyz', $tela);
+        $this->assertStringNotContainsString('id-itau-xyz', $tela);
+
+        $semId = $payload;
+        $semId['itau']['idBeneficiario'] = '';
+        try {
+            $servico->gravar($semId, $this->cofre(), 'escola-a', 7);
+            $this->fail('Itaú sem ID do beneficiário.');
+        } catch (BancarioException $e) {
+            $this->assertSame('configuracao_incompleta', $e->codigo);
+            $this->assertStringContainsString('idBeneficiario', $e->getMessage());
         }
     }
 
@@ -320,6 +356,7 @@ final class BancarioUnidadeTest extends TestCase
         $registro = new RegistroProvedores();
         $registro->registrar(new DescritorBancoDoBrasil());
         $registro->registrar(new DescritorAsaas());
+        $registro->registrar(new \App\Modulos\Bancario\Providers\Itau\DescritorItau());
         return new ServicoConfiguracaoBancaria($repo, $registro, null, null, BancarioFase03Test::unidades());
     }
 
