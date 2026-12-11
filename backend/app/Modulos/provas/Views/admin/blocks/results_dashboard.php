@@ -24,7 +24,7 @@ $jsonDashboard = json_encode($d, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HE
     $statusResultados = ucfirst(str_replace('_', ' ', trim((string) ($bloco['status'] ?? ''))));
     $subtituloPartes = [$tituloBloco];
     if ($bimestreResultados > 0) {
-        $subtituloPartes[] = $bimestreResultados . 'º bimestre';
+        $subtituloPartes[] = (new \App\Modulos\RegrasAcademicas\Models\RecuperacaoConfig())->rotuloVisivel((int) ($bloco['ano_letivo'] ?? 0), $bimestreResultados);
     }
     if ($statusResultados !== '') {
         $subtituloPartes[] = 'Status: ' . $statusResultados;

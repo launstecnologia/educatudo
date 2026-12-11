@@ -211,6 +211,29 @@ class JornadaProvaUsabilidadeTest extends TestCase
         $this->assertSame('A questão 2 está sem gabarito.', \App\Modulos\Provas\Models\Exam::fraseSemGabarito($sem));
     }
 
+    // ── Rótulo do período ───────────────────────────────────────────────────
+
+    /**
+     * @dataProvider telasComPeriodo
+     */
+    public function testRotuloDoPeriodoVemDaOrganizacaoDoAnoNaoDeTextoFixo(string $relativo): void
+    {
+        // (a) Leitor do bloco 1321 (regra trimestral) mostrava "3º bimestre". (b) Resultados e assistente do aluno.
+        $codigo = $this->arquivo($relativo);
+
+        $this->assertDoesNotMatchRegularExpression("/\\. 'º bimestre'/u", $codigo, $relativo);
+        $this->assertStringContainsString('rotuloVisivel(', $codigo, $relativo);
+    }
+
+    public static function telasComPeriodo(): array
+    {
+        return [
+            'leitor do bloco' => ['app/Modulos/leitor-gabarito/Views/_paginas/bloco.php'],
+            'resultados do bloco' => ['app/Modulos/provas/Views/admin/blocks/results_dashboard.php'],
+            'assistente do aluno' => ['app/Modulos/provas/Services/ProvasAlunoAssistenteService.php'],
+        ];
+    }
+
     // ── Diálogo único ───────────────────────────────────────────────────────
 
     public function testDialogoUnicoOfereceConfirmarAvisarEPedirTextoComEsc(): void

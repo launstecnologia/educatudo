@@ -78,7 +78,7 @@ $prazoHeader = !empty($bloco['prazo_entrega_professor'])
     : '';
 $subtituloPartes = ['Prova impressa'];
 if ($bimestreHeader > 0) {
-    $subtituloPartes[] = $bimestreHeader . 'º bimestre';
+    $subtituloPartes[] = (new \App\Modulos\RegrasAcademicas\Models\RecuperacaoConfig())->rotuloVisivel((int) ($bloco['ano_letivo'] ?? 0), $bimestreHeader);
 }
 if ($statusHeader !== '') {
     $subtituloPartes[] = 'Status: ' . $statusHeader;
