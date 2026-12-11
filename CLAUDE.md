@@ -28,7 +28,8 @@ Estado em 2026-12-10, na `origin/main`: 911 testes, com 11 falhas e 1 erro já e
 
 ## Segurança
 
-- Nunca rodar nada contra o banco de produção nem ler credenciais de produção. Simulação de deploy é feita numa **cópia**.
+- Nunca escrever no banco de produção nem ler credenciais de produção. Simulação de deploy é feita numa **cópia**.
+- Exceção (autorizada pelo Lucas em 2026-12-11): **consultas só de leitura (SELECT)** em produção, por SSH na VM `proxy` (`ubuntu@147.15.71.95`), com `mysql --defaults-file=~/.my-claude.cnf` (usuário `claude_leitura`, só SELECT e SHOW VIEW). Nada de escrita, DDL ou credencial de admin.
 - Deploy e push são do Lucas. O Claude não faz deploy e só faz push quando o Lucas pede.
 - Um item por branch (`item-<n>-<assunto>`), com commits pequenos.
 - Não mexer no que o relatório lista em "O que NÃO mexer": notas lançadas, forma de lançar, o que já passou na regressão e turmas homologadas sem retificação registrada.
