@@ -172,7 +172,7 @@ class FinanceController extends \App\Controllers\Admin\AdminBaseController
             }
         } catch (\Throwable $e) {}
 
-        $this->viewWithLayout('admin', 'admin/finance/contracts/create', [
+        $this->viewWithLayout('admin', 'admin/finance/contracts/create', $this->comFlash([
             'title'          => 'Novo Contrato Financeiro',
             'page_title'     => 'Novo Contrato',
             'user'           => $this->auth->getUser(),
@@ -188,7 +188,7 @@ class FinanceController extends \App\Controllers\Admin\AdminBaseController
             'enrollment_id'  => $enrollmentId,
             'ano_letivo_id'  => $anoLetivoRef,
             'csrf_token'     => $this->generateCsrfToken(),
-        ]);
+        ]));
     }
 
     /**
@@ -460,7 +460,7 @@ class FinanceController extends \App\Controllers\Admin\AdminBaseController
         }
         unset($inst);
 
-        $this->viewWithLayout('admin', 'admin/finance/contracts/show', [
+        $this->viewWithLayout('admin', 'admin/finance/contracts/show', $this->comFlash([
             'title'          => 'Contrato #' . $id,
             'page_title'     => 'Contrato Financeiro #' . $id,
             'user'           => $this->auth->getUser(),
@@ -472,7 +472,25 @@ class FinanceController extends \App\Controllers\Admin\AdminBaseController
             'discount_rules' => $discRules,
             'audit'          => $audit,
             'csrf_token'     => $this->generateCsrfToken(),
-        ]);
+        ]));
+    }
+
+    /**
+     * Junta a mensagem da sessão (setFlashMessage antes do redirect) às variáveis do partial flash_message.php.
+     * Sem isso a tela inclui o partial, mas a mensagem nunca aparece.
+     * @param array<string,mixed> $dados @return array<string,mixed>
+     */
+    private function comFlash(array $dados): array
+    {
+        if (array_key_exists('flash_message', $dados)) {
+            return $dados;
+        }
+        $flash = $this->getFlashMessage();
+        $mensagem = (string) ($flash['message'] ?? '');
+        return $dados + [
+            'flash_status' => $mensagem === '' ? '' : ((($flash['type'] ?? '') === 'error') ? 'error' : 'success'),
+            'flash_message' => $mensagem,
+        ];
     }
 
     // ── Boleto pela API do banco ─────────────────────────────────────────────
@@ -669,7 +687,7 @@ class FinanceController extends \App\Controllers\Admin\AdminBaseController
             ? $this->boleto->formatarLinhaDigitavel($inst['boleto_codigo'])
             : null;
 
-        $this->viewWithLayout('admin', 'admin/finance/installment_show', [
+        $this->viewWithLayout('admin', 'admin/finance/installment_show', $this->comFlash([
             'title'        => 'Parcela #' . $id,
             'page_title'   => 'Parcela — ' . $inst['descricao'],
             'user'         => $this->auth->getUser(),
@@ -678,7 +696,7 @@ class FinanceController extends \App\Controllers\Admin\AdminBaseController
             'encargos'     => $encargos,
             'boleto_linha' => $boleto,
             'csrf_token'   => $this->generateCsrfToken(),
-        ]);
+        ]));
     }
 
     // ── Parcela: registrar baixa (POST) ──────────────────────────────────────
@@ -1229,7 +1247,7 @@ class FinanceController extends \App\Controllers\Admin\AdminBaseController
         $statusMessage = (string) ($_GET['msg'] ?? ($flash['message'] ?? ''));
         $statusType = (string) ($_GET['status_type'] ?? ($flash['type'] ?? ''));
 
-        $this->viewWithLayout('admin', 'admin/finance/plans/index', [
+        $this->viewWithLayout('admin', 'admin/finance/plans/index', $this->comFlash([
             'title'          => 'Planos educacionais',
             'page_title'     => 'Planos educacionais',
             'user'           => $this->auth->getUser(),
@@ -1244,7 +1262,7 @@ class FinanceController extends \App\Controllers\Admin\AdminBaseController
             'status_message' => $statusMessage,
             'status_type'    => $statusType,
             'abrir_novo'     => isset($_GET['novo']),
-        ]);
+        ]));
     }
 
     public function planCreate(): void
@@ -1610,7 +1628,7 @@ class FinanceController extends \App\Controllers\Admin\AdminBaseController
 
         $turmas = $this->db->fetchAll("SELECT id, nome FROM turmas WHERE ativo = 1 ORDER BY nome") ?: [];
 
-        $this->viewWithLayout('admin', 'admin/finance/charges_list', [
+        $this->viewWithLayout('admin', 'admin/finance/charges_list', $this->comFlash([
             'title'        => 'Cobrança',
             'page_title'   => 'Cobrança',
             'user'         => $this->auth->getUser(),
@@ -1618,7 +1636,7 @@ class FinanceController extends \App\Controllers\Admin\AdminBaseController
             'charges'      => $charges,
             'turmas'       => $turmas,
             'csrf_token'   => $this->generateCsrfToken(),
-        ]);
+        ]));
     }
 
     public function chargePay(int $chargeId): void

@@ -28,6 +28,7 @@ include __DIR__ . '/_topo.php';
             <label class="block text-sm"><span class="font-medium text-gray-700">Unidade responsável</span>
                 <select name="unidade_id" required class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white">
                     <option value="">Escolha a unidade</option>
+                    <option value="todas">Todas as unidades (rota padrão)</option>
                     <?php foreach ($unidades as $u): ?>
                     <option value="<?= (int) $u['unidade_id'] ?>"><?= $esc($u['nome_fantasia']) ?></option>
                     <?php endforeach; ?>
@@ -93,7 +94,7 @@ include __DIR__ . '/_topo.php';
             <?php endif; ?>
             <?php foreach ($rotas as $rota): ?>
                 <tr class="hover:bg-gray-50 text-sm text-gray-700">
-                    <td class="px-6 py-4"><?= empty($rota['unidade_id']) ? '<span class="text-gray-400">Rota antiga, sem unidade</span>' : $esc($nomesUnidade[(int) $rota['unidade_id']] ?? 'Unidade ' . (int) $rota['unidade_id']) ?></td>
+                    <td class="px-6 py-4"><?= empty($rota['unidade_id']) ? '<span class="text-gray-600">Todas as unidades</span>' : $esc($nomesUnidade[(int) $rota['unidade_id']] ?? 'Unidade ' . (int) $rota['unidade_id']) ?></td>
                     <td class="px-6 py-4"><?= $esc($rota['finalidade']) ?></td>
                     <td class="px-6 py-4"><?= $esc($rota['modalidade']) ?></td>
                     <td class="px-6 py-4"><?= $esc($rota['ambiente']) ?></td>

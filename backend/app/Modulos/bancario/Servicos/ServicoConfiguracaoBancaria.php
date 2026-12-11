@@ -522,11 +522,16 @@ final class ServicoConfiguracaoBancaria
         if ($prioridade < 1 || $prioridade > 9999) {
             throw new BancarioException('prioridade_invalida', 'A prioridade fica entre 1 e 9999.');
         }
-        $unidadeId = $this->exigirUnidade((int) ($post['unidade_id'] ?? 0));
+        // "todas": rota padrão da escola, usada quando a parcela não tem unidade ou a unidade não tem rota própria.
+        // A conta continua presa à sua unidade: o roteador só usa a rota para parcela da mesma pessoa jurídica.
+        $todas = (string) ($post['unidade_id'] ?? '') === 'todas';
+        $unidadeId = $todas ? null : $this->exigirUnidade((int) ($post['unidade_id'] ?? 0));
         if ((int) ($integracao['unidade_id'] ?? 0) <= 0) {
             throw new BancarioException('unidade_ausente', 'Vincule a conta a uma unidade antes de usá-la em uma rota.');
         }
-        $this->exigirCompatibilidade((int) $integracao['id'], $unidadeId);
+        if ($unidadeId !== null) {
+            $this->exigirCompatibilidade((int) $integracao['id'], $unidadeId);
+        }
         $vigencia = $this->data((string) ($post['vigencia_inicio'] ?? ''));
         $id = $this->repositorio->salvarRota([
             'finalidade' => $finalidade,

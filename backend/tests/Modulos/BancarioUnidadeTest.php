@@ -103,6 +103,22 @@ final class BancarioUnidadeTest extends TestCase
         }
     }
 
+    /** Rota "todas as unidades": grava sem unidade (rota padrão); vazio continua sendo recusado. */
+    public function testRotaParaTodasAsUnidadesGravaSemUnidade(): void
+    {
+        $repo = new ConfiguracaoMemoria();
+        $servico = $this->servico($repo);
+        $gravado = $servico->gravar($this->conta(1), $this->cofre(), 'escola-a', 7);
+        $servico->salvarRota(['unidade_id' => 'todas'] + $this->rotaPost($gravado['id'], 1), 7);
+        $this->assertNull($repo->listarRotas()[0]['unidade_id']);
+        try {
+            $servico->salvarRota(['unidade_id' => ''] + $this->rotaPost($gravado['id'], 1), 7);
+            $this->fail('Rota sem escolher unidade.');
+        } catch (BancarioException $e) {
+            $this->assertSame('unidade_ausente', $e->codigo);
+        }
+    }
+
     public function testCobrancaNuncaVaiParaOutraPessoaJuridica(): void
     {
         $servico = $this->servico(new ConfiguracaoMemoria());

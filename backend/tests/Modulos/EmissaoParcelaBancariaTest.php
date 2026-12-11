@@ -185,6 +185,17 @@ final class EmissaoParcelaBancariaTest extends TestCase
         $this->assertSame('sandbox', $this->servico([1])->emitir(15)['ambiente']);
     }
 
+    /** Parcela sem unidade usa a rota de todas as unidades; a da unidade ganha quando existe. */
+    public function testParcelaSemUnidadeUsaRotaDeTodasAsUnidades(): void
+    {
+        $this->rota('sandbox', 1, 'bolepix', 1);
+        $this->assertNull($this->servico([])->ambienteDaParcela(15, 'mensalidade'), 'Só rota de unidade: parcela sem unidade fica sem rota.');
+        $this->rota('sandbox', 1, 'boleto', null);
+        $this->assertSame('sandbox', $this->servico([])->ambienteDaParcela(15, 'mensalidade'));
+        $this->servico([1])->emitir(15);
+        $this->assertSame('S', json_decode((string) $this->banco->pedidos[0]['corpo'], true)['indicadorPix'], 'Rota da unidade (BolePix) vence a de todas.');
+    }
+
     /** @param list<int> $unidades */
     private function servico(array $unidades = []): EmissaoParcelaBancaria
     {
