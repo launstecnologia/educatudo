@@ -3,6 +3,7 @@
 namespace App\Modulos\Cnab\Bb\Services;
 
 use App\Core\Database;
+use App\Modulos\Cnab\Bb\Layout\MotivosRejeicaoCnab240Bb;
 use App\Modulos\Financeiro\Services\BaixaParcelaService;
 
 /**
@@ -115,7 +116,13 @@ class CnabConciliacaoService
                     break;
                 default:
                     $aplicado = false;
-                    $this->abrirInconsistencia((int) $item['id'], $tituloId, 'ocorrencia_desconhecida', 'aviso', 'Ocorrência desconhecida aguardando revisão.');
+                    // 26 (instrução rejeitada) e 30 (alteração rejeitada) trazem motivo de rejeição: a escola vê o porquê.
+                    $mov = (string) ($item['codigo_movimento'] ?? '');
+                    $rejeicao = MotivosRejeicaoCnab240Bb::MOVIMENTOS[$mov] ?? null;
+                    $this->abrirInconsistencia((int) $item['id'], $tituloId, 'ocorrencia_desconhecida', 'aviso',
+                        $rejeicao !== null && $mov !== '03'
+                            ? $rejeicao . '. Motivo: ' . $this->motivo($item)
+                            : 'Ocorrência desconhecida aguardando revisão.');
                     $this->db->query(
                         "UPDATE cnab_retorno_itens SET status_item = 'desconhecido' WHERE id = :id",
                         ['id' => (int) $item['id']]
@@ -201,15 +208,10 @@ class CnabConciliacaoService
         }
     }
 
-    /** Código de motivo do BB (Segmento T, posições 214–223), em pares de 2 dígitos. @param array<string,mixed> $item */
+    /** Motivo de rejeição do BB com o texto da tabela. @param array<string,mixed> $item */
     private function motivo(array $item): string
     {
-        $raw = trim((string) ($item['codigo_ocorrencia'] ?? ''));
-        if ($raw === '' || preg_match('/^0+$/', $raw)) {
-            return 'não informado (consulte o arquivo de retorno)';
-        }
-        $pares = array_filter(str_split($raw, 2), static fn($p) => $p !== '00');
-        return implode(', ', $pares) . ' (tabela de motivos do manual CNAB 240 BB)';
+        return MotivosRejeicaoCnab240Bb::descrever((string) ($item['codigo_ocorrencia'] ?? ''));
     }
 
     private function abrirInconsistencia(int $retornoItemId, ?int $tituloId, string $tipo, string $sev, string $msg): void
