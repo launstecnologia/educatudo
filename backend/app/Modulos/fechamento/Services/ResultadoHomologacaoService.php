@@ -66,6 +66,12 @@ class ResultadoHomologacaoService
         return $this->motor;
     }
 
+    /** A frequência oficial usada no cálculo (com as contagens do diário já feitas nesta requisição). */
+    public function frequencia(): FrequencyService
+    {
+        return $this->frequencia;
+    }
+
     /**
      * @return array{
      *   turma:array<string,mixed>,
