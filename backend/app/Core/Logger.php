@@ -394,6 +394,9 @@ class Logger
             
             // Filtrar campos sensíveis do payload
             $filteredPayload = self::filterSensitiveData($requestPayload);
+            // Arquivos em base64 (foto da redação etc.) viram resumo: nome do campo, tipo,
+            // tamanho e sha256. O envio fica registrado sem copiar megabytes para o log.
+            $filteredPayload = self::resumirArquivosNoPayload($filteredPayload);
             
             // Converter payload para JSON
             $payloadJson = !empty($filteredPayload) ? json_encode($filteredPayload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null;
@@ -563,6 +566,70 @@ class Logger
      * @param array $data Dados a serem filtrados
      * @return array Dados filtrados
      */
+    /** Texto a partir deste tamanho, só com caracteres de base64, é tratado como arquivo. */
+    public const AUDITORIA_BASE64_MIN = 1024;
+
+    /**
+     * Troca cada valor que é arquivo em base64 (puro ou data URI) por um resumo.
+     * Textos comuns (respostas, cadastros, notas) ficam inteiros: têm espaço ou pontuação,
+     * então não casam com base64.
+     *
+     * @param mixed $data
+     * @return mixed
+     */
+    public static function resumirArquivosNoPayload($data)
+    {
+        if (is_array($data)) {
+            foreach ($data as $k => $v) {
+                $data[$k] = self::resumirArquivosNoPayload($v);
+            }
+            return $data;
+        }
+        if (!is_string($data) || strlen($data) < self::AUDITORIA_BASE64_MIN) {
+            return $data;
+        }
+        $mimeDeclarado = null;
+        $corpo = $data;
+        if (preg_match('~^data:([\w.+-]+/[\w.+-]+)?(?:;[^,]*)?;base64,~', $data, $m)) {
+            $mimeDeclarado = $m[1] ?? null;
+            $corpo = substr($data, strlen($m[0]));
+        }
+        $semQuebras = preg_replace('~\s+~', '', $corpo);
+        if ($semQuebras === '' || !preg_match('~^[A-Za-z0-9+/]+={0,2}$~', $semQuebras)) {
+            return $data;
+        }
+        $bin = base64_decode($semQuebras, true);
+        if ($bin === false) {
+            return $data;
+        }
+        return [
+            'arquivo_omitido_do_log' => true,
+            'tipo' => $mimeDeclarado ?: self::tipoPorAssinatura($bin),
+            'bytes' => strlen($bin),
+            'sha256' => hash('sha256', $bin),
+        ];
+    }
+
+    private static function tipoPorAssinatura(string $bin): string
+    {
+        $assinaturas = [
+            "\xFF\xD8\xFF" => 'image/jpeg',
+            "\x89PNG" => 'image/png',
+            'GIF8' => 'image/gif',
+            '%PDF' => 'application/pdf',
+            "PK\x03\x04" => 'application/zip',
+        ];
+        foreach ($assinaturas as $inicio => $tipo) {
+            if (strncmp($bin, $inicio, strlen($inicio)) === 0) {
+                return $tipo;
+            }
+        }
+        if (strncmp($bin, 'RIFF', 4) === 0 && substr($bin, 8, 4) === 'WEBP') {
+            return 'image/webp';
+        }
+        return 'desconhecido';
+    }
+
     private static function filterSensitiveData($data)
     {
         if (!is_array($data)) {
