@@ -145,8 +145,10 @@ class ConselhoNaoMudaNotaTest extends TestCase
             'História' => 'reprovado_rendimento',
             'Educação Física' => 'reprovado_frequencia',
         ], 'aprovado_conselho', true);
-        $this->assertSame('reprovado_frequencia', $freq['componentes']['Educação Física']);
-        $this->assertNull($freq['resultado']);
+        // Ajuste 2 da volta do Item 2: a falta numa matéria é regra da escola, e o conselho aprova
+        // quando a frequência geral passa dos 75% da LDB (o trinco é o terceiro argumento).
+        $this->assertSame('aprovado_conselho', $freq['componentes']['Educação Física']);
+        $this->assertSame('aprovado_conselho', $freq['resultado']);
 
         $semFreq = CalculoResultadoService::aplicarDecisaoConselho(['História' => 'reprovado_rendimento'], 'aprovado_conselho', false);
         $this->assertNull($semFreq['resultado']);

@@ -106,9 +106,11 @@ if ($periodo === '') {
     <a href="<?= URL ?>/admin/conselhos/<?= $sid ?>/ata" class="px-4 py-2 rounded-lg text-sm font-semibold border border-gray-300 bg-white text-gray-800 hover:bg-gray-50">Ata</a>
 </div>
 
-<?php if (!empty($sessao['pauta'])): ?>
-<div class="bg-white rounded-xl shadow-sm border border-gray-200 p-4 mb-6">
-    <h3 class="text-sm font-semibold text-gray-900 mb-1">Pauta</h3>
+<?php if (!empty($sessao['pauta'])):
+    $pautaAviso = str_starts_with((string) $sessao['pauta'], ConselhoService::AVISO_COPIA);
+?>
+<div class="<?= $pautaAviso ? 'bg-amber-50 border-amber-300' : 'bg-white border-gray-200' ?> rounded-xl shadow-sm border p-4 mb-6">
+    <h3 class="text-sm font-semibold text-gray-900 mb-1"><?= $pautaAviso ? 'Aviso da retificação' : 'Pauta' ?></h3>
     <p class="text-sm text-gray-700 whitespace-pre-wrap"><?= htmlspecialchars((string) $sessao['pauta']) ?></p>
 </div>
 <?php endif; ?>
@@ -185,7 +187,7 @@ if ($periodo === '') {
             </div>
             <div class="text-sm text-gray-700">
                 <?php if ($homolog): ?>
-                Deliberado: <?= htmlspecialchars(\App\Modulos\ConselhoClasse\Models\ConselhoSessao::RESULTADOS[$homolog] ?? (string) $homolog) ?>
+                Deliberado: <?= htmlspecialchars(ConselhoService::rotuloDaDecisao((string) $homolog, (int) ($sessao['bimestre'] ?? 0))) ?>
                 <?php else: ?>
                 Sem deliberação
                 <?php endif; ?>
@@ -249,7 +251,10 @@ if ($periodo === '') {
             </ul>
             <?php endif; ?>
         </div>
-        <?php if ($podeRegistrar): ?>
+        <?php $decisoesAluno = is_array($linha['decisoes'] ?? null) ? $linha['decisoes'] : null; ?>
+        <?php if ($podeRegistrar && $decisoesAluno === null): ?>
+        <p class="text-sm text-gray-600 border-t border-gray-100 pt-4"><?= htmlspecialchars(ConselhoService::ERRO_PERIODO) ?> <a href="<?= htmlspecialchars($urlFicha) ?>" class="text-purple-700 hover:underline">Abrir a ficha</a></p>
+        <?php elseif ($podeRegistrar): ?>
         <form method="POST" action="<?= URL ?>/admin/conselhos/<?= $sid ?>/deliberar" class="border-t border-gray-100 pt-4">
             <input type="hidden" name="_token" value="<?= htmlspecialchars((string) $csrf_token) ?>">
             <input type="hidden" name="aluno_id" value="<?= $alunoIdCard ?>">
@@ -260,11 +265,16 @@ if ($periodo === '') {
                     <span class="block text-sm font-medium text-gray-700 mb-1.5">Decisão</span>
                     <select name="resultado_decisao" required class="w-full h-11 rounded-lg border border-gray-300 bg-white px-3 text-sm">
                         <option value="">Selecione</option>
-                        <?php foreach (\App\Modulos\ConselhoClasse\Models\ConselhoSessao::RESULTADOS as $valor => $rotulo): ?>
-                        <option value="<?= htmlspecialchars($valor) ?>" <?= $homolog === $valor ? 'selected' : '' ?>><?= htmlspecialchars($rotulo) ?></option>
+                        <?php foreach ($decisoesAluno['opcoes'] as $valor => $rotulo): ?>
+                        <option value="<?= htmlspecialchars($valor) ?>" <?= $homolog === $valor ? 'selected' : '' ?>><?= htmlspecialchars($rotulo . (in_array($valor, $decisoesAluno['contraria_lei'], true) ? ' (contraria a LDB)' : '')) ?></option>
                         <?php endforeach; ?>
                     </select>
                 </label>
+                <?php if ($decisoesAluno['aviso'] !== ''): ?>
+                <p class="md:col-span-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900"><?= htmlspecialchars($decisoesAluno['aviso']) ?> A escola liberou esta aprovação na Regra de Aprovação; a justificativa é obrigatória e fica registrada.</p>
+                <?php elseif (!empty($decisoesAluno['abaixo_da_lei'])): ?>
+                <p class="md:col-span-2 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-700">Frequência geral abaixo de 75%: pela LDB (art. 24, VI), o conselho só mantém o resultado.</p>
+                <?php endif; ?>
                 <label class="block md:col-span-2">
                     <span class="block text-sm font-medium text-gray-700 mb-1.5">Justificativa</span>
                     <textarea name="justificativa" rows="3" required class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"></textarea>

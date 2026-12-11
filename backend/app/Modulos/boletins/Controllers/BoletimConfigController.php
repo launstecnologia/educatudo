@@ -8634,6 +8634,7 @@ class BoletimConfigController extends BaseController
         });
 
         $formula = trim((string) ($regra['formula_final'] ?? ''));
+        $grupoDoResultado = [];
         $resultadoCodigos = [];
         $mediaFinalCodigo = '';
         $temExpressao = [];
@@ -8655,6 +8656,7 @@ class BoletimConfigController extends BaseController
             }
             if ($lt === 'resultado' && empty($temExpressao[$cc])) {
                 $resultadoCodigos[] = $cc;
+                $grupoDoResultado[$cc] = $lg;
             }
             if ($mediaFinalCodigo === '' && $lg === 'final' && $lt === 'media') {
                 $mediaFinalCodigo = $cc;
@@ -8752,6 +8754,7 @@ class BoletimConfigController extends BaseController
                     $mediaRef = (float) $resumo['valor'];
                 }
                 $resultadoTxt = '-';
+                $resultadoSituacao = '';
                 if ($usarResultadoAprovacao && $mediaRef !== null) {
                     $agrupamentoLinha = ((int) $mid < 0)
                         ? (int) ($agrupamentoPorVirtualMid[(int) $mid] ?? 0)
@@ -8764,11 +8767,22 @@ class BoletimConfigController extends BaseController
                         $colunas,
                         $mediaRef,
                         $notaMinimaAprovacao,
-                        $agrupamentoLinha > 0 ? $agrupamentoLinha : null
+                        $agrupamentoLinha > 0 ? $agrupamentoLinha : null,
+                        $resultadoSituacao
                     );
                 }
                 foreach ($resultadoCodigos as $codRes) {
-                    $notasLinha[$codRes] = $resultadoTxt;
+                    // Ajuste 1 do Item 2: coluna de resultado fora do grupo final é de período, e no
+                    // período não existe "Reprovado" (fonte única: ResultadoHomologacaoService::rotuloDoResultado).
+                    $doPeriodo = ($grupoDoResultado[$codRes] ?? '') !== 'final';
+                    $notasLinha[$codRes] = $doPeriodo
+                        ? \App\Modulos\Fechamento\Services\ResultadoHomologacaoService::rotuloDoResultado(
+                            $resultadoSituacao,
+                            $resultadoTxt,
+                            'periodo',
+                            max(1, (int) ($contextoAluno['periodo_numero'] ?? 1))
+                        )
+                        : $resultadoTxt;
                 }
             }
             foreach (array_keys($tracoMinPorCodigo) as $codTraco) {
@@ -11355,7 +11369,8 @@ class BoletimConfigController extends BaseController
         array $colunas,
         float $mediaRef,
         float $notaMinimaFallback,
-        ?int $agrupamentoId = null
+        ?int $agrupamentoId = null,
+        ?string &$situacao = null
     ): string {
         $motor = $this->resultadoAcademico();
         $contexto = $contextoAluno;
@@ -11396,6 +11411,7 @@ class BoletimConfigController extends BaseController
             'data_inicio' => $contexto['data_inicio'] ?? null,
             'data_fim' => $contexto['data_fim'] ?? null,
         ], $regraAcad);
+        $situacao = (string) ($avaliado['situacao'] ?? '');
 
         return (string) ($avaliado['rotulo'] ?? '-');
     }

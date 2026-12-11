@@ -426,45 +426,104 @@ class ConselhoSessao
     }
 
     /**
+     * Deliberações são só de inclusão (a última vale): o histórico é o log do conselho.
+     * texto_documento e a marca contraria_lei (decisão 20) entram quando a coluna existe.
+     *
      * @param array<string,mixed> $data
      */
     public function inserirDeliberacao(array $data): int
     {
+        $colunas = ['sessao_id', 'aluno_id', 'materia_id', 'resultado_anterior', 'resultado_decisao', 'justificativa', 'registrado_por'];
+        $params = [
+            'sessao_id' => (int) $data['sessao_id'],
+            'aluno_id' => (int) $data['aluno_id'],
+            'materia_id' => !empty($data['materia_id']) ? (int) $data['materia_id'] : null,
+            'resultado_anterior' => (string) $data['resultado_anterior'],
+            'resultado_decisao' => (string) $data['resultado_decisao'],
+            'justificativa' => (string) $data['justificativa'],
+            'registrado_por' => (int) $data['registrado_por'],
+        ];
         $textoDocumento = trim((string) ($data['texto_documento'] ?? ''));
         if ($textoDocumento !== '' && $this->colunaExiste('conselho_deliberacoes', 'texto_documento')) {
-            return (int) $this->db->insert(
-                "INSERT INTO conselho_deliberacoes
-                    (sessao_id, aluno_id, materia_id, resultado_anterior, resultado_decisao, justificativa, texto_documento, registrado_por)
-                 VALUES
-                    (:sessao_id, :aluno_id, :materia_id, :resultado_anterior, :resultado_decisao, :justificativa, :texto_documento, :registrado_por)",
-                [
-                    'sessao_id' => (int) $data['sessao_id'],
-                    'aluno_id' => (int) $data['aluno_id'],
-                    'materia_id' => !empty($data['materia_id']) ? (int) $data['materia_id'] : null,
-                    'resultado_anterior' => (string) $data['resultado_anterior'],
-                    'resultado_decisao' => (string) $data['resultado_decisao'],
-                    'justificativa' => (string) $data['justificativa'],
-                    'texto_documento' => $textoDocumento,
-                    'registrado_por' => (int) $data['registrado_por'],
-                ]
-            );
+            $colunas[] = 'texto_documento';
+            $params['texto_documento'] = $textoDocumento;
+        }
+        if (!empty($data['contraria_lei']) && $this->colunaExiste('conselho_deliberacoes', 'contraria_lei')) {
+            $colunas[] = 'contraria_lei';
+            $params['contraria_lei'] = 1;
         }
 
         return (int) $this->db->insert(
-            "INSERT INTO conselho_deliberacoes
-                (sessao_id, aluno_id, materia_id, resultado_anterior, resultado_decisao, justificativa, registrado_por)
+            'INSERT INTO conselho_deliberacoes (' . implode(', ', $colunas) . ')
+             VALUES (:' . implode(', :', $colunas) . ')',
+            $params
+        );
+    }
+
+    /**
+     * O conselho de período de maior número com decisão do aluno (materia_id nulo): a mesma
+     * origem da migração 2026_12_14 (Item 2).
+     *
+     * @return array<string,mixed>|null
+     */
+    public function ultimoConselhoDePeriodoComDecisao(int $turmaId, int $anoLetivo): ?array
+    {
+        $row = $this->db->fetch(
+            "SELECT o.* FROM conselho_sessoes o
+             WHERE o.turma_id = :turma AND o.ano_letivo = :ano AND o.bimestre > 0
+               AND o.bimestre = (SELECT MAX(u.bimestre) FROM conselho_sessoes u
+                                 WHERE u.turma_id = o.turma_id AND u.ano_letivo = o.ano_letivo AND u.bimestre > 0)
+               AND EXISTS (SELECT 1 FROM conselho_deliberacoes d WHERE d.sessao_id = o.id AND d.materia_id IS NULL)
+             LIMIT 1",
+            ['turma' => $turmaId, 'ano' => $anoLetivo]
+        );
+
+        return is_array($row) ? $row : null;
+    }
+
+    /**
+     * Cria o conselho do ano com a sequência inteira de deliberações do conselho de origem,
+     * na mesma ordem (decisão 22). O conselho de origem fica intacto.
+     *
+     * @param array<string,mixed> $origem
+     */
+    public function copiarParaOConselhoDoAno(array $origem, string $pauta, int $usuarioId): int
+    {
+        $novo = (int) $this->db->insert(
+            "INSERT INTO conselho_sessoes
+                (turma_id, ano_letivo, bimestre, status, data_reuniao, pauta, criado_por,
+                 aberto_por, aberto_em, finalizado_por, finalizado_em, reaberto_por, reaberto_em)
              VALUES
-                (:sessao_id, :aluno_id, :materia_id, :resultado_anterior, :resultado_decisao, :justificativa, :registrado_por)",
+                (:turma_id, :ano_letivo, 0, :status, :data_reuniao, :pauta, :criado_por,
+                 :aberto_por, :aberto_em, :finalizado_por, :finalizado_em, :reaberto_por, :reaberto_em)",
             [
-                'sessao_id' => (int) $data['sessao_id'],
-                'aluno_id' => (int) $data['aluno_id'],
-                'materia_id' => !empty($data['materia_id']) ? (int) $data['materia_id'] : null,
-                'resultado_anterior' => (string) $data['resultado_anterior'],
-                'resultado_decisao' => (string) $data['resultado_decisao'],
-                'justificativa' => (string) $data['justificativa'],
-                'registrado_por' => (int) $data['registrado_por'],
+                'turma_id' => (int) $origem['turma_id'],
+                'ano_letivo' => (int) $origem['ano_letivo'],
+                'status' => (string) ($origem['status'] ?? 'em_andamento'),
+                'data_reuniao' => $origem['data_reuniao'] ?? null,
+                'pauta' => $pauta,
+                'criado_por' => $usuarioId > 0 ? $usuarioId : ($origem['criado_por'] ?? null),
+                'aberto_por' => $origem['aberto_por'] ?? null,
+                'aberto_em' => $origem['aberto_em'] ?? null,
+                'finalizado_por' => $origem['finalizado_por'] ?? null,
+                'finalizado_em' => $origem['finalizado_em'] ?? null,
+                'reaberto_por' => $origem['reaberto_por'] ?? null,
+                'reaberto_em' => $origem['reaberto_em'] ?? null,
             ]
         );
+        $texto = $this->colunaExiste('conselho_deliberacoes', 'texto_documento') ? ', texto_documento' : '';
+        $marca = $this->colunaExiste('conselho_deliberacoes', 'contraria_lei') ? ', contraria_lei' : '';
+        $this->db->query(
+            "INSERT INTO conselho_deliberacoes
+                (sessao_id, aluno_id, materia_id, resultado_anterior, resultado_decisao, justificativa{$texto}{$marca}, registrado_por, created_at)
+             SELECT :novo, d.aluno_id, d.materia_id, d.resultado_anterior, d.resultado_decisao, d.justificativa{$texto}{$marca}, d.registrado_por, d.created_at
+             FROM conselho_deliberacoes d
+             WHERE d.sessao_id = :origem
+             ORDER BY d.id",
+            ['novo' => $novo, 'origem' => (int) $origem['id']]
+        );
+
+        return $novo;
     }
 
     /**

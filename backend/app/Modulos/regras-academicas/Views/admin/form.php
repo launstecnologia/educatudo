@@ -247,6 +247,19 @@ include __DIR__ . '/../../../../Views/admin/_partials/flash_message.php';
                     <span class="block text-xs text-gray-500 mt-0.5">A aprovação considera apenas a frequência, sem exigir média.</span>
                 </span>
             </label>
+            <div class="rounded-lg border border-amber-300 bg-amber-50 p-3 md:col-span-2">
+                <label class="flex items-start gap-3 cursor-pointer">
+                    <input type="checkbox" name="conselho_abaixo_ldb" value="1" class="mt-0.5 rounded border-gray-300 text-amber-600 focus:ring-amber-500" <?= !empty($item['conselho_abaixo_ldb']) ? 'checked' : '' ?>>
+                    <span>
+                        <span class="block text-sm font-medium text-gray-900">Permitir que o conselho aprove abaixo de 75% de frequência</span>
+                        <span class="block text-xs text-amber-800 mt-0.5"><?= htmlspecialchars(\App\Modulos\Fechamento\Services\CalculoResultadoService::AVISO_LDB) ?> Desligado é o padrão da lei. Ligado, cada aprovação exige justificativa e fica marcada no conselho, no fechamento e no histórico.</span>
+                    </span>
+                </label>
+                <label class="block mt-3">
+                    <span class="block text-xs font-medium text-gray-700">Motivo da liberação (obrigatório para ligar; fica na versão da regra)</span>
+                    <textarea name="conselho_abaixo_ldb_motivo" rows="2" class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"><?= htmlspecialchars((string) ($item['conselho_abaixo_ldb_motivo'] ?? '')) ?></textarea>
+                </label>
+            </div>
         </div>
         </div>
     </div>

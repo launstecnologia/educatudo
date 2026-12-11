@@ -136,7 +136,7 @@ $statusBadge = static function (string $status): string {
         ['Alunos', (int) ($resumo['total'] ?? 0), 'text-gray-900', 'alunos'],
         ['Homologados', (int) ($resumo['homologados'] ?? 0), 'text-green-700', ''],
         ['Aprovados', (int) ($resumo['aprovados'] ?? 0), 'text-emerald-700', ''],
-        ['Reprovados', (int) ($resumo['reprovados'] ?? 0), 'text-rose-700', ''],
+        [\App\Modulos\Fechamento\Services\ResultadoHomologacaoService::rotuloDoResultado('reprovado', 'Reprovados', $periodoTipo, $periodoNumero), (int) ($resumo['reprovados'] ?? 0), 'text-rose-700', ''],
         ['Pendências', (int) ($resumo['pendencias'] ?? 0), 'text-gray-900', ''],
     ];
     foreach ($cards as [$lab, $val, $cls, $anchor]):

@@ -1378,7 +1378,7 @@ class ParentAcademicReadService
                 } elseif ($peca === 'faltas' && $periodo > 0) {
                     $valor = isset($faltas[$periodo]) ? (string) $faltas[$periodo] : '';
                 } elseif ($peca === 'situacao' && $periodo > 0) {
-                    $valor = $this->textoSituacao($medias[$periodo] ?? null, $minima);
+                    $valor = $this->textoSituacao($medias[$periodo] ?? null, $minima, $periodo);
                 } elseif ($peca === 'media' && $periodo === 0) {
                     $valor = $finalMedia === null ? '' : number_format($finalMedia, 1, ',', '');
                 } elseif ($peca === 'faltas' && $periodo === 0) {
@@ -1583,14 +1583,9 @@ class ParentAcademicReadService
         return round((float) $text, 2);
     }
 
-    private function textoSituacao(?float $nota, float $minima): string
+    private function textoSituacao(?float $nota, float $minima, int $periodo = 0): string
     {
-        $aprovado = \App\Modulos\RegrasAcademicas\Services\EscalaNota::aprovado($nota, $minima);
-        if ($aprovado === null) {
-            return '';
-        }
-
-        return $aprovado ? 'Aprovado' : 'Reprovado';
+        return \App\Modulos\Fechamento\Services\CalculoResultadoService::situacaoDaNota($nota, $minima, $periodo)['texto'];
     }
 
     private function isoDate($value): ?string

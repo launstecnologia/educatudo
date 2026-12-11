@@ -602,6 +602,38 @@ class ResultadoHomologacaoService
         return self::rotuloDoPeriodo($tipo, $numero);
     }
 
+    /** Nomes do resultado no período (ajuste 1 da volta do Item 2); a regra pode dar outro nome. */
+    public const ROTULOS_NO_PERIODO = [
+        'abaixo_media_periodo' => 'Abaixo da média no período',
+        'frequencia_abaixo_periodo' => 'Frequência abaixo do mínimo no período',
+    ];
+
+    /**
+     * Ajuste 1: a reprovação só existe no ano. No fechamento de um período, "Reprovado" e
+     * "Retido" viram "Abaixo da média no período" ou "Frequência abaixo do mínimo no período".
+     * A situação (o código) não muda; só o nome mostrado. No ano, o nome fica como está.
+     *
+     * @param array<string,mixed>|null $regra
+     */
+    public static function rotuloDoResultado(string $codigo, string $rotulo, string $tipo, int $numero, ?array $regra = null): string
+    {
+        if ($tipo === 'ano' || $numero <= 0) {
+            return $rotulo;
+        }
+        $chave = null;
+        if (in_array($codigo, ['reprovado_rendimento', 'retido', 'reprovado', 'sem_rf'], true)) {
+            $chave = 'abaixo_media_periodo';
+        } elseif (in_array($codigo, ['reprovado_frequencia', 'reprovado_freq', 'retido_freq'], true)) {
+            $chave = 'frequencia_abaixo_periodo';
+        }
+        if ($chave === null) {
+            return $rotulo;
+        }
+        $proprio = ResultadoAcademicoService::rotuloDoCodigo($chave, $regra);
+
+        return $proprio !== $chave ? $proprio : self::ROTULOS_NO_PERIODO[$chave];
+    }
+
     /** Nome do período do fechamento; o período "ano" (número 0) é o "Ano letivo". */
     public static function rotuloDoPeriodo(string $tipo, int $numero): string
     {
@@ -1082,12 +1114,19 @@ class ResultadoHomologacaoService
                 ? (float) $regra['frequencia_minima']
                 : 75.0;
             $freqAno = isset($freq['percentual']) && is_numeric($freq['percentual']) ? (float) $freq['percentual'] : null;
-            $freqAnoOk = empty($regra['usar_frequencia']) || $freqAno === null || $freqAno >= $freqMinAno;
+            // Decisão 20: o trinco é o da lei (75% da frequência geral). Abaixo dele, só a aprovação
+            // gravada com a liberação da escola (contraria_lei) vale. O mínimo maior da escola não trava.
+            $contrariaLei = !empty($conselho['contraria_lei'][$alunoId]);
+            $trincoAberto = !CalculoResultadoService::abaixoDaLei($freqAno) || $contrariaLei;
+            $abaixoDaEscola = !empty($regra['usar_frequencia']) && $freqAno !== null && $freqAno < $freqMinAno;
+            if ($contrariaLei && $conselhoResultado === 'aprovado_conselho') {
+                $avisosLinha[] = 'Aprovado pelo conselho com frequência abaixo de 75%. ' . CalculoResultadoService::AVISO_LDB;
+            }
             $codigos = [];
             foreach ($componentes as $i => $comp) {
                 $codigos[$i] = (string) ($comp['situacao'] ?? '');
             }
-            $efeitoConselho = CalculoResultadoService::aplicarDecisaoConselho($codigos, (string) $conselhoResultado, $freqAnoOk);
+            $efeitoConselho = CalculoResultadoService::aplicarDecisaoConselho($codigos, (string) $conselhoResultado, $trincoAberto, $abaixoDaEscola);
             foreach ($efeitoConselho['componentes'] as $i => $codigo) {
                 if ($codigo !== $codigos[$i]) {
                     $componentes[$i]['situacao'] = $codigo;
@@ -1112,12 +1151,14 @@ class ResultadoHomologacaoService
         ], $regra);
 
         if ($conselhoResultado && $conselhoResultado !== 'manter' && $conselhoResultado !== 'aprovado_conselho') {
-            $map = [
+            // Ajuste 3: "Aprovado", "Recuperação" e "Transferido" não são decisão do conselho do ano;
+            // as antigas ficam gravadas, sem efeito. O Colag fica com o comportamento anterior.
+            $map = Boletim26ColagService::ativo() ? [
                 'aprovado' => 'aprovado',
                 'recuperacao' => 'recuperacao',
                 'retido' => 'reprovado_rendimento',
                 'transferido' => 'transferido',
-            ];
+            ] : ['retido' => 'reprovado_rendimento'];
             if (isset($map[$conselhoResultado])) {
                 $avaliado['situacao'] = $map[$conselhoResultado];
                 $avaliado['rotulo'] = $this->motor->rotuloSituacao($avaliado['situacao'], $regra);
@@ -1127,10 +1168,9 @@ class ResultadoHomologacaoService
             }
         }
 
-        $conselhoDefinitivo = in_array((string) $conselhoResultado, ['aprovado', 'aprovado_conselho', 'retido', 'transferido'], true);
-        if ($conselhoResultado === 'aprovado_conselho' && !Boletim26ColagService::ativo()) {
-            $conselhoDefinitivo = false;
-        }
+        $conselhoDefinitivo = Boletim26ColagService::ativo()
+            ? in_array((string) $conselhoResultado, ['aprovado', 'aprovado_conselho', 'retido', 'transferido'], true)
+            : $conselhoResultado === 'retido';
         if (!$semCalculo && $especialGeral !== 'dispensado' && !$conselhoDefinitivo) {
             $sitReprovado = null;
             $sitProcessual = null;
@@ -1167,7 +1207,8 @@ class ResultadoHomologacaoService
             }
         }
 
-        if (($efeitoConselho['resultado'] ?? null) === 'aprovado_conselho' && (string) ($avaliado['situacao'] ?? '') !== 'reprovado_frequencia') {
+        // O efeito só aprova com o trinco legal aberto (decisão 20); o mínimo maior da escola não trava.
+        if (($efeitoConselho['resultado'] ?? null) === 'aprovado_conselho') {
             $avaliado['situacao'] = 'aprovado_conselho';
             $avaliado['rotulo'] = $this->motor->rotuloSituacao('aprovado_conselho', is_array($regra) ? $regra : null);
         }
@@ -1246,6 +1287,16 @@ class ResultadoHomologacaoService
             $pendenciasCriticas[] = 'recuperacao';
         }
 
+        // Ajuste 1: no período não existe "Reprovado"; o nome sai da fonte única do período.
+        $tipoPeriodo = (string) ($periodo['tipo'] ?? 'ano');
+        $numeroPeriodo = (int) ($periodo['numero'] ?? 0);
+        $avaliado['rotulo'] = self::rotuloDoResultado((string) ($avaliado['situacao'] ?? ''), (string) ($avaliado['rotulo'] ?? ''), $tipoPeriodo, $numeroPeriodo, is_array($regra) ? $regra : null);
+        foreach ($componentes as $i => $comp) {
+            if (isset($comp['rotulo'])) {
+                $componentes[$i]['rotulo'] = self::rotuloDoResultado((string) ($comp['situacao'] ?? ''), (string) $comp['rotulo'], $tipoPeriodo, $numeroPeriodo, is_array($regra) ? $regra : null);
+            }
+        }
+
         return [
             'aluno' => $aluno,
             'turma' => $turma,
@@ -1273,6 +1324,9 @@ class ResultadoHomologacaoService
                     ? (float) $regra['media_minima']
                     : (is_numeric($notas['nota_minima'] ?? null) ? (float) $notas['nota_minima'] : null),
                 'frequencia_minima' => $regra['frequencia_minima'] ?? null,
+                'usar_frequencia' => (int) ($regra['usar_frequencia'] ?? 0),
+                'conselho_abaixo_ldb' => (int) ($regra['conselho_abaixo_ldb'] ?? 0),
+                'situacoes_json' => $regra['situacoes_json'] ?? null,
             ],
             'nota_minima' => is_numeric($notas['nota_minima'] ?? null) ? (float) $notas['nota_minima'] : null,
             'situacao' => $avaliado['situacao'],
@@ -2990,6 +3044,11 @@ class ResultadoHomologacaoService
         // Item 2: cada fechamento lê só o conselho do próprio período. O do ano é o período 0
         // (ConselhoService::PERIODO_ANO); o conselho de um período não decide o ano.
         $numero = $periodoTipo === 'ano' || $periodoNumero <= 0 ? 0 : $periodoNumero;
+        // Decisão 19: o conselho de período é registro pedagógico e não muda nem o fechamento do
+        // período. As decisões antigas ficam gravadas, sem efeito. O Colag fica como estava.
+        if ($numero > 0 && !Boletim26ColagService::ativo()) {
+            return $vazio;
+        }
         $sessao = $this->db->fetch(
             'SELECT * FROM conselho_sessoes
              WHERE turma_id = :turma AND ano_letivo = :ano AND bimestre = :bim
@@ -2999,8 +3058,9 @@ class ResultadoHomologacaoService
         if (!$sessao) {
             return $vazio;
         }
+        $temMarca = (bool) $this->db->fetch("SHOW COLUMNS FROM conselho_deliberacoes LIKE 'contraria_lei'");
         $rows = $this->db->fetchAll(
-            "SELECT d.aluno_id, d.resultado_decisao
+            "SELECT d.aluno_id, d.resultado_decisao, " . ($temMarca ? 'd.contraria_lei' : '0 AS contraria_lei') . "
              FROM conselho_deliberacoes d
              INNER JOIN (
                 SELECT aluno_id, MAX(id) AS max_id
@@ -3011,13 +3071,18 @@ class ResultadoHomologacaoService
             ['sid' => (int) $sessao['id']]
         ) ?: [];
         $porAluno = [];
+        $contraria = [];
         foreach ($rows as $row) {
             $porAluno[(int) $row['aluno_id']] = (string) $row['resultado_decisao'];
+            if (!empty($row['contraria_lei'])) {
+                $contraria[(int) $row['aluno_id']] = true;
+            }
         }
         return [
             'sessao' => $sessao,
             'sessao_finalizada' => (string) ($sessao['status'] ?? '') === 'finalizado',
             'por_aluno' => $porAluno,
+            'contraria_lei' => $contraria,
         ];
     }
 

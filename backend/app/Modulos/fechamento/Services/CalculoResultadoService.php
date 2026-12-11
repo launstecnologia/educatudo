@@ -2,6 +2,8 @@
 
 namespace App\Modulos\Fechamento\Services;
 
+use App\Modulos\Presenca\Services\FrequencyService;
+
 /**
  * Fonte única de média do período, média do ano, recuperação final, nota final,
  * situação e frequência. Boletim, fechamento, ficha, histórico, ata, conselho
@@ -12,6 +14,9 @@ namespace App\Modulos\Fechamento\Services;
  */
 class CalculoResultadoService
 {
+    /** Aviso da decisão 20, quando a escola libera a aprovação pelo conselho abaixo dos 75% da LDB. */
+    public const AVISO_LDB = 'Contraria a LDB, art. 24, VI: a aprovação exige 75% de frequência no total de horas letivas.';
+
     /**
      * @param array<string,mixed> $regra
      * @param array<string,array<string,mixed>> $componentes
@@ -164,7 +169,12 @@ class CalculoResultadoService
         foreach ($linhas as $nome => $linha) {
             $codigos[$nome] = (string) ($linha['codigo'] ?? '');
         }
-        $efeito = self::aplicarDecisaoConselho($codigos, (string) ($contexto['decisao'] ?? ''), $freqOk);
+        $efeito = self::aplicarDecisaoConselho(
+            $codigos,
+            (string) ($contexto['decisao'] ?? ''),
+            !self::abaixoDaLei($freq['geral'] ?? $freq['decisao']) || !empty($contexto['contraria_lei']),
+            !$freqOk
+        );
         foreach ($efeito['componentes'] as $nome => $codigo) {
             if ($codigo !== $codigos[$nome]) {
                 $linhas[$nome]['situacao'] = $rot[$codigo] ?? $linhas[$nome]['situacao'];
@@ -386,11 +396,13 @@ class CalculoResultadoService
             }
         }
         $decisao = null;
+        $geral = $tem ? round((100 * ($aulas - $faltas)) / $aulas, 1) : null;
         if ($tem && ($modo === 'total' || $modo === '')) {
-            $decisao = round((100 * ($aulas - $faltas)) / $aulas, 1);
+            $decisao = $geral;
         }
 
-        return ['decisao' => $decisao, 'por_chave' => $porChave];
+        // 'geral' é a frequência do total de aulas, sempre: o trinco da LDB olha ela (decisão 20).
+        return ['decisao' => $decisao, 'por_chave' => $porChave, 'geral' => $geral];
     }
 
     /**
@@ -807,29 +819,129 @@ class CalculoResultadoService
     }
 
     /**
+     * Decisão 20 e ajuste 2: o trinco legal olha a frequência GERAL do ano (LDB, art. 24, VI:
+     * 75% do total de horas letivas). O mínimo é o da lei (FrequencyService::MINIMO_LEGAL), não o
+     * da escola. Reprovar por falta numa matéria, ou por um mínimo maior da escola, é regra da escola.
+     */
+    public static function abaixoDaLei($percentual): bool
+    {
+        return is_numeric($percentual) && (float) $percentual < FrequencyService::MINIMO_LEGAL;
+    }
+
+    /**
+     * Situação de uma nota contra a mínima, para os quadros que mostram só a nota (app, vida
+     * escolar). No período (número > 0) não existe "Reprovado" (ajuste 1 do Item 2): o nome vem de
+     * ResultadoHomologacaoService::rotuloDoResultado.
+     *
+     * @return array{aprovado:?bool,texto:string}
+     */
+    public static function situacaoDaNota(?float $nota, float $minima, int $periodo = 0): array
+    {
+        $aprovado = \App\Modulos\RegrasAcademicas\Services\EscalaNota::aprovado($nota, $minima);
+        if ($aprovado === null) {
+            return ['aprovado' => null, 'texto' => ''];
+        }
+        $texto = $aprovado
+            ? ResultadoAcademicoService::rotuloDoCodigo('aprovado')
+            : ResultadoHomologacaoService::rotuloDoResultado('reprovado', 'Reprovado', $periodo > 0 ? 'periodo' : 'ano', $periodo);
+
+        return ['aprovado' => $aprovado, 'texto' => $texto];
+    }
+
+    /**
+     * Situação do ano antes da decisão do conselho, para o "Manter: …" e o registro da deliberação.
+     * Abaixo dos 75% da lei vale a frequência, mesmo que haja também matéria reprovada.
+     *
+     * @param array<string,mixed> $linha
+     */
+    public static function situacaoAntesDoConselho(array $linha): string
+    {
+        $entrada = self::entradaNoConselhoDoAno($linha);
+        if (self::abaixoDaLei($entrada['percentual'])) {
+            return 'reprovado_frequencia';
+        }
+        foreach ((array) ($linha['componentes'] ?? []) as $comp) {
+            if (is_array($comp) && in_array((string) ($comp['situacao_antes_conselho'] ?? $comp['situacao'] ?? ''), ['reprovado_rendimento', 'aprovado_conselho'], true)) {
+                return 'reprovado_rendimento';
+            }
+        }
+        if ($entrada['reprovadas'] !== [] || $entrada['frequencia_baixa']) {
+            return 'reprovado_frequencia';
+        }
+        $atual = (string) ($linha['situacao'] ?? '');
+
+        return $atual === 'aprovado_conselho' ? 'reprovado_rendimento' : $atual;
+    }
+
+    /**
+     * Correção 1 da volta do Item 2 (decisões 19 e 20): as decisões que o conselho do ano pode
+     * registrar, pela causa. É a fonte única da tela e da validação no servidor.
+     *
+     * - Fora da fila: só "Manter".
+     * - Frequência geral abaixo dos 75% da LDB: só "Manter" (o resultado de frequência). Com a
+     *   liberação da escola na Regra de Aprovação (A1), também "Aprovado pelo Conselho", marcado
+     *   como contrário à lei, com o aviso.
+     * - Reprovado por rendimento, por falta numa matéria ou abaixo de um mínimo maior da escola:
+     *   "Aprovado pelo Conselho" ou "Manter".
+     *
+     * Os nomes vêm da regra da escola. "Aprovado", "Recuperação" e "Transferido" não são decisão do
+     * conselho do ano; "Retido" é o próprio "Manter".
+     *
+     * @param array<string,mixed> $linha linha do fechamento anual (montarLinhaPreview)
+     * @return array{opcoes:array<string,string>,contraria_lei:list<string>,aviso:string,abaixo_da_lei:bool}
+     */
+    public static function decisoesDoConselhoDoAno(array $linha): array
+    {
+        $regra = is_array($linha['regra'] ?? null) ? $linha['regra'] : [];
+        $entrada = self::entradaNoConselhoDoAno($linha);
+        $abaixoDaLei = self::abaixoDaLei($entrada['percentual']);
+        $manter = ['manter' => 'Manter: ' . ResultadoAcademicoService::rotuloDoCodigo(self::situacaoAntesDoConselho($linha), $regra)];
+        $aprovar = ['aprovado_conselho' => ResultadoAcademicoService::rotuloDoCodigo('aprovado_conselho', $regra)];
+        $resposta = ['opcoes' => $manter, 'contraria_lei' => [], 'aviso' => '', 'abaixo_da_lei' => $entrada['entra'] && $abaixoDaLei];
+        if (!$entrada['entra']) {
+            return $resposta;
+        }
+        if (!$abaixoDaLei) {
+            $resposta['opcoes'] = $aprovar + $manter;
+
+            return $resposta;
+        }
+        if (!empty($regra['conselho_abaixo_ldb'])) {
+            $resposta['opcoes'] = $aprovar + $manter;
+            $resposta['contraria_lei'] = ['aprovado_conselho'];
+            $resposta['aviso'] = self::AVISO_LDB;
+        }
+
+        return $resposta;
+    }
+
+    /**
      * Efeito da decisão do conselho (D6), a fonte única para o fechamento e o cálculo.
      * Entra e sai só o código da situação de cada componente: a nota nunca passa por aqui.
      *
-     * - "aprovado_conselho": só os componentes reprovados por rendimento mudam; o ano
-     *   vira "aprovado_conselho" se nada continuar reprovado e a frequência do ano bastar.
+     * - "aprovado_conselho": as matérias reprovadas (por rendimento ou por falta na matéria, que é
+     *   regra da escola, ajuste 2) mudam; o ano vira "aprovado_conselho" se nada continuar reprovado.
+     *   Com o trinco legal fechado (frequência geral abaixo de 75% sem a liberação), nada muda.
      * - "retido": o ano vira "retido"; os componentes ficam como estavam.
      * - "manter" ou outra decisão: nada muda.
      *
      * @param array<array-key,string> $codigos
+     * @param bool $trincoAberto frequência geral em 75% ou mais, ou aprovação liberada (contraria_lei)
+     * @param bool $frequenciaAbaixoDaEscola frequência geral abaixo do mínimo maior da escola (decisão 20)
      * @return array{componentes:array<array-key,string>,resultado:?string}
      */
-    public static function aplicarDecisaoConselho(array $codigos, string $decisao, bool $frequenciaOk): array
+    public static function aplicarDecisaoConselho(array $codigos, string $decisao, bool $trincoAberto, bool $frequenciaAbaixoDaEscola = false): array
     {
         $decisao = trim($decisao);
         if ($decisao === 'retido') {
             return ['componentes' => $codigos, 'resultado' => 'retido'];
         }
-        if ($decisao !== 'aprovado_conselho') {
+        if ($decisao !== 'aprovado_conselho' || !$trincoAberto) {
             return ['componentes' => $codigos, 'resultado' => null];
         }
-        $mudou = false;
+        $mudou = $frequenciaAbaixoDaEscola;
         foreach ($codigos as $chave => $codigo) {
-            if ($codigo === 'reprovado_rendimento') {
+            if ($codigo === 'reprovado_rendimento' || $codigo === 'reprovado_frequencia') {
                 $codigos[$chave] = 'aprovado_conselho';
                 $mudou = true;
             }
@@ -838,7 +950,7 @@ class CalculoResultadoService
 
         return [
             'componentes' => $codigos,
-            'resultado' => $mudou && $frequenciaOk && !$aindaReprova ? 'aprovado_conselho' : null,
+            'resultado' => $mudou && !$aindaReprova ? 'aprovado_conselho' : null,
         ];
     }
 

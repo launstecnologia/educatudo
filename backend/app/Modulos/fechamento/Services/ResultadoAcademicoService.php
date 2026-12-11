@@ -428,6 +428,16 @@ class ResultadoAcademicoService
      */
     public function rotuloSituacao(string $codigo, ?array $regra = null): string
     {
+        return self::rotuloDoCodigo($codigo, $regra);
+    }
+
+    /**
+     * Nome de uma situação pela regra da escola (situacoes_json), com o padrão da Educa.
+     *
+     * @param array<string,mixed>|null $regra
+     */
+    public static function rotuloDoCodigo(string $codigo, ?array $regra = null): string
+    {
         $custom = [];
         $raw = $regra['situacoes_json'] ?? null;
         if (is_string($raw) && trim($raw) !== '') {

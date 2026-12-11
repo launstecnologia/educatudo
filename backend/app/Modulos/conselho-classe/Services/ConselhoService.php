@@ -171,7 +171,9 @@ class ConselhoService
         foreach ($linhas as &$linha) {
             $tid = (int) $linha['turma_id'];
             try {
-                $pendencias = $this->contarPendencias($tid, $anoLetivo, $bimestre);
+                $pendencias = $bimestre === self::PERIODO_ANO && $this->turmaHomologada($tid)
+                    ? ['total' => 0, 'diarios' => 0, 'notas' => 0, 'frequencia' => 0]
+                    : $this->contarPendencias($tid, $anoLetivo, $bimestre);
             } catch (Throwable $e) {
                 error_log('ConselhoService::painel pendencias turma=' . $tid . ': ' . $e->getMessage());
                 $pendencias = ['total' => 0, 'diarios' => 0, 'notas' => 0, 'frequencia' => 0];
@@ -180,6 +182,11 @@ class ConselhoService
             $linha['status_exibicao'] = $linha['sessao_id']
                 ? (string) $linha['status']
                 : 'nao_iniciado';
+            // Correção 3: no conselho do ano, turma homologada só muda por retificação.
+            if ($bimestre === self::PERIODO_ANO && $this->turmaHomologada($tid)) {
+                $linha['status_exibicao'] = 'homologada';
+                $linha['pendencias'] = ['total' => 0, 'diarios' => 0, 'notas' => 0, 'frequencia' => 0];
+            }
         }
         unset($linha);
         return $linhas;
@@ -293,7 +300,11 @@ class ConselhoService
             return ['success' => false, 'error' => 'Deliberação só é permitida com o Conselho em andamento ou reaberto'];
         }
 
-        if ((int) ($sessao['bimestre'] ?? -1) === self::PERIODO_ANO && $this->turmaHomologada((int) $sessao['turma_id'])) {
+        // Decisão 19: o conselho de período é registro pedagógico, sem decisão de resultado.
+        if ((int) ($sessao['bimestre'] ?? -1) !== self::PERIODO_ANO) {
+            return ['success' => false, 'error' => self::ERRO_PERIODO];
+        }
+        if ($this->turmaHomologada((int) $sessao['turma_id'])) {
             return ['success' => false, 'error' => self::ERRO_HOMOLOGADA];
         }
 
@@ -303,27 +314,32 @@ class ConselhoService
             return ['success' => false, 'error' => 'Aluno não pertence a esta turma'];
         }
 
+        // Correção 1: só as decisões da causa do aluno (fonte única), mesmo vindo de formulário forjado.
+        $linhaAno = $this->linhaDoAnoDoAluno($sessao, $alunoId) ?? [];
+        $permitidas = CalculoResultadoService::decisoesDoConselhoDoAno($linhaAno);
         $decisao = trim((string) ($input['resultado_decisao'] ?? ''));
-        if (!isset(ConselhoSessao::RESULTADOS[$decisao])) {
-            return ['success' => false, 'error' => 'Decisão inválida'];
+        if (!isset($permitidas['opcoes'][$decisao])) {
+            return ['success' => false, 'error' => 'Decisão não permitida para este aluno. Opções: ' . implode(', ', $permitidas['opcoes']) . '.'];
         }
         $justificativa = trim((string) ($input['justificativa'] ?? ''));
         if ($justificativa === '') {
             return ['success' => false, 'error' => 'Informe a justificativa da deliberação'];
         }
-
-        $ficha = $this->fichaAluno($sessao, $alunoId);
-        $anterior = (string) (($ficha['linha']['resultado_preliminar']['codigo'] ?? '') ?: 'sem_dados');
+        $contrariaLei = in_array($decisao, $permitidas['contraria_lei'], true) ? 1 : 0;
+        if ($contrariaLei === 1 && !$this->model->colunaExiste('conselho_deliberacoes', 'contraria_lei')) {
+            return ['success' => false, 'error' => 'Rode a migration 2026_12_15_item2_volta.sql antes de registrar a aprovação liberada.'];
+        }
 
         $this->model->inserirDeliberacao([
             'sessao_id' => $sessaoId,
             'aluno_id' => $alunoId,
             'materia_id' => (int) ($input['materia_id'] ?? 0),
-            'resultado_anterior' => $anterior,
+            'resultado_anterior' => $linhaAno !== [] ? CalculoResultadoService::situacaoAntesDoConselho($linhaAno) : 'sem_dados',
             'resultado_decisao' => $decisao,
             'justificativa' => $justificativa,
             'texto_documento' => trim((string) ($input['texto_documento'] ?? '')),
             'registrado_por' => $usuarioId,
+            'contraria_lei' => $contrariaLei,
         ]);
 
         return ['success' => true];
@@ -633,8 +649,75 @@ class ConselhoService
     }
 
     public const ERRO_HOMOLOGADA = 'A turma está homologada no ano: o resultado só muda por retificação.';
+    public const ERRO_PERIODO = 'O conselho de período é registro pedagógico: use observações e encaminhamentos. A decisão de resultado é do conselho do ano letivo.';
+    public const ROTULO_HOMOLOGADA = 'Homologada: o resultado do ano só muda por retificação';
+    public const ROTULO_SEM_EFEITO = 'Registro anterior ao Item 2, sem efeito';
+    public const ROTULO_PERIODO_SEM_EFEITO = 'Registro anterior: sem efeito no resultado';
+    /** Início do aviso da decisão 22, gravado na pauta do conselho do ano copiado na retificação. */
+    public const AVISO_COPIA = 'Esta turma foi homologada antes do conselho do ano.';
 
-    private function turmaHomologada(int $turmaId): bool
+    /**
+     * Nome de uma decisão registrada. No conselho do ano, as que não são mais decisão do conselho
+     * (ajuste 3: "Transferido", "Aprovado", "Recuperação") aparecem como registro sem efeito. No
+     * conselho de período (decisão 19), toda decisão antiga é registro sem efeito.
+     */
+    public static function rotuloDaDecisao(string $codigo, int $bimestre): string
+    {
+        if ($bimestre !== self::PERIODO_ANO) {
+            return self::ROTULO_PERIODO_SEM_EFEITO;
+        }
+        if (in_array($codigo, ['aprovado_conselho', 'retido', 'manter'], true)) {
+            return ConselhoSessao::RESULTADOS[$codigo];
+        }
+
+        return self::ROTULO_SEM_EFEITO;
+    }
+
+    /** A lista mostra "Iniciar" só para conselho ainda não iniciado (não para turma homologada). */
+    public static function podeIniciar(array $linhaDoPainel): bool
+    {
+        return (string) ($linhaDoPainel['status_exibicao'] ?? '') === 'nao_iniciado';
+    }
+
+    /**
+     * Correção 2 (decisão 22): ao retificar uma turma homologada antes do Item 2, as decisões do
+     * último conselho de período vão para o conselho do ano, como fez a migração 2026_12_14.
+     *
+     * @return array{copiou:bool,aviso:string,pauta:string}
+     */
+    public function copiarConselhoDoUltimoPeriodo(int $turmaId, int $anoLetivo, int $usuarioId): array
+    {
+        $origem = $this->model->ultimoConselhoDePeriodoComDecisao($turmaId, $anoLetivo);
+        if ($origem === null || $this->model->findByTurmaPeriodo($turmaId, $anoLetivo, self::PERIODO_ANO)) {
+            return ['copiou' => false, 'aviso' => '', 'pauta' => ''];
+        }
+        $pauta = self::AVISO_COPIA . ' As decisões do conselho do '
+            . self::rotuloPeriodo($anoLetivo, (int) $origem['bimestre'])
+            . ' foram trazidas para o conselho do ano. Confira antes de homologar de novo.';
+        $this->model->copiarParaOConselhoDoAno($origem, $pauta, $usuarioId);
+
+        return ['copiou' => true, 'aviso' => $pauta, 'pauta' => $pauta];
+    }
+
+    /** Aviso da decisão 22 para mostrar no conselho do ano copiado na retificação ('' se não for o caso). */
+    public function avisoDaCopia(array $sessao, int $anoLetivo): string
+    {
+        $pauta = (string) ($sessao['pauta'] ?? '');
+
+        return str_starts_with($pauta, self::AVISO_COPIA) ? $pauta : '';
+    }
+
+    /**
+     * Linha do fechamento anual do aluno (a mesma da tela de fechamento).
+     *
+     * @return array<string,mixed>|null
+     */
+    protected function linhaDoAnoDoAluno(array $sessao, int $alunoId): ?array
+    {
+        return $this->fechamentoDoAno((int) $sessao['turma_id'], (int) $sessao['ano_letivo'])[$alunoId] ?? null;
+    }
+
+    protected function turmaHomologada(int $turmaId): bool
     {
         return (new SituacaoNaTurma($this->db))->turmaHomologada($turmaId);
     }
@@ -715,6 +798,7 @@ class ConselhoService
                 'resultado_preliminar' => $preliminar,
                 'deliberacao' => $deliberacao,
                 'resultado_homologado' => $deliberacao ? (string) $deliberacao['resultado_decisao'] : null,
+                'decisoes' => CalculoResultadoService::decisoesDoConselhoDoAno($linhaAno ?? []),
             ];
         }
         $pendencias['total'] = $pendencias['notas'] + $pendencias['frequencia'];
@@ -728,6 +812,7 @@ class ConselhoService
             'professores_turma' => $this->model->professoresDaTurma($turmaId),
             'periodo_ano' => true,
             'homologada' => $this->turmaHomologada($turmaId),
+            'aviso_copia' => $this->avisoDaCopia($sessao, $anoLetivo),
         ];
     }
 
@@ -786,6 +871,9 @@ class ConselhoService
         if ($status === 'nao_iniciado') {
             return 'Não iniciado';
         }
+        if ($status === 'homologada') {
+            return self::ROTULO_HOMOLOGADA;
+        }
         return ConselhoSessao::STATUS[$status] ?? $status;
     }
 
@@ -793,6 +881,7 @@ class ConselhoService
     {
         return match ($status) {
             'finalizado' => 'ativo',
+            'homologada' => 'ativo',
             'em_andamento' => 'info',
             'reaberto' => 'pendente',
             'em_preparacao' => 'rascunho',
@@ -832,7 +921,7 @@ class ConselhoService
     /**
      * @return array{total:int, diarios:int, notas:int, frequencia:int}
      */
-    private function contarPendencias(int $turmaId, int $anoLetivo, int $bimestre): array
+    protected function contarPendencias(int $turmaId, int $anoLetivo, int $bimestre): array
     {
         if ($bimestre === self::PERIODO_ANO) {
             return $this->pendenciasDoAno($turmaId, $anoLetivo);

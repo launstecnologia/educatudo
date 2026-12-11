@@ -33,7 +33,7 @@ class RegraAcademicaService
         }
 
         $data = $this->normalizar($input);
-        $erro = $this->validar($data);
+        $erro = $this->validar($data) ?? $this->validarLiberacao($data, []);
         if ($erro !== null) {
             return ['success' => false, 'error' => $erro];
         }
@@ -62,9 +62,12 @@ class RegraAcademicaService
         }
 
         $data = $this->normalizar($input);
-        $erro = $this->validar($data);
+        $erro = $this->validar($data) ?? $this->validarLiberacao($data, $atual);
         if ($erro !== null) {
             return ['success' => false, 'error' => $erro];
+        }
+        if (!empty($data['conselho_abaixo_ldb']) && $data['conselho_abaixo_ldb_motivo'] === '' && !empty($atual['conselho_abaixo_ldb'])) {
+            $data['conselho_abaixo_ldb_motivo'] = (string) ($atual['conselho_abaixo_ldb_motivo'] ?? '');
         }
 
         $data['versao'] = ((int) ($atual['versao'] ?? 1)) + 1;
@@ -227,6 +230,8 @@ class RegraAcademicaService
             'max_avaliacoes' => null,
             'componentes_sem_nota' => 0,
             'aprovacao_so_frequencia' => !empty($input['aprovacao_so_frequencia']) ? 1 : 0,
+            'conselho_abaixo_ldb' => !empty($input['conselho_abaixo_ldb']) ? 1 : 0,
+            'conselho_abaixo_ldb_motivo' => trim((string) ($input['conselho_abaixo_ldb_motivo'] ?? '')),
             'situacoes_json' => null,
             'observacoes' => null,
             'ativo' => array_key_exists('ativo', $input) ? (!empty($input['ativo']) ? 1 : 0) : 1,
@@ -254,6 +259,36 @@ class RegraAcademicaService
         } catch (\Throwable $e) {
             return $ids;
         }
+    }
+
+    private function validarLiberacao(array $data, array $atual): ?string
+    {
+        $erro = self::validarLiberacaoDoConselho($data, $atual);
+        if ($erro === null && !empty($data['conselho_abaixo_ldb']) && !$this->model->liberacaoDoConselhoPronta()) {
+            return 'Rode a migration 2026_12_15_item2_volta.sql no painel Master antes de ligar a liberação do conselho.';
+        }
+
+        return $erro;
+    }
+
+    /**
+     * Decisão 20 (A1): ligar a liberação da aprovação pelo conselho abaixo dos 75% da LDB exige o
+     * motivo, que fica na versão da regra (regras_academicas_historico: quem, quando e por quê).
+     * Se a liberação já estava ligada, o motivo anterior continua valendo.
+     *
+     * @param array<string,mixed> $data
+     * @param array<string,mixed> $atual
+     */
+    public static function validarLiberacaoDoConselho(array $data, array $atual): ?string
+    {
+        if (empty($data['conselho_abaixo_ldb']) || !empty($atual['conselho_abaixo_ldb'])) {
+            return null;
+        }
+        if (trim((string) ($data['conselho_abaixo_ldb_motivo'] ?? '')) === '') {
+            return 'Informe o motivo para liberar a aprovação pelo conselho abaixo de 75% (contraria a LDB, art. 24, VI).';
+        }
+
+        return null;
     }
 
     private function validar(array $data): ?string

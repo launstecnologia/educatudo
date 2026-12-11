@@ -413,8 +413,9 @@ class FechamentoAdminController extends \App\Controllers\Admin\AdminBaseControll
         $this->setFlashMessage(
             $result['success']
                 ? 'Retificação registrada. O snapshot homologado foi preservado; o período vigente está aberto para correção oficial.'
+                    . (!empty($result['aviso']) ? ' ' . $result['aviso'] : '')
                 : ($result['error'] ?? 'Falha'),
-            $result['success'] ? 'success' : 'error'
+            $result['success'] ? (!empty($result['aviso']) ? 'warning' : 'success') : 'error'
         );
         $this->redirect($voltar);
     }

@@ -121,7 +121,13 @@ class DesempenhoWidget implements WidgetDashboard
                 'dentro_criterio' => 'Aprovados',
                 'recuperacao' => 'Em recuperação',
                 'atencao' => 'Em atenção',
-                'risco' => 'Reprovados',
+                // Ajuste 1 do Item 2: o painel é de período, e no período não existe "Reprovado".
+                'risco' => \App\Modulos\Fechamento\Services\ResultadoHomologacaoService::rotuloDoResultado(
+                    'reprovado',
+                    'Reprovados',
+                    $this->tipoPeriodo($filtro->anoCivil),
+                    (int) $filtro->bimestre
+                ),
             ],
         ];
     }

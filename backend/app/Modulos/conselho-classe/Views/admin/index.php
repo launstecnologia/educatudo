@@ -178,6 +178,10 @@ document.addEventListener('keydown', function (e) {
                            class="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
                             <i class="fa-solid fa-table text-gray-400 w-4 text-center"></i> Abrir matriz
                         </a>
+                        <?php elseif (!\App\Modulos\ConselhoClasse\Services\ConselhoService::podeIniciar($linha)): ?>
+                        <span class="flex items-center gap-2 px-4 py-2 text-sm text-gray-500">
+                            <i class="fa-solid fa-lock text-gray-400 w-4 text-center"></i> Só por retificação
+                        </span>
                         <?php else: ?>
                         <a href="<?= URL ?>/admin/conselhos/novo?turma_id=<?= (int) $linha['turma_id'] ?>&ano_letivo=<?= $anoLetivo ?>&bimestre=<?= $bimestre ?>"
                            class="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
