@@ -30,7 +30,7 @@ $title = $title ?? 'Enviar Notificação Push';
 
     <?php if (isset($fcm_configured) && !$fcm_configured): ?>
         <div class="mb-4 p-4 rounded-lg bg-amber-100 text-amber-800">
-            Para o aplicativo Android, configure FIREBASE_PROJECT_ID e FIREBASE_SERVICE_ACCOUNT_PATH no .env.
+            Para o aplicativo Android, configure FIREBASE_PROJECT_ID e FIREBASE_SERVICE_ACCOUNT_JSON (o JSON da conta de serviço, em base64) no .env.
         </div>
     <?php endif; ?>
 

@@ -27,7 +27,7 @@ class JaasMeetService
     {
         $this->appId = $this->resolveValue('jaas_app_id', 'JAAS_APP_ID', self::DEFAULT_APP_ID);
         $this->apiKeyId = $this->resolveValue('jaas_api_key_id', 'JAAS_API_KEY_ID', self::DEFAULT_API_KEY_ID);
-        $this->privateKey = $this->normalizePrivateKey($this->resolveValue('jaas_private_key', 'JAAS_PRIVATE_KEY', ''));
+        $this->privateKey = $this->normalizePrivateKey($this->resolveFromDevSettings('jaas_private_key'));
         if ($this->privateKey === '') {
             $this->privateKey = $this->loadPrivateKeyFile();
         }
@@ -192,14 +192,19 @@ class JaasMeetService
         return $default;
     }
 
+    /**
+     * Fora do Dev Settings: JAAS_PRIVATE_KEY (PEM com \\n ou base64) → JAAS_PRIVATE_KEY_PATH →
+     * storage/keys → arquivo antigo dentro do código. O mesmo .env vale para todas as VMs.
+     */
     private function loadPrivateKeyFile(): string
     {
-        $path = self::PRIVATE_KEY_FILE;
-        if (!is_file($path) || !is_readable($path)) {
-            return '';
-        }
-
-        return $this->normalizePrivateKey((string) file_get_contents($path));
+        $base = defined('BASE_PATH') ? BASE_PATH : dirname(__DIR__, 4);
+        return $this->normalizePrivateKey(\App\Infra\Services\CredencialDoAmbiente::ler(
+            'JAAS_PRIVATE_KEY',
+            'JAAS_PRIVATE_KEY_PATH',
+            [rtrim($base, '/') . '/storage/keys/jaas_private_key.pk', self::PRIVATE_KEY_FILE],
+            [\App\Infra\Services\CredencialDoAmbiente::class, 'chavePrivadaPem']
+        ));
     }
 
     private function resolveFromDevSettings(string $key): string

@@ -272,8 +272,14 @@ class AppEducaPushService
         if ($this->firebase === null) {
             $projeto = trim((string) env('APP_EDUCA_FCM_PROJECT_ID', ''));
             $credenciais = trim((string) env('APP_EDUCA_FCM_SERVICE_ACCOUNT_PATH', ''));
+            $credenciaisJson = trim((string) env('APP_EDUCA_FCM_SERVICE_ACCOUNT_JSON', ''));
+            $proprio = $credenciais !== '' || $credenciaisJson !== '';
             // Sem projeto próprio do App Educa, cai nas variáveis FIREBASE_* do ambiente.
-            $this->firebase = new FirebaseMessagingService($projeto !== '' ? $projeto : null, $credenciais !== '' ? $credenciais : null);
+            $this->firebase = new FirebaseMessagingService(
+                $projeto !== '' ? $projeto : null,
+                $proprio ? $credenciais : null,
+                $proprio ? 'APP_EDUCA_FCM_SERVICE_ACCOUNT_JSON' : null
+            );
         }
         return $this->firebase;
     }
