@@ -542,26 +542,16 @@ class BoletimLayout
     }
 
     /**
-     * Layout oficial ativo do ano, quando a turma e a série cabem nele.
-     * Listas vazias de turma ou série valem para todas.
-     * Se $preferNome / $preferRegraId vierem do modelo de boletim (cadastro), só aceita layout que case —
-     * evita fantasma de modelo já excluído no detalhe do aluno.
+     * Decisão 33: o boletim oficial ligado à turma e ao ano (BoletimDoAluno: turma → série →
+     * todas; dois no mesmo nível = nenhum, e a tela do Boletim avisa). Nunca pelo nome.
      *
      * @return array{id:int,nome:string,formula_final_media:string,media_minima:float,escala:string,faixas:list<array{nome:string,colunas:list<array{codigo:string,nome:string,peca:string,periodo:int}>}>}|null
      */
-    public function exibicaoOficial(
-        int $ano,
-        int $turmaId,
-        int $serieId,
-        ?string $preferNome = null,
-        ?int $preferRegraId = null
-    ): ?array {
+    public function exibicaoOficial(int $ano, int $turmaId, int $serieId): ?array
+    {
         if ($ano <= 0 || !$this->identidadePronta()) {
             return null;
         }
-        $preferNome = $preferNome !== null ? trim($preferNome) : '';
-        $preferRegraId = (int) $preferRegraId;
-        $exigePreferencia = $preferNome !== '' || $preferRegraId > 0;
         $colunaEscala = '';
         try {
             if ((new RegraAcademica())->escalaPronta()) {
@@ -574,37 +564,11 @@ class BoletimLayout
             'SELECT bl.id, bl.nome, bl.regra_academica_id, bl.turmas_ids, bl.series_ids, ra.media_minima' . $colunaEscala . '
              FROM boletim_layouts bl
              LEFT JOIN regras_academicas ra ON ra.id = bl.regra_academica_id
-             WHERE bl.ano_letivo = :ano AND bl.ativo = 1 AND bl.finalidade = \'oficial\'
-             ORDER BY bl.id ASC',
+             WHERE bl.ano_letivo = :ano AND bl.ativo = 1 AND bl.finalidade = \'oficial\'',
             ['ano' => $ano]
         ) ?: [];
-        $escolhido = null;
-        $melhorPts = -1;
-        foreach ($rows as $row) {
-            $turmas = $this->idsJson((string) ($row['turmas_ids'] ?? ''));
-            $series = $this->idsJson((string) ($row['series_ids'] ?? ''));
-            if ($turmas !== [] && !in_array($turmaId, $turmas, true)) {
-                continue;
-            }
-            if ($series !== [] && !in_array($serieId, $series, true)) {
-                continue;
-            }
-            $pts = 0;
-            $nomeLayout = trim((string) ($row['nome'] ?? ''));
-            if ($preferNome !== '' && strcasecmp($nomeLayout, $preferNome) === 0) {
-                $pts += 100;
-            }
-            if ($preferRegraId > 0 && (int) ($row['regra_academica_id'] ?? 0) === $preferRegraId) {
-                $pts += 50;
-            }
-            if ($exigePreferencia && $pts <= 0) {
-                continue;
-            }
-            if ($pts > $melhorPts) {
-                $melhorPts = $pts;
-                $escolhido = $row;
-            }
-        }
+        // Decisão 33: o boletim ligado à turma e ao ano (turma → série → todas), nunca pelo nome.
+        $escolhido = \App\Modulos\EventosAvaliativos\Services\BoletimDoAluno::escolher($rows, $turmaId, $serieId)['boletim'];
         if ($escolhido === null) {
             return null;
         }
@@ -805,10 +769,18 @@ class BoletimLayout
      */
     private function layoutCobreTurma(array $layouts, int $turmaId, int $serieId): bool
     {
-        return $this->escolherLayoutOficial($layouts, $turmaId, $serieId) !== null;
+        foreach ($layouts as $layout) {
+            if (is_array($layout) && \App\Modulos\EventosAvaliativos\Services\BoletimDoAluno::nivelDoVinculo($layout, $turmaId, $serieId) > 0) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
+     * Decisão 33: o boletim oficial da turma pela fonte única (BoletimDoAluno).
+     *
      * @return array<string,mixed>|null
      */
     private function layoutOficialDaTurma(int $ano, int $turmaId, int $serieId): ?array
@@ -819,37 +791,11 @@ class BoletimLayout
         $rows = $this->db->fetchAll(
             'SELECT id, turmas_ids, series_ids, materias_ids
              FROM boletim_layouts
-             WHERE ano_letivo = :ano AND ativo = 1 AND finalidade = \'oficial\'
-             ORDER BY id ASC',
+             WHERE ano_letivo = :ano AND ativo = 1 AND finalidade = \'oficial\'',
             ['ano' => $ano]
         ) ?: [];
 
-        return $this->escolherLayoutOficial($rows, $turmaId, $serieId);
-    }
-
-    /**
-     * @param list<array<string,mixed>> $layouts
-     * @return array<string,mixed>|null
-     */
-    private function escolherLayoutOficial(array $layouts, int $turmaId, int $serieId): ?array
-    {
-        foreach ($layouts as $layout) {
-            if (!is_array($layout)) {
-                continue;
-            }
-            $turmas = $this->idsJson((string) ($layout['turmas_ids'] ?? ''));
-            $series = $this->idsJson((string) ($layout['series_ids'] ?? ''));
-            if ($turmas !== [] && !in_array($turmaId, $turmas, true)) {
-                continue;
-            }
-            if ($series !== [] && !in_array($serieId, $series, true)) {
-                continue;
-            }
-
-            return $layout;
-        }
-
-        return null;
+        return \App\Modulos\EventosAvaliativos\Services\BoletimDoAluno::escolher($rows, $turmaId, $serieId)['boletim'];
     }
 
     /**

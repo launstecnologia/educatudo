@@ -52,17 +52,39 @@ final class EmissaoBoletimModeloTest extends TestCase
         $this->servico($db, $modelos)->htmlBoletim([], [], null, 21);
     }
 
-    public function testFonteDeOutroAnoEhRecusadaAntesDeBuscarNotas(): void
+    /**
+     * Volta 6, decisão 33: o boletim gravado no modelo (fonte_boletim_id, aqui o 12 de 2026) não vale
+     * na emissão. O bloco "Boletim" usa o boletim ligado à turma e ao ano do aluno; sem ele, o
+     * documento avisa antes de buscar notas.
+     */
+    public function testBlocoBoletimSemBoletimLigadoATurmaAvisaAntesDeBuscarNotas(): void
     {
-        $db = $this->getMockBuilder(Database::class)->disableOriginalConstructor()->onlyMethods(['fetch'])->getMock();
+        $db = $this->getMockBuilder(Database::class)->disableOriginalConstructor()->onlyMethods(['fetch', 'fetchAll'])->getMock();
         $db->method('fetch')->willReturnCallback(function ($sql) {
             if (str_contains($sql, 'information_schema')) return ['ok' => 1];
-            if (str_contains($sql, 'SELECT ano_letivo FROM boletim_layouts')) return ['ano_letivo' => 2026];
+            if (str_contains($sql, 'FROM turmas')) return ['serie_id' => 1, 'ano_letivo' => 2024];
+            $this->fail('Consulta de notas não deveria ocorrer: ' . $sql);
+        });
+        $db->method('fetchAll')->willReturnCallback(function ($sql) {
+            if (str_contains($sql, 'FROM boletim_layouts')) return [];
             $this->fail('Consulta de notas não deveria ocorrer: ' . $sql);
         });
         $svc = new ModeloDocumentoService($db);
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('a ficha emitida é de 2024');
-        $svc->aplicarFonteBoletimDoModelo(['estrutura_json' => json_encode(['body' => ['sections' => []], 'fonte_boletim_id' => 12])], [], 8, 136, 2024);
+        $this->expectExceptionMessage('não tem um boletim ligado');
+        $svc->aplicarFonteBoletimDoModelo(['estrutura_json' => json_encode(['body' => ['sections' => [['type' => 'boletim']]], 'fonte_boletim_id' => 12])], [], 8, 136, 2024);
+    }
+
+    /** Sem bloco de boletim, o boletim gravado no modelo é ignorado e nada é consultado. */
+    public function testSemBlocoDeBoletimAFonteGravadaNaoEhUsada(): void
+    {
+        $db = $this->getMockBuilder(Database::class)->disableOriginalConstructor()->onlyMethods(['fetch', 'fetchAll'])->getMock();
+        $db->method('fetch')->willReturnCallback(function ($sql) {
+            if (str_contains($sql, 'information_schema')) return ['ok' => 1];
+            $this->fail('Nada deveria ser consultado: ' . $sql);
+        });
+        $db->method('fetchAll')->willReturnCallback(fn ($sql) => $this->fail('Nada deveria ser consultado: ' . $sql));
+        $svc = new ModeloDocumentoService($db);
+        self::assertSame(['x' => '1'], $svc->aplicarFonteBoletimDoModelo(['estrutura_json' => json_encode(['body' => ['sections' => []], 'fonte_boletim_id' => 12])], ['x' => '1'], 8, 136, 2024));
     }
 }

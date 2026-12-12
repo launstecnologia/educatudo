@@ -2336,46 +2336,63 @@ class ModeloDocumentoService
         return false;
     }
 
+    /**
+     * Decisão 33: de onde vem o quadro na emissão. O bloco "Boletim" usa sempre o boletim ligado à
+     * turma e ao ano do aluno (null sem ele: o documento avisa). O demonstrativo (outro bloco)
+     * segue com a fonte gravada. Sem bloco nem fonte: 'nenhum'.
+     *
+     * @param array<string,mixed> $estrutura
+     * @return array{tipo:string,id:int,regra:int}|null
+     */
+    public static function fonteDoBoletimNaEmissao(array $estrutura, int $boletimDoAluno): ?array
+    {
+        $json = json_encode($estrutura);
+        $temBoletim = is_string($json) && preg_match('/"type"\s*:\s*"boletim"/', $json) === 1;
+        if ($temBoletim) {
+            return $boletimDoAluno > 0 ? ['tipo' => 'layout', 'id' => $boletimDoAluno, 'regra' => 0] : null;
+        }
+        $demoId = (int) ($estrutura['fonte_demonstrativo_id'] ?? 0);
+        $regraId = (int) ($estrutura['fonte_regra_academica_id'] ?? 0);
+        if ($demoId <= 0 && $regraId <= 0) {
+            return ['tipo' => 'nenhum', 'id' => 0, 'regra' => 0];
+        }
+
+        return ['tipo' => 'demonstrativo', 'id' => $demoId, 'regra' => $regraId];
+    }
+
     public function aplicarFonteBoletimDoModelo(array $modelo, array $vars, int $alunoId, int $turmaId, int $anoLetivo = 0): array
     {
         $vars = $this->aplicarSituacaoNoPeriodo($modelo, $vars, $alunoId, $turmaId, $anoLetivo);
         $estrutura = $this->estruturaDoModelo($modelo);
-        $regraId = (int) ($estrutura['fonte_regra_academica_id'] ?? 0);
         $jsonEst = json_encode($estrutura);
         $temBlocoBoletim = is_string($jsonEst) && preg_match('/"type"\s*:\s*"boletim"/', $jsonEst) === 1;
         $temBlocoDemonstrativo = is_string($jsonEst)
             && preg_match('/"type"\s*:\s*"(?:demonstrativo_notas|tabela_notas)"/', $jsonEst) === 1;
-        $fonteDemoId = (int) ($estrutura['fonte_demonstrativo_id'] ?? 0);
-        $fonteLayoutId = (int) ($estrutura['fonte_boletim_id'] ?? 0);
-        if ($fonteDemoId <= 0 && $fonteLayoutId <= 0 && $regraId <= 0) {
+        // Decisão 33: o bloco "Boletim" imprime o boletim ligado à turma e ao ano do aluno; o
+        // boletim gravado no modelo (fonte_boletim_id) só serve à prévia do editor.
+        $boletimDoAluno = 0;
+        if ($temBlocoBoletim && $turmaId > 0) {
+            $anoTurma = $anoLetivo > 0 ? $anoLetivo : (int) (($this->db->fetch('SELECT ano_letivo FROM turmas WHERE id = ?', [$turmaId]) ?: [])['ano_letivo'] ?? 0);
+            $boletimDoAluno = (new \App\Modulos\EventosAvaliativos\Services\BoletimDoAluno($this->db))->idDaTurma($anoTurma, $turmaId);
+        }
+        $fonte = self::fonteDoBoletimNaEmissao($estrutura, $boletimDoAluno);
+        if ($fonte !== null && $fonte['tipo'] === 'nenhum') {
             return $vars;
         }
         if ($alunoId <= 0 || $turmaId <= 0) {
             throw new \RuntimeException('Aluno e turma são necessários para emitir o boletim vinculado ao documento.');
         }
-        $demonstracao = new DemonstracaoDocumentoService($this->db);
-        // Com regra, o pacote já carrega demonstrativo + layout; senão usa o ID explícito.
-        $fonteTipo = 'auto';
-        $fonteId = 0;
-        if ($regraId > 0) {
-            $fonteTipo = $temBlocoBoletim && !$temBlocoDemonstrativo ? 'layout' : 'demonstrativo';
-        } elseif ($temBlocoBoletim && !$temBlocoDemonstrativo) {
-            $fonteTipo = 'layout';
-            $fonteId = $fonteLayoutId;
-        } elseif ($temBlocoDemonstrativo && !$temBlocoBoletim) {
-            $fonteTipo = 'demonstrativo';
-            $fonteId = $fonteDemoId;
-        } elseif ($fonteDemoId > 0) {
-            $fonteTipo = 'demonstrativo';
-            $fonteId = $fonteDemoId;
-        } elseif ($fonteLayoutId > 0) {
-            $fonteTipo = 'layout';
-            $fonteId = $fonteLayoutId;
+        if ($fonte === null) {
+            throw new \RuntimeException('A turma não tem um boletim ligado em Acadêmico → Boletim (ou tem dois para o mesmo ano). Ligue um boletim à turma para emitir.');
         }
-        if ($fonteId > 0) {
+        $demonstracao = new DemonstracaoDocumentoService($this->db);
+        $fonteTipo = $fonte['tipo'];
+        $fonteId = $fonte['id'];
+        $regraId = $fonte['regra'];
+        if ($fonteTipo === 'demonstrativo' && $fonteId > 0) {
             $anoFonte = $demonstracao->anoDoLayoutOuBoletim($fonteId, $fonteTipo);
             if ($anoLetivo > 0 && $anoFonte > 0 && $anoLetivo !== $anoFonte) {
-                throw new \RuntimeException('O boletim vinculado é de ' . $anoFonte . ', mas a ficha emitida é de ' . $anoLetivo . '. Selecione um modelo com boletim do mesmo ano letivo.');
+                throw new \RuntimeException('O demonstrativo vinculado é de ' . $anoFonte . ', mas a ficha emitida é de ' . $anoLetivo . '. Selecione um modelo com demonstrativo do mesmo ano letivo.');
             }
         }
         $pacote = $demonstracao->pacote($turmaId, $alunoId, '1127a', $fonteId, $fonteTipo, $regraId);
@@ -2670,17 +2687,17 @@ class ModeloDocumentoService
     }
 
     /**
-     * Decisão 30 (caminho Layout → Boletim): o endereço do boletim de onde vem o quadro do modelo
-     * (a fonte escolhida no editor); sem fonte, a lista de Acadêmico → Boletim.
+     * Decisão 30 e 33 (caminho Layout → Boletim): o endereço de Acadêmico → Boletim. O quadro de cada
+     * aluno vem do boletim ligado à turma e ao ano dele, não de um boletim fixo no modelo; por isso o
+     * link vai à lista de boletins (o boletim da prévia, gravado no modelo, não vale na emissão).
      *
      * @param array<string,mixed> $estrutura
      */
     public static function urlDoBoletimDaFonte(array $estrutura): string
     {
-        $base = (defined('URL') ? URL : '') . '/admin/eventos-avaliativos/boletim';
-        $id = (int) ($estrutura['fonte_boletim_id'] ?? 0);
+        unset($estrutura);
 
-        return $id > 0 ? $base . '/' . $id . '/dados' : $base;
+        return (defined('URL') ? URL : '') . '/admin/eventos-avaliativos/boletim';
     }
 
     public function codigoParaEmissao(string $tipo, int $cursoId, int $serieId): ?string

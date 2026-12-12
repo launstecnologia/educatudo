@@ -4036,25 +4036,16 @@ class VidaEscolarService
      */
     private function layoutExibicaoDaFicha(array $ficha): ?array
     {
-        $modelo = $this->modeloOficialDaFicha($ficha);
-        if (!is_array($modelo)) {
-            return null;
-        }
+        // Decisão 33: o boletim ligado à turma e ao ano da ficha, nunca pelo nome do cadastro.
         try {
-            $layout = new \App\Modulos\EventosAvaliativos\Models\BoletimLayout();
             $turmaId = (int) ($ficha['turma_id'] ?? 0);
             $turma = $turmaId > 0 ? $this->model->turmaPorId($turmaId) : null;
             $serieId = (int) (is_array($turma) ? ($turma['serie_id'] ?? 0) : 0);
-            $preferNome = trim((string) ($modelo['nome'] ?? ''));
-            // Só regra acadêmica — regra_id aponta para boletim_regras, não para layouts.
-            $preferRegra = (int) ($modelo['regra_academica_id'] ?? 0);
 
-            return $layout->exibicaoOficial(
+            return (new \App\Modulos\EventosAvaliativos\Models\BoletimLayout())->exibicaoOficial(
                 (int) ($ficha['ano_letivo'] ?? 0),
                 $turmaId,
-                $serieId,
-                $preferNome !== '' ? $preferNome : null,
-                $preferRegra > 0 ? $preferRegra : null
+                $serieId
             );
         } catch (\Throwable $e) {
             return null;

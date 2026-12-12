@@ -74,7 +74,8 @@ class ModeloDoBoletimUnicoTest extends TestCase
     /** O caminho Boletim → Layout → Boletim: o aviso com link no Boletim e o link de volta no editor. */
     public function testCaminhoBoletimLayoutBoletim(): void
     {
-        self::assertStringEndsWith('/admin/eventos-avaliativos/boletim/16/dados', ModeloDocumentoService::urlDoBoletimDaFonte(['fonte_boletim_id' => 16]));
+        // Volta 6, decisão 33: o boletim vem da turma do aluno, então o link vai à lista (nunca a um id fixo).
+        self::assertStringEndsWith('/admin/eventos-avaliativos/boletim', ModeloDocumentoService::urlDoBoletimDaFonte(['fonte_boletim_id' => 16]));
         self::assertStringEndsWith('/admin/eventos-avaliativos/boletim', ModeloDocumentoService::urlDoBoletimDaFonte([]), 'sem fonte, a lista do Boletim');
         $raiz = dirname(__DIR__) . '/app/';
         $nav = (string) file_get_contents($raiz . 'Views/admin/_partials/boletim_area_nav.php');

@@ -18,6 +18,26 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
 
 <?php $boletim_aba = 'modelos'; include \App\Core\ViewPaths::adminPartial('boletim_area_nav.php'); ?>
 
+<?php
+// Decisão 33: o boletim de um aluno é o ligado à turma e ao ano. Dois no mesmo nível: nenhum vale.
+$ambiguidadesBoletim = [];
+try {
+    $ambiguidadesBoletim = (new \App\Modulos\EventosAvaliativos\Services\BoletimDoAluno())->ambiguidadesDaEscola();
+} catch (\Throwable $e) {
+    $ambiguidadesBoletim = [];
+}
+if ($ambiguidadesBoletim !== []): ?>
+<div class="mb-6 p-4 rounded-lg bg-red-50 border border-red-200 text-red-800 text-sm">
+    <p class="font-semibold mb-1">Turma com dois boletins no mesmo ano</p>
+    <p class="mb-2">O boletim de cada aluno é o ligado à turma e ao ano dele. Estas turmas têm mais de um, e nenhum é usado até você escolher: deixe um ativo para a turma (ou ligue cada boletim às suas turmas).</p>
+    <ul class="list-disc pl-5">
+        <?php foreach ($ambiguidadesBoletim as $amb): ?>
+        <li><?= (int) $amb['ano'] ?> · <?= htmlspecialchars($amb['turma']) ?>: boletins <?= htmlspecialchars(implode(', ', array_map(static fn ($i) => '#' . (int) $i, $amb['boletins']))) ?></li>
+        <?php endforeach; ?>
+    </ul>
+</div>
+<?php endif; ?>
+
 <?php if (!$schemaPronto): ?>
 <div class="mb-6 p-4 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-sm">
     Recurso em atualização. Fale com o suporte.
