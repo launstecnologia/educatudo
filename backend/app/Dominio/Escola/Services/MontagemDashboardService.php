@@ -98,6 +98,37 @@ class MontagemDashboardService
     }
 
     /**
+     * Módulo de que cada widget do dashboard do aluno depende. Widget fora da
+     * lista não depende de módulo.
+     */
+    private const MODULO_WIDGET_ALUNO = [
+        'jornadas_abertas' => 'jornadas',
+        'jornadas_ativas' => 'jornadas',
+        'jornada_redacao' => 'redacao_configuravel',
+        'provas_para_fazer' => 'aluno_provas',
+        'aulas_online' => 'aulas_online',
+        'minicursos_andamento' => 'aluno_minicursos',
+    ];
+
+    /**
+     * O widget pode aparecer nesta escola? Sem módulo próprio, sempre pode;
+     * com módulo, só com o módulo ligado.
+     */
+    public static function moduloDisponivel(string $chave): bool
+    {
+        $modulo = self::MODULO_WIDGET_ALUNO[$chave] ?? null;
+        if ($modulo === null) {
+            return true;
+        }
+        if ($modulo === 'redacao_configuravel') {
+            return LayoutHelper::isModuleEnabled('redacao_configuravel')
+                && LayoutHelper::isModuleEnabled('aluno_redacao_configuravel');
+        }
+
+        return LayoutHelper::isModuleEnabled($modulo);
+    }
+
+    /**
      * Dashboard do aluno no layout "cards de ação" (aparência: dashboard_aluno_layout = acao_cards).
      * Usado por StudentController::isDashboardAcaoCardsLayout(); antes era lido direto no controller.
      */
