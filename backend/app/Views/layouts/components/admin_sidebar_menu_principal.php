@@ -862,35 +862,6 @@ if (\App\Core\FeatureGate::isModuleEnabled('biblioteca') && $canViewSidebar($cha
             <span class="sidebar-text text-sm">Layout do Sistema</span>
         </a>
         <?php endif; ?>
-        <?php if ($canViewSidebar(['resultados_finais']) && $modOn('resultados_finais')): ?>
-        <a href="<?= URL ?>/admin/resultados-finais/layouts" class="<?= $linkCls($cp === 'layouts_documentos') ?>">
-            <i class="fa-solid fa-table-columns w-4 h-4 mr-3"></i>
-            <span class="sidebar-text text-sm">Layouts</span>
-        </a>
-        <?php endif; ?>
-        <?php
-        $mostraZerarPopularEduca = false;
-        try {
-            $pdoMenuEduca = \App\Core\Database::getInstance()->getPdo();
-            if ($pdoMenuEduca instanceof \PDO) {
-                $mostraZerarPopularEduca = \App\Painel\Master\Services\LimparDadosEscolaEducaService::conexaoAtualPermitida($pdoMenuEduca);
-            }
-        } catch (\Throwable $e) {
-            $mostraZerarPopularEduca = false;
-        }
-        ?>
-        <?php if ($mostraZerarPopularEduca): ?>
-        <a href="<?= URL ?>/admin/z-configuracao/zerar-popular" class="<?= $linkCls($cp === 'zerar_popular_educa') ?>">
-            <i class="fa-solid fa-rotate-left w-4 h-4 mr-3"></i>
-            <span class="sidebar-text text-sm">Zerar e popular EM 2025</span>
-        </a>
-        <?php endif; ?>
-        <?php if (\App\Modulos\Fechamento\Services\FechamentoService::escolaPermiteReinicioHomologacao()): ?>
-        <a href="<?= URL ?>/admin/z-configuracao/reiniciar-homologacoes" class="<?= $linkCls($cp === 'reiniciar_homologacoes_educa') ?>">
-            <i class="fa-solid fa-rotate w-4 h-4 mr-3"></i>
-            <span class="sidebar-text text-sm">Reiniciar homologações</span>
-        </a>
-        <?php endif; ?>
     </div>
 </div>
 <?php endif; ?>

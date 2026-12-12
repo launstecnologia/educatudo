@@ -59,40 +59,4 @@ if (($user['perfil_admin'] ?? '') === 'dev') {
     ];
 }
 
-if ($podeHub('resultados_finais') && (!class_exists('LayoutHelper', false) || \App\Core\LayoutHelper::isModuleEnabled('resultados_finais'))) {
-    $hub_cards[] = [
-        'href' => URL . '/admin/resultados-finais/layouts',
-        'title' => 'Layouts',
-        'description' => 'Modelos dos documentos do fechamento.',
-        'icon' => 'fa-solid fa-table-columns',
-    ];
-}
-
-$mostraZerarPopularEduca = false;
-try {
-    $pdoHubEduca = \App\Core\Database::getInstance()->getPdo();
-    if ($pdoHubEduca instanceof \PDO) {
-        $mostraZerarPopularEduca = \App\Painel\Master\Services\LimparDadosEscolaEducaService::conexaoAtualPermitida($pdoHubEduca);
-    }
-} catch (\Throwable $e) {
-    $mostraZerarPopularEduca = false;
-}
-if ($mostraZerarPopularEduca) {
-    $hub_cards[] = [
-        'href' => URL . '/admin/z-configuracao/zerar-popular',
-        'title' => 'Zerar e popular EM 2025',
-        'description' => 'Esvazia os cadastros desta escola e carrega a base de teste do Ensino Médio 2025.',
-        'icon' => 'fa-solid fa-rotate-left',
-    ];
-}
-
-if (\App\Modulos\Fechamento\Services\FechamentoService::escolaPermiteReinicioHomologacao()) {
-    $hub_cards[] = [
-        'href' => URL . '/admin/z-configuracao/reiniciar-homologacoes',
-        'title' => 'Reiniciar homologações',
-        'description' => 'Reabre os períodos homologados para homologar de novo nesta escola de teste.',
-        'icon' => 'fa-solid fa-rotate',
-    ];
-}
-
 include \App\Core\ViewPaths::adminPartial('hub_modulos.php');
