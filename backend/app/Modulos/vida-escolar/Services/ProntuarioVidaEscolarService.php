@@ -628,6 +628,95 @@ class ProntuarioVidaEscolarService
      *
      * @param array<string,mixed> $ficha
      */
+    /** Aviso do documento quando o aluno não tem boletim gerado (decisão 34). */
+    public const AVISO_GERE_O_BOLETIM = 'Boletim ainda não gerado para este aluno. Gere o boletim em Acadêmico → Boletim para ver as médias.';
+
+    /**
+     * Decisão 34: a nota final de cada componente vem do boletim gerado (boletim_resultados_gerados,
+     * o mesmo que o quadro, o PDF, o portal e o app leem), com a média anual e a nota final da Regra
+     * (fechamento: snapshot no ano homologado, a mesma regra no ano aberto). Nenhuma fórmula de layout.
+     * null: o aluno não tem boletim gerado; quem mostra avisa "gere o boletim".
+     *
+     * @param array<string,mixed> $ficha
+     * @return array{notas:array<int,?float>,casas:int}|null
+     */
+    public function notasFinaisDoBoletimGerado(int $alunoId, array $ficha): ?array
+    {
+        $ano = (int) ($ficha['ano_letivo'] ?? 0);
+        $turmaId = (int) ($ficha['turma_id'] ?? 0);
+        if ($alunoId <= 0 || $ano <= 0 || $turmaId <= 0) {
+            return null;
+        }
+        try {
+            $turma = $this->db->fetch(
+                "SELECT t.serie_id, COALESCE(c.tipo, 'regular') AS curso_tipo
+                 FROM turmas t LEFT JOIN curso c ON c.id = t.curso_novo_id
+                 WHERE t.id = :id LIMIT 1",
+                ['id' => $turmaId]
+            );
+            $serieId = is_array($turma) ? (int) ($turma['serie_id'] ?? 0) : 0;
+            $finalidade = is_array($turma) && strtolower(trim((string) ($turma['curso_tipo'] ?? ''))) === 'extra' ? 'complementar' : 'oficial';
+            $regraId = $this->regraIdDoModeloTurma($turmaId, $serieId, $ano, $finalidade);
+            if ($regraId <= 0) {
+                return null;
+            }
+            $cfg = new \App\Models\System\BoletimConfig();
+            $regra = $cfg->getRuleById($regraId);
+            if (!is_array($regra)) {
+                return null;
+            }
+            if (empty($regra['componentes']) || !is_array($regra['componentes'])) {
+                $regra = $this->hidratarComponentesDaRegraImpressao($regra, $cfg);
+            }
+            $gerado = $cfg->getGeneratedBoletimByAlunoAndRegra($alunoId, $regraId);
+            if (!is_array($gerado) || empty($gerado['linhas']) || !is_array($gerado['linhas'])) {
+                return null;
+            }
+            $colunasRegra = is_array($regra['componentes'] ?? null) && $regra['componentes'] !== []
+                ? $regra['componentes']
+                : (is_array($gerado['colunas'] ?? null) ? $gerado['colunas'] : []);
+            $linhas = $this->linhasComNotaDoFechamento($alunoId, $ano, $turmaId, $colunasRegra, $gerado['linhas']);
+            $motor = new \App\Modulos\Boletins\Controllers\BoletimConfigController(true);
+
+            return [
+                'notas' => self::notaFinalPorMateria($linhas, $colunasRegra),
+                'casas' => (int) $motor->resolverCasasDecimaisEfetivasDaRegra($regra),
+            ];
+        } catch (\Throwable $e) {
+            error_log('Nota final do boletim gerado aluno #' . $alunoId . ': ' . $e->getMessage());
+
+            return null;
+        }
+    }
+
+    /**
+     * A nota final de cada matéria nas linhas do boletim gerado: a coluna da nota final da regra
+     * (ou a média anual, quando a regra não tem recuperação final). Área (grupo pai) fica de fora.
+     *
+     * @param list<array<string,mixed>> $linhas
+     * @param list<array<string,mixed>> $colunasRegra
+     * @return array<int,?float>
+     */
+    public static function notaFinalPorMateria(array $linhas, array $colunasRegra): array
+    {
+        $codigos = \App\Modulos\Fechamento\Services\NotaFinalSaida::codigosAnuais($colunasRegra);
+        $codigo = $codigos['nf'] !== '' ? $codigos['nf'] : $codigos['ma'];
+        $out = [];
+        if ($codigo === '') {
+            return $out;
+        }
+        foreach ($linhas as $linha) {
+            $mid = is_array($linha) ? (int) ($linha['materia_id'] ?? 0) : 0;
+            if ($mid <= 0 || !empty($linha['eh_grupo_pai'])) {
+                continue;
+            }
+            $valor = is_array($linha['notas'] ?? null) ? ($linha['notas'][$codigo] ?? null) : null;
+            $out[$mid] = is_numeric($valor) ? (float) $valor : null;
+        }
+
+        return $out;
+    }
+
     public function htmlQuadroImpressaoParaAluno(int $alunoId, array $ficha): string
     {
         return $this->htmlQuadroImpressaoDoAluno($alunoId, $ficha, null);
@@ -1360,6 +1449,10 @@ class ProntuarioVidaEscolarService
             // as médias externas. Reutilize o motor da regra, sem gravar o resultado.
             $anoQuadro = (int) ($regra['ano_letivo'] ?? 0);
             $gerado = $cfg->getGeneratedBoletimByAlunoAndRegra($alunoId, $regraId);
+            // Decisão 34: sem boletim gerado o documento não simula notas; ele pede para gerar.
+            if (\App\Core\PadraoEduca::ativo() && (!is_array($gerado) || empty($gerado['linhas']))) {
+                return '<p class="boletim-sem-gerado" data-boletim-sem-gerado>' . htmlspecialchars(self::AVISO_GERE_O_BOLETIM, ENT_QUOTES, 'UTF-8') . '</p>';
+            }
             if ($anoQuadro >= 2000 && !empty($gerado['linhas']) && is_array($gerado['linhas'])) {
                 $materias = array_column($gerado['linhas'], 'materia_id');
                 $externas = (new VidaEscolarService())->notasExternasPorMateria($alunoId, $anoQuadro);

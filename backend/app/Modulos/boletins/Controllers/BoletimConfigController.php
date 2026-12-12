@@ -1261,26 +1261,9 @@ class BoletimConfigController extends BaseController
         }
 
         $regraPreview = $this->boletimConfig->getRuleById($regraId);
-        $ehVigente = (int) ($evento['vigente'] ?? 0) === 1 || (int) ($evento['preview'] ?? 0) === 1;
-        if ($ehVigente && is_array($regraPreview) && !empty($regraPreview['componentes'])) {
-            $iniEvt = $this->normalizarDataYmdOpcional((string) ($evento['data_inicio'] ?? ''));
-            $fimEvt = $this->normalizarDataYmdOpcional((string) ($evento['data_fim'] ?? ''));
-            if ($iniEvt === null || $fimEvt === null) {
-                $iniEvt = $this->normalizarDataYmdOpcional((string) ($regraPreview['default_data_inicio'] ?? ''));
-                $fimEvt = $this->normalizarDataYmdOpcional((string) ($regraPreview['default_data_fim'] ?? ''));
-            }
-            try {
-                $matrizAtual = $this->matrizDemonstrativoAtual($regraPreview, $alunoId, $periodoRef, $iniEvt, $fimEvt);
-                if (!empty($matrizAtual['linhas']) && is_array($matrizAtual['linhas'])) {
-                    if (!empty($matrizAtual['colunas']) && is_array($matrizAtual['colunas'])) {
-                        $evento['colunas'] = $matrizAtual['colunas'];
-                    }
-                    $evento['linhas'] = $matrizAtual['linhas'];
-                }
-            } catch (\Throwable $e) {
-                error_log('Preview vigente regra #' . $regraId . ': ' . $e->getMessage());
-            }
-        } elseif (is_array($regraPreview) && !empty($regraPreview['componentes']) && !empty($evento['linhas'])) {
+        // Decisão 34: a prévia mostra o boletim gerado como foi gravado. Não recalcula pela matriz
+        // atual (o número da prévia seria diferente do PDF, do portal e do app); só agrupa as linhas.
+        if (is_array($regraPreview) && !empty($regraPreview['componentes']) && !empty($evento['linhas'])) {
             try {
                 $simulacaoPreview = $this->montarMatrizDemonstrativoComGrupoHierarquico([
                     'matriz_materias' => [

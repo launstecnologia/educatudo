@@ -938,12 +938,8 @@ class BoletimConfig
             $extra = ' AND g.preview = 0 AND g.versao = :versao';
             $params['versao'] = $versao;
         } elseif ($this->hasColumn('boletim_resultados_gerados', 'vigente')) {
-            $extra = ' AND ((g.preview = 0 AND g.vigente = 1) OR (g.preview = 1 AND NOT EXISTS (
-                SELECT 1 FROM boletim_resultados_gerados g2
-                WHERE g2.aluno_id = g.aluno_id AND g2.regra_id = g.regra_id
-                  AND g2.periodo_ref = g.periodo_ref AND g2.preview = 0 AND g2.vigente = 1
-                LIMIT 1
-            )))';
+            // Decisão 34: só o boletim gerado vigente; linha de prévia (preview = 1) não é boletim.
+            $extra = ' AND g.preview = 0 AND g.vigente = 1';
         }
 
         $rows = $this->db->fetchAll(

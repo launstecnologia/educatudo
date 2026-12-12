@@ -602,6 +602,11 @@ $rotuloAbaFicha = static function (array $f): array {
         }
         </script>
         <?php elseif ($layoutFaixas !== []): ?>
+        <?php if (($quadro['nota_final_do_boletim'] ?? null) === false): ?>
+        <div class="mb-3 p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-sm" data-boletim-sem-gerado>
+            <?= $esc(\App\Modulos\VidaEscolar\Services\ProntuarioVidaEscolarService::AVISO_GERE_O_BOLETIM) ?>
+        </div>
+        <?php endif; ?>
         <?php
             $layoutCalc = new \App\Modulos\EventosAvaliativos\Models\BoletimLayout();
             $layoutColunas = 0;
@@ -710,7 +715,11 @@ $rotuloAbaFicha = static function (array $f): array {
                                 ? null
                                 : (int) $celLayout['faltas'];
                         }
-                        $finalMedia = $layoutCalc->calcularFormula($layoutFormula, $mediasPeriodo);
+                        // Decisão 34: a nota final vem do boletim gerado com a Regra (VidaEscolarService::quadro).
+                        // Só escola sem o padrão Educa (null) segue com a fórmula do layout.
+                        $finalMedia = ($quadro['nota_final_do_boletim'] ?? null) === null
+                            ? $layoutCalc->calcularFormula($layoutFormula, $mediasPeriodo)
+                            : (is_numeric($row['nota_final'] ?? null) ? (float) $row['nota_final'] : null);
                         if ($mostrarMediaFinalColagLayout) {
                             $somaColag = 0.0;
                             $qtdColag = 0;
@@ -835,7 +844,7 @@ $rotuloAbaFicha = static function (array $f): array {
                                     ?>
                                     <?php endif; ?>
                                 <?php elseif ($peca === 'media' && $periodoCol === 0): ?>
-                                    <span class="font-medium text-gray-900"><?= $finalMedia === null ? '—' : $esc(number_format($finalMedia, 1, ',', '')) ?></span>
+                                    <span class="font-medium text-gray-900"><?= $finalMedia === null ? '—' : $esc(number_format($finalMedia, (int) (($quadro['nota_final_do_boletim']['casas'] ?? 1)), ',', '')) ?></span>
                                 <?php elseif ($peca === 'faltas' && $periodoCol === 0): ?>
                                     <?= $finalFaltas === null ? '—' : (int) $finalFaltas ?>
                                 <?php elseif ($peca === 'situacao' && $periodoCol === 0): ?>

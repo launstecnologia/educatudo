@@ -760,6 +760,11 @@ class VidaEscolarService
             $finalidadeQuadro
         );
         $fichaCriadaTs = strtotime((string) ($ficha['created_at'] ?? '')) ?: 0;
+        // Decisão 34: a nota final vem do boletim gerado com a Regra (a mesma função do quadro, do
+        // PDF, do portal e do app). Escola sem o padrão Educa (Colag, XDQ): segue como era.
+        $notasFinais = \App\Core\PadraoEduca::ativo()
+            ? (new \App\Modulos\VidaEscolar\Services\ProntuarioVidaEscolarService())->notasFinaisDoBoletimGerado((int) ($ficha['aluno_id'] ?? 0), $ficha)
+            : null;
         $grid = [];
         $ocultarPortugues = $this->fichaItinerarioHumanidades($ficha);
         foreach ($linhas as $l) {
@@ -780,12 +785,7 @@ class VidaEscolarService
             $grid[] = [
                 'linha' => $l,
                 'celulas' => $celulasVisiveis,
-                'nota_final' => $this->notaFinalDoPortal(
-                    $this->regraDoPortal($ficha),
-                    $celulasVisiveis,
-                    null,
-                    ($ficha['status'] ?? '') === 'homologada'
-                ),
+                'nota_final' => is_array($notasFinais) ? ($notasFinais['notas'][$mid] ?? null) : null,
             ];
         }
 
@@ -798,6 +798,8 @@ class VidaEscolarService
             'ficha' => $ficha,
             'resultado_homologado' => $this->resultadoDoAnoHomologado($ficha),
             'grid' => $grid,
+            // Decisão 34: null = escola sem o padrão Educa (fórmula antiga); false = sem boletim gerado.
+            'nota_final_do_boletim' => !\App\Core\PadraoEduca::ativo() ? null : (is_array($notasFinais) ? ['casas' => $notasFinais['casas']] : false),
             'periodos' => self::PERIODOS,
             'auditoria' => $this->model->listarAuditoria($fichaId, 40),
             'log_meio_ano' => $this->model->listarAuditoriaAcao($fichaId, 'importar_meio_ano', 50),

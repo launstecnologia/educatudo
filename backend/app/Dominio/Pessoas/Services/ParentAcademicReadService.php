@@ -1361,10 +1361,16 @@ class ParentAcademicReadService
                 }
             }
             $finalMedia = null;
-            try {
-                $finalMedia = $layoutCalc->calcularFormula($formula, $medias);
-            } catch (\Throwable $e) {
-                $finalMedia = null;
+            if (($quadro['nota_final_do_boletim'] ?? null) !== null) {
+                // Decisão 34: a nota final vem do boletim gerado com a Regra (VidaEscolarService::quadro),
+                // a mesma da ficha, do PDF e do app. Sem boletim gerado: vazia.
+                $finalMedia = is_numeric($row['nota_final'] ?? null) ? (float) $row['nota_final'] : null;
+            } else {
+                try {
+                    $finalMedia = $layoutCalc->calcularFormula($formula, $medias);
+                } catch (\Throwable $e) {
+                    $finalMedia = null;
+                }
             }
             $faltasPreenchidas = array_filter($faltas, static fn ($valor) => $valor !== null);
             $finalFaltas = $faltasPreenchidas === [] ? null : array_sum($faltasPreenchidas);
@@ -1388,7 +1394,7 @@ class ParentAcademicReadService
                     );
                     $valor = $sitPeriodo !== null ? (string) $sitPeriodo['nome'] : '';
                 } elseif ($peca === 'media' && $periodo === 0) {
-                    $valor = $finalMedia === null ? '' : number_format($finalMedia, 1, ',', '');
+                    $valor = $finalMedia === null ? '' : number_format($finalMedia, (int) ($quadro['nota_final_do_boletim']['casas'] ?? 1), ',', '');
                 } elseif ($peca === 'faltas' && $periodo === 0) {
                     $valor = $finalFaltas === null ? '' : (string) $finalFaltas;
                 } elseif ($peca === 'situacao' && $periodo === 0) {
@@ -1406,6 +1412,10 @@ class ParentAcademicReadService
         }
         // Decisão 30: o status do período no rodapé saiu do boletim; vai pelo campo do documento.
         $notes = [];
+        if (($quadro['nota_final_do_boletim'] ?? null) === false) {
+            // Decisão 34: sem boletim gerado, a família vê o aviso em vez de uma conta da tela.
+            $notes[] = \App\Modulos\VidaEscolar\Services\ProntuarioVidaEscolarService::AVISO_GERE_O_BOLETIM;
+        }
 
         $turma = trim((string) ($ficha['turma_nome'] ?? ''));
         $titulo = trim(($ano > 0 ? (string) $ano : 'Boletim') . ($turma !== '' ? ' · ' . $turma : ''));
