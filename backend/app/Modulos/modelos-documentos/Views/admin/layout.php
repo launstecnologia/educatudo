@@ -12,12 +12,12 @@ include __DIR__ . '/../../../../Views/admin/_partials/page_header_form.php';
 include __DIR__ . '/../../../../Views/admin/_partials/flash_message.php';
 ?>
 
-<?php if (\App\Core\PadraoEduca::ativo()): ?>
 <div class="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-700 mb-6">
-    O status do período no boletim (não mostrar, no rodapé ou em coluna) fica na
-    <a href="<?= URL ?>/admin/boletim-configuracao" class="text-indigo-700 underline">Configuração do boletim</a>.
+    <?php // Decisão 30: um caminho só para o status do período. ?>
+    O status do período no boletim: em coluna, pela peça "Situação" no quadro de
+    <a href="<?= URL ?>/admin/eventos-avaliativos/boletim" class="text-indigo-700 underline">Acadêmico → Boletim</a>;
+    no rodapé ou onde quiser, pelo campo "Situação no período" no editor do modelo do boletim (Inserir → Acadêmico).
 </div>
-<?php endif; ?>
 
 <?php if (empty($layout_pronto)): ?>
 <div class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 mb-6">

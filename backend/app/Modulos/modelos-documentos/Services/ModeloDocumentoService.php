@@ -2470,6 +2470,122 @@ class ModeloDocumentoService
             || (is_string($json) && preg_match('/"type"\s*:\s*"(?:boletim|demonstrativo_notas|tabela_notas)"/', $json) === 1);
     }
 
+    /**
+     * Decisão 30: o tipo de documento oficial de um modelo (boletim, ficha_individual,
+     * ata_resultados, ata_completa, historico, relatorio), ou null se não é de nenhum.
+     * Ordem: a emissão marcada no modelo, o código oficial, o bloco de boletim, o nome do código.
+     *
+     * @param array<string,mixed> $modelo
+     */
+    public static function tipoDoModelo(array $modelo): ?string
+    {
+        $estrutura = is_array($modelo['estrutura'] ?? null) ? $modelo['estrutura'] : json_decode((string) ($modelo['estrutura_json'] ?? ''), true);
+        $em = self::emissaoValida(is_array($estrutura) ? ($estrutura['emissao'] ?? null) : null);
+        if ($em !== null) {
+            return $em['tipo'];
+        }
+        $codigo = strtolower(trim((string) ($modelo['codigo'] ?? '')));
+        $doCodigo = self::tipoEmissaoDoCodigo($codigo);
+        if ($doCodigo !== null) {
+            return $doCodigo;
+        }
+        if (str_contains($codigo, 'historico')) {
+            return 'historico';
+        }
+        if (self::modeloEhBoletim($modelo)) {
+            return 'boletim';
+        }
+        return match (true) {
+            str_contains($codigo, 'ata_completa') => 'ata_completa',
+            str_starts_with($codigo, 'resultado_ata') => 'ata_resultados',
+            str_contains($codigo, 'ficha_individual') => 'ficha_individual',
+            str_starts_with($codigo, 'resultado_relatorio') => 'relatorio',
+            default => null,
+        };
+    }
+
+    /**
+     * Decisão 30: os modelos que servem a um tipo de documento de Z-Configuração → Layouts
+     * (relatorio_* usam os modelos de relatório).
+     *
+     * @param list<array<string,mixed>> $modelos
+     * @return list<array<string,mixed>>
+     */
+    public static function modelosDoTipo(array $modelos, string $tipoDocumento): array
+    {
+        $chave = str_starts_with($tipoDocumento, 'relatorio_') ? 'relatorio' : $tipoDocumento;
+
+        return array_values(array_filter($modelos, static fn ($m): bool => is_array($m) && self::tipoDoModelo($m) === $chave));
+    }
+
+    /**
+     * Decisão 30 (um modelo de boletim só): a regra, sem banco. O modelo marcado para o curso/série
+     * vence; depois o escolhido em Layouts → Boletim (se ainda existe e está ativo); senão null, e
+     * quem emite usa o padrão do caminho.
+     */
+    public static function escolherCodigoDoBoletim(?string $daEtapa, ?string $escolhidoEmLayouts, bool $escolhidoExiste): ?string
+    {
+        if ($daEtapa !== null && $daEtapa !== '') {
+            return $daEtapa;
+        }
+        $escolhido = trim((string) $escolhidoEmLayouts);
+
+        return $escolhido !== '' && $escolhidoExiste ? $escolhido : null;
+    }
+
+    /**
+     * Decisão 30: o código do modelo do boletim, o mesmo para o PDF da Vida escolar e o dos
+     * Resultados finais. null = sem escolha da escola (cada caminho usa o seu padrão).
+     */
+    public function codigoDoBoletim(int $cursoId, int $serieId): ?string
+    {
+        $escolhido = '';
+        try {
+            $row = $this->db->fetch("SELECT modelo_codigo FROM resultado_documento_layouts WHERE tipo = 'boletim' LIMIT 1");
+            $escolhido = trim((string) ($row['modelo_codigo'] ?? ''));
+        } catch (\Throwable $e) {
+            $escolhido = '';
+        }
+        $existe = false;
+        if ($escolhido !== '') {
+            $m = $this->findByCodigo($escolhido);
+            $existe = is_array($m) && !empty($m['ativo']);
+        }
+
+        return self::escolherCodigoDoBoletim($this->codigoParaEmissao('boletim', $cursoId, $serieId), $escolhido, $existe);
+    }
+
+    /**
+     * Decisão 30 (caminho Boletim → Layout): o endereço do editor do modelo do boletim que vale para
+     * a escola (codigoDoBoletim; sem escolha, o "Boletim (Vida Escolar)"). Sem modelo, a lista.
+     */
+    public function urlEditorDoModeloDoBoletim(): string
+    {
+        $base = (defined('URL') ? URL : '') . '/admin/modelos-documentos';
+        try {
+            $codigo = $this->codigoDoBoletim(0, 0) ?? 'vida_escolar_boletim';
+            $m = $this->findByCodigo($codigo);
+        } catch (\Throwable $e) {
+            $m = null;
+        }
+
+        return is_array($m) && (int) ($m['id'] ?? 0) > 0 ? $base . '/' . (int) $m['id'] . '/editor' : $base;
+    }
+
+    /**
+     * Decisão 30 (caminho Layout → Boletim): o endereço do boletim de onde vem o quadro do modelo
+     * (a fonte escolhida no editor); sem fonte, a lista de Acadêmico → Boletim.
+     *
+     * @param array<string,mixed> $estrutura
+     */
+    public static function urlDoBoletimDaFonte(array $estrutura): string
+    {
+        $base = (defined('URL') ? URL : '') . '/admin/eventos-avaliativos/boletim';
+        $id = (int) ($estrutura['fonte_boletim_id'] ?? 0);
+
+        return $id > 0 ? $base . '/' . $id . '/dados' : $base;
+    }
+
     public function codigoParaEmissao(string $tipo, int $cursoId, int $serieId): ?string
     {
         $chave = str_starts_with($tipo, 'relatorio_') ? 'relatorio' : $tipo;

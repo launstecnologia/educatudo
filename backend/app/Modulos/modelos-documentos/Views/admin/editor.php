@@ -69,6 +69,10 @@ $vJs = is_file(BASE_PATH . '/public/static/js/editor-documento.js')
         </label>
         <strong id="edoc-aviso-amostra" class="edoc-hint" hidden>Dados de exemplo</strong>
         <span class="edoc-top-status" id="edoc-status">Pronto</span>
+        <?php if (\App\Modulos\ModelosDocumentos\Services\ModeloDocumentoService::tipoDoModelo($modelo + ['estrutura' => $estrutura]) === 'boletim'): ?>
+        <?php // Decisão 30: o caminho de volta. O quadro de notas é configurado em Acadêmico → Boletim. ?>
+        <span class="edoc-hint" role="note" data-volta-boletim>O quadro de notas vem de Acadêmico → Boletim. <a href="<?= $esc(\App\Modulos\ModelosDocumentos\Services\ModeloDocumentoService::urlDoBoletimDaFonte($estrutura)) ?>" style="text-decoration:underline">Abrir o boletim</a></span>
+        <?php endif; ?>
         <?php if (preg_match('/^resultado_historico_(espirito_santo|sao_paulo)(?:_[0-9]+)?$/', $codigo)): ?>
         <span class="edoc-hint" role="note">Grade estadual de 3 séries. Confira a rede e o curso antes de emitir.</span>
         <?php endif; ?>

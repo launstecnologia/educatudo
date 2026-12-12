@@ -43,3 +43,17 @@ include __DIR__ . '/page_header_list.php';
         <?php endforeach; ?>
     </div>
 </nav>
+<?php
+// Decisão 30: o caminho do usuário. O Boletim configura o quadro; o documento (logo, observações,
+// assinaturas, situação no período) se personaliza no Layout de documentos.
+try {
+    $urlModeloBoletim = (new \App\Modulos\ModelosDocumentos\Services\ModeloDocumentoService())->urlEditorDoModeloDoBoletim();
+} catch (\Throwable $e) {
+    $urlModeloBoletim = URL . '/admin/modelos-documentos';
+}
+?>
+<div class="mb-6 rounded-xl border border-indigo-100 bg-indigo-50/60 px-4 py-3 text-sm text-indigo-950 flex flex-wrap items-center gap-2" data-proximo-passo-boletim>
+    <i class="fa-solid fa-arrow-right text-indigo-500" aria-hidden="true"></i>
+    <span><strong>Próximo passo:</strong> depois de montar o quadro e usar Concluir e aplicar, personalize o documento (logo, observações, assinaturas, situação no período no rodapé).</span>
+    <a class="font-medium underline text-indigo-700" href="<?= htmlspecialchars($urlModeloBoletim, ENT_QUOTES, 'UTF-8') ?>">Abrir o modelo do boletim no Layout de documentos</a>
+</div>

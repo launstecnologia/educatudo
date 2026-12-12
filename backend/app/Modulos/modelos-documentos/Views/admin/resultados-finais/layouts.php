@@ -48,20 +48,29 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
         <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
             <?php foreach ($tipos as $tipo => $label):
                 $atual = $escolhidos[$tipo] ?? (\App\Models\Education\ResultadoAcademico::LAYOUT_PADRAO[$tipo] ?? '');
+                // Decisão 30: só os modelos do próprio tipo de documento.
+                $modelosDoTipo = \App\Modulos\ModelosDocumentos\Services\ModeloDocumentoService::modelosDoTipo($modelos, (string) $tipo);
             ?>
             <div>
                 <label class="block text-sm font-medium text-gray-700 mb-2"><?= htmlspecialchars($label) ?></label>
+                <?php if ($tipo === 'boletim' && !isset($escolhidos['boletim'])) { $atual = ''; } ?>
                 <select name="layouts[<?= htmlspecialchars($tipo) ?>]" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white">
-                    <?php foreach ($modelos as $m): ?>
+                    <?php if ($tipo === 'boletim' && $atual === ''): ?>
+                        <option value="" selected>Padrão: o modelo marcado para o curso ou série; sem ele, o padrão da Educa</option>
+                    <?php endif; ?>
+                    <?php foreach ($modelosDoTipo as $m): ?>
                         <option value="<?= htmlspecialchars((string) $m['codigo']) ?>" <?= $atual === ($m['codigo'] ?? '') ? 'selected' : '' ?>>
                             <?= htmlspecialchars((string) ($m['nome'] ?? $m['codigo'])) ?>
                             (<?= htmlspecialchars((string) $m['codigo']) ?>)
                         </option>
                     <?php endforeach; ?>
-                    <?php if ($atual !== '' && !in_array($atual, array_column($modelos, 'codigo'), true)): ?>
+                    <?php if ($atual !== '' && !in_array($atual, array_column($modelosDoTipo, 'codigo'), true)): ?>
                         <option value="<?= htmlspecialchars($atual) ?>" selected><?= htmlspecialchars($atual) ?> (atual)</option>
                     <?php endif; ?>
                 </select>
+                <?php if ($tipo === 'boletim'): ?>
+                <p class="text-xs text-gray-500 mt-1">Um modelo só para o boletim: vale para o PDF da Vida escolar (o que a família recebe) e para o PDF dos Resultados finais. Um modelo marcado para um curso ou série em Layout de documentos tem prioridade. O quadro de notas vem de <a class="text-primary underline" href="<?= URL ?>/admin/eventos-avaliativos/boletim">Acadêmico → Boletim</a>.</p>
+                <?php endif; ?>
             </div>
             <?php endforeach; ?>
         </div>

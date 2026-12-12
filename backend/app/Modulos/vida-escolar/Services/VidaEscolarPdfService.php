@@ -158,7 +158,8 @@ class VidaEscolarPdfService
             return $this->cacheModelosBoletim[$modeloId] = $modelo;
         }
         $turma = $this->turmaDoBoletim($prontuario);
-        $codigo = $this->modelos->codigoParaEmissao('boletim', (int) ($turma['curso_novo_id'] ?? 0), (int) ($turma['serie_id'] ?? 0));
+        // Decisão 30: a mesma escolha do PDF dos Resultados finais (etapa, depois Layouts → Boletim).
+        $codigo = $this->modelos->codigoDoBoletim((int) ($turma['curso_novo_id'] ?? 0), (int) ($turma['serie_id'] ?? 0));
         return $codigo ? $this->modelos->findByCodigo($codigo) : null;
     }
 

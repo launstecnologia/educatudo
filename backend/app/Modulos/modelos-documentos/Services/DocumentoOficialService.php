@@ -325,7 +325,8 @@ class DocumentoOficialService
         }
         $modeloCodigo = '';
         try {
-            $modeloCodigo = (string) $this->model->getLayoutCodigo('boletim');
+            // Decisão 30: o mesmo modelo que a emissão vai usar (antes, o da etapa era ignorado aqui).
+            $modeloCodigo = $this->codigoDoModelo('boletim', is_array($payload['turma'] ?? null) ? $payload['turma'] : []);
         } catch (\Throwable $e) {
             $modeloCodigo = '';
         }
@@ -415,16 +416,8 @@ class DocumentoOficialService
     {
         $periodo = $payload['periodo'] ?? [];
         $anoLetivo = (int) ($periodo['ano_letivo'] ?? date('Y'));
-        $modeloCodigo = $this->model->getLayoutCodigo($tipo);
         $turmaEmissao = is_array($payload['turma'] ?? null) ? $payload['turma'] : [];
-        $codigoEtapa = $this->codigoModeloDaEtapa(
-            $tipo,
-            (int) ($turmaEmissao['curso_novo_id'] ?? 0),
-            (int) ($turmaEmissao['serie_id'] ?? 0)
-        );
-        if ($codigoEtapa !== null && $codigoEtapa !== '') {
-            $modeloCodigo = $codigoEtapa;
-        }
+        $modeloCodigo = $this->codigoDoModelo($tipo, $turmaEmissao);
         $oficial = $this->ehEmissaoOficial($tipo, $payload);
         $numero = ($oficial && $registrarEmissao) ? $this->model->proximoNumeroEmissao($tipo, $anoLetivo) : 0;
         $vars = $this->varsDoPayload($payload, $tipo, $numero, $anoLetivo);
@@ -543,6 +536,30 @@ class DocumentoOficialService
                 : 'portrait',
             'papel' => 'A4',
         ];
+    }
+
+    /**
+     * O código do modelo de um documento oficial. Boletim (decisão 30): a escolha única de
+     * ModeloDocumentoService::codigoDoBoletim, a mesma do PDF da Vida escolar; sem escolha, o padrão.
+     * Os demais: o modelo da etapa, senão o escolhido em Layouts, senão o padrão.
+     *
+     * @param array<string,mixed> $turma
+     */
+    private function codigoDoModelo(string $tipo, array $turma): string
+    {
+        $cursoId = (int) ($turma['curso_novo_id'] ?? 0);
+        $serieId = (int) ($turma['serie_id'] ?? 0);
+        if ($tipo === 'boletim') {
+            try {
+                $codigo = (new \App\Modulos\ModelosDocumentos\Services\ModeloDocumentoService($this->db))->codigoDoBoletim($cursoId, $serieId);
+            } catch (\Throwable $e) {
+                $codigo = null;
+            }
+            return $codigo ?? (string) (ResultadoAcademico::LAYOUT_PADRAO['boletim'] ?? 'resultado_boletim_padrao');
+        }
+        $codigoEtapa = $this->codigoModeloDaEtapa($tipo, $cursoId, $serieId);
+
+        return $codigoEtapa !== null && $codigoEtapa !== '' ? $codigoEtapa : $this->model->getLayoutCodigo($tipo);
     }
 
     private function codigoModeloDaEtapa(string $tipo, int $cursoId, int $serieId): ?string
@@ -2673,13 +2690,21 @@ class DocumentoOficialService
     {
         $out = [];
         try {
-            $svc = new \App\Modulos\ModelosDocumentos\Services\ModeloDocumentoService($this->db);
-            foreach ($svc->listar(true) as $m) {
+            // Decisão 30: todos os modelos ativos, com o tipo de cada um; a tela de Layouts oferece a
+            // cada documento só os do próprio tipo (ModeloDocumentoService::modelosDoTipo).
+            $rows = $this->db->fetchAll(
+                'SELECT codigo, nome, estrutura_json FROM secretaria_modelos_documentos WHERE ativo = 1 ORDER BY nome ASC'
+            );
+            foreach ($rows ?: [] as $m) {
                 $codigo = (string) ($m['codigo'] ?? '');
-                if ($codigo === '' || (!str_starts_with($codigo, 'resultado_') && !str_starts_with($codigo, 'declaracao_'))) {
+                if ($codigo === '') {
                     continue;
                 }
-                $out[] = ['codigo' => $codigo, 'nome' => (string) ($m['nome'] ?? $codigo)];
+                $out[] = [
+                    'codigo' => $codigo,
+                    'nome' => (string) ($m['nome'] ?? $codigo),
+                    'estrutura_json' => (string) ($m['estrutura_json'] ?? ''),
+                ];
             }
         } catch (\Throwable $e) {
             // schema ainda não aplicado
