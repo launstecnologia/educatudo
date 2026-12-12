@@ -113,6 +113,24 @@ class NotaFinalDoBoletimGeradoTest extends TestCase
         $this->assertStringContainsString('data-boletim-sem-gerado', $pront, 'o PDF sem boletim gerado pede para gerar');
     }
 
+    /**
+     * Achado na conferência (12/12): sem boletim gerado, a turma homologada (142) e o aluno com nota
+     * de origem validada (Item 0-C) não podem cair no "gere o boletim". O snapshot e o motor da
+     * Regra já são a fonte do quadro deles; a nota final do homologado vem do snapshot.
+     */
+    public function testHomologadoETransferidoNaoPedemParaGerar(): void
+    {
+        $pront = (string) file_get_contents(self::BACKEND . '/app/Modulos/vida-escolar/Services/ProntuarioVidaEscolarService.php');
+        $ini = strpos($pront, 'private function pedeParaGerarOBoletim(');
+        $this->assertNotFalse($ini);
+        $trecho = substr($pront, $ini, 700);
+        $this->assertStringContainsString('componentesHomologadosDoAno(', $trecho);
+        $this->assertStringContainsString('notasExternasPorMateria(', $trecho);
+        $this->assertStringContainsString('&& $this->pedeParaGerarOBoletim($alunoId, $anoQuadro, $turmaId)', $pront);
+        $ini = strpos($pront, 'public function notasFinaisDoBoletimGerado(');
+        $this->assertStringContainsString('componentesHomologadosDoAno($alunoId, $ano, $turmaId)', substr($pront, $ini, 3000), 'homologado sem gerado: nota do snapshot');
+    }
+
     /** A prévia do gerado vigente mostra o que foi gravado: não recalcula e não usa linha de prévia. */
     public function testPreviaDoGeradoVigenteNaoRecalculaNemAceitaPreview(): void
     {

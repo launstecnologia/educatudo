@@ -670,7 +670,21 @@ class ProntuarioVidaEscolarService
             }
             $gerado = $cfg->getGeneratedBoletimByAlunoAndRegra($alunoId, $regraId);
             if (!is_array($gerado) || empty($gerado['linhas']) || !is_array($gerado['linhas'])) {
-                return null;
+                // Ano homologado sem boletim gerado: a nota final é a do snapshot.
+                $homologados = $this->componentesHomologadosDoAno($alunoId, $ano, $turmaId);
+                if ($homologados === null || $homologados === []) {
+                    return null;
+                }
+                $notas = [];
+                foreach ($homologados as $comp) {
+                    $mid = is_array($comp) ? (int) ($comp['materia_id'] ?? 0) : 0;
+                    if ($mid > 0) {
+                        $notas[$mid] = is_numeric($comp['media_final'] ?? null) ? (float) $comp['media_final'] : null;
+                    }
+                }
+                $motor = new \App\Modulos\Boletins\Controllers\BoletimConfigController(true);
+
+                return ['notas' => $notas, 'casas' => (int) $motor->resolverCasasDecimaisEfetivasDaRegra($regra)];
             }
             $colunasRegra = is_array($regra['componentes'] ?? null) && $regra['componentes'] !== []
                 ? $regra['componentes']
@@ -686,6 +700,25 @@ class ProntuarioVidaEscolarService
             error_log('Nota final do boletim gerado aluno #' . $alunoId . ': ' . $e->getMessage());
 
             return null;
+        }
+    }
+
+    /**
+     * Decisão 34: sem boletim gerado, o documento pede para gerar, menos em dois casos em que o
+     * quadro já tem fonte: ano homologado (snapshot) e aluno com nota de origem validada.
+     */
+    private function pedeParaGerarOBoletim(int $alunoId, int $ano, int $turmaId): bool
+    {
+        if ($alunoId <= 0 || $ano <= 0) {
+            return true;
+        }
+        if ($this->componentesHomologadosDoAno($alunoId, $ano, $turmaId) !== null) {
+            return false;
+        }
+        try {
+            return (new VidaEscolarService())->notasExternasPorMateria($alunoId, $ano) === [];
+        } catch (\Throwable $e) {
+            return true;
         }
     }
 
@@ -1450,7 +1483,11 @@ class ProntuarioVidaEscolarService
             $anoQuadro = (int) ($regra['ano_letivo'] ?? 0);
             $gerado = $cfg->getGeneratedBoletimByAlunoAndRegra($alunoId, $regraId);
             // Decisão 34: sem boletim gerado o documento não simula notas; ele pede para gerar.
-            if (\App\Core\PadraoEduca::ativo() && (!is_array($gerado) || empty($gerado['linhas']))) {
+            // Fora disso: ano homologado (o snapshot manda, nada se gera de novo) e aluno com nota
+            // de origem validada (o motor da Regra refaz o quadro com elas).
+            if (\App\Core\PadraoEduca::ativo() && (!is_array($gerado) || empty($gerado['linhas']))
+                && $this->pedeParaGerarOBoletim($alunoId, $anoQuadro, $turmaId)
+            ) {
                 return '<p class="boletim-sem-gerado" data-boletim-sem-gerado>' . htmlspecialchars(self::AVISO_GERE_O_BOLETIM, ENT_QUOTES, 'UTF-8') . '</p>';
             }
             if ($anoQuadro >= 2000 && !empty($gerado['linhas']) && is_array($gerado['linhas'])) {
