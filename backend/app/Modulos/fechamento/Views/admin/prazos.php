@@ -109,6 +109,7 @@ include __DIR__ . '/../../../../Views/admin/_partials/page_header_list.php';
 <script>
 (function () {
     // Ajuste 2: só as matérias da matriz da turma escolhida, sem repetição (lista do servidor).
+    // Ajuste 5: com as filhas de cada matéria-mãe logo abaixo dela.
     var turma = document.getElementById('prazo-excecao-turma');
     var materia = document.getElementById('prazo-excecao-materia');
     if (!turma || !materia) { return; }
@@ -121,10 +122,12 @@ include __DIR__ . '/../../../../Views/admin/_partials/page_header_list.php';
         vazio.value = '';
         vazio.textContent = turma.value === '' ? 'Escolha a turma primeiro' : (lista.length ? 'Escolha' : 'Turma sem matérias na matriz');
         materia.appendChild(vazio);
-        lista.forEach(function (m) {
+        // Ajuste 5: as filhas vêm recuadas abaixo da mãe; a exceção na mãe vale para todas elas.
+        lista.forEach(function (m, i) {
             var op = document.createElement('option');
             op.value = String(m.id);
-            op.textContent = m.nome;
+            var temFilhas = !m.mae_id && lista[i + 1] && Number(lista[i + 1].mae_id) === Number(m.id);
+            op.textContent = m.mae_id ? '\u00A0\u00A0\u00A0\u21B3 ' + m.nome : (temFilhas ? m.nome + ' (vale também para as de baixo)' : m.nome);
             materia.appendChild(op);
         });
         materia.disabled = lista.length === 0;

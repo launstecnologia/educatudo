@@ -27,13 +27,16 @@ class PrazoLancamentoService
     private $prazo;
     /** @var null|callable(int,int,int,int,string):?array<string,mixed> */
     private $excecao;
+    /** @var null|callable(int):int matéria → id da matéria-mãe (0 se não tem) */
+    private $mae;
     private static ?bool $tabelaExiste = null;
 
-    public function __construct(?Database $db = null, ?callable $prazo = null, ?callable $excecao = null)
+    public function __construct(?Database $db = null, ?callable $prazo = null, ?callable $excecao = null, ?callable $mae = null)
     {
         $this->db = $db;
         $this->prazo = $prazo;
         $this->excecao = $excecao;
+        $this->mae = $mae;
     }
 
     /**
@@ -62,6 +65,11 @@ class PrazoLancamentoService
         $excecao = null;
         if ($prazo['data'] !== null && $hoje > (string) $prazo['data']) {
             $excecao = $this->excecaoVigente($turmaId, $materiaId, $ano, $periodo, $hoje);
+            // Ajuste 5: a exceção dada à matéria-mãe vale para as filhas, onde a nota é lançada.
+            $mae = $excecao === null ? $this->materiaMae($materiaId) : 0;
+            if ($mae > 0) {
+                $excecao = $this->excecaoVigente($turmaId, $mae, $ano, $periodo, $hoje);
+            }
         }
         $aberto = self::aberto($prazo, $excecao['ate'] ?? null, $hoje);
 
@@ -165,6 +173,43 @@ class PrazoLancamentoService
         return is_array($row) && $row !== [] ? $row : null;
     }
 
+    /** Ajuste 5: a matéria-mãe (materias.pai_id) de uma matéria, ou 0. */
+    public function materiaMae(int $materiaId): int
+    {
+        if ($this->mae !== null) {
+            return (int) ($this->mae)($materiaId);
+        }
+        if ($materiaId <= 0) {
+            return 0;
+        }
+        try {
+            $row = $this->db()->fetch('SELECT pai_id FROM materias WHERE id = :id', ['id' => $materiaId]);
+        } catch (\Throwable $e) {
+            return 0; // schema sem pai_id
+        }
+
+        return is_array($row) ? max(0, (int) ($row['pai_id'] ?? 0)) : 0;
+    }
+
+    /** Ajuste 5: as filhas de uma matéria-mãe, para o formulário de exceção. @return list<array{id:int,nome:string}> */
+    public function filhasDaMateria(int $maeId): array
+    {
+        if ($maeId <= 0) {
+            return [];
+        }
+        try {
+            $rows = $this->db()->fetchAll('SELECT id, nome FROM materias WHERE pai_id = :id ORDER BY nome ASC', ['id' => $maeId]);
+        } catch (\Throwable $e) {
+            return [];
+        }
+        $out = [];
+        foreach ($rows ?: [] as $r) {
+            $out[] = ['id' => (int) $r['id'], 'nome' => trim((string) ($r['nome'] ?? ''))];
+        }
+
+        return $out;
+    }
+
     /**
      * Valida a exceção antes de gravar. Motivo obrigatório; prazo de hoje em diante.
      *
@@ -177,9 +222,10 @@ class PrazoLancamentoService
      *
      * @param list<array<string,mixed>> $turmas
      * @param callable(int):list<array<string,mixed>> $componentes turma → linhas com materia_id e componente_nome
-     * @return array<int, list<array{id:int,nome:string}>>
+     * @param null|callable(int):list<array{id:int,nome:string}> $filhas mãe → filhas (ajuste 5: recuadas abaixo da mãe)
+     * @return array<int, list<array{id:int,nome:string,mae_id?:int}>>
      */
-    public static function materiasPorTurma(array $turmas, callable $componentes): array
+    public static function materiasPorTurma(array $turmas, callable $componentes, ?callable $filhas = null): array
     {
         $out = [];
         foreach ($turmas as $t) {
@@ -197,6 +243,19 @@ class PrazoLancamentoService
             }
             $lista = array_values($vistas);
             usort($lista, static fn (array $a, array $b): int => strcasecmp($a['nome'], $b['nome']));
+            if ($filhas !== null) {
+                $comFilhas = [];
+                foreach ($lista as $m) {
+                    $comFilhas[] = $m;
+                    foreach ($filhas($m['id']) as $f) {
+                        $fid = (int) ($f['id'] ?? 0);
+                        if ($fid > 0 && !isset($vistas[$fid])) {
+                            $comFilhas[] = ['id' => $fid, 'nome' => (string) ($f['nome'] ?? ''), 'mae_id' => $m['id']];
+                        }
+                    }
+                }
+                $lista = $comFilhas;
+            }
             $out[$turmaId] = $lista;
         }
 

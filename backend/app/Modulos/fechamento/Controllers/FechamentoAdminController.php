@@ -209,10 +209,12 @@ class FechamentoAdminController extends \App\Controllers\Admin\AdminBaseControll
     private function materiasDasTurmasDoPrazo(array $turmas): array
     {
         $vida = new \App\Modulos\VidaEscolar\Models\VidaEscolar();
+        $prazos = new \App\Modulos\Fechamento\Services\PrazoLancamentoService();
 
         return \App\Modulos\Fechamento\Services\PrazoLancamentoService::materiasPorTurma(
             $turmas,
-            static fn (int $turmaId): array => $vida->componentesDaTurma($turmaId)
+            static fn (int $turmaId): array => $vida->componentesDaTurma($turmaId),
+            static fn (int $maeId): array => $prazos->filhasDaMateria($maeId)
         );
     }
 
