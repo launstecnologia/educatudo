@@ -159,8 +159,9 @@ class VidaEscolarPdfService
         }
         $turma = $this->turmaDoBoletim($prontuario);
         // Decisão 30: a mesma escolha do PDF dos Resultados finais (etapa, depois Layouts → Boletim).
-        $codigo = $this->modelos->codigoDoBoletim((int) ($turma['curso_novo_id'] ?? 0), (int) ($turma['serie_id'] ?? 0));
-        return $codigo ? $this->modelos->findByCodigo($codigo) : null;
+        // Decisão 31: sem escolha, o "Boletim (Vida Escolar)" (o mesmo dos Resultados finais).
+        $codigo = $this->modelos->codigoDoBoletimQueVale((int) ($turma['curso_novo_id'] ?? 0), (int) ($turma['serie_id'] ?? 0));
+        return $this->modelos->findByCodigo($codigo);
     }
 
     /** @return array<string,mixed> */
@@ -429,13 +430,8 @@ class VidaEscolarPdfService
     private function htmlHistoricoPeloLayout(array $dadosPdf, string $tabela, string $logo, ?array $config): ?string
     {
         try {
-            $codigo = 'resultado_historico';
-            $academico = new \App\Modulos\Fechamento\Models\ResultadoAcademico();
-            $codigoSalvo = $academico->getLayoutCodigo('historico');
-            if ($codigoSalvo !== '') {
-                $codigo = $codigoSalvo;
-            }
-            $modelo = $this->modelos->findByCodigo($codigo);
+            // Defeito 9: o mesmo modelo de modeloHistorico (etapa → Layouts → padrão).
+            $modelo = $this->modeloHistorico($dadosPdf);
             if (!is_array($modelo) || !$this->modelos->modeloTemEstruturaVisual($modelo)) {
                 return null;
             }
@@ -683,8 +679,8 @@ class VidaEscolarPdfService
     private function escolaUsaBoletimSantaMaria(): bool
     {
         try {
-            $codigo = (new \App\Models\Education\ResultadoAcademico())->getLayoutCodigo('boletim');
-            return QuadroBoletimSantaMariaService::codigoEhSantaMaria((string) $codigo);
+            // Defeito 9: o modelo do boletim que vale, pela função única.
+            return QuadroBoletimSantaMariaService::codigoEhSantaMaria($this->modelos->codigoDoBoletimQueVale(0, 0));
         } catch (\Throwable $e) {
             return false;
         }
@@ -1320,13 +1316,10 @@ class VidaEscolarPdfService
                 $cursoId = 0;
             }
         }
+        // Defeito 9: a mesma escolha da emissão dos Resultados finais (etapa → Layouts → padrão).
         $candidatos = [];
-        $vinculado = $this->modelos->codigoParaEmissao('historico', $cursoId, $serieId);
-        if (is_string($vinculado) && $vinculado !== '') {
-            $candidatos[] = $vinculado;
-        }
         try {
-            $candidatos[] = (new \App\Models\Education\ResultadoAcademico())->getLayoutCodigo('historico');
+            $candidatos[] = (string) ($this->modelos->codigoDoDocumento('historico', $cursoId, $serieId) ?? '');
         } catch (\Throwable $e) {
             $candidatos[] = '';
         }

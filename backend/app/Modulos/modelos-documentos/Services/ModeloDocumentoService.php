@@ -2519,22 +2519,84 @@ class ModeloDocumentoService
     }
 
     /**
-     * Decisão 30: o que a tela de Layouts mostra como escolhido para o boletim. Um código que não é
-     * de nenhum modelo de boletim ativo (ex.: o padrão antigo que a escola não tem) é "sem escolha".
+     * Decisão 31: o modelo da Educa quando a escola não escolheu nenhum. Para o boletim é o
+     * "Boletim (Vida Escolar)", o mesmo nos dois PDFs. Os outros documentos seguem com o modelo
+     * oficial de cada caminho (ResultadoAcademico::LAYOUT_PADRAO ou o PHP de reserva).
+     */
+    public const PADRAO_DA_EDUCA = ['boletim' => 'vida_escolar_boletim'];
+
+    /** Defeito 9: a frase de "Padrão" de uma linha de Layouts (o que vale de fato sem escolha). */
+    public static function fraseDoPadrao(string $tipo): string
+    {
+        $sem = $tipo === 'boletim' ? 'o Boletim (Vida Escolar)' : 'o modelo da Educa';
+
+        return 'Padrão: o modelo marcado para o curso ou série; sem ele, ' . $sem;
+    }
+
+    /**
+     * Defeito 9 (regra do bcd1ef78 para todas as linhas): o que a tela de Layouts mostra como
+     * escolhido. Um código que não é de nenhum modelo ativo do tipo (ex.: o padrão antigo que a
+     * escola não tem) é "sem escolha".
      *
      * @param list<array<string,mixed>> $modelosDoTipo
      */
-    public static function boletimEscolhidoNaTela(string $atual, array $modelosDoTipo): string
+    public static function escolhidoNaTela(string $atual, array $modelosDoTipo): string
     {
         return in_array($atual, array_column($modelosDoTipo, 'codigo'), true) ? $atual : '';
     }
 
+    /** @param list<array<string,mixed>> $modelosDoTipo */
+    public static function boletimEscolhidoNaTela(string $atual, array $modelosDoTipo): string
+    {
+        return self::escolhidoNaTela($atual, $modelosDoTipo);
+    }
+
     /**
-     * Decisão 30 (um modelo de boletim só): a regra, sem banco. O modelo marcado para o curso/série
-     * vence; depois o escolhido em Layouts → Boletim (se ainda existe e está ativo); senão null, e
-     * quem emite usa o padrão do caminho.
+     * Defeito 9: as opções de uma linha de Layouts. "Padrão" sempre primeiro (para a escola poder
+     * voltar a ele), depois os modelos do tipo. Nunca um código "(atual)" que a escola não tem.
+     *
+     * @param list<array<string,mixed>> $modelos todos os modelos ativos
+     * @return list<array{valor:string,rotulo:string,selecionado:bool}>
      */
-    public static function escolherCodigoDoBoletim(?string $daEtapa, ?string $escolhidoEmLayouts, bool $escolhidoExiste): ?string
+    public static function opcoesDaLinhaDeLayouts(string $tipo, string $atual, array $modelos): array
+    {
+        $doTipo = self::modelosDoTipo($modelos, $tipo);
+        $escolhido = self::escolhidoNaTela($atual, $doTipo);
+        $out = [['valor' => '', 'rotulo' => self::fraseDoPadrao($tipo), 'selecionado' => $escolhido === '']];
+        foreach ($doTipo as $m) {
+            $codigo = (string) ($m['codigo'] ?? '');
+            $out[] = [
+                'valor' => $codigo,
+                'rotulo' => (string) ($m['nome'] ?? $codigo) . ' (' . $codigo . ')',
+                'selecionado' => $codigo !== '' && $codigo === $escolhido,
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Defeito 9: o que gravar para uma linha de Layouts. '' = voltar ao padrão (apaga a escolha);
+     * o código, se é de um modelo do tipo; null = não grava (modelo de outro tipo ou inexistente).
+     *
+     * @param list<array<string,mixed>> $modelos
+     */
+    public static function codigoParaGravarEmLayouts(string $tipo, string $codigo, array $modelos): ?string
+    {
+        $codigo = trim($codigo);
+        if ($codigo === '') {
+            return '';
+        }
+
+        return in_array($codigo, array_column(self::modelosDoTipo($modelos, $tipo), 'codigo'), true) ? $codigo : null;
+    }
+
+    /**
+     * Decisão 30 e defeito 9: a regra, sem banco, para qualquer documento. O modelo marcado para o
+     * curso/série vence; depois o escolhido em Layouts (se ainda existe, está ativo e é do tipo);
+     * senão null, e quem emite usa o padrão do caminho.
+     */
+    public static function escolherCodigoDoDocumento(?string $daEtapa, ?string $escolhidoEmLayouts, bool $escolhidoExiste): ?string
     {
         if ($daEtapa !== null && $daEtapa !== '') {
             return $daEtapa;
@@ -2544,15 +2606,20 @@ class ModeloDocumentoService
         return $escolhido !== '' && $escolhidoExiste ? $escolhido : null;
     }
 
+    public static function escolherCodigoDoBoletim(?string $daEtapa, ?string $escolhidoEmLayouts, bool $escolhidoExiste): ?string
+    {
+        return self::escolherCodigoDoDocumento($daEtapa, $escolhidoEmLayouts, $escolhidoExiste);
+    }
+
     /**
-     * Decisão 30: o código do modelo do boletim, o mesmo para o PDF da Vida escolar e o dos
-     * Resultados finais. null = sem escolha da escola (cada caminho usa o seu padrão).
+     * Defeito 9: o código do modelo de um documento oficial, a mesma função para a emissão dos
+     * Resultados finais, os PDFs da Vida escolar e as telas. null = sem escolha da escola.
      */
-    public function codigoDoBoletim(int $cursoId, int $serieId): ?string
+    public function codigoDoDocumento(string $tipo, int $cursoId, int $serieId): ?string
     {
         $escolhido = '';
         try {
-            $row = $this->db->fetch("SELECT modelo_codigo FROM resultado_documento_layouts WHERE tipo = 'boletim' LIMIT 1");
+            $row = $this->db->fetch('SELECT modelo_codigo FROM resultado_documento_layouts WHERE tipo = ? LIMIT 1', [$tipo]);
             $escolhido = trim((string) ($row['modelo_codigo'] ?? ''));
         } catch (\Throwable $e) {
             $escolhido = '';
@@ -2560,10 +2627,23 @@ class ModeloDocumentoService
         $existe = false;
         if ($escolhido !== '') {
             $m = $this->findByCodigo($escolhido);
-            $existe = is_array($m) && !empty($m['ativo']);
+            $chave = str_starts_with($tipo, 'relatorio_') ? 'relatorio' : $tipo;
+            $existe = is_array($m) && !empty($m['ativo']) && self::tipoDoModelo($m) === $chave;
         }
 
-        return self::escolherCodigoDoBoletim($this->codigoParaEmissao('boletim', $cursoId, $serieId), $escolhido, $existe);
+        return self::escolherCodigoDoDocumento($this->codigoParaEmissao($tipo, $cursoId, $serieId), $escolhido, $existe);
+    }
+
+    /** Decisão 30: o código do modelo do boletim (codigoDoDocumento para o boletim). */
+    public function codigoDoBoletim(int $cursoId, int $serieId): ?string
+    {
+        return $this->codigoDoDocumento('boletim', $cursoId, $serieId);
+    }
+
+    /** Decisão 31: o modelo do boletim que vale (o escolhido ou o padrão da Educa). */
+    public function codigoDoBoletimQueVale(int $cursoId, int $serieId): string
+    {
+        return $this->codigoDoBoletim($cursoId, $serieId) ?? self::PADRAO_DA_EDUCA['boletim'];
     }
 
     /**
@@ -2574,7 +2654,7 @@ class ModeloDocumentoService
     {
         $base = (defined('URL') ? URL : '') . '/admin/modelos-documentos';
         try {
-            $codigo = $this->codigoDoBoletim(0, 0) ?? 'vida_escolar_boletim';
+            $codigo = $this->codigoDoBoletimQueVale(0, 0);
             $m = $this->findByCodigo($codigo);
         } catch (\Throwable $e) {
             $m = null;

@@ -2783,7 +2783,8 @@ class ReportAdminController extends AdminBaseController
         $layoutBoletimCodigo = '';
         $usarQuadroSantaMaria = false;
         try {
-            $layoutBoletimCodigo = (string) (new \App\Models\Education\ResultadoAcademico())->getLayoutCodigo('boletim');
+            // Defeito 9: o modelo do boletim que vale, pela função única.
+            $layoutBoletimCodigo = (new \App\Modulos\ModelosDocumentos\Services\ModeloDocumentoService())->codigoDoBoletimQueVale(0, 0);
             $usarQuadroSantaMaria = \App\Modulos\ModelosDocumentos\Services\QuadroBoletimSantaMariaService::codigoEhSantaMaria($layoutBoletimCodigo);
         } catch (\Throwable $e) {
             $usarQuadroSantaMaria = false;

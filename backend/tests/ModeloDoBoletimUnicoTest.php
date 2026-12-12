@@ -66,8 +66,9 @@ class ModeloDoBoletimUnicoTest extends TestCase
     public function testOsDoisPdfsUsamAMesmaFuncao(): void
     {
         $raiz = dirname(__DIR__) . '/app/Modulos/';
-        self::assertStringContainsString('codigoDoBoletim(', (string) file_get_contents($raiz . 'vida-escolar/Services/VidaEscolarPdfService.php'));
-        self::assertStringContainsString('codigoDoBoletim(', (string) file_get_contents($raiz . 'modelos-documentos/Services/DocumentoOficialService.php'));
+        // Volta 6: a função passou a valer para todos os documentos (codigoDoDocumento).
+        self::assertStringContainsString('codigoDoBoletimQueVale(', (string) file_get_contents($raiz . 'vida-escolar/Services/VidaEscolarPdfService.php'));
+        self::assertStringContainsString('codigoDoDocumento(', (string) file_get_contents($raiz . 'modelos-documentos/Services/DocumentoOficialService.php'));
     }
 
     /** O caminho Boletim → Layout → Boletim: o aviso com link no Boletim e o link de volta no editor. */

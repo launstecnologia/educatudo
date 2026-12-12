@@ -555,8 +555,15 @@ class ResultadoFinalAdminController extends AdminBaseController
         }
         $model = $this->homologacao()->model();
         $layouts = is_array($_POST['layouts'] ?? null) ? $_POST['layouts'] : [];
+        // Defeito 9: "Padrão" (vazio) apaga a escolha; só se grava modelo do próprio tipo.
+        $modelos = $this->documentos()->modelosDisponiveis();
         foreach ($layouts as $tipo => $codigo) {
-            $model->salvarLayout((string) $tipo, (string) $codigo);
+            $gravar = \App\Modulos\ModelosDocumentos\Services\ModeloDocumentoService::codigoParaGravarEmLayouts((string) $tipo, (string) $codigo, $modelos);
+            if ($gravar === '') {
+                $model->limparLayout((string) $tipo);
+            } elseif ($gravar !== null) {
+                $model->salvarLayout((string) $tipo, $gravar);
+            }
         }
         $model->salvarConfigFechamento([
             'exigir_conselho' => !empty($_POST['exigir_conselho']),

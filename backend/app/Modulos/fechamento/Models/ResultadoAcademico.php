@@ -629,6 +629,15 @@ class ResultadoAcademico
         return $out;
     }
 
+    /** Defeito 9: volta a linha de Layouts ao padrão (sem escolha gravada). */
+    public function limparLayout(string $tipo): void
+    {
+        if (!isset(self::DOCUMENTO_TIPOS[$tipo]) || !$this->tabelaExiste('resultado_documento_layouts')) {
+            return;
+        }
+        $this->db->query('DELETE FROM resultado_documento_layouts WHERE tipo = :tipo', ['tipo' => $tipo]);
+    }
+
     public function salvarLayout(string $tipo, string $modeloCodigo): void
     {
         if (!isset(self::DOCUMENTO_TIPOS[$tipo])) {

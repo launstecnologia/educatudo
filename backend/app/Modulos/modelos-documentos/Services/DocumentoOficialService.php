@@ -549,17 +549,18 @@ class DocumentoOficialService
     {
         $cursoId = (int) ($turma['curso_novo_id'] ?? 0);
         $serieId = (int) ($turma['serie_id'] ?? 0);
-        if ($tipo === 'boletim') {
-            try {
-                $codigo = (new \App\Modulos\ModelosDocumentos\Services\ModeloDocumentoService($this->db))->codigoDoBoletim($cursoId, $serieId);
-            } catch (\Throwable $e) {
-                $codigo = null;
-            }
-            return $codigo ?? (string) (ResultadoAcademico::LAYOUT_PADRAO['boletim'] ?? 'resultado_boletim_padrao');
+        // Defeito 9 e decisão 31: a mesma função para todos os documentos (etapa → Layouts → padrão).
+        try {
+            $codigo = (new \App\Modulos\ModelosDocumentos\Services\ModeloDocumentoService($this->db))->codigoDoDocumento($tipo, $cursoId, $serieId);
+        } catch (\Throwable $e) {
+            $codigo = null;
         }
-        $codigoEtapa = $this->codigoModeloDaEtapa($tipo, $cursoId, $serieId);
+        if ($codigo !== null && $codigo !== '') {
+            return $codigo;
+        }
 
-        return $codigoEtapa !== null && $codigoEtapa !== '' ? $codigoEtapa : $this->model->getLayoutCodigo($tipo);
+        return \App\Modulos\ModelosDocumentos\Services\ModeloDocumentoService::PADRAO_DA_EDUCA[$tipo]
+            ?? (string) (ResultadoAcademico::LAYOUT_PADRAO[$tipo] ?? 'resultado_relatorio_padrao');
     }
 
     private function codigoModeloDaEtapa(string $tipo, int $cursoId, int $serieId): ?string
@@ -2642,15 +2643,8 @@ class DocumentoOficialService
     private function glossarioDaAta(array $turma): array
     {
         try {
-            $codigo = $this->model->getLayoutCodigo('ata_completa');
-            $codigoEtapa = $this->codigoModeloDaEtapa(
-                'ata_completa',
-                (int) ($turma['curso_novo_id'] ?? 0),
-                (int) ($turma['serie_id'] ?? 0)
-            );
-            if ($codigoEtapa !== null && $codigoEtapa !== '') {
-                $codigo = $codigoEtapa;
-            }
+            // Defeito 9: o mesmo modelo da emissão da ata (etapa → Layouts → padrão).
+            $codigo = $this->codigoDoModelo('ata_completa', $turma);
             $modelo = $this->buscarModelo($codigo);
             if (!is_array($modelo)) {
                 return [];
