@@ -782,7 +782,7 @@ if (\App\Core\FeatureGate::isModuleEnabled('biblioteca') && $canViewSidebar($cha
 </div>
 <?php endif; ?>
 
-<?php if ($canViewSidebar(['dev_settings', 'unidades', 'modo_manutencao', 'slider_dashboard', 'educamail_configurar'])): ?>
+<?php if ($canViewSidebar(['dev_settings', 'unidades', 'slider_dashboard', 'educa_site', 'app_educa', 'educamail_configurar'])): ?>
 <!-- Z-Configuração: só direção e dev -->
 <div class="menu-group">
     <div class="flex items-center rounded-xl <?= $cp === 'z_configuracao' ? 'bg-white/20' : '' ?>">
@@ -797,6 +797,12 @@ if (\App\Core\FeatureGate::isModuleEnabled('biblioteca') && $canViewSidebar($cha
         </button>
     </div>
     <div id="z-configuracao-submenu" class="<?= $zConfigOpen ? '' : 'hidden' ?> ml-4 mt-1 space-y-1 border-l-2 border-white/20 pl-2">
+        <?php if ($canViewSidebar(['app_educa'])): ?>
+        <a href="<?= URL ?>/admin/configuracoes/aplicativos/app-educa" class="<?= $linkCls(str_starts_with((string) $cp, 'app_educa') || $cp === 'aplicativos_app_educa') ?>">
+            <i class="fa-solid fa-mobile-screen-button w-4 h-4 mr-3"></i>
+            <span class="sidebar-text text-sm">App Educa</span>
+        </a>
+        <?php endif; ?>
         <?php if ($modOn('educamail') && $canViewSidebar(['educamail_configurar'])): ?>
         <a href="<?= URL ?>/admin/educamail" class="<?= $linkCls(str_starts_with((string) $cp, 'educamail') && $cp !== 'educamail_campanhas') ?>">
             <i class="fa-solid fa-envelope w-4 h-4 mr-3"></i>
@@ -806,10 +812,10 @@ if (\App\Core\FeatureGate::isModuleEnabled('biblioteca') && $canViewSidebar($cha
         <?php if ($modOn('educa_site') && $canViewSidebar(['educa_site'])): ?>
         <a href="<?= URL ?>/admin/educa-site" class="<?= $linkCls($cp === 'educa_site') ?>">
             <i class="fa-solid fa-globe w-4 h-4 mr-3"></i>
-            <span class="sidebar-text text-sm">Educa Site</span>
+            <span class="sidebar-text text-sm">EducaSites</span>
         </a>
         <?php endif; ?>
-        <?php if (!class_exists('LayoutHelper') || \App\Core\LayoutHelper::isModuleEnabled('documentos_institucionais')): ?>
+        <?php if ($canViewSidebar(['documentos_institucionais']) && (!class_exists('LayoutHelper') || \App\Core\LayoutHelper::isModuleEnabled('documentos_institucionais'))): ?>
         <div class="flex items-center rounded-lg <?= $cp === 'documentos_institucionais' ? 'bg-white/20' : '' ?>">
             <a href="<?= URL ?>/admin/documentos-institucionais" class="flex-1 <?= $linkCls($cp === 'documentos_institucionais') ?>">
                 <i class="fa-solid fa-file-shield w-4 h-4 mr-3 flex-shrink-0"></i>
@@ -838,45 +844,10 @@ if (\App\Core\FeatureGate::isModuleEnabled('biblioteca') && $canViewSidebar($cha
         </div>
         <?php endif; ?>
         <?php endif; ?>
-        <div class="flex items-center rounded-lg <?= $cp === 'tudicoins_escola' ? 'bg-white/20' : '' ?>">
-            <a href="<?= URL ?>/admin/tudicoins" class="flex-1 <?= $linkCls($cp === 'tudicoins_escola') ?>">
-                <i class="fa-solid fa-wallet w-4 h-4 mr-3 flex-shrink-0"></i>
-                <span class="sidebar-text text-sm">TudiCoins da Escola</span>
-            </a>
-            <button type="button" data-csp-click="toggleNestedMenu" data-csp-arg="tudicoins" class="px-2 py-2 text-purple-100 hover:text-white transition-colors" title="Expandir submenu">
-                <svg id="tudicoins-arrow" class="w-3 h-3 transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
-                </svg>
-            </button>
-        </div>
-        <div id="tudicoins-nested" class="<?= $tudicoinsNestedOpen ? '' : 'hidden' ?> ml-6 mt-1 space-y-1 border-l border-white/20 pl-2">
-            <a href="<?= URL ?>/admin/creditos/pacotes" class="<?= $linkCls($cp === 'creditos_pacotes') ?>">
-                <span class="sidebar-text text-sm">Pacotes de TudiCoins</span>
-            </a>
-        </div>
-        <?php if (($user['perfil_admin'] ?? '') === 'dev'): ?>
-        <a href="<?= URL ?>/admin/dev" class="<?= $linkCls($cp === 'dev') ?>">
-            <i class="fa-solid fa-code w-4 h-4 mr-3"></i>
-            <span class="sidebar-text text-sm">Dev Settings</span>
-        </a>
-        <?php endif; ?>
         <?php if ($canViewSidebar(['unidades'])): ?>
         <a href="<?= URL ?>/admin/unidades" class="<?= $linkCls($cp === 'unidades') ?>">
             <i class="fa-solid fa-building w-4 h-4 mr-3"></i>
             <span class="sidebar-text text-sm">Instituição</span>
-        </a>
-        <?php endif; ?>
-        <?php if ($canViewSidebar(['app_educa'])): ?>
-        <a href="<?= URL ?>/admin/configuracoes/aplicativos/app-educa" class="<?= $linkCls(str_starts_with((string) $cp, 'app_educa') || $cp === 'aplicativos_app_educa') ?>">
-            <i class="fa-solid fa-mobile-screen-button w-4 h-4 mr-3"></i>
-            <span class="sidebar-text text-sm">App Educa</span>
-        </a>
-        <?php endif; ?>
-
-        <?php if ($canViewSidebar(['modo_manutencao'])): ?>
-        <a href="<?= URL ?>/admin/maintenance/painel" class="<?= $linkCls($cp === 'maintenance_panel') ?>">
-            <i class="fa-solid fa-screwdriver-wrench w-4 h-4 mr-3"></i>
-            <span class="sidebar-text text-sm">Modo Manutenção</span>
         </a>
         <?php endif; ?>
         <?php if ($canViewSidebar(['slider_dashboard'])): ?>
@@ -895,12 +866,6 @@ if (\App\Core\FeatureGate::isModuleEnabled('biblioteca') && $canViewSidebar($cha
         <a href="<?= URL ?>/admin/resultados-finais/layouts" class="<?= $linkCls($cp === 'layouts_documentos') ?>">
             <i class="fa-solid fa-table-columns w-4 h-4 mr-3"></i>
             <span class="sidebar-text text-sm">Layouts</span>
-        </a>
-        <?php endif; ?>
-        <?php if (($user['perfil_admin'] ?? '') === 'dev'): ?>
-        <a href="<?= URL ?>/admin/configuracao/ui-modelos" class="<?= $linkCls($cp === 'ui_modelos') ?>">
-            <i class="fa-solid fa-palette w-4 h-4 mr-3"></i>
-            <span class="sidebar-text text-sm">UI Modelos</span>
         </a>
         <?php endif; ?>
         <?php

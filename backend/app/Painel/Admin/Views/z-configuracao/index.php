@@ -3,7 +3,7 @@ if (!class_exists('AdminPermissionMatrix')) {
 }
 
 $hub_title = 'Z-Configuração';
-$hub_subtitle = 'Parâmetros da instituição, manutenção e ferramentas internas.';
+$hub_subtitle = 'Parâmetros da instituição e aparência do sistema.';
 $hub_cards = [];
 
 $permsHub = \App\Core\AdminPermissionMatrix::effectivePermissionsForUser(
@@ -14,16 +14,16 @@ $podeHub = static function (string $chave) use ($permsHub): bool {
     return !empty($permsHub[$chave]['visualizar']);
 };
 
-if (($user['perfil_admin'] ?? '') === 'dev') {
+if ($podeHub('educa_site') && (!class_exists('LayoutHelper') || \App\Core\LayoutHelper::isModuleEnabled('educa_site'))) {
     $hub_cards[] = [
-        'href' => URL . '/admin/dev',
-        'title' => 'Dev Settings',
-        'description' => 'Ferramentas internas de desenvolvimento.',
-        'icon' => 'fa-solid fa-code',
+        'href' => URL . '/admin/educa-site',
+        'title' => 'EducaSites',
+        'description' => 'Site institucional da escola, páginas e publicação.',
+        'icon' => 'fa-solid fa-globe',
     ];
 }
 
-if (!class_exists('LayoutHelper') || \App\Core\LayoutHelper::isModuleEnabled('documentos_institucionais')) {
+if ($podeHub('documentos_institucionais') && (!class_exists('LayoutHelper') || \App\Core\LayoutHelper::isModuleEnabled('documentos_institucionais'))) {
     $hub_cards[] = [
         'href' => URL . '/admin/documentos-institucionais',
         'title' => 'Documentos Institucionais',
@@ -32,35 +32,12 @@ if (!class_exists('LayoutHelper') || \App\Core\LayoutHelper::isModuleEnabled('do
     ];
 }
 
-$hub_cards[] = [
-    'href' => URL . '/admin/tudicoins',
-    'title' => 'TudiCoins da Escola',
-    'description' => 'Saldo e uso de créditos de IA da escola.',
-    'icon' => 'fa-solid fa-wallet',
-];
-
-$hub_cards[] = [
-    'href' => URL . '/admin/creditos/pacotes',
-    'title' => 'Pacotes de TudiCoins',
-    'description' => 'Pacotes de créditos disponíveis para a escola.',
-    'icon' => 'fa-solid fa-coins',
-];
-
 if ($podeHub('unidades')) {
     $hub_cards[] = [
         'href' => URL . '/admin/unidades',
         'title' => 'Instituição',
         'description' => 'Unidades, dados da escola e estrutura institucional.',
         'icon' => 'fa-solid fa-building',
-    ];
-}
-
-if ($podeHub('modo_manutencao')) {
-    $hub_cards[] = [
-        'href' => URL . '/admin/maintenance/painel',
-        'title' => 'Modo Manutenção',
-        'description' => 'Ative o modo manutenção e avise a comunidade escolar.',
-        'icon' => 'fa-solid fa-screwdriver-wrench',
     ];
 }
 
@@ -73,21 +50,21 @@ if ($podeHub('slider_dashboard')) {
     ];
 }
 
+if (($user['perfil_admin'] ?? '') === 'dev') {
+    $hub_cards[] = [
+        'href' => URL . '/admin/dev/aparencia',
+        'title' => 'Layout do Sistema',
+        'description' => 'Identidade visual, PWA, portais e montagem dos dashboards.',
+        'icon' => 'fa-solid fa-paintbrush',
+    ];
+}
+
 if ($podeHub('resultados_finais') && (!class_exists('LayoutHelper', false) || \App\Core\LayoutHelper::isModuleEnabled('resultados_finais'))) {
     $hub_cards[] = [
         'href' => URL . '/admin/resultados-finais/layouts',
         'title' => 'Layouts',
         'description' => 'Modelos dos documentos do fechamento.',
         'icon' => 'fa-solid fa-table-columns',
-    ];
-}
-
-if (($user['perfil_admin'] ?? '') === 'dev') {
-    $hub_cards[] = [
-        'href' => URL . '/admin/configuracao/ui-modelos',
-        'title' => 'UI Modelos',
-        'description' => 'Modelos visuais e referências de interface.',
-        'icon' => 'fa-solid fa-palette',
     ];
 }
 
