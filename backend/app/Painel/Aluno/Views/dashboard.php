@@ -57,6 +57,10 @@
     </div>
 </div>
 
+<?php if (\App\Dominio\Escola\Services\MontagemDashboardService::montagemV2Ativa('aluno')): ?>
+<?php /* Escola salvou a montagem do Layout do Sistema: tela montada por widgets. */ ?>
+<?php include __DIR__ . '/partials/dashboard/montagem-render.php'; ?>
+<?php else: ?>
 <?php if (!empty($provas_para_fazer)): ?>
 <div class="mb-6 md:mb-8">
 <?php include __DIR__ . '/../../../Views/layouts/components/student_provas_para_fazer.php'; ?>
@@ -544,6 +548,7 @@ $gradeJornadasAgenda = !$dashOrdemCustom && ($mostrarJornadasDash || $mostrarAge
 </div>
 <?php endif; ?>
 <?php if ($dashOrdemCustom): ?></div><?php endif; ?>
+<?php endif; /* fim: tela de hoje (sem montagem v2) */ ?>
 
 <!-- Modal: Aviso de recados no Mural (só informa quantidade; ao clicar em Visualizar vai para a tela do Mural) -->
 <?php if (!empty($mural_recados_nao_vistos)): $qtd_recados = count($mural_recados_nao_vistos); $modalPrimary = $primary_color ?? '#3b82f6'; ?>

@@ -23,6 +23,7 @@ class PwaController
         $backgroundColor = $options['background_color'] ?? '#ffffff';
         $icon192 = $options['icon_192'] ?? '';
         $icon512 = $options['icon_512'] ?? '';
+        $splash = $options['splash'] ?? '';
 
         $icons = [];
         if (!empty($icon192)) {
@@ -32,6 +33,12 @@ class PwaController
                 'type' => 'image/png',
                 'purpose' => 'any'
             ];
+            $icons[] = [
+                'src' => $icon192,
+                'sizes' => '192x192',
+                'type' => 'image/png',
+                'purpose' => 'maskable'
+            ];
         }
         if (!empty($icon512)) {
             $icons[] = [
@@ -39,6 +46,12 @@ class PwaController
                 'sizes' => '512x512',
                 'type' => 'image/png',
                 'purpose' => 'any'
+            ];
+            $icons[] = [
+                'src' => $icon512,
+                'sizes' => '512x512',
+                'type' => 'image/png',
+                'purpose' => 'maskable'
             ];
         }
 
@@ -48,14 +61,28 @@ class PwaController
             'start_url' => $startUrl,
             'scope' => $scope,
             'display' => 'standalone',
+            'orientation' => 'portrait-primary',
             'theme_color' => $themeColor,
             'background_color' => $backgroundColor,
-            'icons' => $icons
+            'icons' => $icons,
         ];
 
         // id único: permite instalar Aluno, Professor e Admin separadamente na área de trabalho
         if ($id !== null) {
             $manifest['id'] = $id;
+        }
+
+        // Tela de abertura / prévia na instalação (quando houver imagem dedicada)
+        if (!empty($splash)) {
+            $manifest['screenshots'] = [
+                [
+                    'src' => $splash,
+                    'sizes' => '1080x1920',
+                    'type' => 'image/png',
+                    'form_factor' => 'narrow',
+                    'label' => 'Tela de abertura',
+                ],
+            ];
         }
 
         return $manifest;
@@ -80,7 +107,8 @@ class PwaController
             'theme_color' => LayoutHelper::get('pwa_aluno_theme_color', LayoutHelper::get('primary_color', '#a855f7')),
             'background_color' => LayoutHelper::get('pwa_aluno_background_color', '#ffffff'),
             'icon_192' => LayoutHelper::get('pwa_aluno_icon_192', $defaultIcon),
-            'icon_512' => LayoutHelper::get('pwa_aluno_icon_512', $defaultIcon)
+            'icon_512' => LayoutHelper::get('pwa_aluno_icon_512', $defaultIcon),
+            'splash' => LayoutHelper::get('pwa_aluno_splash', ''),
         ]);
 
         $this->outputManifest($manifest);
@@ -98,7 +126,8 @@ class PwaController
             'theme_color' => LayoutHelper::get('pwa_professor_theme_color', LayoutHelper::get('primary_color', '#a855f7')),
             'background_color' => LayoutHelper::get('pwa_professor_background_color', '#ffffff'),
             'icon_192' => LayoutHelper::get('pwa_professor_icon_192', $defaultIcon),
-            'icon_512' => LayoutHelper::get('pwa_professor_icon_512', $defaultIcon)
+            'icon_512' => LayoutHelper::get('pwa_professor_icon_512', $defaultIcon),
+            'splash' => LayoutHelper::get('pwa_professor_splash', ''),
         ]);
 
         $this->outputManifest($manifest);
@@ -116,7 +145,8 @@ class PwaController
             'theme_color' => LayoutHelper::get('pwa_admin_theme_color', LayoutHelper::get('primary_color', '#a855f7')),
             'background_color' => LayoutHelper::get('pwa_admin_background_color', '#ffffff'),
             'icon_192' => LayoutHelper::get('pwa_admin_icon_192', $defaultIcon),
-            'icon_512' => LayoutHelper::get('pwa_admin_icon_512', $defaultIcon)
+            'icon_512' => LayoutHelper::get('pwa_admin_icon_512', $defaultIcon),
+            'splash' => LayoutHelper::get('pwa_admin_splash', ''),
         ]);
 
         $this->outputManifest($manifest);
@@ -137,7 +167,8 @@ class PwaController
             'theme_color' => LayoutHelper::get('pwa_pais_theme_color', LayoutHelper::get('primary_color', '#a855f7')),
             'background_color' => LayoutHelper::get('pwa_pais_background_color', '#ffffff'),
             'icon_192' => LayoutHelper::get('pwa_pais_icon_192', $defaultIcon),
-            'icon_512' => LayoutHelper::get('pwa_pais_icon_512', $defaultIcon)
+            'icon_512' => LayoutHelper::get('pwa_pais_icon_512', $defaultIcon),
+            'splash' => LayoutHelper::get('pwa_pais_splash', ''),
         ]);
 
         $this->outputManifest($manifest);

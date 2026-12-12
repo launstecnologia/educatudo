@@ -10,6 +10,8 @@ use App\Painel\Admin\Controllers\AdminBaseController;
 
 use App\Core\LayoutHelper;
 use App\Dominio\Escola\Services\MontagemDashboardService;
+use App\Dominio\Escola\Services\MontagemMenuAlunoService;
+use App\Dominio\Escola\Services\MontagemMenuProfessorService;
 use App\Services\MediaStorageService;
 use App\Core\ModuloRegistry;
 use App\Core\RedisCache;
@@ -299,6 +301,203 @@ class SchoolSettingsAdminController extends AdminBaseController
         $this->redirect('/admin/dev/aparencia/logos');
     }
 
+    public function aparenciaNavbarProfessor()
+    {
+        if (!$this->enforceAdminPermissionKey('montagem_menu_professor', 'visualizar', false)) {
+            return;
+        }
+        $user = $this->auth->getUser();
+        $ehDev = ($user['perfil_admin'] ?? '') === 'dev';
+        $flash = $this->getFlashMessage();
+        $coresSidebar = LayoutHelper::getSidebarColors();
+        $logoNavbar = '';
+        if (method_exists(LayoutHelper::class, 'getNavbarLogoUrl')) {
+            $logoNavbar = (string) LayoutHelper::getNavbarLogoUrl();
+        }
+        if ($logoNavbar === '' && method_exists(LayoutHelper::class, 'getLogoWhiteUrl')) {
+            $logoNavbar = (string) LayoutHelper::getLogoWhiteUrl();
+        }
+        if ($logoNavbar === '') {
+            $logoNavbar = (string) LayoutHelper::getLogoUrl();
+        }
+        $nomeEscola = trim((string) LayoutHelper::get('school_name', LayoutHelper::get('nome_escola', 'Escola')));
+        if ($nomeEscola === '') {
+            $nomeEscola = 'Escola';
+        }
+        $data = [
+            'title' => 'Montagem Menu (professor) - EducaTudo',
+            'user' => $user,
+            'current_page' => $ehDev ? 'layout_sistema' : 'z_configuracao',
+            'config_layout' => $this->carregarConfigLayout(),
+            'csrf_token' => $this->generateCsrfToken(),
+            'flash_message' => $flash['message'] ?? '',
+            'flash_type' => $flash['type'] ?? 'info',
+            'aba_aparencia' => 'professor',
+            'subaba_perfil' => 'navbar',
+            'somente_montagem_menu' => !$ehDev,
+            'menu_montagem' => MontagemMenuProfessorService::lerMontagemParaAdmin(),
+            'menu_catalogo' => MontagemMenuProfessorService::catalogoParaAdmin(),
+            'sidebar_preview_bg' => (string) ($coresSidebar['bg'] ?? '#4c1d95'),
+            'sidebar_preview_text' => (string) ($coresSidebar['text'] ?? '#ffffff'),
+            'sidebar_preview_logo' => $logoNavbar,
+            'sidebar_preview_escola' => $nomeEscola,
+        ];
+        $this->viewWithLayout('admin', 'admin/dev/aparencia-navbar-professor', $data);
+    }
+
+    public function salvarMontagemMenuProfessor()
+    {
+        if (!$this->enforceAdminPermissionKey('montagem_menu_professor', 'cadastrar', false)) {
+            return;
+        }
+        $destino = '/admin/dev/aparencia/professor/navbar';
+        if (!$this->verifyCsrfToken($_POST['_token'] ?? '')) {
+            $this->setFlashMessage('Token inválido.', 'error');
+            $this->redirect($destino);
+        }
+
+        $chave = MontagemMenuProfessorService::CHAVE_CONFIG;
+        if ((string) ($_POST['restaurar'] ?? '') === '1') {
+            $this->db->query(
+                'DELETE FROM config_layout WHERE config_key = :config_key',
+                ['config_key' => $chave]
+            );
+            LayoutHelper::invalidateCache();
+            MontagemMenuProfessorService::limparMemo();
+            $this->setFlashMessage('Menu restaurado para o padrão.', 'success');
+            $this->redirect($destino);
+        }
+
+        $bruto = (string) ($_POST['menu_json'] ?? '');
+        if (strlen($bruto) > 200000) {
+            $this->setFlashMessage('Menu grande demais para salvar.', 'error');
+            $this->redirect($destino);
+        }
+        $decoded = json_decode($bruto, true);
+        if (!is_array($decoded)) {
+            $this->setFlashMessage('Menu inválido.', 'error');
+            $this->redirect($destino);
+        }
+        $layout = MontagemMenuProfessorService::normalizarOuNulo($decoded);
+        if ($layout === null) {
+            $this->setFlashMessage('Coloque ao menos um link no menu (raiz ou dentro de um dropdown) antes de salvar.', 'error');
+            $this->redirect($destino);
+        }
+        $layout = MontagemMenuProfessorService::filtrarMontagemPorModulos($layout);
+        if ($layout === null) {
+            $this->setFlashMessage('Nenhum item com módulo habilitado ficou no menu. Liberte o módulo ou adicione outro item.', 'error');
+            $this->redirect($destino);
+        }
+        $json = json_encode($layout, JSON_UNESCAPED_UNICODE);
+        $this->db->query(
+            'INSERT INTO config_layout (config_key, config_value) VALUES (:config_key, :config_value)
+             ON DUPLICATE KEY UPDATE config_value = VALUES(config_value), updated_at = CURRENT_TIMESTAMP',
+            ['config_key' => $chave, 'config_value' => $json]
+        );
+        LayoutHelper::invalidateCache();
+        MontagemMenuProfessorService::limparMemo();
+        $this->setFlashMessage('Montagem do menu salva.', 'success');
+        $this->redirect($destino);
+    }
+
+    public function aparenciaMenuAluno()
+    {
+        if (!$this->enforceAdminPermissionKey('montagem_menu_aluno', 'visualizar', false)) {
+            return;
+        }
+        $user = $this->auth->getUser();
+        $ehDev = ($user['perfil_admin'] ?? '') === 'dev';
+        $flash = $this->getFlashMessage();
+        $coresSidebar = LayoutHelper::getSidebarColors();
+        $logoNavbar = '';
+        if (method_exists(LayoutHelper::class, 'getNavbarLogoUrl')) {
+            $logoNavbar = (string) LayoutHelper::getNavbarLogoUrl();
+        }
+        if ($logoNavbar === '' && method_exists(LayoutHelper::class, 'getLogoWhiteUrl')) {
+            $logoNavbar = (string) LayoutHelper::getLogoWhiteUrl();
+        }
+        if ($logoNavbar === '') {
+            $logoNavbar = (string) LayoutHelper::getLogoUrl();
+        }
+        $nomeEscola = trim((string) LayoutHelper::get('school_name', LayoutHelper::get('nome_escola', 'Escola')));
+        if ($nomeEscola === '') {
+            $nomeEscola = 'Escola';
+        }
+        $data = [
+            'title' => 'Montagem Menu (aluno) - EducaTudo',
+            'user' => $user,
+            'current_page' => $ehDev ? 'layout_sistema' : 'z_configuracao',
+            'config_layout' => $this->carregarConfigLayout(),
+            'csrf_token' => $this->generateCsrfToken(),
+            'flash_message' => $flash['message'] ?? '',
+            'flash_type' => $flash['type'] ?? 'info',
+            'aba_aparencia' => 'menu',
+            'somente_montagem_menu' => !$ehDev,
+            'menu_montagem' => MontagemMenuAlunoService::lerMontagemParaAdmin(),
+            'menu_catalogo' => MontagemMenuAlunoService::catalogoParaAdmin(),
+            'sidebar_preview_bg' => (string) ($coresSidebar['bg'] ?? '#4c1d95'),
+            'sidebar_preview_text' => (string) ($coresSidebar['text'] ?? '#ffffff'),
+            'sidebar_preview_logo' => $logoNavbar,
+            'sidebar_preview_escola' => $nomeEscola,
+        ];
+        $this->viewWithLayout('admin', 'admin/dev/aparencia-menu-aluno', $data);
+    }
+
+    public function salvarMontagemMenuAluno()
+    {
+        if (!$this->enforceAdminPermissionKey('montagem_menu_aluno', 'cadastrar', false)) {
+            return;
+        }
+        $destino = '/admin/dev/aparencia/menu';
+        if (!$this->verifyCsrfToken($_POST['_token'] ?? '')) {
+            $this->setFlashMessage('Token inválido.', 'error');
+            $this->redirect($destino);
+        }
+
+        $chave = MontagemMenuAlunoService::CHAVE_CONFIG;
+        if ((string) ($_POST['restaurar'] ?? '') === '1') {
+            $this->db->query(
+                'DELETE FROM config_layout WHERE config_key = :config_key',
+                ['config_key' => $chave]
+            );
+            LayoutHelper::invalidateCache();
+            MontagemMenuAlunoService::limparMemo();
+            $this->setFlashMessage('Menu restaurado para o padrão.', 'success');
+            $this->redirect($destino);
+        }
+
+        $bruto = (string) ($_POST['menu_json'] ?? '');
+        if (strlen($bruto) > 200000) {
+            $this->setFlashMessage('Menu grande demais para salvar.', 'error');
+            $this->redirect($destino);
+        }
+        $decoded = json_decode($bruto, true);
+        if (!is_array($decoded)) {
+            $this->setFlashMessage('Menu inválido.', 'error');
+            $this->redirect($destino);
+        }
+        $layout = MontagemMenuAlunoService::normalizarOuNulo($decoded);
+        if ($layout === null) {
+            $this->setFlashMessage('Coloque ao menos um link no menu (raiz ou dentro de um dropdown) antes de salvar.', 'error');
+            $this->redirect($destino);
+        }
+        $layout = MontagemMenuAlunoService::filtrarMontagemPorModulos($layout);
+        if ($layout === null) {
+            $this->setFlashMessage('Nenhum item com módulo habilitado ficou no menu. Liberte o módulo ou adicione outro item.', 'error');
+            $this->redirect($destino);
+        }
+        $json = json_encode($layout, JSON_UNESCAPED_UNICODE);
+        $this->db->query(
+            'INSERT INTO config_layout (config_key, config_value) VALUES (:config_key, :config_value)
+             ON DUPLICATE KEY UPDATE config_value = VALUES(config_value), updated_at = CURRENT_TIMESTAMP',
+            ['config_key' => $chave, 'config_value' => $json]
+        );
+        LayoutHelper::invalidateCache();
+        MontagemMenuAlunoService::limparMemo();
+        $this->setFlashMessage('Montagem do menu salva.', 'success');
+        $this->redirect($destino);
+    }
+
     public function aparenciaLogos()
     {
         $this->viewWithLayout('admin', 'admin/dev/aparencia-logos', $this->dadosPaginaAparencia('Logos'));
@@ -320,27 +519,101 @@ class SchoolSettingsAdminController extends AdminBaseController
         if (!in_array($perfil, MontagemDashboardService::PERFIS, true)) {
             $this->redirect('/admin/dev/aparencia');
         }
-        $titulos = [
-            'admin' => 'Dashboard do admin',
-            'aluno' => 'Dashboard do aluno',
-            'professor' => 'Dashboard do professor',
-        ];
-        $data = $this->dadosPaginaAparencia($titulos[$perfil]);
-        $data['perfil_dashboard'] = $perfil;
-        $data['blocos'] = MontagemDashboardService::ler($perfil);
-        $data['ordem_personalizada'] = MontagemDashboardService::ordemPersonalizada($perfil);
-        $this->viewWithLayout('admin', 'admin/dev/aparencia-dashboard', $data);
+
+        if ($perfil === 'aluno') {
+            if (!$this->enforceAdminPermissionKey('montagem_dashboard_aluno', 'visualizar', false)) {
+                return;
+            }
+            $user = $this->auth->getUser();
+            $ehDev = ($user['perfil_admin'] ?? '') === 'dev';
+            $flash = $this->getFlashMessage();
+            $data = [
+                'title' => 'Montagem Inicial (aluno) - EducaTudo',
+                'user' => $user,
+                'current_page' => $ehDev ? 'layout_sistema' : 'z_configuracao',
+                'config_layout' => $this->carregarConfigLayout(),
+                'csrf_token' => $this->generateCsrfToken(),
+                'flash_message' => $flash['message'] ?? '',
+                'flash_type' => $flash['type'] ?? 'info',
+                'perfil_dashboard' => 'aluno',
+                'blocos' => MontagemDashboardService::lerAluno(),
+                'layout_aluno' => MontagemDashboardService::lerLayoutAluno(),
+                'presets_colunas' => MontagemDashboardService::presetsColunas(),
+                'ordem_personalizada' => MontagemDashboardService::ordemPersonalizada('aluno'),
+                'somente_montagem_aluno' => !$ehDev,
+                'primary_color' => LayoutHelper::get('primary_color', '#3b82f6'),
+            ];
+            $this->viewWithLayout('admin', 'admin/dev/aparencia-dashboard', $data);
+            return;
+        }
+
+        if ($perfil === 'professor') {
+            $user = $this->exigirDevAparencia();
+            $flash = $this->getFlashMessage();
+            $data = [
+                'title' => 'Montagem Inicial (professor) - EducaTudo',
+                'user' => $user,
+                'current_page' => 'layout_sistema',
+                'config_layout' => $this->carregarConfigLayout(),
+                'csrf_token' => $this->generateCsrfToken(),
+                'flash_message' => $flash['message'] ?? '',
+                'flash_type' => $flash['type'] ?? 'info',
+                'perfil_dashboard' => 'professor',
+                'blocos' => MontagemDashboardService::lerProfessor(),
+                'layout_professor' => MontagemDashboardService::lerLayoutProfessor(),
+                'presets_colunas' => MontagemDashboardService::presetsColunas(),
+                'ordem_personalizada' => MontagemDashboardService::ordemPersonalizada('professor'),
+                'somente_montagem_professor' => false,
+                'primary_color' => LayoutHelper::get('primary_color', '#3b82f6'),
+            ];
+            $this->viewWithLayout('admin', 'admin/dev/aparencia-dashboard', $data);
+            return;
+        }
+
+        if ($perfil === 'admin') {
+            $user = $this->exigirDevAparencia();
+            $flash = $this->getFlashMessage();
+            $data = [
+                'title' => 'Montagem Inicial (admin) - EducaTudo',
+                'user' => $user,
+                'current_page' => 'layout_sistema',
+                'config_layout' => $this->carregarConfigLayout(),
+                'csrf_token' => $this->generateCsrfToken(),
+                'flash_message' => $flash['message'] ?? '',
+                'flash_type' => $flash['type'] ?? 'info',
+                'perfil_dashboard' => 'admin',
+                'blocos' => MontagemDashboardService::lerAdmin(),
+                'layout_admin' => MontagemDashboardService::lerLayoutAdmin(),
+                'presets_colunas' => MontagemDashboardService::presetsColunas(),
+                'ordem_personalizada' => MontagemDashboardService::ordemPersonalizada('admin'),
+                'primary_color' => LayoutHelper::get('primary_color', '#3b82f6'),
+            ];
+            $this->viewWithLayout('admin', 'admin/dev/aparencia-dashboard', $data);
+            return;
+        }
+
+        $this->redirect('/admin/dev/aparencia');
     }
 
     public function salvarMontagemDashboard()
     {
-        $this->exigirDevAparencia();
-        if (!$this->verifyCsrfToken($_POST['_token'] ?? '')) {
-            $this->setFlashMessage('Token inválido.', 'error');
-            $this->redirect('/admin/dev/aparencia');
+        $perfil = (string) ($_POST['perfil'] ?? '');
+        if ($perfil === 'aluno') {
+            // AuthMiddleware resolve "salvar" no path como ação cadastrar.
+            if (!$this->enforceAdminPermissionKey('montagem_dashboard_aluno', 'cadastrar', false)) {
+                return;
+            }
+        } else {
+            $this->exigirDevAparencia();
         }
 
-        $perfil = (string) ($_POST['perfil'] ?? '');
+        if (!$this->verifyCsrfToken($_POST['_token'] ?? '')) {
+            $this->setFlashMessage('Token inválido.', 'error');
+            $this->redirect(in_array($perfil, MontagemDashboardService::PERFIS, true)
+                ? '/admin/dev/aparencia/dashboard/' . $perfil
+                : '/admin/dev/aparencia');
+        }
+
         if (!in_array($perfil, MontagemDashboardService::PERFIS, true)) {
             $this->setFlashMessage('Painel inválido.', 'error');
             $this->redirect('/admin/dev/aparencia');
@@ -355,44 +628,93 @@ class SchoolSettingsAdminController extends AdminBaseController
                 ['config_key' => $chave]
             );
             LayoutHelper::invalidateCache();
+            MontagemDashboardService::limparMemo();
             $this->setFlashMessage('Dashboard restaurado para o padrão atual.', 'success');
             $this->redirect($destino);
         }
 
-        $ordem = $_POST['ordem'] ?? [];
-        $visiveis = $_POST['visivel'] ?? [];
-        if (!is_array($ordem)) {
-            $ordem = [];
-        }
-        if (!is_array($visiveis)) {
-            $visiveis = [];
-        }
-
-        $permitidas = array_fill_keys(MontagemDashboardService::padrao($perfil), true);
-        $itens = [];
-        foreach ($ordem as $chaveBloco) {
-            $chaveBloco = (string) $chaveBloco;
-            if (!isset($permitidas[$chaveBloco]) || isset($itens[$chaveBloco])) {
-                continue;
+        if (in_array($perfil, ['aluno', 'professor', 'admin'], true) && isset($_POST['layout_json'])) {
+            $brutoLayout = (string) $_POST['layout_json'];
+            if (strlen($brutoLayout) > 200000) {
+                $this->setFlashMessage('Layout grande demais para salvar.', 'error');
+                $this->redirect($destino);
             }
-            $itens[$chaveBloco] = [
-                'chave' => $chaveBloco,
-                'visivel' => !empty($visiveis[$chaveBloco]),
-            ];
-        }
-        foreach (MontagemDashboardService::padrao($perfil) as $chaveBloco) {
-            if (!isset($itens[$chaveBloco])) {
-                $itens[$chaveBloco] = ['chave' => $chaveBloco, 'visivel' => true];
+            $decodedLayout = json_decode($brutoLayout, true);
+            if (!is_array($decodedLayout)) {
+                $this->setFlashMessage('Layout inválido.', 'error');
+                $this->redirect($destino);
             }
-        }
+            if ($perfil === 'aluno') {
+                $layout = MontagemDashboardService::normalizarLayoutAlunoOuNulo($decodedLayout);
+            } elseif ($perfil === 'professor') {
+                $layout = MontagemDashboardService::normalizarLayoutProfessorOuNulo($decodedLayout);
+            } else {
+                $layout = MontagemDashboardService::normalizarLayoutAdminOuNulo($decodedLayout);
+            }
+            if ($layout === null) {
+                $this->setFlashMessage('Adicione ao menos uma linha com colunas antes de salvar.', 'error');
+                $this->redirect($destino);
+            }
+            $widgetsNoLayout = MontagemDashboardService::widgetsNoLayout($layout);
+            if ($widgetsNoLayout === []) {
+                $this->setFlashMessage('Coloque ao menos um widget em alguma coluna antes de salvar.', 'error');
+                $this->redirect($destino);
+            }
+            $json = json_encode($layout, JSON_UNESCAPED_UNICODE);
+        } else {
+            $ordem = $_POST['ordem'] ?? [];
+            $visiveis = $_POST['visivel'] ?? [];
+            if (!is_array($ordem)) {
+                $ordem = [];
+            }
+            if (!is_array($visiveis)) {
+                $visiveis = [];
+            }
 
-        $json = json_encode(array_values($itens), JSON_UNESCAPED_UNICODE);
+            $permitidas = array_fill_keys(MontagemDashboardService::padrao($perfil), true);
+            $itens = [];
+            foreach ($ordem as $chaveBloco) {
+                $chaveBloco = (string) $chaveBloco;
+                if (!isset($permitidas[$chaveBloco]) || isset($itens[$chaveBloco])) {
+                    continue;
+                }
+                $itens[$chaveBloco] = [
+                    'chave' => $chaveBloco,
+                    'visivel' => !empty($visiveis[$chaveBloco]),
+                ];
+            }
+            foreach (MontagemDashboardService::padrao($perfil) as $chaveBloco) {
+                if (!isset($itens[$chaveBloco])) {
+                    $itens[$chaveBloco] = [
+                        'chave' => $chaveBloco,
+                        'visivel' => $perfil !== 'aluno',
+                    ];
+                }
+            }
+
+            if ($perfil === 'aluno') {
+                $algumVisivel = false;
+                foreach ($itens as $itemSalvar) {
+                    if (!empty($itemSalvar['visivel'])) {
+                        $algumVisivel = true;
+                        break;
+                    }
+                }
+                if (!$algumVisivel) {
+                    $this->setFlashMessage('Deixe ao menos um widget na prévia antes de salvar.', 'error');
+                    $this->redirect($destino);
+                }
+            }
+
+            $json = json_encode(array_values($itens), JSON_UNESCAPED_UNICODE);
+        }
         $this->db->query(
             'INSERT INTO config_layout (config_key, config_value) VALUES (:config_key, :config_value)
              ON DUPLICATE KEY UPDATE config_value = VALUES(config_value), updated_at = CURRENT_TIMESTAMP',
             ['config_key' => $chave, 'config_value' => $json]
         );
         LayoutHelper::invalidateCache();
+        MontagemDashboardService::limparMemo();
         $this->setFlashMessage('Montagem do dashboard salva.', 'success');
         $this->redirect($destino);
     }
@@ -427,6 +749,61 @@ class SchoolSettingsAdminController extends AdminBaseController
         }
 
         return $user;
+    }
+
+    /**
+     * Garante id estável em cada link (paleta/navbar não quebra ao reordenar).
+     */
+    private function normalizarMenuLinksSubmenu(string $bruto): string
+    {
+        $decoded = json_decode($bruto, true);
+        if (!is_array($decoded)) {
+            return '[]';
+        }
+        $out = [];
+        $usados = [];
+        foreach ($decoded as $i => $link) {
+            if (!is_array($link)) {
+                continue;
+            }
+            $nome = trim((string) ($link['nome'] ?? $link['label'] ?? ''));
+            $url = trim((string) ($link['url'] ?? ''));
+            if ($nome === '' || $url === '') {
+                continue;
+            }
+            if (!preg_match('#^(https?://|/[^\\s]*)$#i', $url)) {
+                continue;
+            }
+            $aluno = !empty($link['aluno']);
+            $professor = !empty($link['professor']);
+            if (!$aluno && !$professor) {
+                continue;
+            }
+            $id = trim((string) ($link['id'] ?? ''));
+            $id = preg_replace('/[^a-zA-Z0-9_\-]/', '', $id) ?? '';
+            if ($id === '') {
+                $id = 'l' . substr(md5($nome . '|' . $url . '|' . (string) $i), 0, 8);
+            }
+            $baseId = $id;
+            $sufixo = 2;
+            while (isset($usados[$id])) {
+                $id = $baseId . '_' . $sufixo;
+                $sufixo++;
+            }
+            $usados[$id] = true;
+            $out[] = [
+                'id' => $id,
+                'nome' => $nome,
+                'url' => $url,
+                'aluno' => $aluno,
+                'professor' => $professor,
+                'nova_guia' => !empty($link['nova_guia']),
+            ];
+        }
+
+        $json = json_encode($out, JSON_UNESCAPED_UNICODE);
+
+        return is_string($json) ? $json : '[]';
     }
 
     /**
@@ -546,6 +923,10 @@ class SchoolSettingsAdminController extends AdminBaseController
                 $configs[$chaveCor] = $normalizado;
             }
             
+            if (array_key_exists('menu_links_submenu', $configs)) {
+                $configs['menu_links_submenu'] = $this->normalizarMenuLinksSubmenu((string) $configs['menu_links_submenu']);
+            }
+
             foreach ($configs as $key => $value) {
                 if (is_array($value)) {
                     continue;
@@ -558,6 +939,15 @@ class SchoolSettingsAdminController extends AdminBaseController
             }
 
             LayoutHelper::invalidateCache();
+            if (array_key_exists('menu_links_submenu', $configs)) {
+                MontagemMenuAlunoService::limparMemo();
+                MontagemMenuProfessorService::limparMemo();
+            }
+            if (array_key_exists('dashboard_montagem_aluno', $configs)
+                || array_key_exists('dashboard_montagem_professor', $configs)
+                || array_key_exists('dashboard_montagem_admin', $configs)) {
+                MontagemDashboardService::limparMemo();
+            }
             $this->espelharIdentidadeNoMaster($configs);
 
             $this->json(['success' => true, 'message' => 'Configurações salvas com sucesso!']);
@@ -619,7 +1009,7 @@ class SchoolSettingsAdminController extends AdminBaseController
         
         try {
             $type = $_POST['type'] ?? ''; // 'logo', 'logo-navbar', 'logo-login', ..., 'pwa_icon' (apenas retorna URL, não grava em config)
-            $allowedTypes = ['logo', 'logo-navbar', 'logo-login', 'logo-1x1', 'logo-horizontal', 'logo-white', 'logo-horizontal-white', 'cover', 'pwa_icon'];
+            $allowedTypes = ['logo', 'logo-navbar', 'logo-login', 'logo-1x1', 'logo-horizontal', 'logo-white', 'logo-horizontal-white', 'cover', 'pwa_icon', 'pwa_splash'];
             
             if (!in_array($type, $allowedTypes)) {
                 throw new \Exception('Tipo de upload inválido');
@@ -658,8 +1048,8 @@ class SchoolSettingsAdminController extends AdminBaseController
                 throw new \Exception('Erro ao gerar URL da imagem');
             }
             
-            // pwa_icon: apenas retorna a URL (ícone PWA é salvo ao clicar em "Salvar PWA")
-            if ($type === 'pwa_icon') {
+            // pwa_icon / pwa_splash: só devolve a URL (gravação no Salvar PWA)
+            if ($type === 'pwa_icon' || $type === 'pwa_splash') {
                 $this->json(['success' => true, 'message' => 'Imagem enviada. Salve o formulário PWA para aplicar.', 'url' => $url]);
                 return;
             }

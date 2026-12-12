@@ -604,6 +604,9 @@
             <!-- Navigation Menu: navegação FULL PAGE (sem hx-boost).
                  Soft-nav do HTMX deixava a sidebar stale e misturava alunos em PCs de lab. -->
             <nav class="space-y-1">
+                <?php if (\App\Dominio\Escola\Services\MontagemMenuAlunoService::montagemSalva()): ?>
+                <?php include __DIR__ . '/components/menu_aluno_montagem_nav.php'; ?>
+                <?php else: ?>
                 <?php if (!empty($preview)): ?>
                 <a href="<?= URL ?>/professor/jornadas<?= !empty($jornada['id']) ? '/' . (int)$jornada['id'] : '' ?>" class="flex items-center px-4 py-3 text-purple-100 hover:bg-white/20 hover:text-white rounded-xl transition-all duration-200">
                     <svg class="w-6 h-6 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1609,6 +1612,7 @@
                 </a>
                 <?php endif; /* fim menu padrão (não Grupo Seb) */ ?>
                 <?php endif; /* fim !preview */ ?>
+            <?php endif; ?>
             </nav>
             <script <?= $csp_nonce_attr ?? \App\Core\CspPolitica::attrNonce() ?>>
             (function () {

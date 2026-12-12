@@ -74,11 +74,19 @@
 
     function renderMobileAdminIcon($icon)
     {
+        if (is_string($icon) && strpos($icon, 'fa-') !== false) {
+            return '<i class="' . htmlspecialchars($icon) . ' w-5 h-5" style="font-size: 1.25rem;"></i>';
+        }
         $icons = [
             'home' => '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10.5L12 3l9 7.5v9a1.5 1.5 0 01-1.5 1.5H4.5A1.5 1.5 0 013 19.5v-9z" />',
             'users' => '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20v-2a4 4 0 00-4-4H7a4 4 0 00-4 4v2m12-10a4 4 0 10-8 0 4 4 0 008 0zm6 10v-2a4 4 0 00-3-3.87" />',
             'alert' => '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v4m0 4h.01M5.07 19h13.86c1.1 0 1.83-1.16 1.25-2.1L13.26 4.1a1.5 1.5 0 00-2.52 0L3.82 16.9c-.58.94.15 2.1 1.25 2.1z" />',
-            'settings' => '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9.75A2.25 2.25 0 1112 14.25 2.25 2.25 0 0112 9.75zm7.5 2.25a7.5 7.5 0 01-.09 1.17l2.02 1.57-2 3.46-2.44-.98a7.48 7.48 0 01-2.02 1.17l-.37 2.59h-4l-.37-2.59a7.48 7.48 0 01-2.02-1.17l-2.44.98-2-3.46 2.02-1.57A7.5 7.5 0 014.5 12c0-.4.03-.79.09-1.17L2.57 9.26l2-3.46 2.44.98c.62-.49 1.3-.9 2.02-1.17L9.4 3h4l.37 2.59c.72.27 1.4.68 2.02 1.17l2.44-.98 2 3.46-2.02 1.57c.06.38.09.77.09 1.17z" />'
+            'settings' => '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9.75A2.25 2.25 0 1112 14.25 2.25 2.25 0 0112 9.75zm7.5 2.25a7.5 7.5 0 01-.09 1.17l2.02 1.57-2 3.46-2.44-.98a7.48 7.48 0 01-2.02 1.17l-.37 2.59h-4l-.37-2.59a7.48 7.48 0 01-2.02-1.17l-2.44.98-2-3.46 2.02-1.57A7.5 7.5 0 014.5 12c0-.4.03-.79.09-1.17L2.57 9.26l2-3.46 2.44.98c.62-.49 1.3-.9 2.02-1.17L9.4 3h4l.37 2.59c.72.27 1.4.68 2.02 1.17l2.44-.98 2 3.46-2.02 1.57c.06.38.09.77.09 1.17z" />',
+            'chat' => '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7.5 17.25L3 21v-4.5A9 9 0 1112 21c-1.6 0-3.1-.4-4.5-1.1" />',
+            'books' => '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.746 0 3.332.477 4.5 1.253v13" />',
+            'pencil' => '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />',
+            'user' => '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 14a4 4 0 10-6 0m6 0a6 6 0 01-6 0m6 0v4H9v-4" />',
+            'game' => '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 14h12l2 5H4l2-5zm3-6h6l-1 6H10l-1-6z" />',
         ];
         $path = $icons[$icon] ?? $icons['home'];
         return '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">' . $path . '</svg>';
@@ -141,6 +149,7 @@
     <?php endif; ?>
 </head>
 <body class="page-background min-h-screen font-sans antialiased flex flex-col mobile-spacing-<?= htmlspecialchars($mobileSpacing) ?> mobile-font-<?= htmlspecialchars($mobileFontSize) ?>" style="background-color: #f8fafc; overflow-x: hidden;" data-mobile-enabled="<?= $mobileEnabled ? '1' : '0' ?>">
+    <?php $pwa_splash_perfil = 'admin'; include __DIR__ . '/../components/pwa-splash.php'; ?>
     <!-- Overlay para mobile sidebar (igual ao Professor) -->
     <div id="sidebar-overlay" class="sidebar-overlay"></div>
     

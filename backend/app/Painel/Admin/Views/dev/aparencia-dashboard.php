@@ -1,16 +1,40 @@
 <?php
 $perfilDashboard = (string) ($perfil_dashboard ?? '');
+if ($perfilDashboard === 'aluno') {
+    include __DIR__ . '/aparencia-dashboard-aluno.php';
+    return;
+}
+if ($perfilDashboard === 'professor') {
+    include __DIR__ . '/aparencia-dashboard-professor.php';
+    return;
+}
+if ($perfilDashboard === 'admin') {
+    include __DIR__ . '/aparencia-dashboard-admin.php';
+    return;
+}
+
 $titulos = [
-    'admin' => 'Dashboard do admin',
     'aluno' => 'Dashboard do aluno',
     'professor' => 'Dashboard do professor',
 ];
 $tituloPagina = $titulos[$perfilDashboard] ?? 'Dashboard';
 $blocos = is_array($blocos ?? null) ? $blocos : [];
-$aba_aparencia = 'dash-' . $perfilDashboard;
+if ($perfilDashboard === 'professor') {
+    $aba_aparencia = 'professor';
+    $subaba_perfil = 'tela-inicial';
+} else {
+    $aba_aparencia = 'dash-' . $perfilDashboard;
+}
 ?>
 <?php include __DIR__ . '/_aparencia_abas.php'; ?>
+<?php if ($perfilDashboard === 'professor'): ?>
+<div class="mb-4">
+    <h3 class="text-lg font-semibold text-gray-900">Tela Inicial</h3>
+    <p class="text-sm text-gray-600 mt-1">Desmarcar um bloco só esconde aquele bloco. Arrastar muda a ordem. Sem salvar uma ordem diferente, o painel continua como está hoje.</p>
+</div>
+<?php else: ?>
 <p class="text-sm text-gray-600 mb-6">Desmarcar um bloco só esconde aquele bloco. Arrastar muda a ordem e empilha os blocos. Sem salvar uma ordem diferente, o dashboard continua como está hoje.</p>
+<?php endif; ?>
 
 <?php
 $flash_message = $flash_message ?? '';

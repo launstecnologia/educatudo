@@ -91,6 +91,18 @@ class AdminPermissionMatrix
             'grupos_regras_notas' => ['label' => 'Quadro de Notas', 'prefixes' => ['/admin/grupos-regras-notas', '/admin/quadros-notas']],
             'modo_manutencao' => ['label' => 'Modo Manutenção', 'prefixes' => ['/admin/maintenance']],
             'slider_dashboard' => ['label' => 'Slider Dashboard', 'prefixes' => ['/admin/settings']],
+            'montagem_dashboard_aluno' => [
+                'label' => 'Montagem Inicial (aluno)',
+                'prefixes' => ['/admin/dev/aparencia/dashboard'],
+            ],
+            'montagem_menu_aluno' => [
+                'label' => 'Montagem Menu (aluno)',
+                'prefixes' => ['/admin/dev/aparencia/menu'],
+            ],
+            'montagem_menu_professor' => [
+                'label' => 'Montagem Menu (professor)',
+                'prefixes' => ['/admin/dev/aparencia/professor/navbar'],
+            ],
             'avatares_alunos' => ['label' => 'Avatares dos Alunos', 'prefixes' => ['/admin/avatares-alunos']],
             'app_educa' => ['label' => 'App Educa', 'prefixes' => ['/admin/configuracoes/aplicativos']],
             'educaconnect_visualizar' => ['label' => 'EducaConnect — visualizar', 'prefixes' => ['/admin/educaconnect']],
@@ -101,7 +113,7 @@ class AdminPermissionMatrix
             'educaconnect_exportar' => ['label' => 'EducaConnect — exportar', 'prefixes' => ['/admin/educaconnect/exportar']],
             'educaconnect_aprovar' => ['label' => 'EducaConnect — aprovar', 'prefixes' => ['/admin/educaconnect/aprovar']],
             'educaconnect_custos' => ['label' => 'EducaConnect — custos', 'prefixes' => ['/admin/educaconnect/custos']],
-            'dev_settings' => ['label' => 'Dev Settings (dev)', 'prefixes' => ['/admin/dev']],
+            'dev_settings' => ['label' => 'Dev Settings (dev)', 'prefixes' => ['/admin/dev', '/admin/dev-settings']],
             'tickets_dev' => ['label' => 'Tickets (dev)', 'prefixes' => ['/admin/dev/tickets', '/admin/tickets']],
 
             'apostilas_ia' => ['label' => 'IA da Apostila', 'prefixes' => ['/admin/apostilas-ia']],
@@ -674,13 +686,22 @@ class AdminPermissionMatrix
     }
 
     /**
-     * Instituição, manutenção, slider e Dev Settings: só direção e dev.
+     * Instituição, manutenção, slider, montagens do Layout do Sistema e Dev Settings: só direção e dev.
      *
      * @return list<string>
      */
     public static function chavesZConfiguracao(): array
     {
-        return ['dev_settings', 'unidades', 'modo_manutencao', 'slider_dashboard', 'educamail_configurar'];
+        return [
+            'dev_settings',
+            'unidades',
+            'modo_manutencao',
+            'slider_dashboard',
+            'montagem_dashboard_aluno',
+            'montagem_menu_aluno',
+            'montagem_menu_professor',
+            'educamail_configurar',
+        ];
     }
 
     public static function perfilPodeAcessarZConfiguracao(string $perfil): bool

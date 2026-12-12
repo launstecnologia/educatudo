@@ -187,9 +187,22 @@ class DashboardGestaoService
      */
     public function widgetsVisiveis(array $user): array
     {
+        // Com montagem v2 salva no Layout do Sistema, só carrega o que está na montagem.
+        $montados = null;
+        if (\App\Dominio\Escola\Services\MontagemDashboardService::montagemV2Ativa('admin')) {
+            $montados = array_fill_keys(
+                \App\Dominio\Escola\Services\MontagemDashboardService::widgetsNoLayout(
+                    \App\Dominio\Escola\Services\MontagemDashboardService::lerLayoutAdmin()
+                ),
+                true
+            );
+        }
         $out = [];
         foreach (array_keys(self::WIDGETS) as $chave) {
             if ($chave === 'diarios') {
+                continue;
+            }
+            if ($montados !== null && !isset($montados[$chave])) {
                 continue;
             }
             if ($this->podeVer($chave, $user)) {

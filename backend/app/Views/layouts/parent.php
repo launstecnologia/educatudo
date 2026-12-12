@@ -47,6 +47,7 @@
     <?php if (isset($additional_css)): ?><?= $additional_css ?><?php endif; ?>
 </head>
 <body class="bg-gray-50 min-h-screen min-h-dvh font-sans antialiased flex flex-col">
+    <?php $pwa_splash_perfil = 'pais'; include __DIR__ . '/../components/pwa-splash.php'; ?>
     <div id="sidebar-overlay" class="sidebar-overlay"></div>
     <div class="flex flex-1 relative">
         <?php include __DIR__ . '/components/parent_sidebar.php'; ?>

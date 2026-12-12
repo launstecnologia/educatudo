@@ -197,13 +197,81 @@
             }
         }
     </style>
+    <?php
+    $mobileDefaultsProfessor = [
+        'enabled' => false,
+        'breakpoint' => 768,
+        'components' => ['header' => true, 'breadcrumb' => false, 'sidebar' => false],
+        'bottom_nav' => [
+            'enabled' => true,
+            'highlight_index' => 0,
+            'items' => [
+                ['label' => 'Inicial', 'route' => '/professor/dashboard', 'icon' => 'fas fa-home'],
+                ['label' => 'Turmas', 'route' => '/professor/turmas', 'icon' => 'fas fa-users'],
+                ['label' => 'Agenda', 'route' => '/professor/agenda', 'icon' => 'fas fa-calendar-alt'],
+            ],
+        ],
+        'fab' => ['enabled' => false, 'action' => ''],
+        'appearance' => ['spacing' => 'compact', 'font_size' => 'base'],
+    ];
+    $mobileConfigProfessor = json_decode(\App\Core\LayoutHelper::get('mobile_layout_professor', ''), true);
+    $mobileConfigProfessor = is_array($mobileConfigProfessor)
+        ? array_replace_recursive($mobileDefaultsProfessor, $mobileConfigProfessor)
+        : $mobileDefaultsProfessor;
+    // Grupo SEB tem barra inferior própria; a configuração mobile do professor não se aplica a ele.
+    $mobileEnabledProfessor = !empty($mobileConfigProfessor['enabled']) && !\App\Core\LayoutHelper::isModuleEnabled('grupo_seb');
+    $mobileBreakpointProfessor = (int) ($mobileConfigProfessor['breakpoint'] ?? 768);
+    $mobileShowSidebarProfessor = (bool) ($mobileConfigProfessor['components']['sidebar'] ?? false);
+    $mobileShowHeaderProfessor = (bool) ($mobileConfigProfessor['components']['header'] ?? true);
+    $mobileBottomNavEnabledProfessor = (bool) ($mobileConfigProfessor['bottom_nav']['enabled'] ?? true);
+    $mobileBottomNavItemsProfessor = is_array($mobileConfigProfessor['bottom_nav']['items'] ?? null)
+        ? $mobileConfigProfessor['bottom_nav']['items']
+        : [];
+    $mobileBottomNavHighlightProfessor = (int) ($mobileConfigProfessor['bottom_nav']['highlight_index'] ?? 0);
+    $mobileFabEnabledProfessor = (bool) ($mobileConfigProfessor['fab']['enabled'] ?? false);
+    $mobileFabActionProfessor = (string) ($mobileConfigProfessor['fab']['action'] ?? '');
+    $mobileSpacingProfessor = (string) ($mobileConfigProfessor['appearance']['spacing'] ?? 'compact');
+    $mobileFontSizeProfessor = (string) ($mobileConfigProfessor['appearance']['font_size'] ?? 'base');
+    $navPrimaryProfessor = (string) (\App\Core\LayoutHelper::get('primary_color', '#9333ea'));
+    if (!function_exists('renderMobileProfessorIcon')) {
+        function renderMobileProfessorIcon($icon): string
+        {
+            if (is_string($icon) && strpos($icon, 'fa-') !== false) {
+                return '<i class="' . htmlspecialchars($icon) . '" style="font-size:1.1rem"></i>';
+            }
+            return '<i class="fas fa-home" style="font-size:1.1rem"></i>';
+        }
+    }
+    ?>
+    <?php if ($mobileEnabledProfessor): ?>
+    <style>
+        @media (max-width: <?= max(320, $mobileBreakpointProfessor) ?>px) {
+            body[data-mobile-enabled="1"] #sidebar { display: <?= $mobileShowSidebarProfessor ? 'flex' : 'none' ?> !important; }
+            body[data-mobile-enabled="1"] .mobile-hide-header-prof { display: <?= $mobileShowHeaderProfessor ? 'block' : 'none' ?> !important; }
+            body[data-mobile-enabled="1"] .mobile-bottom-nav-prof {
+                display: <?= $mobileBottomNavEnabledProfessor ? 'flex' : 'none' ?> !important;
+            }
+            body[data-mobile-enabled="1"] .mobile-content-prof {
+                padding-bottom: <?= $mobileBottomNavEnabledProfessor ? '4.75rem' : '0' ?> !important;
+            }
+            body[data-mobile-enabled="1"] a[href^="https://wa.me"] {
+                bottom: <?= $mobileBottomNavEnabledProfessor ? '5.5rem' : '1rem' ?> !important;
+            }
+            body[data-mobile-enabled="1"].mobile-spacing-compact .mobile-content-prof { padding-top: 0.5rem; }
+            body[data-mobile-enabled="1"].mobile-spacing-comfortable .mobile-content-prof { padding-top: 1rem; }
+            body[data-mobile-enabled="1"].mobile-font-sm { font-size: 0.875rem; }
+            body[data-mobile-enabled="1"].mobile-font-lg { font-size: 1.05rem; }
+        }
+    </style>
+    <?php endif; ?>
     <?php include __DIR__ . '/components/form_control_safari.php'; ?>
     <?php if (isset($additional_css)): ?>
         <?= $additional_css ?>
     <?php endif; ?>
 </head>
 <?php $grupoSebLayout = \App\Core\LayoutHelper::isModuleEnabled('grupo_seb'); ?>
-<body class="page-background min-h-screen font-sans antialiased flex flex-col<?= !empty($grupoSebLayout) ? ' professor-seb-mobile' : '' ?>">
+<body class="page-background min-h-screen font-sans antialiased flex flex-col<?= !empty($grupoSebLayout) ? ' professor-seb-mobile' : '' ?> mobile-spacing-<?= htmlspecialchars($mobileSpacingProfessor) ?> mobile-font-<?= htmlspecialchars($mobileFontSizeProfessor) ?>" data-mobile-enabled="<?= $mobileEnabledProfessor ? '1' : '0' ?>">
+    <?php $pwa_splash_perfil = 'professor'; include __DIR__ . '/../components/pwa-splash.php'; ?>
     <!-- Overlay para mobile sidebar -->
     <div id="sidebar-overlay" class="sidebar-overlay"></div>
     
@@ -212,10 +280,10 @@
         <?php include __DIR__ . '/components/professor_sidebar.php'; ?>
 
         <!-- Main Content -->
-        <main class="flex-1 w-full md:w-auto flex flex-col">
+        <main class="flex-1 w-full md:w-auto flex flex-col mobile-content-prof">
             <div class="plataforma-pagina plataforma-pagina-tela<?= !empty($grupoSebLayout) ? ' pb-20 md:pb-0' : '' ?>">
             <!-- Header com Notificações -->
-            <header class="bg-white shadow-sm border-b border-gray-200 px-4 md:px-6 py-3 md:py-4 sticky top-0 z-30 shrink-0">
+            <header class="mobile-hide-header-prof bg-white shadow-sm border-b border-gray-200 px-4 md:px-6 py-3 md:py-4 sticky top-0 z-30 shrink-0">
                 <div class="flex justify-between items-center gap-2">
                     <!-- Botão menu mobile -->
                     <button id="mobileMenuToggle" class="md:hidden p-2 text-gray-600 hover:bg-gray-100 rounded-lg transition-colors">
@@ -438,6 +506,33 @@
     <?php endif; ?>
 
     <?php if (empty($grupoSebLayout)): ?>
+    <?php if ($mobileEnabledProfessor && $mobileBottomNavEnabledProfessor && $mobileBottomNavItemsProfessor !== []): ?>
+    <nav class="mobile-bottom-nav-prof hidden fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 px-1 py-1.5 justify-center items-stretch gap-0 z-40 safe-area-pb">
+        <?php foreach ($mobileBottomNavItemsProfessor as $idxProfNav => $itemProfNav): ?>
+            <?php
+            $labelProfNav = (string) ($itemProfNav['label'] ?? 'Item');
+            $routeProfNav = (string) ($itemProfNav['route'] ?? '/professor/dashboard');
+            $iconProfNav = (string) ($itemProfNav['icon'] ?? 'fas fa-home');
+            $isActiveProfNav = strpos((string) ($_SERVER['REQUEST_URI'] ?? ''), $routeProfNav) === 0;
+            $isHighlightProfNav = ((int) $idxProfNav === $mobileBottomNavHighlightProfessor);
+            ?>
+            <a href="<?= htmlspecialchars(URL . $routeProfNav) ?>" class="flex-1 min-w-0 flex flex-col items-center justify-center text-[10px] py-0.5 <?= $isHighlightProfNav ? '' : ($isActiveProfNav ? 'text-indigo-600' : 'text-gray-500') ?>">
+                <?php if ($isHighlightProfNav): ?>
+                    <span class="flex items-center justify-center w-10 h-8 rounded-full mb-0.5 text-white" style="background:<?= htmlspecialchars($navPrimaryProfessor) ?>"><?= renderMobileProfessorIcon($iconProfNav) ?></span>
+                <?php else: ?>
+                    <span class="flex items-center justify-center h-8"><?= renderMobileProfessorIcon($iconProfNav) ?></span>
+                <?php endif; ?>
+                <span class="truncate w-full text-center px-0.5"><?= htmlspecialchars($labelProfNav) ?></span>
+            </a>
+        <?php endforeach; ?>
+    </nav>
+    <?php endif; ?>
+    <?php if ($mobileEnabledProfessor && $mobileFabEnabledProfessor && $mobileFabActionProfessor !== ''): ?>
+        <a href="<?= htmlspecialchars(URL . $mobileFabActionProfessor) ?>" class="mobile-bottom-nav-prof hidden fixed bottom-20 right-4 bg-indigo-600 text-white w-12 h-12 rounded-full flex items-center justify-center shadow-lg z-50">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+        </a>
+    <?php endif; ?>
+
     <!-- Botão Flutuante WhatsApp Suporte -->
     <a href="https://wa.me/5516997360690" 
        target="_blank" 

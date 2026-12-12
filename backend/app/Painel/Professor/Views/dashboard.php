@@ -54,6 +54,10 @@ $fecharBlocoDash = static function () use ($dashOrdemCustom): void {
 </div>
 <?php endif; ?>
 
+<?php if (\App\Dominio\Escola\Services\MontagemDashboardService::montagemV2Ativa('professor')): ?>
+<?php /* Escola salvou a montagem do Layout do Sistema: tela montada por widgets. */ ?>
+<?php include __DIR__ . '/partials/dashboard/montagem-render.php'; ?>
+<?php else: ?>
 <?php if ($dashOrdemCustom): ?><div class="flex flex-col"><?php endif; ?>
 <?php if (!empty($grupo_seb_ativo)): ?>
 <?php
@@ -820,3 +824,4 @@ $gradeProf = !$dashOrdemCustom && ($mostrarJornadasRecentes || $mostrarProvasPro
 </div>
 <?php endif; ?>
 <?php if ($dashOrdemCustom): ?></div><?php endif; ?>
+<?php endif; /* fim: tela de hoje (sem montagem v2) */ ?>

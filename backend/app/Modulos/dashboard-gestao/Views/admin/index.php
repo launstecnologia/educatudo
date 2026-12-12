@@ -120,6 +120,9 @@ foreach ($anos as $anoRow) {
 </form>
 </div>
 
+<?php if (\App\Dominio\Escola\Services\MontagemDashboardService::montagemV2Ativa('admin')): ?>
+<?php include __DIR__ . '/_montagem_v2.php'; ?>
+<?php else: ?>
 <?php if (!$ordemCustom && $visivelAdmin('avisos') && ($alunosOnline > 0 || (int) $alertasNovos > 0)): ?>
 <?php include __DIR__ . '/_bloco_avisos.php'; ?>
 <?php endif; ?>
@@ -218,6 +221,7 @@ foreach ($anos as $anoRow) {
     <?php endif; ?>
 <?php endif; ?>
 </div>
+<?php endif; /* fim: Visão da Escola de hoje (sem montagem v2) */ ?>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
 <script src="<?= URL ?>/public/static/js/dashboard-gestao.js?v=15"></script>

@@ -233,6 +233,9 @@ if (isset($user['avatar_url']) && is_string($user['avatar_url'])) {
         }
         ?>
         <nav class="space-y-1">
+            <?php if (\App\Dominio\Escola\Services\MontagemMenuProfessorService::montagemSalva()): ?>
+            <?php include __DIR__ . '/menu_professor_montagem_nav.php'; ?>
+            <?php else: ?>
             <?php if (!empty($grupoSebAtivoLayout)): ?>
             <!-- Grupo Seb: menu plano do professor -->
             <a href="<?= URL ?>/professor/dashboard" class="flex items-center px-4 py-3 <?= ($current_page ?? '') === 'dashboard' ? 'text-white bg-white/20' : 'text-purple-100 hover:bg-white/20 hover:text-white' ?> rounded-xl transition-all duration-200 hover:scale-105">
@@ -713,6 +716,7 @@ if (isset($user['avatar_url']) && is_string($user['avatar_url'])) {
                 <span class="sidebar-text">Sair</span>
             </a>
             <?php endif; ?>
+        <?php endif; ?>
         </nav>
         <script>
         (function () {

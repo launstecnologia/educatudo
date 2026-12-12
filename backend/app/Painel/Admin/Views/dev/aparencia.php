@@ -1,5 +1,28 @@
 <?php require __DIR__ . '/_styles.php'; ?>
-<?php include __DIR__ . '/_aparencia_abas.php'; ?>
+<?php
+if (($aba_aparencia ?? '') === 'menu') {
+    header('Location: ' . URL . '/admin/dev/aparencia/menu');
+    exit;
+}
+$aba_aparencia = (string) ($aba_aparencia ?? 'links');
+include __DIR__ . '/_aparencia_abas.php';
+
+$customLinksJson = \App\Core\LayoutHelper::get('menu_links_submenu', '[]');
+$customLinks = json_decode($customLinksJson, true);
+if (!is_array($customLinks)) {
+    $customLinks = [];
+}
+foreach ($customLinks as $i => $link) {
+    if (!is_array($link)) {
+        unset($customLinks[$i]);
+        continue;
+    }
+    if (trim((string) ($link['id'] ?? '')) === '') {
+        $customLinks[$i]['id'] = 'l' . substr(md5((string) $i . '|' . ($link['nome'] ?? '') . '|' . ($link['url'] ?? '')), 0, 8);
+    }
+}
+$customLinks = array_values($customLinks);
+?>
 
 <?php
 $flash_message = $flash_message ?? '';
@@ -12,188 +35,179 @@ if ($flash_message !== ''):
 </div>
 <?php endif; ?>
 
-<div class="space-y-6">
+<?php if (($aba_aparencia ?? '') === 'links'): ?>
+<style>
+.lx-row {
+    border: 1px solid #e5e7eb;
+    background: #f9fafb;
+    border-radius: 0.75rem;
+    padding: 1rem;
+}
+.lx-fields {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0.75rem;
+}
+@media (min-width: 768px) {
+    .lx-fields { grid-template-columns: 1fr 1.4fr; }
+}
+.lx-field label {
+    display: block;
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: #6b7280;
+    margin-bottom: 0.25rem;
+}
+.lx-field input[type="text"] {
+    width: 100%;
+    border: 1px solid #d1d5db;
+    border-radius: 0.5rem;
+    padding: 0.5rem 0.75rem;
+    font-size: 0.875rem;
+    background: #fff;
+}
+.lx-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-top: 0.75rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid #e5e7eb;
+}
+.lx-flags { display: flex; flex-wrap: wrap; gap: 0.75rem 1.25rem; align-items: center; }
+.lx-flag {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    color: #4b5563;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    cursor: pointer;
+    user-select: none;
+}
+.lx-flag input { position: absolute; opacity: 0; pointer-events: none; width: 0; height: 0; }
+.lx-flag .lx-switch {
+    position: relative;
+    width: 2.25rem;
+    height: 1.25rem;
+    border-radius: 9999px;
+    background: #d1d5db;
+    flex-shrink: 0;
+    transition: background 0.15s ease;
+}
+.lx-flag .lx-switch::after {
+    content: '';
+    position: absolute;
+    top: 0.125rem;
+    left: 0.125rem;
+    width: 1rem;
+    height: 1rem;
+    border-radius: 9999px;
+    background: #fff;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.2);
+    transition: transform 0.15s ease;
+}
+.lx-flag.is-on { color: var(--primary-color); }
+.lx-flag.is-on .lx-switch { background: var(--primary-color); }
+.lx-flag.is-on .lx-switch::after { transform: translateX(1rem); }
+.lx-remove {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    border: 1px solid #fecaca;
+    background: #fff;
+    color: #dc2626;
+    border-radius: 0.5rem;
+    padding: 0.35rem 0.7rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+}
+.lx-remove:hover { background: #fef2f2; }
+</style>
 
-    <?php if (($aba_aparencia ?? '') === 'menu'): ?>
-    <div class="dev-card">
-        <div class="dev-card-header">Ordem e nomes do menu do Aluno — grupo "Estudo"</div>
-        <p class="text-gray-500 text-sm mt-1 px-4 pt-2 pb-0">Arraste para reordenar. Edite o nome se quiser renomear o item no menu (deixe em branco para usar o nome padrão).</p>
-        <div class="dev-card-body">
-            <form id="menu-order-estudo-form" method="post" action="<?= URL ?>/admin/dev/menu-order">
-                <input type="hidden" name="_token" value="<?= htmlspecialchars($csrf_token) ?>">
-                <?php
-                    $menuOrderEstudoDefault = [
-                        'aulas_online',
-                        'drive',
-                        'educa_livros',
-                        'aluno_minicursos',
-                        'educalabs',
-                        'exercicios',
-                        'aluno_flashcards',
-                        'forum',
-                        'ingles',
-                        'ead',
-                        'redacoes',
-                        'simulados',
-                        '_apps_externos',
-                    ];
-                    $menuLabelsDefault = [
-                        'educa_livros' => 'Educa Livros',
-                        'educalabs' => 'EducaLabs',
-                        'aluno_flashcards' => 'Flash Card',
-                        'exercicios' => 'Exercícios',
-                        'ingles' => 'Inglês',
-                        'redacoes' => 'Redação',
-                        'simulados' => 'Simulados',
-                        'aulas_online' => 'Aulas Online',
-                        'aluno_minicursos' => 'EducaCursos',
-                        'ead' => 'Meus Cursos',
-                        'forum' => 'Fórum',
-                        'drive' => 'Drive',
-                    ];
-                    $menuOrderEstudoSalvo = json_decode((string) \App\Core\LayoutHelper::get('menu_order_estudo', '[]'), true);
-                    if (!is_array($menuOrderEstudoSalvo)) {
-                        $menuOrderEstudoSalvo = [];
-                    }
-                    $menuOrderEstudoFinal = [];
-                    foreach ($menuOrderEstudoSalvo as $k) {
-                        if (in_array($k, $menuOrderEstudoDefault, true) && !in_array($k, $menuOrderEstudoFinal, true)) {
-                            $menuOrderEstudoFinal[] = $k;
-                        }
-                    }
-                    foreach ($menuOrderEstudoDefault as $k) {
-                        if (!in_array($k, $menuOrderEstudoFinal, true)) {
-                            $menuOrderEstudoFinal[] = $k;
-                        }
-                    }
-                    $menuLabelsSalvos = json_decode((string) \App\Core\LayoutHelper::get('menu_labels', '[]'), true);
-                    if (!is_array($menuLabelsSalvos)) {
-                        $menuLabelsSalvos = [];
-                    }
-                ?>
-                <ul id="menu-order-estudo-list" class="space-y-2">
-                    <?php foreach ($menuOrderEstudoFinal as $itemKey): ?>
-                        <?php $isApps = $itemKey === '_apps_externos'; ?>
-                        <li draggable="true" data-key="<?= htmlspecialchars($itemKey) ?>"
-                            class="menu-order-item flex items-center gap-3 p-3 rounded-lg bg-white border border-gray-200 cursor-move hover:border-indigo-300">
-                            <span class="text-gray-400 select-none" aria-hidden="true">⠿</span>
-                            <?php if ($isApps): ?>
-                                <span class="text-sm text-gray-600 italic flex-1">Apps Externos deste grupo (Notes, Tudinha 2.0 etc. — ordem entre eles é configurada no Master)</span>
-                            <?php else: ?>
-                                <input type="text" name="labels[<?= htmlspecialchars($itemKey) ?>]"
-                                       value="<?= htmlspecialchars($menuLabelsSalvos[$itemKey] ?? '') ?>"
-                                       placeholder="<?= htmlspecialchars($menuLabelsDefault[$itemKey] ?? $itemKey) ?>"
-                                       class="flex-1 text-sm border border-gray-300 rounded-lg px-3 py-1.5 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500">
-                            <?php endif; ?>
-                            <input type="hidden" name="order[estudo][]" value="<?= htmlspecialchars($itemKey) ?>">
-                        </li>
-                    <?php endforeach; ?>
-                </ul>
-                <div class="pt-4 flex justify-end">
-                    <button type="submit" class="btn-primary-custom px-5 py-2.5 rounded-lg transition-colors font-medium hover:opacity-90">
-                        Salvar ordem e nomes
-                    </button>
+<div class="bg-white rounded-xl shadow-lg p-6 w-full">
+    <h2 class="text-lg font-semibold text-gray-900">Links externos</h2>
+    <p class="text-sm text-gray-600 mt-1 mb-4">Cadastre links personalizados. Depois de salvar, eles entram na <strong>Paleta</strong> da Navbar (Aluno/Professor) para arrastar na posição certa.</p>
+
+    <p class="mb-6 text-sm text-blue-800 bg-blue-50 border border-blue-100 rounded-lg px-3 py-2">
+        Ative os flags do portal desejado. O link não entra sozinho no menu — abra a Navbar e arraste da paleta para a árvore.
+    </p>
+
+    <form id="menu-links-form" method="post" action="<?= URL ?>/admin/dev/layout/save" class="space-y-4">
+        <input type="hidden" name="_token" value="<?= htmlspecialchars((string) ($csrf_token ?? '')) ?>">
+        <input type="hidden" name="config[menu_links_submenu]" id="menu-links-json" value="<?= htmlspecialchars(json_encode($customLinks, JSON_UNESCAPED_UNICODE)) ?>">
+
+        <div id="menu-links-list" class="space-y-3">
+            <?php if ($customLinks === []): ?>
+                <div id="menu-links-empty" class="rounded-xl border border-dashed border-gray-300 bg-gray-50 px-4 py-8 text-center">
+                    <p class="text-sm font-medium text-gray-800">Nenhum link cadastrado</p>
+                    <p class="text-xs text-gray-500 mt-1">Use “Adicionar link” para criar o primeiro.</p>
                 </div>
-            </form>
-        </div>
-    </div>
-
-    <?php endif; ?>
-
-    <?php if (($aba_aparencia ?? '') === 'links'): ?>
-    <div class="dev-card">
-        <div class="dev-card-header">Links no Submenu (Aluno/Professor)</div>
-        <p class="text-gray-500 text-sm mt-1 px-4 pt-2 pb-0">Adicione links personalizados no submenu do aluno e/ou professor.</p>
-        <div class="dev-card-body">
-            <form id="menu-links-form" method="post" action="<?= URL ?>/admin/dev/layout/save" class="space-y-4">
-                <input type="hidden" name="_token" value="<?= htmlspecialchars($csrf_token) ?>">
-                <?php
-                    $customLinksJson = \App\Core\LayoutHelper::get('menu_links_submenu', '[]');
-                    $customLinks = json_decode($customLinksJson, true);
-                    if (!is_array($customLinks)) {
-                        $customLinks = [];
-                    }
-                ?>
-                <input type="hidden" name="config[menu_links_submenu]" id="menu-links-json" value="<?= htmlspecialchars($customLinksJson) ?>">
-
-                <div id="menu-links-list" class="space-y-3">
-                    <?php if (empty($customLinks)): ?>
-                        <p class="text-sm text-gray-500">Nenhum link cadastrado.</p>
-                    <?php else: ?>
-                        <?php foreach ($customLinks as $link): ?>
-                            <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-center menu-link-row">
-                                <input type="text" class="menu-link-nome md:col-span-4 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500"
-                                       placeholder="Nome do menu" value="<?= htmlspecialchars($link['nome'] ?? '') ?>">
-                                <input type="text" class="menu-link-url md:col-span-5 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500"
-                                       placeholder="Link (ex: /aluno/planos-aula ou https://...)" value="<?= htmlspecialchars($link['url'] ?? '') ?>">
-                                <label class="md:col-span-1 flex items-center space-x-2 text-sm text-gray-700">
-                                    <input type="checkbox" class="menu-link-aluno h-4 w-4 text-indigo-600 rounded" <?= !empty($link['aluno']) ? 'checked' : '' ?>>
-                                    <span>Aluno</span>
-                                </label>
-                                <label class="md:col-span-1 flex items-center space-x-2 text-sm text-gray-700">
-                                    <input type="checkbox" class="menu-link-professor h-4 w-4 text-indigo-600 rounded" <?= !empty($link['professor']) ? 'checked' : '' ?>>
-                                    <span>Professor</span>
-                                </label>
-                                <label class="md:col-span-1 flex items-center space-x-2 text-sm text-gray-700">
-                                    <input type="checkbox" class="menu-link-nova-guia h-4 w-4 text-indigo-600 rounded" <?= !empty($link['nova_guia']) ? 'checked' : '' ?>>
-                                    <span>Nova guia</span>
-                                </label>
-                                <div class="md:col-span-1">
-                                    <button type="button" class="menu-link-remove text-red-600 hover:text-red-800 text-sm">Remover</button>
-                                </div>
+            <?php else: ?>
+                <?php foreach ($customLinks as $link): ?>
+                    <?php
+                    $linkId = (string) ($link['id'] ?? '');
+                    $linkNome = (string) ($link['nome'] ?? '');
+                    $linkUrl = (string) ($link['url'] ?? '');
+                    $onAluno = !empty($link['aluno']);
+                    $onProfessor = !empty($link['professor']);
+                    $onNovaGuia = !empty($link['nova_guia']);
+                    ?>
+                    <div class="menu-link-row lx-row" data-id="<?= htmlspecialchars($linkId) ?>">
+                        <div class="lx-fields">
+                            <div class="lx-field">
+                                <label>Nome no menu</label>
+                                <input type="text" class="menu-link-nome" placeholder="Ex.: Biblioteca digital" value="<?= htmlspecialchars($linkNome) ?>">
                             </div>
-                        <?php endforeach; ?>
-                    <?php endif; ?>
-                </div>
-
-                <div class="flex items-center justify-between pt-2">
-                    <button type="button" id="add-menu-link" class="bg-gray-100 text-gray-700 px-4 py-2 rounded-lg hover:bg-gray-200 transition-colors">
-                        + Adicionar link
-                    </button>
-                    <button type="submit" class="btn-primary-custom px-4 py-2 rounded-lg transition-colors hover:opacity-90">
-                        Salvar Links
-                    </button>
-                </div>
-            </form>
+                            <div class="lx-field">
+                                <label>URL</label>
+                                <input type="text" class="menu-link-url" placeholder="https://... ou /caminho-interno" value="<?= htmlspecialchars($linkUrl) ?>">
+                            </div>
+                        </div>
+                        <div class="lx-meta">
+                            <div class="lx-flags">
+                                <label class="lx-flag menu-link-flag <?= $onAluno ? 'is-on' : '' ?>">
+                                    <input type="checkbox" class="menu-link-aluno" <?= $onAluno ? 'checked' : '' ?>>
+                                    <span class="lx-switch" aria-hidden="true"></span>
+                                    Aluno
+                                </label>
+                                <label class="lx-flag menu-link-flag <?= $onProfessor ? 'is-on' : '' ?>">
+                                    <input type="checkbox" class="menu-link-professor" <?= $onProfessor ? 'checked' : '' ?>>
+                                    <span class="lx-switch" aria-hidden="true"></span>
+                                    Professor
+                                </label>
+                                <label class="lx-flag menu-link-flag <?= $onNovaGuia ? 'is-on' : '' ?>">
+                                    <input type="checkbox" class="menu-link-nova-guia" <?= $onNovaGuia ? 'checked' : '' ?>>
+                                    <span class="lx-switch" aria-hidden="true"></span>
+                                    Nova guia
+                                </label>
+                            </div>
+                            <button type="button" class="menu-link-remove lx-remove">
+                                <i class="fa-solid fa-trash-can text-xs" aria-hidden="true"></i>
+                                Remover
+                            </button>
+                        </div>
+                    </div>
+                <?php endforeach; ?>
+            <?php endif; ?>
         </div>
-    </div>
-    <?php endif; ?>
 
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-gray-100">
+            <button type="button" id="add-menu-link" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-gray-300 bg-white text-gray-700 text-sm font-medium hover:bg-gray-50">
+                <i class="fa-solid fa-plus text-xs" aria-hidden="true"></i>
+                Adicionar link
+            </button>
+            <button type="submit" class="btn-primary-custom inline-flex items-center px-4 py-2.5 rounded-lg text-sm font-semibold hover:opacity-90">
+                Salvar links
+            </button>
+        </div>
+    </form>
 </div>
+<?php endif; ?>
 
 <script>
-(function () {
-    var list = document.getElementById('menu-order-estudo-list');
-    if (!list) { return; }
-    var dragging = null;
-    list.addEventListener('dragstart', function (e) {
-        dragging = e.target.closest('.menu-order-item');
-        e.dataTransfer.effectAllowed = 'move';
-    });
-    list.addEventListener('dragover', function (e) {
-        e.preventDefault();
-        var target = e.target.closest('.menu-order-item');
-        if (!target || target === dragging) { return; }
-        var rect = target.getBoundingClientRect();
-        var before = (e.clientY - rect.top) < rect.height / 2;
-        list.insertBefore(dragging, before ? target : target.nextSibling);
-    });
-    var form = document.getElementById('menu-order-estudo-form');
-    if (form) {
-        form.addEventListener('submit', function () {
-            list.querySelectorAll('.menu-order-item').forEach(function (li) {
-                form.appendChild(li.querySelector('input[type="hidden"]'));
-            });
-        });
-    }
-})();
-
-function escapeHtml(str) {
-    var div = document.createElement('div');
-    div.textContent = str;
-    return div.innerHTML;
-}
-
 (function() {
     const form = document.getElementById('menu-links-form');
     const list = document.getElementById('menu-links-list');
@@ -201,80 +215,125 @@ function escapeHtml(str) {
     const jsonInput = document.getElementById('menu-links-json');
     if (!form || !list || !addButton || !jsonInput) return;
 
-    function createRow(data = {}) {
-        const row = document.createElement('div');
-        row.className = 'grid grid-cols-1 md:grid-cols-12 gap-3 items-center menu-link-row';
-        row.innerHTML = `
-            <input type="text" class="menu-link-nome md:col-span-4 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500"
-                   placeholder="Nome do menu" value="${data.nome ? escapeHtml(data.nome) : ''}">
-            <input type="text" class="menu-link-url md:col-span-5 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500"
-                   placeholder="Link (ex: /aluno/planos-aula ou https://...)" value="${data.url ? escapeHtml(data.url) : ''}">
-            <label class="md:col-span-1 flex items-center space-x-2 text-sm text-gray-700">
-                <input type="checkbox" class="menu-link-aluno h-4 w-4 text-indigo-600 rounded" ${data.aluno ? 'checked' : ''}>
-                <span>Aluno</span>
-            </label>
-            <label class="md:col-span-1 flex items-center space-x-2 text-sm text-gray-700">
-                <input type="checkbox" class="menu-link-professor h-4 w-4 text-indigo-600 rounded" ${data.professor ? 'checked' : ''}>
-                <span>Professor</span>
-            </label>
-            <label class="md:col-span-1 flex items-center space-x-2 text-sm text-gray-700">
-                <input type="checkbox" class="menu-link-nova-guia h-4 w-4 text-indigo-600 rounded" ${data.nova_guia ? 'checked' : ''}>
-                <span>Nova guia</span>
-            </label>
-            <div class="md:col-span-1">
-                <button type="button" class="menu-link-remove text-red-600 hover:text-red-800 text-sm">Remover</button>
-            </div>
-        `;
-        row.querySelector('.menu-link-remove').addEventListener('click', () => row.remove());
+    function escapeHtml(str) {
+        var div = document.createElement('div');
+        div.textContent = str == null ? '' : String(str);
+        return div.innerHTML;
+    }
+
+    function novoId() {
+        if (window.crypto && crypto.getRandomValues) {
+            var buf = new Uint8Array(4);
+            crypto.getRandomValues(buf);
+            return 'l' + Array.from(buf).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+        }
+        return 'l' + Math.random().toString(16).slice(2, 10);
+    }
+
+    function limparEmpty() {
+        var empty = document.getElementById('menu-links-empty');
+        if (empty) empty.remove();
+    }
+
+    function syncFlagState(flag) {
+        var input = flag.querySelector('input[type="checkbox"]');
+        flag.classList.toggle('is-on', !!(input && input.checked));
+    }
+
+    function bindRow(row) {
+        row.querySelectorAll('.menu-link-flag').forEach(function (flag) {
+            var input = flag.querySelector('input[type="checkbox"]');
+            if (!input) return;
+            input.addEventListener('change', function () { syncFlagState(flag); });
+            syncFlagState(flag);
+        });
+        var btn = row.querySelector('.menu-link-remove');
+        if (btn) {
+            btn.addEventListener('click', function () {
+                row.remove();
+                if (!list.querySelector('.menu-link-row')) {
+                    list.innerHTML = '<div id="menu-links-empty" class="rounded-xl border border-dashed border-gray-300 bg-gray-50 px-4 py-8 text-center"><p class="text-sm font-medium text-gray-800">Nenhum link cadastrado</p><p class="text-xs text-gray-500 mt-1">Use “Adicionar link” para criar o primeiro.</p></div>';
+                }
+            });
+        }
+    }
+
+    function createRow(data) {
+        data = data || {};
+        var id = data.id || novoId();
+        var row = document.createElement('div');
+        row.className = 'menu-link-row lx-row';
+        row.setAttribute('data-id', id);
+        row.innerHTML =
+            '<div class="lx-fields">' +
+            '<div class="lx-field"><label>Nome no menu</label>' +
+            '<input type="text" class="menu-link-nome" placeholder="Ex.: Biblioteca digital" value="' + escapeHtml(data.nome || '') + '"></div>' +
+            '<div class="lx-field"><label>URL</label>' +
+            '<input type="text" class="menu-link-url" placeholder="https://... ou /caminho-interno" value="' + escapeHtml(data.url || '') + '"></div>' +
+            '</div>' +
+            '<div class="lx-meta"><div class="lx-flags">' +
+            '<label class="lx-flag menu-link-flag' + (data.aluno ? ' is-on' : '') + '"><input type="checkbox" class="menu-link-aluno"' + (data.aluno ? ' checked' : '') + '><span class="lx-switch" aria-hidden="true"></span>Aluno</label>' +
+            '<label class="lx-flag menu-link-flag' + (data.professor ? ' is-on' : '') + '"><input type="checkbox" class="menu-link-professor"' + (data.professor ? ' checked' : '') + '><span class="lx-switch" aria-hidden="true"></span>Professor</label>' +
+            '<label class="lx-flag menu-link-flag' + (data.nova_guia ? ' is-on' : '') + '"><input type="checkbox" class="menu-link-nova-guia"' + (data.nova_guia ? ' checked' : '') + '><span class="lx-switch" aria-hidden="true"></span>Nova guia</label>' +
+            '</div>' +
+            '<button type="button" class="menu-link-remove lx-remove"><i class="fa-solid fa-trash-can text-xs" aria-hidden="true"></i> Remover</button>' +
+            '</div>';
+        bindRow(row);
         return row;
     }
 
-    addButton.addEventListener('click', function() {
-        list.querySelectorAll('p').forEach(p => p.remove());
-        list.appendChild(createRow());
+    list.querySelectorAll('.menu-link-row').forEach(bindRow);
+
+    addButton.addEventListener('click', function () {
+        limparEmpty();
+        var row = createRow({ aluno: true, professor: false, nova_guia: false });
+        list.appendChild(row);
+        var nome = row.querySelector('.menu-link-nome');
+        if (nome) nome.focus();
     });
 
-    list.querySelectorAll('.menu-link-remove').forEach(btn => {
-        btn.addEventListener('click', function() {
-            btn.closest('.menu-link-row')?.remove();
-        });
-    });
-
-    form.addEventListener('submit', function(ev) {
+    form.addEventListener('submit', function (ev) {
         ev.preventDefault();
-        const rows = list.querySelectorAll('.menu-link-row');
-        const links = [];
-        rows.forEach(row => {
-            const nome = row.querySelector('.menu-link-nome')?.value.trim() || '';
-            const url = row.querySelector('.menu-link-url')?.value.trim() || '';
-            const aluno = row.querySelector('.menu-link-aluno')?.checked || false;
-            const professor = row.querySelector('.menu-link-professor')?.checked || false;
-            const novaGuia = row.querySelector('.menu-link-nova-guia')?.checked || false;
-            if (!nome || !url) {
+        var rows = list.querySelectorAll('.menu-link-row');
+        var links = [];
+        var invalido = false;
+        rows.forEach(function (row) {
+            var nome = ((row.querySelector('.menu-link-nome') || {}).value || '').trim();
+            var url = ((row.querySelector('.menu-link-url') || {}).value || '').trim();
+            var aluno = !!(row.querySelector('.menu-link-aluno') || {}).checked;
+            var professor = !!(row.querySelector('.menu-link-professor') || {}).checked;
+            var novaGuia = !!(row.querySelector('.menu-link-nova-guia') || {}).checked;
+            var id = row.getAttribute('data-id') || novoId();
+            if (!nome && !url) return;
+            if (!nome || !url || (!aluno && !professor)) {
+                invalido = true;
                 return;
             }
-            links.push({ nome, url, aluno, professor, nova_guia: novaGuia });
+            links.push({ id: id, nome: nome, url: url, aluno: aluno, professor: professor, nova_guia: novaGuia });
         });
-
+        if (invalido) {
+            alert('Preencha nome e URL, e ative pelo menos o flag Aluno ou Professor.');
+            return;
+        }
         jsonInput.value = JSON.stringify(links);
-        const formData = new FormData(form);
+        var formData = new FormData(form);
         fetch(form.action, {
             method: 'POST',
             headers: { 'X-Requested-With': 'XMLHttpRequest' },
             body: formData
         })
-        .then(r => r.json())
-        .then(data => {
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
             if (data && data.success) {
-                alert('✅ Links salvos com sucesso');
+                alert('Links salvos. Abra a Navbar e arraste o item da Paleta para a árvore.');
                 window.location.reload();
             } else if (data && data.error) {
-                alert('❌ Erro: ' + data.error);
+                alert('Erro: ' + data.error);
             } else {
-                alert('❌ Erro inesperado ao salvar links');
+                alert('Erro inesperado ao salvar links');
             }
         })
-        .catch(() => alert('❌ Falha na conexão ao salvar links'));
+        .catch(function () { alert('Falha na conexão ao salvar links'); });
     });
 })();
 </script>
