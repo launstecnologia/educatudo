@@ -680,7 +680,7 @@ class VidaEscolarPdfService
     {
         try {
             // Defeito 9: o modelo do boletim que vale, pela função única.
-            return QuadroBoletimSantaMariaService::codigoEhSantaMaria($this->modelos->codigoDoBoletimQueVale(0, 0));
+            return QuadroBoletimSantaMariaService::usarNoModelo($this->modelos->codigoDoBoletimQueVale(0, 0));
         } catch (\Throwable $e) {
             return false;
         }

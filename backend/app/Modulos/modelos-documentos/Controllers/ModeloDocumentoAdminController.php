@@ -698,7 +698,8 @@ class ModeloDocumentoAdminController extends \App\Controllers\Admin\AdminBaseCon
         }
         try {
             $saved = $this->service->salvarEstrutura($id, $estrutura, $body, $this->auth->getUser() ?: null);
-            $this->json(['ok' => true, 'id' => $saved]);
+            // Ajuste 6.3: variável com nome errado sairia vazia no documento; o editor avisa.
+            $this->json(['ok' => true, 'id' => $saved, 'variaveis_desconhecidas' => ModeloDocumentoService::variaveisDesconhecidas($estrutura)]);
         } catch (\InvalidArgumentException $e) {
             $this->json(['ok' => false, 'error' => $e->getMessage()], 400);
         } catch (\RuntimeException $e) {

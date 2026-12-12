@@ -182,10 +182,7 @@ if ($nomeMenuEscola === '') {
         <?php endif; ?>
         <?php if ($modOn('boletim') && $canViewSidebar(['configuracao_boletim'])): ?>
         <?php if ($modeloEventoAvaliativo): ?>
-        <a href="<?= URL ?>/admin/boletins" class="<?= $linkCls(in_array($cp, ['boletins', 'boletim_config', 'boletim_guia'], true)) ?>">
-            <i class="fa-solid fa-table-cells w-4 h-4 mr-3 flex-shrink-0"></i>
-            <span class="sidebar-text text-sm">Demonstrativo de notas</span>
-        </a>
+        <?php /* Volta 6, ajuste 6.6: o menu "Demonstrativo de notas" saiu; o boletim é Acadêmico → Boletim. */ ?>
         <a href="<?= URL ?>/admin/eventos-avaliativos/boletim" class="<?= $linkCls($cp === 'boletim-layout') ?>">
             <i class="fa-solid fa-file-circle-check w-4 h-4 mr-3 flex-shrink-0"></i>
             <span class="sidebar-text text-sm">Boletim</span>

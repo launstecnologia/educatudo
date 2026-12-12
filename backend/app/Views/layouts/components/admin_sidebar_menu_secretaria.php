@@ -188,10 +188,7 @@ $gestaoOpen = $secretariaNavOpen;
         <?php endif; ?>
         <?php if ($secCan(['configuracao_boletim']) && $modOn('boletim')): ?>
         <?php if ($modeloEventoAvaliativo): ?>
-        <a href="<?= $urlBase ?>/admin/boletins" class="<?= $linkCls(in_array($cur, ['boletins', 'boletim_config', 'boletim_guia'], true)) ?>">
-            <i class="fa-solid fa-table-cells w-4 h-4 mr-3 flex-shrink-0"></i>
-            <span class="sidebar-text text-sm">Demonstrativo de notas</span>
-        </a>
+        <?php /* Volta 6, ajuste 6.6: o menu "Demonstrativo de notas" saiu; o boletim é Acadêmico → Boletim. */ ?>
         <a href="<?= $urlBase ?>/admin/eventos-avaliativos/boletim" class="<?= $linkCls($cur === 'boletim-layout') ?>">
             <i class="fa-solid fa-file-circle-check w-4 h-4 mr-3 flex-shrink-0"></i>
             <span class="sidebar-text text-sm">Boletim</span>

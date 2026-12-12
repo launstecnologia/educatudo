@@ -12706,7 +12706,17 @@ class BoletimAssistenteWizard
             // Sempre o quadro completo do print: bimestres + 1º/2º semestre (REC/MS) + final.
             $comps = $this->componentesSinteticosPreviewSantaMaria();
         } elseif ($comps === []) {
-            $comps = $this->componentesSinteticosPreviewBoletim($estado);
+            // Volta 6, ajuste 6.1: sem colunas no boletim, a prévia não inventa colunas (média final,
+            // faltas, MA, MF...). Mostra o aviso para montar o quadro.
+            return [
+                'modo' => 'boletim',
+                'modelo_santa_maria' => 0,
+                'aviso' => 'Este boletim ainda não tem colunas. Escolha os eventos e monte o quadro para ver a prévia.',
+                'grupos' => [],
+                'tabelas' => [],
+                'colunas' => [],
+                'pecas_disponiveis' => [],
+            ];
         } elseif ($this->previewTemColunasSantaMaria($comps) && !$this->previewTemSemestresSantaMaria($comps)) {
             $comps = $this->mesclarSemestresSantaMariaNosComponentes($comps);
         }
@@ -12978,66 +12988,6 @@ class BoletimAssistenteWizard
             error_log('BoletimAssistenteWizard aluno preview: ' . $e->getMessage());
         }
         return abs(crc32((string) $alunoId));
-    }
-
-    /**
-     * @param array<string,mixed> $estado
-     * @return list<array<string,mixed>>
-     */
-    private function componentesSinteticosPreviewBoletim(array $estado): array
-    {
-        if ($this->ehModeloSantaMaria($estado)) {
-            return $this->componentesSinteticosPreviewSantaMaria();
-        }
-        $fontes = $this->normalizarFontesBimestres($estado['fontes_bimestres'] ?? []);
-        $faltas = $this->normalizarFontesBimestres($estado['fontes_faltas'] ?? []);
-        $bims = [];
-        foreach ([1, 2, 3, 4] as $b) {
-            if ((int) ($fontes[$b] ?? 0) > 0 || (int) ($faltas[$b] ?? 0) > 0) {
-                $bims[] = $b;
-            }
-        }
-        if ($bims === []) {
-            $bims = [1, 2, 3, 4];
-        }
-        $comps = [];
-        $codigosMedia = [];
-        $codigosFaltas = [];
-        foreach ($bims as $bim) {
-            $codM = 'b' . $bim . '_media';
-            $codF = 'b' . $bim . '_faltas';
-            $codigosMedia[] = $codM;
-            $codigosFaltas[] = $codF;
-            $comps[] = $this->componenteBoletim($codM, 'Média', 'evento_boletim', [
-                'layout_group' => 'b' . $bim,
-                'layout_type' => 'media',
-            ]);
-            $comps[] = $this->componenteBoletim($codF, 'Faltas', 'faltas_evento', [
-                'layout_group' => 'b' . $bim,
-                'layout_type' => 'faltas',
-            ]);
-        }
-        $n = count($codigosMedia);
-        $comps[] = $this->componenteBoletim('media_final', 'Média', 'calculado', [
-            'expressao' => $n === 1 ? $codigosMedia[0] : '(' . implode(' + ', $codigosMedia) . ') / ' . $n,
-            'layout_group' => 'final',
-            'layout_type' => 'media',
-        ]);
-        $comps[] = $this->componenteBoletim('rec_final', 'Rec.', 'nenhuma', [
-            'layout_group' => 'final',
-            'layout_type' => 'rec',
-        ]);
-        $comps[] = $this->componenteBoletim('faltas_final', 'Faltas', 'calculado', [
-            'expressao' => implode(' + ', $codigosFaltas),
-            'layout_group' => 'final',
-            'layout_type' => 'faltas',
-        ]);
-        $comps[] = $this->componenteBoletim('resultado', 'Resultado', 'nenhuma', [
-            'layout_group' => 'final',
-            'layout_type' => 'resultado',
-        ]);
-
-        return $comps;
     }
 
     /**

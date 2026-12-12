@@ -4256,6 +4256,45 @@ HTML;
     /**
      * @param array<string,string> $vars
      */
+    /** Variáveis montadas na emissão a partir de um prefixo (célula do quadro, campo do pedido, nota). */
+    public const PREFIXOS_DE_VARIAVEL = ['boletim_celula', 'cv_', 'nota_', 'falta_', 'media_final_', 'media_anual_', 'evento_'];
+
+    /**
+     * Volta 6, ajuste 6.3: variáveis {{...}} do modelo que a Educa não conhece (nome digitado errado).
+     * Na emissão elas virariam texto vazio sem ninguém saber; o editor avisa ao salvar.
+     *
+     * @param array<string,mixed> $estrutura
+     * @return list<string>
+     */
+    public static function variaveisDesconhecidas(array $estrutura): array
+    {
+        $json = json_encode($estrutura, JSON_UNESCAPED_UNICODE);
+        if (!is_string($json) || preg_match_all('/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/', $json, $m) === 0) {
+            return [];
+        }
+        $conhecidas = array_flip(array_merge(
+            array_keys(self::PLACEHOLDERS),
+            array_keys(self::PLACEHOLDER_ALIASES),
+            array_values(self::PLACEHOLDER_ALIASES)
+        ));
+        $out = [];
+        foreach ($m[1] as $bruta) {
+            $chave = strtolower($bruta);
+            if (isset($conhecidas[$chave])) {
+                continue;
+            }
+            foreach (self::PREFIXOS_DE_VARIAVEL as $prefixo) {
+                if (str_starts_with($chave, $prefixo)) {
+                    continue 2;
+                }
+            }
+            $out[$chave] = $chave;
+        }
+        ksort($out);
+
+        return array_values($out);
+    }
+
     public function aplicarPlaceholders(string $html, array $vars): string
     {
         if ($html === '') {

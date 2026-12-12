@@ -2785,7 +2785,7 @@ class ReportAdminController extends AdminBaseController
         try {
             // Defeito 9: o modelo do boletim que vale, pela função única.
             $layoutBoletimCodigo = (new \App\Modulos\ModelosDocumentos\Services\ModeloDocumentoService())->codigoDoBoletimQueVale(0, 0);
-            $usarQuadroSantaMaria = \App\Modulos\ModelosDocumentos\Services\QuadroBoletimSantaMariaService::codigoEhSantaMaria($layoutBoletimCodigo);
+            $usarQuadroSantaMaria = \App\Modulos\ModelosDocumentos\Services\QuadroBoletimSantaMariaService::usarNoModelo($layoutBoletimCodigo);
         } catch (\Throwable $e) {
             $usarQuadroSantaMaria = false;
         }

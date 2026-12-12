@@ -716,13 +716,9 @@ class DemonstracaoDocumentoService
             $regraLayout = (new \App\Modulos\Boletins\Services\BoletimVisaoImpressaoService())
                 ->encontrarRegraDoLayout($layoutId);
             if ($regraLayout <= 0) {
-                // Garante a regra de impressão se o layout ainda não tiver uma.
-                $garantida = (new \App\Modulos\Boletins\Services\BoletimVisaoImpressaoService())
-                    ->garantirRegraDoLayout($layoutId);
-                $regraLayout = (int) ($garantida['regra_id'] ?? 0);
-            }
-            if ($regraLayout <= 0) {
-                return '';
+                // Volta 6, ajuste 6.4: prévia e emissão só leem. Sem a visão de impressão, o documento
+                // avisa; a regra nasce quando a escola salva o boletim em Acadêmico → Boletim.
+                return '<p class="boletim-sem-visao" data-boletim-sem-visao>Este boletim ainda não tem a visão de impressão. Abra Acadêmico → Boletim e salve o boletim para criá-la.</p>';
             }
             $candidato = (new \App\Modulos\VidaEscolar\Services\ProntuarioVidaEscolarService())
                 ->htmlQuadroPorRegraImpressao($alunoId, $regraLayout);

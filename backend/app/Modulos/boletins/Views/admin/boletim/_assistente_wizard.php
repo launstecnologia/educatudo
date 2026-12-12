@@ -12185,7 +12185,8 @@ $boletimWizardSteps = [
         var vis;
         if (ehVisaoImpressaoEditavel()) {
             vis = PASSOS.filter(function (p) {
-                return ['identidade', 'pecas', 'agrupar', 'formula', 'revisar'].indexOf(p.id) >= 0;
+                // Volta 6, ajuste 6.2: o passo Agrupar tem id 'publico' (o filtro procurava outro id e o escondia).
+                return ['identidade', 'pecas', 'publico', 'formula', 'revisar'].indexOf(p.id) >= 0;
             });
         } else if (ehBoletimComposto()) {
             vis = PASSOS.filter(function (p) {
@@ -12208,7 +12209,7 @@ $boletimWizardSteps = [
                         sub: 'por ' + String(rotuloCampoPeriodo() || 'período').toLocaleLowerCase('pt-BR')
                     };
                 }
-                if (p.id === 'agrupar') return { id: p.id, label: '3. Agrupar', sub: 'Linha' };
+                if (p.id === 'publico') return { id: p.id, label: '3. Agrupar', sub: 'Linha' };
                 if (p.id === 'formula') return { id: p.id, label: '4. Fórmula', sub: 'Colunas' };
                 if (p.id === 'revisar') return { id: p.id, label: '5. Revisão', sub: 'Confirmar' };
                 if (p.id === 'identidade') return { id: p.id, label: '1. Identidade', sub: 'Evento' };

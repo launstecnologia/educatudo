@@ -5644,7 +5644,13 @@
         return j;
       }
       state.dirty = saveAgain;
-      if (!saveAgain) setStatus('Salvo automaticamente');
+      if (!saveAgain) {
+        // Ajuste 6.3: variável que a Educa não conhece sairia vazia no documento.
+        var desconhecidas = (j.variaveis_desconhecidas || []).map(function (v) { return '{{' + v + '}}'; });
+        setStatus(desconhecidas.length
+          ? 'Salvo. Variável não reconhecida (sai vazia no documento): ' + desconhecidas.join(', ') + '. Confira o nome.'
+          : 'Salvo automaticamente');
+      }
       if (j.id && !C.modelo.id) {
         C.modelo.id = j.id;
         C.saveUrl = C.urlBase + '/admin/modelos-documentos/' + j.id + '/estrutura';

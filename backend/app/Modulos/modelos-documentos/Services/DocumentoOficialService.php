@@ -330,7 +330,7 @@ class DocumentoOficialService
         } catch (\Throwable $e) {
             $modeloCodigo = '';
         }
-        if (QuadroBoletimSantaMariaService::codigoEhSantaMaria($modeloCodigo)) {
+        if (QuadroBoletimSantaMariaService::usarNoModelo($modeloCodigo)) {
             $quadroSm = (new QuadroBoletimSantaMariaService($this->db))->montarHtml($alunoId, $anoLetivo);
             if ((int) ($quadroSm['linhas'] ?? 0) > 0) {
                 $payload['quadro_notas_html'] = (string) ($quadroSm['html'] ?? '');

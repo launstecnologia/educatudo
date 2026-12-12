@@ -592,45 +592,6 @@ class BoletimConfigController extends BaseController
         $periodoRef = (string) ($consultaSimulacao['periodo_ref'] ?? '');
         $simulacao = $consultaSimulacao['simulacao'] ?? null;
 
-        // [DEBUG TEMPORARIO] Dump na tela: acesse a mesma URL do boletim com &dbg_redacao=1
-        if (isset($_GET['dbg_redacao'])) {
-            header('Content-Type: text/html; charset=utf-8');
-            echo '<pre style="background:#fff;color:#000;padding:16px;font-size:13px;border:3px solid red;white-space:pre-wrap;">';
-            echo "BOLETIM_DEBUG_V3 (codigo novo esta no ar)\n";
-            echo 'regra=' . htmlspecialchars((string) ($regra['codigo'] ?? '?'))
-                . ' exibir_em=' . htmlspecialchars((string) ($regra['exibir_em'] ?? '?'))
-                . ' aluno_id=' . (int) $selectedAlunoId . "\n\n";
-            $matrizDbg = is_array($simulacao) ? ($simulacao['matriz_materias'] ?? null) : null;
-            if (!is_array($matrizDbg)) {
-                echo "SEM matriz_materias (aluno sem componentes/seleção?).\n";
-            } else {
-                echo "COLUNAS: ";
-                foreach ((array) ($matrizDbg['colunas'] ?? []) as $cDbg) {
-                    echo htmlspecialchars((string) ($cDbg['codigo'] ?? '')) . '("' . htmlspecialchars((string) ($cDbg['nome'] ?? '')) . '") ';
-                }
-                echo "\n\n";
-                $achouRedacao = false;
-                foreach ((array) ($matrizDbg['linhas'] ?? []) as $lDbg) {
-                    $nomeDbg = (string) ($lDbg['materia_nome'] ?? '');
-                    if (stripos($nomeDbg, 'reda') === false && $this->canonicalMateriaNomeKey($nomeDbg) !== 'redacao') {
-                        continue;
-                    }
-                    $achouRedacao = true;
-                    echo 'LINHA mid=' . (int) ($lDbg['materia_id'] ?? 0)
-                        . ' nome="' . htmlspecialchars($nomeDbg) . '"'
-                        . ' resumo=' . var_export($lDbg['nota_resumo'] ?? null, true) . "\n";
-                    foreach ((array) ($lDbg['notas'] ?? []) as $kDbg => $vDbg) {
-                        echo '    ' . htmlspecialchars((string) $kDbg) . ' = ' . var_export($vDbg, true) . "\n";
-                    }
-                }
-                if (!$achouRedacao) {
-                    echo "NENHUMA linha de Redacao na matriz (foi agrupada/ocultada antes da montagem).\n";
-                }
-            }
-            echo '</pre>';
-            exit;
-        }
-
         $contextoQuadrosPagina = $this->contextoQuadrosNotas();
         $data = [
             'title' => 'Evento de Notas - EducaTudo',
@@ -715,7 +676,9 @@ class BoletimConfigController extends BaseController
         $voltarEvento = $voltar === 'evento';
         $voltarLayoutBoletim = $voltar === 'boletim-layout';
         $quadroGet = strtolower(trim((string) ($_GET['quadro'] ?? '')));
-        $quadroSantaMaria = $quadroGet === 'santa-maria';
+        // Ajuste 6.5: o quadro Santa Maria só abre na escola que ligou a chave (padrão: desligado).
+        $quadroSantaMaria = $quadroGet === 'santa-maria'
+            && \App\Modulos\ModelosDocumentos\Services\QuadroBoletimSantaMariaService::ativo();
         $quadroComposto = $quadroGet === 'composto' || $quadroSantaMaria;
         // Quadro livre só quando pedido explicitamente (não no fluxo padrão do Boletim).
         $quadroImpressao = $quadroGet === 'impressao';
@@ -1013,24 +976,6 @@ class BoletimConfigController extends BaseController
         ];
 
         $this->viewWithLayout('admin', 'admin/boletim/assistente', $data);
-    }
-
-    /**
-     * GET /admin/boletim-configuracao/assistente2
-     *
-     * Protótipo visual do redesign (Quadro + Fórmula + Simulação).
-     * Não altera o assistente atual nem o motor de cálculo — só layout HTML.
-     */
-    public function assistente2(): void
-    {
-        $user = $this->auth->getUser();
-        $this->viewWithLayout('admin', 'admin/boletim/assistente2', [
-            'title' => 'Construtor de Fórmula (layout) - EducaTudo',
-            'page_title' => 'Construtor de Fórmula',
-            'user' => $user,
-            'current_page' => 'boletim_config',
-            'csrf_token' => $this->generateCsrfToken(),
-        ]);
     }
 
     /**

@@ -22,10 +22,43 @@ class QuadroBoletimSantaMariaService
         $this->db = $db ?? Database::getInstance();
     }
 
+    /** Chave da escola em config_layout ('1' liga). Sem a chave, desligado (volta 6, ajuste 6.5). */
+    public const CHAVE = 'boletim_quadro_santa_maria';
+
+    /** Testes: força a chave (null volta a ler do banco). */
+    public static ?bool $ativo = null;
+
     public static function codigoEhSantaMaria(string $codigo): bool
     {
         $codigo = strtolower(trim($codigo));
         return $codigo === self::CODIGO_MODELO || str_contains($codigo, 'santa_maria');
+    }
+
+    /**
+     * A escola liga o quadro no formato Santa Maria pela chave da configuração; o nome do código
+     * do modelo sozinho não decide mais (antes, qualquer código com "santa_maria" ligava).
+     */
+    public static function ativo(?Database $db = null): bool
+    {
+        if (self::$ativo !== null) {
+            return self::$ativo;
+        }
+        try {
+            $row = ($db ?? Database::getInstance())->fetch(
+                'SELECT config_value FROM config_layout WHERE config_key = :k LIMIT 1',
+                ['k' => self::CHAVE]
+            );
+
+            return is_array($row) && (string) ($row['config_value'] ?? '') === '1';
+        } catch (\Throwable $e) {
+            return false;
+        }
+    }
+
+    /** O documento usa o quadro Santa Maria: a escola ligou a chave e o modelo do boletim é o dela. */
+    public static function usarNoModelo(string $codigoModelo): bool
+    {
+        return self::codigoEhSantaMaria($codigoModelo) && self::ativo();
     }
 
     /**
