@@ -545,13 +545,16 @@ class DocumentoOficialService
      *
      * @param array<string,mixed> $turma
      */
+    private ?\App\Modulos\ModelosDocumentos\Services\ModeloDocumentoService $modelosDocumento = null;
+
     private function codigoDoModelo(string $tipo, array $turma): string
     {
         $cursoId = (int) ($turma['curso_novo_id'] ?? 0);
         $serieId = (int) ($turma['serie_id'] ?? 0);
         // Defeito 9 e decisão 31: a mesma função para todos os documentos (etapa → Layouts → padrão).
         try {
-            $codigo = (new \App\Modulos\ModelosDocumentos\Services\ModeloDocumentoService($this->db))->codigoDoDocumento($tipo, $cursoId, $serieId);
+            $this->modelosDocumento ??= new \App\Modulos\ModelosDocumentos\Services\ModeloDocumentoService($this->db);
+            $codigo = $this->modelosDocumento->codigoDoDocumento($tipo, $cursoId, $serieId);
         } catch (\Throwable $e) {
             $codigo = null;
         }

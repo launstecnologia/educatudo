@@ -2617,13 +2617,7 @@ class ModeloDocumentoService
      */
     public function codigoDoDocumento(string $tipo, int $cursoId, int $serieId): ?string
     {
-        $escolhido = '';
-        try {
-            $row = $this->db->fetch('SELECT modelo_codigo FROM resultado_documento_layouts WHERE tipo = ? LIMIT 1', [$tipo]);
-            $escolhido = trim((string) ($row['modelo_codigo'] ?? ''));
-        } catch (\Throwable $e) {
-            $escolhido = '';
-        }
+        $escolhido = $this->escolhaGravadaEmLayouts($tipo);
         $existe = false;
         if ($escolhido !== '') {
             $m = $this->findByCodigo($escolhido);
@@ -2632,6 +2626,18 @@ class ModeloDocumentoService
         }
 
         return self::escolherCodigoDoDocumento($this->codigoParaEmissao($tipo, $cursoId, $serieId), $escolhido, $existe);
+    }
+
+    /** O código gravado em Z-Configuração → Layouts para o tipo ('' = sem escolha). */
+    protected function escolhaGravadaEmLayouts(string $tipo): string
+    {
+        try {
+            $row = $this->db->fetch('SELECT modelo_codigo FROM resultado_documento_layouts WHERE tipo = ? LIMIT 1', [$tipo]);
+
+            return trim((string) ($row['modelo_codigo'] ?? ''));
+        } catch (\Throwable $e) {
+            return '';
+        }
     }
 
     /** Decisão 30: o código do modelo do boletim (codigoDoDocumento para o boletim). */
