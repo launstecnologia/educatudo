@@ -42,6 +42,8 @@ class ResultadoHomologacaoService
     /** @var array<int, list<array<string,mixed>>> */
     private array $recuperacoesCache = [];
     private ?FechamentoPeriodo $periodoModel = null;
+    /** Decisão 30: prévia de um aluno só (previewAluno); null = a turma inteira. */
+    private ?int $somenteAluno = null;
 
     public function __construct(
         ?ResultadoAcademico $model = null,
@@ -83,12 +85,40 @@ class ResultadoHomologacaoService
      *   pode_homologar:bool
      * }
      */
+    /**
+     * Decisão 30: a linha do fechamento de um aluno no período, pelo mesmo cálculo da prévia da
+     * turma (só com ele). Fonte do status do período no boletim e no documento. Só leitura.
+     *
+     * @return array<string,mixed>|null
+     */
+    public function previewAluno(int $turmaId, int $anoLetivo, string $periodoTipo, int $periodoNumero, int $alunoId): ?array
+    {
+        $antes = $this->somenteAluno;
+        $this->somenteAluno = $alunoId;
+        try {
+            $preview = $this->previewTurma($turmaId, $anoLetivo, $periodoTipo, $periodoNumero);
+        } finally {
+            $this->somenteAluno = $antes;
+        }
+        foreach ((array) ($preview['linhas'] ?? []) as $linha) {
+            if ((int) ($linha['aluno']['id'] ?? 0) === $alunoId) {
+                return $linha;
+            }
+        }
+
+        return null;
+    }
+
     public function previewTurma(int $turmaId, int $anoLetivo, string $periodoTipo = 'ano', int $periodoNumero = 0, bool $somenteResumo = false): array
     {
         $turma = $this->turma($turmaId);
         $periodo = $this->resolverPeriodo($anoLetivo, $periodoTipo, $periodoNumero);
         $config = $this->model->getConfigFechamento();
         $alunos = $this->model->alunosDaTurma($turmaId, $anoLetivo);
+        if ($this->somenteAluno !== null) {
+            $so = $this->somenteAluno;
+            $alunos = array_values(array_filter($alunos, static fn ($a): bool => (int) ($a['id'] ?? 0) === $so));
+        }
         $alunoIds = [];
         foreach ($alunos as $alunoDaTurma) {
             $idAluno = (int) ($alunoDaTurma['id'] ?? 0);

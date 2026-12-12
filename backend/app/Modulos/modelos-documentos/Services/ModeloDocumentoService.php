@@ -169,6 +169,7 @@ class ModeloDocumentoService
         'documentos_html' => 'Checklist de documentos (HTML)',
         'sed_html' => 'Conferência SED / Educacenso (HTML)',
         'situacao_final' => 'Situação acadêmica final',
+        'situacao_periodo_html' => 'Situação no período (matérias abaixo e após recuperação)',
         'frequencia_percentual' => 'Frequência (%)',
         'tabela_html' => 'Tabela coletiva (ata/relatório)',
         'titulo_relatorio' => 'Título do relatório acadêmico',
@@ -1176,7 +1177,7 @@ class ModeloDocumentoService
                 'label' => 'Notas / frequência / resultados',
                 'chaves' => [
                     'quadro_notas_html', 'componentes_serie_html', 'frequencia_html', 'frequencia_percentual', 'historico_html',
-                    'tabela_html', 'situacao_final', 'titulo_relatorio', 'total_alunos',
+                    'tabela_html', 'situacao_final', 'situacao_periodo_html', 'titulo_relatorio', 'total_alunos',
                     'total_homologados', 'total_pendencias', 'etapa', 'turno',
                     'carga_horaria_total', 'proxima_serie', 'dias_letivos',
                     'conselho_label', 'ata_totais', 'data_extenso', 'codigo_validacao',
@@ -2294,8 +2295,50 @@ class ModeloDocumentoService
      * Usa na emissão o mesmo quadro vinculado no editor.
      * Regra de aprovação resolve Demonstrativo e Boletim; cada bloco usa a própria variável.
      */
+    /**
+     * Decisão 30: o campo "Situação no período" ({{situacao_periodo_html}}). Só é calculado quando o
+     * modelo usa o campo. Fonte: SituacaoNoPeriodo (o mesmo resultado do fechamento). Sem período no
+     * documento, lista cada período do ano que já tem resultado.
+     *
+     * @param array<string,mixed> $modelo
+     * @param array<string,mixed> $vars
+     * @return array<string,mixed>
+     */
+    public function aplicarSituacaoNoPeriodo(array $modelo, array $vars, int $alunoId, int $turmaId, int $anoLetivo, ?\App\Modulos\Fechamento\Services\SituacaoNoPeriodo $fonte = null): array
+    {
+        $campo = \App\Modulos\Fechamento\Services\SituacaoNoPeriodo::CAMPO;
+        if (!self::modeloUsaCampo($modelo, $campo)) {
+            return $vars;
+        }
+        $ano = $anoLetivo > 0 ? $anoLetivo : (int) ($vars['ano_letivo'] ?? 0);
+        $periodo = is_numeric($vars['periodo_numero'] ?? null) ? (int) $vars['periodo_numero'] : 0;
+        $fonte ??= new \App\Modulos\Fechamento\Services\SituacaoNoPeriodo();
+        $vars[$campo] = \App\Modulos\Fechamento\Services\SituacaoNoPeriodo::htmlDoCampo(
+            $fonte->linhasDoAluno($alunoId, $turmaId, $ano, $periodo)
+        );
+
+        return $vars;
+    }
+
+    /** O modelo usa o campo {{chave}} (na estrutura do editor ou no HTML)? @param array<string,mixed> $modelo */
+    public static function modeloUsaCampo(array $modelo, string $chave): bool
+    {
+        foreach (['estrutura_json', 'corpo_html', 'cabecalho_html', 'rodape_html'] as $k) {
+            $v = $modelo[$k] ?? null;
+            if (is_array($v)) {
+                $v = json_encode($v);
+            }
+            if (is_string($v) && str_contains($v, $chave)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public function aplicarFonteBoletimDoModelo(array $modelo, array $vars, int $alunoId, int $turmaId, int $anoLetivo = 0): array
     {
+        $vars = $this->aplicarSituacaoNoPeriodo($modelo, $vars, $alunoId, $turmaId, $anoLetivo);
         $estrutura = $this->estruturaDoModelo($modelo);
         $regraId = (int) ($estrutura['fonte_regra_academica_id'] ?? 0);
         $jsonEst = json_encode($estrutura);
@@ -3945,6 +3988,7 @@ HTML;
             'documentos_html' => '<table class="dados"><tr><td>Certidão de nascimento</td><td>entregue</td></tr></table>',
             'sed_html' => '<table class="dados"><tr><td>CPF ou RG</td><td>Ok</td></tr></table>',
             'situacao_final' => 'Aprovado',
+            'situacao_periodo_html' => '<div class="situacao-periodo"><p style="margin:2px 0">3º Trimestre · Abaixo da média no período: Biologia. Atingiu a média após recuperação: História, Matemática.</p></div>',
             'frequencia_percentual' => '95,0%',
             'tabela_html' => self::htmlAtaAmostra(),
             'titulo_relatorio' => 'Relatório de fechamento',

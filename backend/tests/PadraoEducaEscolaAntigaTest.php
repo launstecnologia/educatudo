@@ -4,7 +4,6 @@ namespace Tests;
 
 use App\Core\AdminPermissionMatrix;
 use App\Core\PadraoEduca;
-use App\Modulos\Boletins\Services\StatusPeriodoBoletim;
 use App\Modulos\Fechamento\Services\CalculoResultadoService;
 use App\Modulos\Fechamento\Services\PrazoLancamentoService;
 use App\Modulos\Fechamento\Services\RiscoAcademicoService;
@@ -99,12 +98,10 @@ class PadraoEducaEscolaAntigaTest extends TestCase
         self::assertSame('Período homologado.', SchoolAbsence::bloqueioDoLancamento($evento, [10], $homologado, $aberto));
     }
 
-    /** Decisão 26: o status do período no boletim fica em coluna, como era. */
-    public function testStatusDoPeriodoNoBoletimEmColuna(): void
+    /** Decisão 30: escola sem o padrão Educa: o boletim pronto segue com a situação nos períodos. */
+    public function testBoletimProntoComSituacaoNosPeriodos(): void
     {
-        PadraoEduca::definir(false);
-        self::assertSame('coluna', StatusPeriodoBoletim::modo(2026));
-        self::assertSame('coluna', StatusPeriodoBoletim::modo(2027));
+        self::assertTrue(\App\Modulos\EventosAvaliativos\Models\BoletimLayout::situacaoNosPeriodosDoPadrao(2027, '2027', false));
     }
 
     /**

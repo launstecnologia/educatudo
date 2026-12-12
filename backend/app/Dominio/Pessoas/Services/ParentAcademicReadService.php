@@ -1377,8 +1377,16 @@ class ParentAcademicReadService
                     $valor = $this->textoNotaCelula($celula);
                 } elseif ($peca === 'faltas' && $periodo > 0) {
                     $valor = isset($faltas[$periodo]) ? (string) $faltas[$periodo] : '';
-                } elseif ($peca === 'situacao' && $periodo > 0) {
+                } elseif ($peca === 'situacao' && $periodo > 0 && !is_array($quadro['situacao_periodo'] ?? null)) {
                     $valor = $this->textoSituacao($medias[$periodo] ?? null, $minima, $periodo);
+                } elseif ($peca === 'situacao' && $periodo > 0) {
+                    // Decisão 30: o nome do período vem do fechamento (SituacaoNoPeriodo).
+                    $sitPeriodo = \App\Modulos\Fechamento\Services\SituacaoNoPeriodo::daMateria(
+                        (array) ($quadro['situacao_periodo'][$periodo] ?? []),
+                        $materiaId,
+                        $nome
+                    );
+                    $valor = $sitPeriodo !== null ? (string) $sitPeriodo['nome'] : '';
                 } elseif ($peca === 'media' && $periodo === 0) {
                     $valor = $finalMedia === null ? '' : number_format($finalMedia, 1, ',', '');
                 } elseif ($peca === 'faltas' && $periodo === 0) {
@@ -1395,12 +1403,9 @@ class ParentAcademicReadService
                 'subject_name' => $nome,
                 'grades' => $grades,
             ];
-            $rodapeMedias[$nome] = $medias;
         }
-        // Decisão 26: status do período no rodapé (modo do ano do boletim).
-        $notes = !empty($layout['rodape_periodos'])
-            ? \App\Modulos\Boletins\Services\StatusPeriodoBoletim::linhasDoRodape($rodapeMedias ?? [], (float) $minima, (array) $layout['rodape_periodos'])
-            : [];
+        // Decisão 30: o status do período no rodapé saiu do boletim; vai pelo campo do documento.
+        $notes = [];
 
         $turma = trim((string) ($ficha['turma_nome'] ?? ''));
         $titulo = trim(($ano > 0 ? (string) $ano : 'Boletim') . ($turma !== '' ? ' · ' . $turma : ''));

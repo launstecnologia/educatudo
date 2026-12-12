@@ -519,10 +519,19 @@ class VidaEscolarPdfService
         if (!$modelo) {
             throw new \RuntimeException('Modelo ' . $codigo . ' indisponível. Cadastre-o em Layout de documentos.');
         }
+        $vars = $this->varsDoProntuario($prontuario, $periodos, $titulo);
+        // Decisão 30: o campo "Situação no período", também no modelo padrão.
+        $vars = $this->modelos->aplicarSituacaoNoPeriodo(
+            $modelo,
+            $vars,
+            (int) ($prontuario['aluno']['id'] ?? 0),
+            (int) ($this->turmaDoBoletim($prontuario)['id'] ?? 0),
+            (int) ($prontuario['quadro']['ficha']['ano_letivo'] ?? $prontuario['matricula']['ano_letivo'] ?? 0)
+        );
         return [
             'html' => $this->modelos->renderHtml(
                 $modelo,
-                $this->varsDoProntuario($prontuario, $periodos, $titulo),
+                $vars,
                 ModeloDocumentoService::estiloDoModelo($modelo),
                 $config
             ),

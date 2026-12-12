@@ -55,6 +55,10 @@ $renderCampos('Contrato e valores', $grupos['contrato']['chaves'] ?? [], 'fa-fil
 <p class="edoc-hint">Na prévia, escolha a regra de aprovação. Clique em Demonstrativo e selecione o bimestre; Boletim é o layout criado em Acadêmico → Boletim.</p>
 <div class="edoc-var-stack">
 <?php $renderElementos(array_values(array_filter($catalogo['dados'] ?? [], static fn ($i) => ($i['tipo'] ?? '') === 'boletim'))); ?>
+<?php
+// Decisão 30: o status do período que a escola põe no rodapé ou onde quiser.
+$renderCampos('Situação no período', [\App\Modulos\Fechamento\Services\SituacaoNoPeriodo::CAMPO], 'fa-flag');
+?>
 <div class="edoc-element-list edoc-demo-picker-wrap">
 <div class="edoc-demo-picker" id="edoc-demo-picker">
 <button type="button" class="edoc-item" id="edoc-demo-abrir" aria-haspopup="listbox" aria-expanded="false" aria-controls="edoc-demo-menu" title="Escolha o bimestre/semestre para inserir na folha">
@@ -82,7 +86,7 @@ $renderCampos('Contrato e valores', $grupos['contrato']['chaves'] ?? [], 'fa-fil
 <?php
 $chavesAcademicoRestante = array_values(array_filter(
     $grupos['academico']['chaves'] ?? [],
-    static fn ($ch) => $ch !== 'quadro_notas_html'
+    static fn ($ch) => $ch !== 'quadro_notas_html' && $ch !== \App\Modulos\Fechamento\Services\SituacaoNoPeriodo::CAMPO
 ));
 $renderCampos('Frequência, histórico e totais', $chavesAcademicoRestante, 'fa-chart-pie');
 ?>

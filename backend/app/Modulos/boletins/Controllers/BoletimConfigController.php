@@ -2050,12 +2050,6 @@ class BoletimConfigController extends BaseController
         $notaMinimaAprovacaoRaw = trim((string) ($_POST['nota_minima_aprovacao'] ?? ''));
         $notaMinimaAprovacao = $notaMinimaAprovacaoRaw === '' ? null : (float) str_replace(',', '.', $notaMinimaAprovacaoRaw);
         $usarResultadoAprovacao = !empty($_POST['usar_resultado_aprovacao']) ? 1 : 0;
-        if ($anoLetivo > 0 && array_key_exists('status_periodo_boletim', $_POST) && \App\Core\PadraoEduca::ativo()) {
-            // Decisão 26: a opção é do ano letivo do boletim.
-            // Ajuste 1: o boletim gerado não desenha o rodapé; "No rodapé" só fica se o ano já tinha.
-            $stp = \App\Modulos\Boletins\Services\StatusPeriodoBoletim::class;
-            $stp::salvar($anoLetivo, $stp::aceitoNoGerado((string) $_POST['status_periodo_boletim'], $stp::escolhido($anoLetivo)));
-        }
         $roundMode = $this->normalizeRoundMode((string) ($_POST['round_mode'] ?? 'none'));
         $decimalPlaces = \App\Modulos\RegrasAcademicas\Services\EscalaNota::casasDecimais(
             $_POST['decimal_places'] ?? 2
@@ -8052,6 +8046,32 @@ class BoletimConfigController extends BaseController
      * @param array<int, string> $materiaNomesPorId
      * @return array{colunas: list<array{codigo: string, nome: string, valor_global?: bool}>, linhas: list<array{materia_id: int, materia_nome: string, notas: array<string, float|null>, nota_resumo: ?float, metodo_resumo: string, erro_resumo: ?string}>}|null
      */
+    private ?\App\Modulos\Fechamento\Services\SituacaoNoPeriodo $situacaoNoPeriodo = null;
+
+    /**
+     * Decisão 30: o nome da matéria no período da coluna (grupo b2, t3, s1… ou o período da regra),
+     * pela fonte única do fechamento. Sem resultado no período, a célula fica vazia.
+     *
+     * @param array<string,mixed> $contexto
+     */
+    private function situacaoDoPeriodoNaColuna(array $contexto, string $grupo, int $materiaId, string $materiaNome): string
+    {
+        $ano = (int) ($contexto['ano_letivo'] ?? 0);
+        $n = preg_match('/^[a-z]+(\d+)$/', $grupo, $m) ? (int) $m[1] : (int) ($contexto['periodo_numero'] ?? 0);
+        if ($ano <= 0 || $n <= 0) {
+            return '';
+        }
+        $tipo = (string) (\App\Core\PeriodoLetivo::doAno($ano)['tipo'] ?? 'bimestre');
+        $this->situacaoNoPeriodo ??= new \App\Modulos\Fechamento\Services\SituacaoNoPeriodo();
+        $sit = \App\Modulos\Fechamento\Services\SituacaoNoPeriodo::daMateria(
+            $this->situacaoNoPeriodo->doAluno((int) ($contexto['aluno_id'] ?? 0), (int) ($contexto['turma_id'] ?? 0), $ano, $tipo, $n),
+            $materiaId,
+            $materiaNome
+        );
+
+        return $sit !== null ? (string) $sit['nome'] : '';
+    }
+
     private function montarMatrizMateriasSimulacao(
         array $regra,
         array $componentesRegra,
@@ -8781,9 +8801,15 @@ class BoletimConfigController extends BaseController
                     // Ajuste 1 do Item 2: coluna de resultado fora do grupo final é de período, e no
                     // período não existe "Reprovado" (fonte única: ResultadoHomologacaoService::rotuloDoResultado).
                     $doPeriodo = ($grupoDoResultado[$codRes] ?? '') !== 'final';
-                    // Decisão 26: a coluna de status do período lê a opção do ano do boletim.
-                    if ($doPeriodo && \App\Core\PadraoEduca::ativo() && !\App\Modulos\Boletins\Services\StatusPeriodoBoletim::colunaDoPeriodoNoGerado($usarResultadoAprovacao, (int) ($regra['ano_letivo'] ?? 0))) {
-                        $notasLinha[$codRes] = '';
+                    // Decisão 30: a coluna de status de um período existe porque a escola pôs a peça
+                    // "Situação" no quadro; o nome é o do fechamento (SituacaoNoPeriodo, fonte única).
+                    if ($doPeriodo && \App\Core\PadraoEduca::ativo()) {
+                        $notasLinha[$codRes] = $this->situacaoDoPeriodoNaColuna(
+                            $contextoAluno,
+                            (string) ($grupoDoResultado[$codRes] ?? ''),
+                            (int) $mid,
+                            (string) ($materiaNomesPorId[$mid] ?? '')
+                        );
                         continue;
                     }
                     $notasLinha[$codRes] = $doPeriodo

@@ -320,28 +320,72 @@ class BoletimLayout
     {
         $info = PeriodoLetivo::doAno($ano);
         $rotulos = is_array($info['rotulos'] ?? null) ? $info['rotulos'] : [];
-        $recuperacao = $this->mapaRecuperacao($ano);
+        $desde = '';
+        try {
+            $desde = (string) \App\Core\LayoutHelper::get(self::CHAVE_SEM_SITUACAO_DESDE, '');
+        } catch (\Throwable $e) {
+            $desde = '';
+        }
+
+        return self::linhasDoPadrao(
+            $rotulos,
+            $this->mapaRecuperacao($ano),
+            self::situacaoNosPeriodosDoPadrao($ano, $desde, \App\Core\PadraoEduca::ativo())
+        );
+    }
+
+    /**
+     * Decisão 26/30: ano a partir do qual o boletim pronto nasce sem a peça "Situação" nos períodos
+     * (migração 2026_12_17: 2027). Lida do banco, nunca fixa no código.
+     */
+    public const CHAVE_SEM_SITUACAO_DESDE = 'boletim_status_periodo_sem_desde';
+
+    /**
+     * Decisão 30: o boletim pronto do ano tem a peça "Situação" nos períodos? Até o ano anterior à
+     * virada, sim (como era); da virada em diante, não. Escola sem o padrão Educa: como era.
+     */
+    public static function situacaoNosPeriodosDoPadrao(int $ano, string $desde, bool $padraoEduca): bool
+    {
+        if (!$padraoEduca || $desde === '' || !ctype_digit($desde)) {
+            return true;
+        }
+
+        return $ano < (int) $desde;
+    }
+
+    /**
+     * As linhas do boletim pronto, sem banco: cada período (média, faltas, recuperação se houver e,
+     * se $situacaoNosPeriodos, a situação), as recuperações avulsas e o Final (com a situação final).
+     *
+     * @param array<int,string> $rotulos
+     * @param array{no_periodo:bool,final:bool,pares:list<array{codigo:int,rotulo:string}>} $recuperacao
+     * @return list<array{nome:string,colunas:list<string>}>
+     */
+    public static function linhasDoPadrao(array $rotulos, array $recuperacao, bool $situacaoNosPeriodos): array
+    {
         $linhas = [];
         foreach ($rotulos as $numero => $rotulo) {
             $numero = (int) $numero;
             $colunas = [$numero . '_media', $numero . '_faltas'];
-            if ($recuperacao['no_periodo']) {
+            if (!empty($recuperacao['no_periodo'])) {
                 $colunas[] = $numero . '_rec';
             }
-            $colunas[] = $numero . '_situacao';
+            if ($situacaoNosPeriodos) {
+                $colunas[] = $numero . '_situacao';
+            }
             $linhas[] = [
                 'nome' => (string) $rotulo,
                 'colunas' => $colunas,
             ];
         }
-        foreach ($recuperacao['pares'] as $slot) {
+        foreach ((array) ($recuperacao['pares'] ?? []) as $slot) {
             $linhas[] = [
                 'nome' => mb_substr((string) $slot['rotulo'], 0, 40),
                 'colunas' => [(int) $slot['codigo'] . '_rec'],
             ];
         }
         $finais = ['final_media'];
-        if ($recuperacao['final']) {
+        if (!empty($recuperacao['final'])) {
             $finais[] = 'final_rec';
         }
         $finais[] = 'final_situacao';
@@ -572,11 +616,8 @@ class BoletimLayout
         foreach ($this->catalogo($ano) as $coluna) {
             $nomes[(string) $coluna['codigo']] = (string) $coluna['nome'];
         }
-        // Decisão 26: no layout sem personalização, o status do período segue o modo do ano do
-        // boletim (nenhum, rodapé ou coluna). Layout personalizado fica como está.
-        $statusPeriodo = !\App\Core\PadraoEduca::ativo() || $this->personalizado($ano, (array) $item['linhas'])
-            ? 'coluna'
-            : \App\Modulos\Boletins\Services\StatusPeriodoBoletim::modo($ano);
+        // Decisão 30: o quadro mostra o que a escola montou. A peça "Situação" de um período é a
+        // coluna do status; não há outra configuração por cima (saiu a StatusPeriodoBoletim).
         $faixas = [];
         foreach ($item['linhas'] as $linha) {
             if (!is_array($linha)) {
@@ -604,7 +645,6 @@ class BoletimLayout
                 'colunas' => $colunas,
             ];
         }
-        [$faixas, $rodapePeriodos] = \App\Modulos\Boletins\Services\StatusPeriodoBoletim::aplicarNasFaixas($faixas, $statusPeriodo);
         if ($faixas === []) {
             return null;
         }
@@ -621,13 +661,11 @@ class BoletimLayout
             'media_minima' => $minima === null || $minima === '' ? 6.0 : (float) $minima,
             'escala' => $escala,
             'faixas' => $faixas,
-            'status_periodo' => $statusPeriodo,
-            'rodape_periodos' => $rodapePeriodos,
         ];
     }
 
     /**
-     * Decisão 26: o layout é personalizado quando as colunas gravadas não são as do padrão do ano.
+     * O layout é personalizado quando as colunas gravadas não são as do padrão do ano.
      *
      * @param list<mixed> $linhas
      */

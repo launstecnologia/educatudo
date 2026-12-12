@@ -792,6 +792,9 @@ class VidaEscolarService
         $layout = $this->layoutExibicaoDaFicha($ficha);
 
         return [
+            // Decisão 30: a peça "Situação" de um período lê o resultado do fechamento (fonte única).
+            // Escola sem o padrão Educa (Colag, XDQ): null, e a peça segue como era.
+            'situacao_periodo' => \App\Core\PadraoEduca::ativo() ? self::situacoesDasFaixas($ficha, $layout) : null,
             'ficha' => $ficha,
             'resultado_homologado' => $this->resultadoDoAnoHomologado($ficha),
             'grid' => $grid,
@@ -802,6 +805,38 @@ class VidaEscolarService
             'layout_exibicao' => $layout,
             'escala_nota' => $this->escalaDaFicha($ficha, $layout),
         ];
+    }
+
+    /**
+     * Decisão 30: para cada período que tem a peça "Situação" no quadro, o nome de cada matéria no
+     * período (SituacaoNoPeriodo, o mesmo do fechamento). Sem a peça, nada é calculado.
+     *
+     * @param array<string,mixed> $ficha
+     * @param array<string,mixed>|null $layout
+     * @return array<int, array<string, array<string,mixed>>>
+     */
+    public static function situacoesDasFaixas(array $ficha, ?array $layout, ?\App\Modulos\Fechamento\Services\SituacaoNoPeriodo $fonte = null): array
+    {
+        $periodos = [];
+        foreach ((array) ($layout['faixas'] ?? []) as $faixa) {
+            foreach ((array) ($faixa['colunas'] ?? []) as $c) {
+                if (($c['peca'] ?? '') === 'situacao' && (int) ($c['periodo'] ?? 0) > 0) {
+                    $periodos[(int) $c['periodo']] = true;
+                }
+            }
+        }
+        $ano = (int) ($ficha['ano_letivo'] ?? 0);
+        if ($periodos === [] || $ano <= 0) {
+            return [];
+        }
+        $fonte ??= new \App\Modulos\Fechamento\Services\SituacaoNoPeriodo();
+        $tipo = (string) (\App\Core\PeriodoLetivo::doAno($ano)['tipo'] ?? 'bimestre');
+        $out = [];
+        foreach (array_keys($periodos) as $n) {
+            $out[$n] = $fonte->doAluno((int) ($ficha['aluno_id'] ?? 0), (int) ($ficha['turma_id'] ?? 0), $ano, $tipo, $n);
+        }
+
+        return $out;
     }
 
     /**
