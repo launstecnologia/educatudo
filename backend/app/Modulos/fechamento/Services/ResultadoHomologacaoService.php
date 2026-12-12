@@ -124,6 +124,7 @@ class ResultadoHomologacaoService
             'pendencias' => 0,
             'elegiveis' => 0,
             'aprovados' => 0,
+            'aprovados_recuperacao' => 0,
             'reprovados' => 0,
             'recuperacao' => 0,
             'frequencia_periodo' => 0,
@@ -2114,14 +2115,55 @@ class ResultadoHomologacaoService
         return PadraoEduca::ativo() && self::chaveNoPeriodo('reprovado_frequencia', $tipo, $numero) !== null;
     }
 
+    /**
+     * Defeito 8: os cartões de resultado do fechamento, um por nome que a linha mostra. No período
+     * são os nomes da decisão 23 (rotuloDoResultado), cada um com o seu grupo de grupoDoResumo();
+     * no ano, Aprovados e Reprovados. A tela da turma desenha esta lista; não monta a sua.
+     *
+     * @param array<string,int> $resumo
+     * @param array<string,mixed>|null $regra
+     * @return list<array{rotulo:string,valor:int,classe:string}>
+     */
+    public static function cartoesDoResultado(array $resumo, string $tipo, int $numero, ?array $regra = null): array
+    {
+        $noPeriodo = PadraoEduca::ativo() && self::chaveNoPeriodo('aprovado', $tipo, $numero) !== null;
+        $cartoes = [[
+            'rotulo' => self::rotuloDoResultado('aprovado', 'Aprovados', $tipo, $numero, $regra),
+            'valor' => (int) ($resumo['aprovados'] ?? 0),
+            'classe' => 'text-emerald-700',
+        ]];
+        if ($noPeriodo) {
+            $cartoes[] = [
+                'rotulo' => self::rotuloDoResultado('aprovado_recuperacao', '', $tipo, $numero, $regra),
+                'valor' => (int) ($resumo['aprovados_recuperacao'] ?? 0),
+                'classe' => 'text-emerald-700',
+            ];
+        }
+        $cartoes[] = [
+            'rotulo' => self::rotuloDoResultado('reprovado', 'Reprovados', $tipo, $numero, $regra),
+            'valor' => (int) ($resumo['reprovados'] ?? 0),
+            'classe' => 'text-rose-700',
+        ];
+        if (self::temCartaoDeFrequenciaNoPeriodo($tipo, $numero)) {
+            $cartoes[] = [
+                'rotulo' => self::rotuloDoResultado('reprovado_frequencia', '', $tipo, $numero, $regra),
+                'valor' => (int) ($resumo['frequencia_periodo'] ?? 0),
+                'classe' => 'text-rose-700',
+            ];
+        }
+        return $cartoes;
+    }
+
     public static function grupoDoResumo(string $situacao, string $tipo = 'ano', int $numero = 0): string
     {
         // Defeito 1: no período o cartão conta pelo mesmo grupo que dá o nome da linha.
         // Escola sem o padrão Educa: os cartões como eram (só pela situação).
         $chave = PadraoEduca::ativo() ? self::chaveNoPeriodo($situacao, $tipo, $numero) : null;
         if ($chave !== null) {
+            // Defeito 8: cada nome do período tem o seu cartão ("após recuperação" separado).
             return match ($chave) {
-                'atingiu_media_periodo', 'atingiu_media_apos_recuperacao' => 'aprovados',
+                'atingiu_media_periodo' => 'aprovados',
+                'atingiu_media_apos_recuperacao' => 'aprovados_recuperacao',
                 'abaixo_media_periodo' => 'reprovados',
                 default => 'frequencia_periodo',
             };

@@ -130,21 +130,22 @@ $statusBadge = static function (string $status): string {
 </form>
 <?php endif; ?>
 
-<div class="grid grid-cols-2 <?= \App\Modulos\Fechamento\Services\ResultadoHomologacaoService::temCartaoDeFrequenciaNoPeriodo((string) $periodoTipo, (int) $periodoNumero) ? 'md:grid-cols-6' : 'md:grid-cols-5' ?> gap-4 mb-6">
+<?php
+// Defeito 1, 8 e decisão 23: um cartão por nome que a linha mostra, pela lista única
+// ResultadoHomologacaoService::cartoesDoResultado (grupoDoResumo/chaveNoPeriodo).
+$rhs = \App\Modulos\Fechamento\Services\ResultadoHomologacaoService::class;
+$cards = [
+    ['Alunos', (int) ($resumo['total'] ?? 0), 'text-gray-900', 'alunos'],
+    ['Homologados', (int) ($resumo['homologados'] ?? 0), 'text-green-700', ''],
+];
+foreach ($rhs::cartoesDoResultado((array) $resumo, (string) $periodoTipo, (int) $periodoNumero) as $cartaoResultado) {
+    $cards[] = [$cartaoResultado['rotulo'], $cartaoResultado['valor'], $cartaoResultado['classe'], ''];
+}
+$cards[] = ['Pendências', (int) ($resumo['pendencias'] ?? 0), 'text-gray-900', ''];
+?>
+<style>@media (min-width:768px){.fech-cartoes{grid-template-columns:repeat(<?= count($cards) ?>,minmax(0,1fr));}}</style>
+<div class="fech-cartoes grid grid-cols-2 gap-4 mb-6">
     <?php
-    // Defeito 1 e decisão 23: o cartão conta pelo mesmo grupo que dá o nome da linha
-    // (ResultadoHomologacaoService::grupoDoResumo/chaveNoPeriodo); no período, os nomes do período.
-    $rhs = \App\Modulos\Fechamento\Services\ResultadoHomologacaoService::class;
-    $cards = [
-        ['Alunos', (int) ($resumo['total'] ?? 0), 'text-gray-900', 'alunos'],
-        ['Homologados', (int) ($resumo['homologados'] ?? 0), 'text-green-700', ''],
-        [$rhs::rotuloDoResultado('aprovado', 'Aprovados', $periodoTipo, $periodoNumero), (int) ($resumo['aprovados'] ?? 0), 'text-emerald-700', ''],
-        [$rhs::rotuloDoResultado('reprovado', 'Reprovados', $periodoTipo, $periodoNumero), (int) ($resumo['reprovados'] ?? 0), 'text-rose-700', ''],
-    ];
-    if ($rhs::temCartaoDeFrequenciaNoPeriodo((string) $periodoTipo, (int) $periodoNumero)) {
-        $cards[] = [$rhs::rotuloDoResultado('reprovado_frequencia', '', $periodoTipo, $periodoNumero), (int) ($resumo['frequencia_periodo'] ?? 0), 'text-rose-700', ''];
-    }
-    $cards[] = ['Pendências', (int) ($resumo['pendencias'] ?? 0), 'text-gray-900', ''];
     foreach ($cards as [$lab, $val, $cls, $anchor]):
     ?>
     <div <?= $anchor !== '' ? 'id="' . htmlspecialchars($anchor) . '"' : '' ?> class="rounded-xl border border-gray-200 bg-white p-4">

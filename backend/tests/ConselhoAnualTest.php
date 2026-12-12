@@ -519,7 +519,7 @@ class ConselhoAnualTest extends TestCase
     {
         $linhas145 = ['segue_periodo', 'segue_periodo', 'reprovado_rendimento', 'segue_periodo', 'reprovado_frequencia', 'aprovado', 'aprovado_recuperacao'];
         foreach ([['trimestre', 3], ['bimestre', 2], ['semestre', 1]] as [$tipo, $n]) {
-            $cartoes = ['aprovados' => 0, 'reprovados' => 0, 'frequencia_periodo' => 0];
+            $cartoes = ['aprovados' => 0, 'aprovados_recuperacao' => 0, 'reprovados' => 0, 'frequencia_periodo' => 0];
             $nomes = [];
             foreach ($linhas145 as $codigo) {
                 $cartoes[ResultadoHomologacaoService::grupoDoResumo($codigo, $tipo, $n)]++;
@@ -529,7 +529,9 @@ class ConselhoAnualTest extends TestCase
             self::assertSame(4, $cartoes['reprovados'], $tipo);
             self::assertSame($nomes['Abaixo da média no período'], $cartoes['reprovados'], 'o cartão é a contagem das linhas');
             self::assertSame($nomes['Frequência abaixo do mínimo no período'], $cartoes['frequencia_periodo']);
-            self::assertSame($nomes['Atingiu a média no período'] + $nomes['Atingiu a média após recuperação'], $cartoes['aprovados']);
+            // Defeito 8 (volta 5): cada nome tem o seu cartão.
+            self::assertSame($nomes['Atingiu a média no período'], $cartoes['aprovados']);
+            self::assertSame($nomes['Atingiu a média após recuperação'], $cartoes['aprovados_recuperacao']);
         }
         // No ano, os grupos continuam como estavam.
         self::assertSame('outros', ResultadoHomologacaoService::grupoDoResumo('segue_periodo'));
