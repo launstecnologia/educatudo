@@ -53,7 +53,7 @@ include \App\Core\ViewPaths::adminPartial('flash_message.php');
             ?>
             <div>
                 <label class="block text-sm font-medium text-gray-700 mb-2"><?= htmlspecialchars($label) ?></label>
-                <?php if ($tipo === 'boletim' && !isset($escolhidos['boletim'])) { $atual = ''; } ?>
+                <?php if ($tipo === 'boletim') { $atual = \App\Modulos\ModelosDocumentos\Services\ModeloDocumentoService::boletimEscolhidoNaTela((string) $atual, $modelosDoTipo); } ?>
                 <select name="layouts[<?= htmlspecialchars($tipo) ?>]" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white">
                     <?php if ($tipo === 'boletim' && $atual === ''): ?>
                         <option value="" selected>Padrão: o modelo marcado para o curso ou série; sem ele, o padrão da Educa</option>

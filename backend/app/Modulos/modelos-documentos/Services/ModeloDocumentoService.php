@@ -2519,6 +2519,17 @@ class ModeloDocumentoService
     }
 
     /**
+     * Decisão 30: o que a tela de Layouts mostra como escolhido para o boletim. Um código que não é
+     * de nenhum modelo de boletim ativo (ex.: o padrão antigo que a escola não tem) é "sem escolha".
+     *
+     * @param list<array<string,mixed>> $modelosDoTipo
+     */
+    public static function boletimEscolhidoNaTela(string $atual, array $modelosDoTipo): string
+    {
+        return in_array($atual, array_column($modelosDoTipo, 'codigo'), true) ? $atual : '';
+    }
+
+    /**
      * Decisão 30 (um modelo de boletim só): a regra, sem banco. O modelo marcado para o curso/série
      * vence; depois o escolhido em Layouts → Boletim (se ainda existe e está ativo); senão null, e
      * quem emite usa o padrão do caminho.

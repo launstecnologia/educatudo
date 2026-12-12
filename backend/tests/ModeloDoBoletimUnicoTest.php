@@ -84,4 +84,16 @@ class ModeloDoBoletimUnicoTest extends TestCase
         self::assertStringContainsString('urlDoBoletimDaFonte(', $editor);
         self::assertSame('boletim', ModeloDocumentoService::tipoDoModelo(['codigo' => 'vida_escolar_boletim']));
     }
+
+    /**
+     * Na conferência na tela: sem escolha gravada, Layouts mostrava "resultado_boletim_padrao (atual)",
+     * um código que na 007 não existe. O boletim sem escolha real aparece como "Padrão".
+     */
+    public function testBoletimSemEscolhaRealApareceComoPadrao(): void
+    {
+        $doTipo = ModeloDocumentoService::modelosDoTipo($this->modelos007(), 'boletim');
+        self::assertSame('', ModeloDocumentoService::boletimEscolhidoNaTela('resultado_boletim_padrao', $doTipo));
+        self::assertSame('modelo_20261111131546', ModeloDocumentoService::boletimEscolhidoNaTela('modelo_20261111131546', $doTipo));
+        self::assertSame('', ModeloDocumentoService::boletimEscolhidoNaTela('', $doTipo));
+    }
 }
